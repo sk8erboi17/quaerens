@@ -2704,6 +2704,29 @@ static void ck_unsupported(const char *reason) {
     ck_reason = reason;
 }
 
+/* L'esito messo da parte prima di un tentativo: status e reason sono quelli di allora. */
+typedef struct {
+    CkAnswer status;
+    const char *reason;
+} CkOutcome;
+
+/* Un tentativo è un conto che, se non riesce, non dice nulla del certificato: ck_set_aside()
+ * mette da parte l'esito prima, ck_put_back() lo rimette dopo e ritorna 1 se il tentativo è
+ * riuscito. Solo allora vale ciò che ha calcolato, alberi compresi; la memoria la restituisce
+ * chi chiama, se vuole.
+ *
+ * Un problema che c'era già resta, e il tentativo non è riuscito. Chi scrivesse da sé
+ * ck_status = CK_ACCEPTED lo toglierebbe insieme al proprio, e il controllo andrebbe avanti con
+ * il valore qualsiasi lasciato da quel problema: così passavano (\sqrt[0]{X})^{2} \ge 0 come
+ * ipotesi (429d) e \sin(\tan c) con \tan c senza valore (14i-7). */
+static CkOutcome ck_set_aside(void) { return (CkOutcome){ck_status, ck_reason}; }
+static int ck_put_back(CkOutcome before) {
+    int done = ck_status == CK_ACCEPTED;
+    ck_status = before.status;
+    ck_reason = before.reason;
+    return done;
+}
+
 /* La richiesta del chiamante. Entrambe le stringhe appartengono al
  * chiamante: source è la formula LaTeX originale, result è true, false
  * oppure la risposta scritta per una richiesta di valore. */
@@ -4490,10 +4513,9 @@ static CkNum ck_num_integer_power(CkNum base,CkNum exponent) {
 static int ck_poly_try_divides(CkPoly b, CkPoly a, CkPoly *q) {
     if (ck_poly_is_constant(b) || ck_status != CK_ACCEPTED) return 0;
     size_t used = ck_used;
-    const char *reason = ck_reason;
-    if (ck_poly_divides(b, a, q)) return 1;
-    ck_status = CK_ACCEPTED;
-    ck_reason = reason;
+    CkOutcome before = ck_set_aside();
+    int divides = ck_poly_divides(b, a, q);
+    if (ck_put_back(before) && divides) return 1;
     ck_used = used;
     return 0;
 }
@@ -12446,16 +12468,13 @@ static int ck_product_positive(const CkNode *a) {
  * cambia l'esito del controllo: lo stato si rimette com'era, e il segno resta
  * non noto. */
 static int ck_product_difference_sign(const CkNode *node) {
-    CkAnswer status = ck_status;
-    const char *reason = ck_reason;
     for (int i = 0; i < ck_product_atoms; i++) {
         const CkNode *h = ck_product_atom[i];
         if (h->kind != CK_LESS) continue;
+        CkOutcome before = ck_set_aside();
         CkRat value = ck_eval(node), gap = ck_rat_add(ck_eval(h->b), ck_eval(h->a), 1);
         int sign = ck_status != CK_ACCEPTED ? 0 : ck_rat_add(value, gap, 1).num.count == 0 ? 1 : ck_rat_add(value, gap, 0).num.count == 0 ? -1 : 0;
-        ck_status = status;
-        ck_reason = reason;
-        if (sign) return sign;
+        if (ck_put_back(before) && sign) return sign;
     }
     return 0;
 }
@@ -16897,8 +16916,7 @@ static int ck_root_sign(CkPoly p, const signed char *low) {
     ck_uni_trim(&u);
 
     /* low < Y < high, e P senza radici in [low, high]. */
-    CkAnswer saved = ck_status;
-    const char *reason = ck_reason;
+    CkOutcome before = ck_set_aside();
     if (u.degree >= 0 && ck_root_bounds(base, prime, m, &below, &above) && ck_status == CK_ACCEPTED) {
         int bits = 110 / (u.degree > 0 ? u.degree : 1);
         for (__int128 top = ck_num_top(above) / ck_num_bottom(above) + 1; top > 0; top /= 2) bits--;
@@ -16909,8 +16927,7 @@ static int ck_root_sign(CkPoly p, const signed char *low) {
         int at_low = ck_num_sign(ck_uni_at(&u, below)), at_high = ck_num_sign(ck_uni_at(&u, above));
         if (at_low && at_high && ck_roots(&u, &below, &above) == 0 && ck_status == CK_ACCEPTED) sign = at_low;
     }
-    if (ck_status != saved) { ck_status = saved; ck_reason = reason; sign = 2; }
-    return sign;
+    return ck_put_back(before) ? sign : 2;
 }
 
 /* Gli atomi K e M del 14i-6 sono funzioni locali, non costanti del 14b.
@@ -17991,13 +18008,14 @@ static int ck_constant_unwritten(void) {
         ck_reason == ck_const_sin_cos_unwritten || ck_reason == ck_const_arctan_unwritten);
 }
 
-/* 14i-7. Se quella mancanza c'è, e la costante si può prendere per un numero
- * ignoto, la toglie e ritorna 1. */
-static int ck_constant_unknown(void) {
+/* 14i-7. Se dall'esito before in poi c'è stata quella mancanza, e la costante si può
+ * prendere per un numero ignoto, la toglie e ritorna 1. La mancanza di un argomento resta: in
+ * \sin(\tan c) è della tangente, che può non avere un valore, e il seno di niente non è
+ * limitato, non esiste. */
+static int ck_constant_unknown(CkOutcome before) {
     if (!ck_rough || !ck_constant_unwritten()) return 0;
-    ck_status = CK_ACCEPTED;
-    ck_reason = "";
-    return 1;
+    ck_put_back(before);
+    return ck_status == CK_ACCEPTED;
 }
 
 /* 14f-2, 14g-4. ln v. */
@@ -18013,8 +18031,9 @@ static CkNear ck_near_ln(CkNear v) {
     if (lead.side < 0) return ck_near_nowhere();
     if (ck_c_has_ell(s.coef[0])) { ck_unsupported(ck_joint_log_unwritten); return v; }
     CkRat c = ck_ser_unit(s, &u);
+    CkOutcome before = ck_set_aside();
     int written = ck_const_ln(c, &ln_c);
-    if (!written && !ck_constant_unknown()) return v;
+    if (!written && !ck_constant_unknown(before)) return v;
 
     /* ln c - (low/D) L + ln(1 + u), e con il fattore anche G. Di un ln c
      * ignoto (14i-7) si sa che è un numero: con ln(1 + u) è O(1). */
@@ -18043,7 +18062,8 @@ static CkNear ck_near_trig(CkNear v, CkKind fn) {
         if (quotient) ck_unsupported("the tangent of something that does not tend to a number");
         return ck_near_series(ck_ser_bounded());
     }
-    if (!ck_const_sin_cos(u0, &sine, &cosine)) return !quotient && ck_constant_unknown() ? ck_near_series(ck_ser_bounded()) : v;
+    CkOutcome before = ck_set_aside();
+    if (!ck_const_sin_cos(u0, &sine, &cosine)) return !quotient && ck_constant_unknown(before) ? ck_near_series(ck_ser_bounded()) : v;
     CkSeries ws = ck_ser_taylor(w, CK_TAYLOR_SIN, ck_num_int(0), ck_goal * w.den), wc = ck_ser_taylor(w, CK_TAYLOR_COS, ck_num_int(0), ck_goal * w.den);
     s = ck_ser_add(ck_ser_scale(wc, sine), ck_ser_scale(ws, cosine), 0);
     c = ck_ser_add(ck_ser_scale(wc, cosine), ck_ser_scale(ws, sine), 1);
@@ -18083,7 +18103,8 @@ static CkNear ck_near_arctan(CkNear v) {
     if (s.end <= 0 || (s.count && s.low < 0)) return ck_near_series(ck_ser_bounded());
     ck_ser_split(s, &negative, &u0, &w);
     if (ck_c_has_ell(u0)) return ck_near_series(ck_ser_bounded());
-    if (!ck_const_arctan(u0, &angle)) return ck_constant_unknown() ? ck_near_series(ck_ser_bounded()) : v;
+    CkOutcome before = ck_set_aside();
+    if (!ck_const_arctan(u0, &angle)) return ck_constant_unknown(before) ? ck_near_series(ck_ser_bounded()) : v;
     CkSeries below = ck_ser_add(ck_ser_const(ck_c_num(ck_num_int(1))), ck_ser_scale(s, u0), 0);
     if (ck_ser_inverse(below, &z, 1) <= 0) return v;
     z = ck_ser_mul(w, z);
@@ -18502,9 +18523,10 @@ static int ck_lim_phase(const CkNode *node, CkNear v, CkRat unit, int h, CkPhase
     if (again) {
         CkNear index = ck_lim_value;
         ck_lim_value = ck_near_series(ck_ser_shift(ck_ser_const(ck_c_num(ck_num_int(1))), -1));
+        CkOutcome before = ck_set_aside();
         w = ck_lim_eval(node);
         ck_lim_value = index;
-        if (ck_status != CK_ACCEPTED) { ck_status = CK_ACCEPTED; ck_reason = ""; return 0; }
+        if (!ck_put_back(before)) return 0;
         s = ck_ser_trim(w.series);
     }
     if (w.undefined || ck_near_grows(w) || s.end <= 0) return 0;
@@ -18603,14 +18625,14 @@ static CkNear ck_lim_floor(const CkNode *argument) {
 static CkNear ck_lim_trig(const CkNode *node) {
     CkNear v = ck_lim_eval(node->a);
     if (ck_lim_discrete) {
+        CkOutcome before = ck_set_aside();
         CkRat pi = ck_c_var(ck_const_var('q', 0, 1));
         CkPhase p;
         if (ck_lim_phase(node->a, v, pi, node->kind == CK_TAN || node->kind == CK_COT ? 1 : 2, &p)) {
             CkRat angle = ck_c_add(ck_c_mul(pi, ck_c_num(p.at)), p.constant, 0);
             CkNear value = ck_near_trig(ck_near_series(ck_ser_add(ck_ser_const(angle), p.rest, 0)), node->kind);
             if (ck_status != CK_UNSUPPORTED) return value;
-            ck_status = CK_ACCEPTED;
-            ck_reason = "";
+            ck_put_back(before);
         }
     }
     return ck_near_trig(v, node->kind);
@@ -118968,16 +118990,16 @@ static const CkHoCond *ck_ho_read_unary(CkHoReader *r) {
         return &ck_ho_false;
     }
     ck_ho_space(r);
-    if (r->p < r->end && *r->p == '(') {
+    if (ck_status == CK_ACCEPTED && r->p < r->end && *r->p == '(') {
         CkHoReader saved = *r;
         CkHoEdge *calls = r->t->calls;
-        const char *reason = ck_reason;
+        CkOutcome before = ck_set_aside();
         r->p++;
         const CkHoCond *inner = ck_ho_read_condition(r);
         if (ck_status == CK_ACCEPTED && ck_ho_accept(r, ")") && !ck_ho_continues_expression(r)) return inner;
         *r = saved;
         r->t->calls = calls;
-        if (ck_status == CK_UNSUPPORTED) ck_status = CK_ACCEPTED, ck_reason = reason;
+        if (ck_status == CK_UNSUPPORTED) ck_put_back(before);
     }
     return ck_ho_read_comparison(r);
 }
@@ -175601,6 +175623,7 @@ static int ck_pu_preimage(CkLaWork *work, const char *request, const char *given
  * dopo il suo end. I figli che leggono il LaTeX hanno già il legame; agli
  * altri lo dà 270d. Ritorna 0 con lo stato e il motivo già decisi. */
 static int ck_pu_child(const char **at, const char *request, const char *given, long long steps) {
+    if (ck_status != CK_ACCEPTED) return 0;
     const char *start = *at, *why = "";
     while (isspace((unsigned char)*start)) start++;
     int half = !strncmp(start, "certificate half-angle", 22) && isspace((unsigned char)start[22]);
@@ -182256,8 +182279,10 @@ static int ck_ey_child_read(CkEyChild *c) {
     return ck_ho_bytes("child-bytes", &bytes) && (c->child = ck_ho_copy(bytes)) != NULL;
 }
 /* Verifica i figli, ognuno legato alla sua richiesta e alla sua risposta;
- * poi riprende la lettura da after. Ritorna 0 se uno non è accettato. */
+ * poi riprende la lettura da after. Ritorna 0 se uno non è accettato. Un problema
+ * trovato prima dei figli resta: il controllo di un figlio lo cancellerebbe. */
 static int ck_ey_children_check(const CkEyChild *c, int n, const char *after, long long steps) {
+    if (ck_status != CK_ACCEPTED) return 0;
     for (int i = 0; i < n; i++) {
         const char *cursor = c[i].child, *reason = "";
         CkExpected own = {c[i].request, c[i].written};
@@ -186029,13 +186054,12 @@ static void ck_moment_inhabited(const CkMoment *m) {
     }
     for (int point = 0; point < points && !found; point++) {
         size_t mark = ck_used;
+        CkOutcome before = ck_set_aside();
         for (int k = 0, rest = point; k < letters; k++, rest /= VALUES) with[letter[k]] = ck_num_tree(ck_num_make(values[rest % VALUES].top, values[rest % VALUES].bottom));
         found = ck_moment_exists(m->law, ck_ev_fill(m->parameter[0], with), m->parameter[1] ? ck_ev_fill(m->parameter[1], with) : NULL);
 
         /* Un punto in cui un parametro non è definito non dice niente. */
-        if (ck_status != CK_ACCEPTED) found = 0;
-        ck_status = CK_ACCEPTED;
-        ck_reason = "";
+        found = ck_put_back(before) && found;
         ck_used = mark;
     }
     if (!found) ck_unsupported("the law is not known to exist for any value of its letters");
@@ -186732,11 +186756,9 @@ typedef struct {
 static int ck_mx_equal(const CkNode *a, const CkNode *b) {
     if (ck_status != CK_ACCEPTED) return 0;
     if (ck_same(a, b)) return 1;
+    CkOutcome before = ck_set_aside();
     ck_comp_zero(ck_pair(CK_SUB, a, b));
-    int equal = ck_status == CK_ACCEPTED;
-    ck_status = CK_ACCEPTED;
-    ck_reason = "";
-    return equal;
+    return ck_put_back(before);
 }
 
 /* 1 se n contiene una delle variabili del problema. */
@@ -186788,6 +186810,7 @@ static const CkNode *ck_mx_multiple(const CkOptimum *o, const CkNode *n, const C
     for (const char *v = o->variable; *v; v++) at[(unsigned char)*v] = ck_number_node(0);
     for (const char *v = o->variable; *v && ck_num_sign(c) <= 0; v++) {
         if (!ck_mentions(f, *v)) continue;
+        CkOutcome before = ck_set_aside();
         const CkNode *here = ck_ev_fill(n, at), *there = ck_ev_fill(f, at);
         at[(unsigned char)*v] = ck_number_node(1);
         here = ck_pair(CK_SUB, ck_ev_fill(n, at), here);
@@ -186796,8 +186819,7 @@ static const CkNode *ck_mx_multiple(const CkOptimum *o, const CkNode *n, const C
         if (!ck_ha_rational(ck_pair(CK_DIV, here, there), &c)) c = ck_num_int(0);
 
         /* La differenza può essere zero, o una delle due non definita. */
-        ck_status = CK_ACCEPTED;
-        ck_reason = "";
+        if (!ck_put_back(before)) c = ck_num_int(0);
     }
     return ck_num_sign(c) > 0 ? ck_num_tree(c) : ck_number_node(1);
 }
@@ -186816,13 +186838,12 @@ static const CkNode *ck_mx_from_fact(const CkOptimum *o, const CkNode *n) {
         if (ck_mx_equal(n, o->fact[i])) return letter;
         if (!ck_mx_varies(o, o->fact[i]) || !ck_mx_varies(o, n)) continue;
         const CkNode *by = ck_mx_multiple(o, n, o->fact[i]), *scaled = ck_pair(CK_MUL, by, o->fact[i]);
+        CkOutcome before = ck_set_aside();
         const CkNode *at = ck_ev_fill(ck_pair(CK_SUB, n, scaled), start);
         int more = ck_ha_rational(at, &margin) && ck_num_sign(margin) >= 0;
 
         /* In zero può esserci una divisione per zero: allora non si sa. */
-        ck_status = CK_ACCEPTED;
-        ck_reason = "";
-        if (more && ck_mx_equal(n, ck_pair(CK_ADD, scaled, at))) return ck_pair(CK_ADD, ck_pair(CK_MUL, by, letter), at);
+        if (ck_put_back(before) && more && ck_mx_equal(n, ck_pair(CK_ADD, scaled, at))) return ck_pair(CK_ADD, ck_pair(CK_MUL, by, letter), at);
     }
 
     /* La somma di un fatto debole e di uno: M - a = (m - a) + (M - m). */
@@ -189049,10 +189070,10 @@ static void ck_el_laws(CkOptimum *o, const CkEvPoint *p, CkLaWork *work, const C
         CkCompTerm t;
         const CkNode *need[3];
         const char *s = c->child[i].request;
+        CkOutcome before = ck_set_aside();
         if (!ck_moment_law(&m, work, s)) {
             /* Un figlio senza lettere è un numero, e non ha condizioni. */
-            ck_status = CK_ACCEPTED;
-            ck_reason = "";
+            ck_put_back(before);
             if (!ck_comp_term(s, &t)) { ck_unsupported("a child is not an expectation"); return; }
             for (int k = 0; k < 128; k++) if (isalpha(k) && k != 'e' && k != t.observed && ck_comp_letter(s, strlen(s), (char)k)) { ck_unsupported("the domain of a law with letters is not known"); return; }
             continue;
@@ -191726,7 +191747,7 @@ static const CkNode *ck_sv_plain(const CkNode *n, char x);
 static int ck_sv_equal(const CkNode *n, char x, int order, const CkNode *minus, const char *wrong) {
     if (ck_status != CK_ACCEPTED) return 0;
     size_t mark = ck_used;
-    const char *reason = ck_reason;
+    CkOutcome before = ck_set_aside();
     int equal = 0;
     n = ck_common_form(ck_sv_plain(n, x));
     minus = ck_common_form(ck_sv_plain(minus, x));
@@ -191740,7 +191761,7 @@ static int ck_sv_equal(const CkNode *n, char x, int order, const CkNode *minus, 
         equal = ck_status == CK_ACCEPTED && ck_reduce(r.num, 1).count == 0 && ck_status == CK_ACCEPTED;
     }
     ck_trial = ck_learning = 0;
-    if (!wrong) { ck_status = CK_ACCEPTED; ck_reason = reason; }
+    if (!wrong) equal = ck_put_back(before) && equal;
     if (ck_status == CK_ACCEPTED) ck_used = mark;
     return equal;
 }
@@ -191749,13 +191770,10 @@ static int ck_sv_equal(const CkNode *n, char x, int order, const CkNode *minus, 
  * riesce vale come un no. */
 static int ck_sv_rational(const CkNode *n, CkNum *value) {
     CkIv box;
-    CkAnswer status = ck_status;
-    const char *reason = ck_reason;
-    if (status != CK_ACCEPTED) return 0;
+    if (ck_status != CK_ACCEPTED) return 0;
+    CkOutcome before = ck_set_aside();
     int known = ck_floor_constant_tree(n, CK_ANY_ROOT) && ck_floor_constant_box(n, 128, &box) && box.known && ck_exact_value(n, value);
-    ck_status = status;
-    ck_reason = reason;
-    return known;
+    return ck_put_back(before) && known;
 }
 
 /* L'angolo numerico n come k \pi/12, se lo è; altrimenti NULL. Il solo k
@@ -191763,17 +191781,13 @@ static int ck_sv_rational(const CkNode *n, CkNum *value) {
 static const CkNode *ck_sv_turn(const CkNode *n) {
     CkNum k;
     CkIv box;
-    CkAnswer status = ck_status;
-    const char *reason = ck_reason;
-    if (status != CK_ACCEPTED || !ck_floor_constant_tree(n, CK_ANY_ROOT) || !ck_floor_constant_box(n, 128, &box) || !box.known) return NULL;
+    if (ck_status != CK_ACCEPTED || !ck_floor_constant_tree(n, CK_ANY_ROOT) || !ck_floor_constant_box(n, 128, &box) || !box.known) return NULL;
+    CkOutcome before = ck_set_aside();
     const CkNode *twelve = ck_number_node(12), *turns = ck_pair(CK_DIV, ck_pair(CK_MUL, twelve, n), ck_node(CK_PI)), *angle = NULL;
     if (ck_closed_floor(ck_pair(CK_ADD, turns, ck_pair(CK_DIV, ck_number_node(1), ck_number_node(2))), &k) && ck_num_tree(k))
         angle = ck_pair(CK_DIV, ck_pair(CK_MUL, ck_num_tree(k), ck_node(CK_PI)), twelve);
     if (angle && ck_prim_order(n, angle)) angle = NULL;
-    if (ck_status != CK_ACCEPTED) angle = NULL;
-    ck_status = status;
-    ck_reason = reason;
-    return angle;
+    return ck_put_back(before) ? angle : NULL;
 }
 
 /* Riscrive n come lo legge l'algebra: un radicando numerico diventa il suo
@@ -194276,8 +194290,9 @@ static int ck_cvx_powered(int base, int power, int whole, int even) {
 /* Il segno di un numero, senza cambiare l'esito in corso. */
 static int ck_cvx_number(const CkNode *n) {
     if (ck_status != CK_ACCEPTED) return CK_ALL_SIGNS;
+    CkOutcome before = ck_set_aside();
     int sign = ck_constant_sign(n);
-    if (ck_status != CK_ACCEPTED) { ck_status = CK_ACCEPTED; ck_reason = ""; sign = 2; }
+    if (!ck_put_back(before)) sign = 2;
     if (sign == 2 && ck_mx_equal(n, ck_number_node(0))) sign = 0;
     return sign == 2 ? CK_ALL_SIGNS : sign < 0 ? CK_NEGATIVE_BIT : sign ? CK_POSITIVE_BIT : CK_ZERO_BIT;
 }
@@ -194593,8 +194608,9 @@ static unsigned long long ck_cvx_single(CkCvx *s, const CkNode *u, CkCvxShape sh
         letter = s->name[k].letter;
     }
     if (!found) return 0;
+    CkOutcome before = ck_set_aside();
     const CkNode *slope = ck_mx_derivative(u, letter);
-    if (ck_status != CK_ACCEPTED) { ck_status = CK_ACCEPTED; ck_reason = ""; return 0; }
+    if (!ck_put_back(before)) return 0;
     return ck_cvx_only(s, slope, CK_CVX_APART) ? found : 0;
 }
 
@@ -198243,8 +198259,8 @@ static CkPoly ck_ds_primitive(CkPoly p) {
  * il denominatore è positivo per le lettere. Ritorna 0 se non si sa; non rifiuta mai il
  * certificato. */
 static int ck_ds_numerator(const CkNode *n, CkPoly *p) {
-    const char *reason = ck_reason;
-    CkRat r = ck_eval(n);
+    CkOutcome before = ck_set_aside();
+    CkRat r = ck_eval(ck_common_form(n));
     CkPoly zero = ck_poly_number(ck_num_int(0));
     *p = ck_reduce(r.num, 0);
     if (ck_status == CK_ACCEPTED && r.den.count && ck_num_sign(r.den.term[0].coef) < 0) {
@@ -198253,9 +198269,7 @@ static int ck_ds_numerator(const CkNode *n, CkPoly *p) {
     }
     int known = ck_status == CK_ACCEPTED && ck_ds_plus(r.den);
     if (known) *p = ck_ds_primitive(*p);
-    known = known && ck_status == CK_ACCEPTED;
-    if (ck_status != CK_ACCEPTED) { ck_status = CK_ACCEPTED; ck_reason = reason; }
-    return known;
+    return ck_put_back(before) && known;
 }
 
 /* 431c. 1 se p >= 0 segue dai polinomi known[], che sono >= 0: p ha solo termini positivi,
@@ -198293,15 +198307,15 @@ static int ck_ds_order(const CkDistribution *c, const CkNode *low, const CkNode 
     }
     int known = 0;
     size_t mark = ck_used;
-    const char *reason = ck_reason;
     for (int pass = 0; pass < 2; pass++) {
         CkPoly p, given[CK_DS_PAIRS];
+        CkOutcome before = ck_set_aside();
         int count = 0;
         ck_letters_open(pass);
         known = ck_ds_numerator(gap, &p);
-        for (int k = 0; k < c->pairs; k++) count += ck_ds_numerator(ck_common_form(ck_pair(CK_SUB, c->pair[k][1], c->pair[k][0])), &given[count]) && given[count].count;
+        for (int k = 0; k < c->pairs; k++) count += ck_ds_numerator(ck_pair(CK_SUB, c->pair[k][1], c->pair[k][0]), &given[count]) && given[count].count;
         known = known && ck_ds_follows(p, given, count, CK_DS_DEPTH);
-        if (ck_status != CK_ACCEPTED) { ck_status = CK_ACCEPTED; ck_reason = reason; known = 0; }
+        known = ck_put_back(before) && known;
     }
     ck_letters_close();
     ck_used = mark;
@@ -236287,13 +236301,13 @@ static int ck_lt_signs_while(CkLt *q, CkPoly p, unsigned busy, int depth) {
  * curva non riesce il segno resta ignoto. */
 static int ck_lt_curve_signs(CkLt *q, CkLtValue v) {
     if (!q->placing || !ck_lt_fine() || !ck_lt_moves(q, v)) return 7;
-    const char *reason = ck_reason;
+    CkOutcome before = ck_set_aside();
     size_t mark = ck_used;
     /* Una volta sola: il segno sulla curva non ne chiede un altro. */
     q->placing = 0;
     int s = ck_lt_signs_while(q, ck_lt_same_sign(q, ck_lt_place(q, v)), 0, 1);
     q->placing = 1;
-    if (ck_status == CK_UNSUPPORTED) { ck_status = CK_ACCEPTED; ck_reason = reason; s = 7; }
+    if (ck_status == CK_UNSUPPORTED) { ck_put_back(before); s = 7; }
     ck_used = mark;
     return s == 1 || s == 4 ? s : 7;
 }
@@ -237102,13 +237116,13 @@ static CkLtValue ck_lt_value(CkLt *q, const CkLtNode *n, const CkLtPlace *at) {
  * segni né valori, e se si è fermato non conta. Le basi nate qui e needed[]
  * restano: una componente già in memoria può dipendere da loro. */
 static int ck_lt_frozen(CkLt *q, const CkLtNode *n, CkLtValue *v) {
-    const char *reason = ck_reason;
+    CkOutcome before = ck_set_aside();
     if (q->frozen || !ck_lt_fine()) return 0;
     q->frozen = 1;
     *v = ck_lt_value(q, n, ck_lt_origin(q));
     int missing = q->missing;
     q->frozen = q->missing = 0;
-    if (missing && ck_status == CK_UNSUPPORTED) { ck_status = CK_ACCEPTED; ck_reason = reason; }
+    if (missing && ck_status == CK_UNSUPPORTED) ck_put_back(before);
     return !missing && ck_lt_fine();
 }
 /* Aggiunge alle basi i fattori suggeriti che dividono p. */

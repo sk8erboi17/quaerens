@@ -1020,6 +1020,7 @@
  *       25.21 test_infinite_parts
  *       25.22 test_limit_certificates
  *       25.22a test_joint_logarithmic_degree_certificates
+ *       25.22b test_kept_failures
  *       25.23 test_matrices
  *       25.23a test_parameter_rank_certificates
  *       25.480 test_parameter_case_certificates
@@ -82127,6 +82128,17 @@ static const LimitCertificatesCase limit_certificates_cases[] = {
     {"tan(2)/x: 2 could be a point where the tangent has no value", CK_UNSUPPORTED, "constant", AT_INFINITY("(/ (tan 2) x)", "value 0 true")},
     {"cos(floor(-4/3 - 1/n)) - n: the floor is -2", CK_ACCEPTED, "", INDEX("(- (cos (floor (- (neg (/ 4 3)) (/ 1 n)))) n)", "minus true")},
 
+    /* Nemmeno dentro un seno: con c = \frac{\pi}{2} e^{\sqrt{2}} e^{-\sqrt{2}}, che 14e non
+     * riconosce, \tan c non ha un valore, e la funzione non è definita in nessun punto. */
+    {"x sin(tan(c)) with c = pi/2 written so that 14e does not see it", CK_UNSUPPORTED, "cosine of a constant",
+     AT_ZERO("(* x (sin (tan (* (/ (pi) 2) (* (exp (root 2 2)) (exp (neg (root 2 2))))))))", "value 0 true")},
+    {"x cos(cot(c)) with c = pi", CK_UNSUPPORTED, "cosine of a constant",
+     AT_ZERO("(* x (cos (cot (* (pi) (* (exp (root 2 2)) (exp (neg (root 2 2))))))))", "value 0 true")},
+    {"x sin(tan 1): 1 could be such a point", CK_UNSUPPORTED, "cosine of a constant", AT_ZERO("(* x (sin (tan 1)))", "value 0 true")},
+    {"x sin(tan(pi/2)) has no value anywhere", CK_REJECTED, "", AT_ZERO("(* x (sin (tan (/ (pi) 2))))", "value 0 true")},
+    {"x sin(tan(pi/2 + x)) tends to 0", CK_ACCEPTED, "", AT_ZERO("(* x (sin (tan (+ (/ (pi) 2) x))))", "value 0 true")},
+    {"x sin(cos 1) tends to 0", CK_ACCEPTED, "", AT_ZERO("(* x (sin (cos 1)))", "value 0 true")},
+
     /* Di una variabile reale u! è \Gamma(u + 1) (14h-3): basta che u cresca. */
     {"x!/x^x for a real x", CK_ACCEPTED, "", AT_INFINITY("(/ (fact x) (^ x x))", "value 0 true")},
     {"Stirling's formula for a real x", CK_ACCEPTED, "",
@@ -82628,6 +82640,40 @@ static int test_joint_logarithmic_degree_certificates(void) {
     return failures ? 1 : 0;
 }
 #undef JOINT_DEGREE
+
+/* 25.22b. Un tentativo (ck_set_aside() in checker.c) che comincia quando il certificato ha già
+ * un problema lo lascia com'era. Chi lo togliesse farebbe continuare il controllo con il valore
+ * qualsiasi che quel problema ha lasciato. */
+static int test_kept_failures(void) {
+    static const char first[] = "a failure from before";
+    static CkOptimum optimum = {.variable = "x", .facts = 1};
+    ck_begin("", 0);
+    ck_one = ck_poly_number(ck_num_int(1));
+    const CkNode *x = ck_rc_letter('x'), *twice = ck_pair(CK_MUL, ck_number_node(2), x), *none = ck_pair(CK_DIV, x, ck_number_node(0));
+    optimum.fact[0] = x;
+
+    /* Senza un problema di prima: un tentativo riuscito, e uno che non riesce e non conta. */
+    CkOutcome before = ck_set_aside();
+    check(ck_put_back(before) && ck_status == CK_ACCEPTED, "an attempt that meets no problem succeeds");
+    before = ck_set_aside();
+    ck_eval(none);
+    check(!ck_put_back(before) && ck_status == CK_ACCEPTED, "an attempt that divides by zero fails, and the certificate goes on");
+    check(ck_mx_equal(twice, ck_pair(CK_ADD, x, x)) && !ck_mx_equal(twice, x) && !ck_mx_equal(none, x) && ck_status == CK_ACCEPTED,
+          "a comparison that fails is not a problem of the certificate");
+
+    /* Con un problema di prima nessun tentativo riesce, e il problema resta il primo. */
+    ck_unsupported(first);
+    before = ck_set_aside();
+    check(!ck_put_back(before) && ck_reason == first, "no attempt succeeds after a problem");
+    ck_mx_multiple(&optimum, twice, x);
+    check(ck_status == CK_UNSUPPORTED && ck_reason == first, "looking for a factor keeps the problem");
+    ck_mx_from_fact(&optimum, twice);
+    check(ck_status == CK_UNSUPPORTED && ck_reason == first, "looking for a fact keeps the problem");
+    check(!ck_ey_children_check(NULL, 0, "", 0) && ck_reason == first, "the children of a request keep the problem");
+    ck_finish();
+    optimum.fact[0] = NULL;
+    return failures ? 1 : 0;
+}
 
 /* -----------------------------------------------------------------------------
  * 25.23 test_matrices
@@ -301374,6 +301420,7 @@ static const Test tests[] = {
     {"checker/test_infinite_parts", CHECKER_ONLY, IN_CHECKER(test_infinite_parts)},
     {"checker/test_limit_certificates", CHECKER_ONLY, IN_CHECKER(test_limit_certificates)},
     {"checker/test_joint_logarithmic_degree_certificates", CHECKER_ONLY, IN_CHECKER(test_joint_logarithmic_degree_certificates)},
+    {"checker/test_kept_failures", CHECKER_ONLY, IN_CHECKER(test_kept_failures)},
     {"checker/test_matrices", CHECKER_ONLY, IN_CHECKER(test_matrices)},
     {"checker/test_parameter_rank_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_rank_certificates)},
     {"checker/test_parameter_case_certificates", CHECKER_ONLY, IN_CHECKER(test_parameter_case_certificates)},
