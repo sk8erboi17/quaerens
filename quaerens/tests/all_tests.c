@@ -533,6 +533,7 @@
  *       16.26 test_least_squares
  *       16.27 test_expectation_limits
  *       16.28 test_expectation_limit_cases
+ *       16.28a test_expectation_limit_waves
  *       16.29 test_discrete_laws
  *       16.30 test_least_squares_sets
  *       16.31 test_global_extrema
@@ -42592,6 +42593,16 @@ static int test_expectation_limit_cases(void) {
         "\\quad\\text{for }p - c=0"
     };
     return test_checked_block("expectation_limit_cases", "certificate expectation-limit\n", outcomes, parts);
+}
+
+/* 16.28a. Una media dentro un seno o un coseno. I coefficienti di un seno non
+ * sono numeri reali (capitolo 4), e la forma di una frazione senza fattori
+ * comuni (optimum_reduce(), capitolo 419) guardava solo la loro parte reale:
+ * trovava zero, divideva per zero e il programma finiva con un segnale. */
+static int test_expectation_limit_waves(void) {
+    static const char outcomes[] = "SSPPPPPPFF";
+    const char *parts[sizeof outcomes] = {"6", "\\frac{9}{2}"};
+    return test_checked_block("expectation_limit_waves", "certificate expectation-limit\n", outcomes, parts);
 }
 
 /* 16.29. Eventi e funzioni sotto leggi discrete (capitolo 423): richieste,
@@ -301192,6 +301203,7 @@ static const Test tests[] = {
     {"mathematical_statistics/test_least_squares", WITH_ENGINE, IN_ENGINE(test_least_squares)},
     {"mathematical_statistics/test_expectation_limits", WITH_ENGINE, IN_ENGINE(test_expectation_limits)},
     {"mathematical_statistics/test_expectation_limit_cases", WITH_ENGINE, IN_ENGINE(test_expectation_limit_cases)},
+    {"mathematical_statistics/test_expectation_limit_waves", WITH_ENGINE, IN_ENGINE(test_expectation_limit_waves)},
     {"mathematical_statistics/test_discrete_laws", WITH_ENGINE, IN_ENGINE(test_discrete_laws)},
     {"mathematical_statistics/test_least_squares_sets", WITH_ENGINE, IN_ENGINE(test_least_squares_sets)},
     {"mathematical_statistics/test_global_extrema", WITH_ENGINE, IN_ENGINE(test_global_extrema)},

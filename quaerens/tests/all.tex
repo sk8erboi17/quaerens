@@ -41824,6 +41824,27 @@ contains the letter of the limit, and there is no verdict.
 \item $\displaystyle \lim_{n\to\infty}\operatorname{Mean}_{X\sim\operatorname{N}(m,1)}(nX)=nm$
 \end{enumerate}
 
+% FILE: expectation_limit_waves
+\subsection{Limits of sines and cosines of an expectation}
+An expectation inside a sine or a cosine, near the point where the argument is
+zero: the certified value of the expectation takes its place, and the limit of
+the function is decided. A sine is written with complex exponentials, so its
+coefficients are not real numbers: the program ended with a signal on the third
+statement, and every verdict of the document was lost. The first two requests are
+solved, the six equalities after them are true and the last two are false.
+\begin{enumerate}
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(x \operatorname{Mean}_{X \sim \operatorname{N}(6, 1)}(X))}{x}$
+\item $\displaystyle \lim_{t \to 0} \frac{1 - \cos(t \operatorname{Mean}_{X \sim \operatorname{Poisson}(3)}(X))}{t^{2}}$
+\item $\displaystyle \lim_{x \to 0} \sin(x \operatorname{Mean}_{X \sim \operatorname{N}(6, 1)}(X)) = 0$
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(x \operatorname{Var}_{X \sim \operatorname{N}(6, 4)}(X))}{x} = 4$
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(x \operatorname{Prob}_{X \sim \operatorname{Bin}(2, \frac{1}{2})}(X = 1))}{x} = \frac{1}{2}$
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(x \operatorname{Mean}_{X \sim \operatorname{N}(6, 1)}(X)) + \cos(x) - 1}{x} = 6$
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(x \operatorname{Mean}_{X \sim \operatorname{N}(6, 1)}(X))}{\sin(2x)} = 3$
+\item $\displaystyle \lim_{n \to \infty} n \sin(\frac{1}{n} \operatorname{Mean}_{X \sim \operatorname{N}(6, 1)}(X)) = 6$
+\item $\displaystyle \lim_{x \to 0} \sin(x \operatorname{Mean}_{X \sim \operatorname{N}(6, 1)}(X)) = 1$
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(x \operatorname{Mean}_{X \sim \operatorname{N}(6, 1)}(X))}{x} = 5$
+\end{enumerate}
+
 % FILE: discrete_laws
 \subsection{Events and functions under discrete laws}
 Under a binomial, a negative binomial or a Poisson law an expectation is a sum.

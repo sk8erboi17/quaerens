@@ -371071,6 +371071,10 @@ static int optimum_atom(const Optimum *o, int atom, Frac e) {
     return known >= 0 ? known : !frac_is_int(e) ? 0 : frac_num(e) % 2 ? -1 : 1;
 }
 
+/* Il segno di un coefficiente, 0 se non è un numero reale: quelli di un seno
+ * non lo sono, perché \sin(6x) è i/2 (e^{-6ix} - e^{6ix}) (capitolo 4). */
+static int optimum_coefficient(Num c) { return frac_is_zero(c.im) ? frac_sign(c.re) : 0; }
+
 /* Scrive p = c m q, con c un numero positivo e m un prodotto di potenze di
  * segno noto, che vanno in *sign; q ha coefficienti interi senza fattori
  * comuni e nessuna potenza negativa di quegli atomi. Se content non è NULL vi
@@ -371096,9 +371100,10 @@ static Poly optimum_primitive(const Optimum *o, Poly p, int *sign, Poly *content
             *sign *= known;
         }
 
-    /* Il contenuto: il massimo comun divisore dei coefficienti. */
+    /* Il contenuto: il massimo comun divisore dei coefficienti, parti reali e
+     * parti immaginarie. Con le sole parti reali quello di un seno era zero. */
     Frac common = frac_int(0);
-    for (int i = 0; i < p.count; i++) common = frac_gcd(common, p.term[i].coef.re);
+    for (int i = 0; i < p.count; i++) common = frac_gcd(frac_gcd(common, p.term[i].coef.re), p.term[i].coef.im);
     if (p.count) by.coef = num_frac(common);
     Term inverse = {.coef = num_inv(by.coef), .mono = mono_pow(&by.mono, frac_int(-1))};
     if (content) *content = poly_term(by);
@@ -371113,7 +371118,7 @@ static Poly optimum_primitive(const Optimum *o, Poly p, int *sign, Poly *content
 static int optimum_sign_by(const Optimum *o, Poly p, int weak) {
     int common = 0, outside, strict = 0;
     for (int i = 0; i < p.count; i++) {
-        int sign = frac_sign(p.term[i].coef.re), zero = 0;
+        int sign = optimum_coefficient(p.term[i].coef), zero = 0;
         for (int f = 0; f < p.term[i].mono.count; f++) {
             Factor factor = p.term[i].mono.factor[f];
             int known = optimum_atom(o, factor.atom, factor.exp);
@@ -371145,12 +371150,13 @@ static int optimum_sign_by(const Optimum *o, Poly p, int weak) {
         if (at == f.count || there == q.count) continue;
         Num c = num_mul(q.term[there].coef, num_inv(f.term[at].coef));
         Poly rest = poly_add(q, poly_mul(poly_const(c), f), 1);
-        int sign = frac_sign(c.re) * inside;
+        int sign = optimum_coefficient(c) * inside;
+        if (!sign) continue;
         if (soft) {
             if (rest.count && optimum_sign_by(o, rest, 0) == sign) return outside * sign;
             continue;
         }
-        if (!rest.count || (rest.count == 1 && !rest.term[0].mono.count && frac_sign(rest.term[0].coef.re) == sign)) return outside * sign;
+        if (!rest.count || (rest.count == 1 && !rest.term[0].mono.count && optimum_coefficient(rest.term[0].coef) == sign)) return outside * sign;
     }
     return 0;
 }
@@ -371211,16 +371217,20 @@ static int optimum_visible(const Optimum *o, Poly p, char *text) {
 /* Scrive r = (a over) / (b under), dove a e b, in part[0] e part[1], sono le
  * parti primitive di sopra e di sotto, e over e under sono monomi a
  * coefficienti interi senza fattori comuni; il denominatore è positivo se se ne
- * sa il segno. */
-static void optimum_reduce(const Optimum *o, Rat r, Poly part[2], Term *over, Term *under) {
-    Poly content[2];
+ * sa il segno. Ritorna 0 se i conti non riescono: un conto che non riesce dà
+ * polinomi senza termini, che qui non si possono leggere. */
+static int optimum_reduce(const Optimum *o, Rat r, Poly part[2], Term *over, Term *under) {
+    Poly content[2], common;
     int sign[2], minus = optimum_sign(o, r.den) < 0;
     part[0] = optimum_primitive(o, r.num, &sign[0], &content[0]);
     part[1] = optimum_primitive(o, r.den, &sign[1], &content[1]);
+    if (failure) return 0;
 
     /* Il fattore comune content[0] / content[1] è un monomio: le potenze
      * positive e il numeratore vanno sopra, il resto sotto. */
-    Term by = poly_mul(content[0], poly_const(num_inv(content[1].term[0].coef))).term[0];
+    common = poly_mul(content[0], poly_const(num_inv(content[1].term[0].coef)));
+    if (failure) return 0;
+    Term by = common.term[0];
     Mono back = mono_pow(&content[1].term[0].mono, frac_int(-1)), all = mono_mul(&by.mono, &back);
     *over = *under = (Term){.coef = num_int(1)};
     for (int f = 0; f < all.count; f++) {
@@ -371231,6 +371241,7 @@ static void optimum_reduce(const Optimum *o, Rat r, Poly part[2], Term *over, Te
     }
     over->coef = num_int((minus ? -1 : 1) * frac_num(by.coef.re));
     under->coef = num_int((minus ? -1 : 1) * frac_den(by.coef.re));
+    return !failure;
 }
 
 /* Scrive r come una frazione sola, con coefficienti interi e il denominatore
@@ -371239,7 +371250,7 @@ static int optimum_fraction(const Optimum *o, Rat r, char *text) {
     char piece[2][ANSWER_BYTES];
     Poly part[2];
     Term over, under;
-    optimum_reduce(o, r, part, &over, &under);
+    if (!optimum_reduce(o, r, part, &over, &under)) return 0;
     part[0] = poly_mul(part[0], poly_term(over));
 
     /* Un denominatore che è un multiplo di un fatto lo lascia visibile. */
@@ -376461,7 +376472,7 @@ static int convergence_product(Asymptotic *a, Poly p, const Poly *extra, int ext
             if (optimum_atom(o, factor.atom, frac_int(1)) || !frac_is_int(factor.exp)) continue;
             if (frac_num(factor.exp) % 2 ? !optimum_need(o, p, 1) : !asymptotic_nonzero(a, letter)) return 0;
         }
-        if (frac_sign(p.term[0].coef.re) < 0) return 0;
+        if (optimum_coefficient(p.term[0].coef) <= 0) return 0;
     } else if (optimum_sign(o, p) <= 0 && !optimum_need(o, p, 1)) return 0;
     return optimum_visible(o, p, piece) && snprintf(text, ANSWER_BYTES, p.count > 1 && *list ? "\\left(%s\\right)%s" : "%s%s", piece, list) < ANSWER_BYTES;
 }
@@ -376472,8 +376483,7 @@ static int convergence_visible(Asymptotic *a, Rat r, const Poly *extra, int extr
     static char part[2][ANSWER_BYTES];
     Poly side[2], quotient[2];
     Term over, under;
-    if (failure || !r.num.count) return 0;
-    optimum_reduce(a->o, r, side, &over, &under);
+    if (failure || !r.num.count || !optimum_reduce(a->o, r, side, &over, &under)) return 0;
     side[0] = poly_mul(side[0], poly_term(over));
     side[1] = poly_mul(side[1], poly_term(under));
     for (int i = 0; i < a->o->facts + a->nonzeros + extras; i++) {
