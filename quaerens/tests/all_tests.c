@@ -295263,6 +295263,12 @@ static int test_method_order_certificates(void) {
 #define BOUND_CLAIM(c) "route proof\nparts 1\nquantities 0\ndescend 0\nclaims 1\nclaim " c "\n"
 #define BOUND_DOWN "route proof\nparts 1\nquantities 0\ndescend 1\nwhole\nsum 2\n1 1 1 h 1 1\n1 1 1 h 0 0\nclaims 1\nclaim 13 30203c2028312b75295e7b6e7d\nby 1\nwhole\nsum 1\n1 1 0\nwhole\nsum 2\n1 1 2 h 0 0 g 0 0\n1 1 1 g 0 0\n"
 #define BOUND_EQUAL "by 1\nequal\nsum 1\n1 1 1 h 0 0\nsum 1\n-1 1 1 h 0 0\nequal\nsum 2\n1 1 1 h 1 0\n2 1 1 g 0 0\nsum 2\n-1 1 1 h 1 0\n-2 1 1 g 0 0\n"
+#define BOUND_HIDDEN(t) "\\forall n \\in \\mathbb{N}\\ (0 = 1 \\land (-1)^{n} < 1" t " \\implies 0 = 1)"
+#define BOUND_PAIR(t) "\\forall a, b \\in \\mathbb{R}\\ " BOUND_INDEX "(a = 1 \\land b = 2" t ")"
+#define BOUND_TWO_ZERO "route fails\nletter 2 1\nletter 0 1\nfails 0 1\n"
+#define BOUND_ROOT(names,t) "\\forall " names "\\ " BOUND_N "(" t ")"
+#define BOUND_SAME_SIDES BOUND_PLAIN "by 0\nequal\nsum 0\nsum 0\n"
+#define BOUND_BACK(zero) "\\forall x \\in \\mathbb{R}^{\\mathbb{N}_{0}}\\ ((\\forall k \\in \\mathbb{N}" zero "\\ (x_{k+1} = x_{k-1})) \\implies \\forall n \\in \\mathbb{N}\\ (n \\le 0))"
 static int test_recursive_bound_certificates(void) {
     static const struct { CkAnswer want; const char *source, *answer, *tail, *why; } cases[]={
         {CK_ACCEPTED,BOUND_GROWTH,"true",BOUND_PLAIN BOUND_EQUAL,"a recursion with an equals sign"},
@@ -295396,8 +295402,32 @@ static int test_recursive_bound_certificates(void) {
         {CK_ACCEPTED,BOUND_INDEX "(x \\ge 5 \\implies 1 \\le 0)","false","route fails\nfails 0 5\n","a refutation of an implication"},
         {CK_UNSUPPORTED,"\\forall a \\in (0, 1)\\ a \\ge \\frac{1}{2} \\implies " BOUND_INDEX "(x \\ge 5)","false",
             "route fails\nletter 1 2\nfails 0 1\n","a refutation with a letter beyond an implication"},
+        /* Ogni lato si legge per intero, qualunque strada si scelga. Un connettivo nascosto
+         * dietro un valore che non si conosce, o in una tesi che non si smentisce, cambia
+         * l'enunciato. */
+        {CK_UNSUPPORTED,BOUND_HIDDEN(" \\lor 0 \\ge (-1)^{n}-5"),"true",BOUND_PLAIN "by 0\nequal\nsum 1\n1 1 1 h 0 0\nsum 1\n-1 1 1 h 0 0\n","an alternative after a side without a known value"},
+        {CK_ACCEPTED,BOUND_HIDDEN(""),"true",BOUND_PLAIN "by 0\nequal\nsum 1\n1 1 1 h 0 0\nsum 1\n-1 1 1 h 0 0\n","a side without a known value"},
+        {CK_UNSUPPORTED,BOUND_PAIR(" \\lor b = b"),"false",BOUND_TWO_ZERO,"an alternative in a goal that is not refuted"},
+        {CK_UNSUPPORTED,BOUND_PAIR(" \\vee b = b"),"false",BOUND_TWO_ZERO,"an alternative written in another way"},
+        {CK_UNSUPPORTED,BOUND_PAIR(" \\iff b = 2 \\land a = 1"),"false",BOUND_TWO_ZERO,"an equivalence in a goal that is not refuted"},
+        {CK_UNSUPPORTED,BOUND_PAIR(" \\Rightarrow b = 2"),"false",BOUND_TWO_ZERO,"an implication in a goal that is not refuted"},
+        {CK_UNSUPPORTED,BOUND_PAIR(" = 2 \\lor b = b"),"false",BOUND_TWO_ZERO,"an alternative at the end of a chain"},
+        {CK_ACCEPTED,BOUND_PAIR(""),"false",BOUND_TWO_ZERO,"a refutation of one goal of two"},
+        /* (v^{k})^{x} = v^{kx} con x che può essere una frazione: solo se v non è negativo, o
+         * se k e ogni coefficiente di kx sono pari. */
+        {CK_REJECTED,BOUND_ROOT("x \\in \\mathbb{R}","(x^{2})^{\\frac{n}{2}} = x^{n}"),"true",BOUND_SAME_SIDES,"a root of the square of any number"},
+        {CK_REJECTED,BOUND_ROOT("x \\in \\mathbb{R}","(x^{3})^{\\frac{2n}{3}} = x^{2n}"),"true",BOUND_SAME_SIDES,"a root of the cube of any number"},
+        {CK_REJECTED,BOUND_ROOT("x, y \\in \\mathbb{R}","(x^{4}y^{2})^{\\frac{n}{2}} = x^{2n}y^{n}"),"true",BOUND_SAME_SIDES,"a root of a product with a square"},
+        {CK_ACCEPTED,BOUND_ROOT("x \\in \\mathbb{R}_{\\ge 0}","(x^{2})^{\\frac{n}{2}} = x^{n}"),"true",BOUND_SAME_SIDES,"a root of the square of a number that is not negative"},
+        {CK_ACCEPTED,BOUND_ROOT("x \\in \\mathbb{R}","(x^{4})^{\\frac{n}{2}} = x^{2n}"),"true",BOUND_SAME_SIDES,"a root that leaves an even power"},
+        {CK_ACCEPTED,BOUND_ROOT("x \\in \\mathbb{R}","(x^{3})^{n} = x^{3n}"),"true",BOUND_SAME_SIDES,"an integer power of a cube"},
+        /* La ricorrenza da k = 0 nomina x_{-1}, che non ha valore: l'ipotesi è falsa, e i
+         * numeri che la soddisfano da k = 1 in poi non smentiscono niente. */
+        {CK_REJECTED,BOUND_BACK("_{0}"),"false","route fails\ngrows 1 6 1\nfails 0 1\n","a recursion whose first case names a term that does not exist"},
+        {CK_ACCEPTED,BOUND_BACK(""),"false","route fails\ngrows 2 6 1 6 1\nfails 0 1\n","a recursion that starts where its terms exist"},
     };
     static char cert[4096],changed[4096];
+    int failed=0;
     for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
         const char *at=cert,*why=NULL;
         CkExpected expected={cases[i].source,cases[i].answer},other={cases[i].source,"0"};
@@ -295405,7 +295435,8 @@ static int test_recursive_bound_certificates(void) {
         CkAnswer got=ck_check_request(&at,&why,0,&expected);
         if (got!=cases[i].want) {
             fprintf(stderr,"bound certificate %zu (%s): answer %d, %s\n",i,cases[i].why,(int)got,why?why:"");
-            return 1;
+            failed=1;
+            continue;
         }
         if (cases[i].want!=CK_ACCEPTED) continue;
         at=cert;
@@ -295464,7 +295495,7 @@ static int test_recursive_bound_certificates(void) {
             return 1;
         }
     }
-    return 0;
+    return failed;
 }
 #undef BOUND_E
 #undef BOUND_N
@@ -295489,6 +295520,12 @@ static int test_recursive_bound_certificates(void) {
 #undef BOUND_CLAIM
 #undef BOUND_DOWN
 #undef BOUND_EQUAL
+#undef BOUND_HIDDEN
+#undef BOUND_PAIR
+#undef BOUND_TWO_ZERO
+#undef BOUND_ROOT
+#undef BOUND_SAME_SIDES
+#undef BOUND_BACK
 /* 25.767. La stabilità lineare (capitolo 455). Il certificato dice solo la strada:
  * il verificatore rifà il conteggio degli zeri e i segni sul bordo. Si prova a farsi
  * accettare un metodo instabile, un polo nella regione o sul bordo, un disuguaglianza

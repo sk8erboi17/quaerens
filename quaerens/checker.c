@@ -209342,7 +209342,7 @@ done:
  *
  * LA TABELLA. Dalla lettura restano due elenchi, le lettere (told) e i confronti
  * (bound), che insieme dicono: per ogni valore delle lettere, se valgono tutte le
- * condizioni valgono tutte le tesi. È l'enunciato scritto per quattro ragioni; un
+ * condizioni valgono tutte le tesi. È l'enunciato scritto per cinque ragioni; un
  * testo in cui una manca non si sa controllare.
  *
  *   1. Un quantificatore vale per quello che lo segue subito (INSTRUCTION.md, 4.2):
@@ -209360,6 +209360,11 @@ done:
  *      altrove, non la dichiara di nuovo e, se è una successione x, non chiama
  *      x_{1} un'altra lettera. Un indice non è tra le lettere: sta nei confronti
  *      scritti nella sua portata, e gli altri non lo conoscono.
+ *   5. Un'espressione finisce alla prima parola che non è sua, e prima di ogni conto
+ *      i due lati di ogni confronto si leggono fino in fondo (ck_nu_rb_legible),
+ *      anche quelli che la strada scelta non usa o che seguono un lato senza valore
+ *      noto. Un connettivo che il capitolo non conosce, come \lor, non può quindi
+ *      restare nascosto dentro un lato.
  *
  * Una lettera senza condizioni si può allora portare davanti a tutto: \mathbb{R} e
  * le successioni non sono vuoti, e il resto del testo non la nomina.
@@ -209395,6 +209400,20 @@ done:
  * in N+1 si riscrive in N: p^{N+1} = p\,p^{N}, e così per le somme, che
  * cominciano non dopo base. Ogni divisore deve essere un prodotto di quantità
  * note positive o negative in quel posto.
+ *
+ * LE POTENZE. Con l'esponente x che cambia con n, una potenza si divide nei fattori
+ * della base: (v^{k}w)^{x} = v^{kx}w^{x}. Se x può essere una frazione la regola non
+ * vale sempre: (v^{2})^{n/2} è |v|^{n}, che per v = -1 e n = 1 non è v^{n}. Un
+ * fattore v^{k} esce quindi dalla potenza in tre casi:
+ *
+ *   a. v non è mai negativo: è la regola delle potenze reali, e con v = 0 i due lati
+ *      sono 0^{x} e 0^{kx}, che valgono insieme 0, o insieme 1 se x = 0;
+ *   b. x è intero per ogni n;
+ *   c. k è pari e kx è un intero pari per ogni n: v^{k} = |v|^{k}, dunque i due lati
+ *      sono |v|^{kx}, che è v^{kx}.
+ *
+ * Che un esponente sia intero, o pari, si legge dai coefficienti: x è una somma di
+ * multipli di 1, di N e di potenze m^{N} con m intero, che sono interi.
  *
  * Una condizione sull'indice, m(n), vale solo per l'n della tesi. "descend 1"
  * prova che da m(N+1) segue m(N): allora m vale anche negli indici prima, e così
@@ -209665,6 +209684,19 @@ static CkRat ck_nu_rb_tower(CkNuBounds *q,CkPoly key,CkRat x) {
     }
     return r;
 }
+/* Vero se l'indeterminata v non è mai negativa. */
+static int ck_nu_rb_never(const CkNuBounds *q,int v) {
+    const CkNuSymbol *a=q->symbol+v;
+    CkNum c;
+    if (a->kind=='r' || a->kind=='x') return q->told[a->name].sign;
+    return strchr("nea",a->kind) || (a->kind=='p' && ck_rat_number(a->key,&c) && ck_num_sign(c)>0);
+}
+/* Vero se ogni coefficiente dell'esponente x è un multiplo intero di unit. */
+static int ck_nu_rb_multiple(CkRat x,int unit) {
+    int ok=ck_poly_is_constant(x.den),k;
+    for (int i=0;i<x.num.count && ok;i++) ok=ck_nu_rb_whole(x.num.term[i].coef,CK_MAX_EXPONENT,&k) && k%unit==0;
+    return ok;
+}
 /* p^{x} con l'esponente che cambia: (abc)^{x} = a^{x} b^{x} c^{x}. I numeri si
  * dividono in primi, poi vengono le quantità che dividono p, poi il resto. */
 static CkRat ck_nu_rb_spread(CkNuBounds *q,CkPoly p,CkRat x) {
@@ -209684,8 +209716,11 @@ static CkRat ck_nu_rb_spread(CkNuBounds *q,CkPoly p,CkRat x) {
     for (int v=0;v<CK_MAX_VARS && !q->now.lost;v++) {
         int k=ck_nu_rb_least(p,v);
         if (!k) continue;
+        CkRat up=ck_nu_rb_times(q,x,ck_rat_int(k));
+        /* I tre casi in cui v^{k} esce dalla potenza: a, b, c. */
+        if (!ck_nu_rb_never(q,v) && !ck_nu_rb_multiple(x,1) && (k&1 || !ck_nu_rb_multiple(up,2))) return ck_nu_rb_lost(q);
         p=ck_nu_rb_lower(p,v,k);
-        r=ck_nu_rb_times(q,r,ck_nu_rb_tower(q,ck_poly_variable(v),ck_nu_rb_times(q,x,ck_rat_int(k))));
+        r=ck_nu_rb_times(q,r,ck_nu_rb_tower(q,ck_poly_variable(v),up));
     }
     /* Resta 1, oppure una somma. (-1)^{N} non è una quantità del capitolo. */
     if (ck_poly_is_constant(p)) return ck_num_sign(p.term[0].coef)>0?r:ck_nu_rb_lost(q);
@@ -209706,13 +209741,6 @@ static CkRat ck_nu_rb_power(CkNuBounds *q,CkRat b,CkRat x) {
     CkRat r=ck_nu_rb_spread(q,ck_poly_mul(b.num,ck_poly_number(ck_num_inv(parts.front))),x);
     for (int i=0;i<parts.count && !q->now.lost;i++) r=ck_nu_rb_over(q,r,ck_nu_rb_spread(q,parts.p[i],ck_nu_rb_times(q,x,ck_rat_int(parts.power[i]))));
     return r;
-}
-/* Vero se l'indeterminata v non è mai negativa. */
-static int ck_nu_rb_never(const CkNuBounds *q,int v) {
-    const CkNuSymbol *a=q->symbol+v;
-    CkNum c;
-    if (a->kind=='r' || a->kind=='x') return q->told[a->name].sign;
-    return strchr("nea",a->kind) || (a->kind=='p' && ck_rat_number(a->key,&c) && ck_num_sign(c)>0);
 }
 /* |p|: |abc| = |a||b||c|, sul numero davanti, le quantità che dividono p e il
  * resto, preso con il primo coefficiente positivo. */
@@ -209932,13 +209960,18 @@ static CkRat ck_nu_rb_value(CkNuBounds *q,const char *from,const char *to,const 
     q->now=before;
     return v;
 }
-/* right - left per il confronto r con la lettera legata a index (fixed) o N+index. */
+/* right - left per il confronto r con la lettera legata a index (fixed) o N+index. Il
+ * secondo lato si legge anche se il primo non ha un valore noto: è dell'enunciato. */
 static CkRat ck_nu_rb_difference(CkNuBounds *q,int r,int fixed,int index,int *ok) {
     const CkNuCompare *e=q->bound+r;
     CkNuBinder frame={e->letter,fixed,index,NULL};
     CkRat v[2]={ck_rat_int(0),ck_rat_int(0)};
     *ok=1;
-    for (int i=0;i<2 && *ok;i++) if (e->side[i]) v[i]=ck_nu_rb_value(q,e->side[i],e->end[i],e->letter?&frame:NULL,0,ok);
+    for (int i=0;i<2;i++) if (e->side[i]) {
+        int known;
+        v[i]=ck_nu_rb_value(q,e->side[i],e->end[i],e->letter?&frame:NULL,0,&known);
+        *ok&=known;
+    }
     return *ok?ck_nu_rb_plus(q,v[1],v[0],1):v[0];
 }
 /* Lo stesso nel posto s, calcolato una volta sola per posto. */
@@ -210084,16 +210117,26 @@ static int ck_nu_rb_induct(CkNuBounds *q,int first,int last) {
 
 /* L'enunciato. */
 
-/* Dove finisce un'espressione: al primo segno di confronto, connettivo o virgola
- * fuori dalle parentesi, o alla parentesi che la chiude. */
+/* Vero se p comincia con una parola che può stare in un'espressione. L'elenco è delle
+ * parole ammesse, non di quelle vietate: una parola che manca ferma la lettura, e
+ * l'enunciato non si sa controllare. */
+static int ck_nu_rb_inner(const char *p) {
+    static const char *const word[]={"\\frac","\\cdot","\\sum","\\prod","\\quad","\\qquad","\\displaystyle","\\textstyle","\\limits"};
+    for (size_t i=0;i<sizeof word/sizeof *word;i++) if (ck_la_command_at(p,word[i])) return 1;
+    for (size_t i=0;i<sizeof ck_nu_greek/sizeof *ck_nu_greek;i++) if (ck_la_command_at(p,ck_nu_greek[i])) return 1;
+    return 0;
+}
+/* Dove finisce un'espressione: fuori dalle parentesi, a un segno di confronto, a una
+ * virgola o alla prima parola che non è sua; oppure alla parentesi che la chiude. */
 static const char *ck_nu_rb_stop(const char *p) {
-    static const char *const word[]={"\\le","\\leq","\\ge","\\geq","\\land","\\implies","\\in"};
     for (int depth=0;*p;) {
         if (strchr("{([",*p)) depth++;
         else if (strchr("})]",*p)) { if (!depth--) return p; }
         else if (!depth && strchr("<>=,",*p)) return p;
-        for (size_t i=0;i<sizeof word/sizeof *word && !depth;i++) if (ck_la_command_at(p,word[i])) return p;
-        if (*p++=='\\') { if (isalpha((unsigned char)*p)) while (isalpha((unsigned char)*p)) p++; else if (*p) p++; }
+        if (*p++!='\\') continue;
+        if (!isalpha((unsigned char)*p)) p+=*p!=0;
+        else if (!depth && !ck_nu_rb_inner(p-1)) return p-1;
+        else while (isalpha((unsigned char)*p)) p++;
     }
     return p;
 }
@@ -210143,16 +210186,20 @@ static int ck_nu_rb_alone(const CkNuBounds *q,const char *from,const char *to,in
         int braces=ck_la_take(&s,"{");
         if ((braces?ck_nu_ef_name(&s):ck_nu_letter(&s))!=letter || (after && (!ck_la_take(&s,"+") || !ck_nu_integer(&s,&one) || one!=after)) || (braces && !ck_la_take(&s,"}"))) return -1;
     }
+    /* to può stare prima degli spazi che seguono il nome, come in \forall x \in ... */
+    CkLaSource rest=s;
+    rest.at=to;
     ck_la_space(&s);
-    return i>=0 && s.at==to && q->told[i].kind==(letter?'s':'r')?i:-1;
+    ck_la_space(&rest);
+    return i>=0 && s.at==rest.at && q->told[i].kind==(letter?'s':'r')?i:-1;
 }
 static int ck_nu_rb_add(CkNuBounds *q,const char *left,const char *left_end,const char *right,const char *right_end,int op,int kind,int letter,int start) {
     if (q->bounds==CK_NU_RB_BOUNDS) return 0;
     q->bound[q->bounds++]=(CkNuCompare){{left,right},{left_end,right_end},op,kind,letter,start};
     q->goals+=kind=='g';
-    /* 0 \le x: x non è mai negativo. */
-    int digits=left && op!='=' && (kind=='c' || kind=='k');
-    for (const char *p=left;p<left_end && digits;p++) digits=isdigit((unsigned char)*p) || isspace((unsigned char)*p);
+    /* 0 \le x: x non è mai negativo. Lo zero di \mathbb{R}_{\ge 0} non ha testo. */
+    int digits=op!='=' && (kind=='c' || kind=='k');
+    for (const char *p=left;p!=left_end && digits;p++) digits=isdigit((unsigned char)*p) || isspace((unsigned char)*p);
     int i=digits?ck_nu_rb_alone(q,right,right_end,kind=='k'?letter:0,0):-1;
     if (i>=0 && (kind=='c' || start<=q->told[i].start)) q->told[i].sign=1;
     return 1;
@@ -210312,9 +210359,10 @@ static int ck_nu_rb_forever(CkNuBounds *q,int r) {
     if (name>=0) {
         /* x_{k+1} per k+1 \ge limit è per definizione l'altro lato, che deve
          * essere un'espressione definita nei termini fino a k: anche quelli delle
-         * altre successioni, qualunque siano. */
-        int defined[CK_NU_RB_NAMES];
-        CkNuBinder frame={e->letter,0,0,NULL};
+         * altre successioni, qualunque siano. Il primo di questi k è limit-1, che può
+         * venire prima di base: k = N+from, con N \ge base. */
+        int defined[CK_NU_RB_NAMES],from=q->limit-1-q->base;
+        CkNuBinder frame={e->letter,0,from,NULL};
         if (e->start>=q->limit) return 0;
         for (int k=e->start;k+1<q->limit;k++) if (ck_nu_rb_truth(q,r,k)!=1) return 0;
         memcpy(defined,q->defined,sizeof defined);
@@ -210322,7 +210370,7 @@ static int ck_nu_rb_forever(CkNuBounds *q,int r) {
         q->symbols=0;
         (void)ck_nu_rb_value(q,e->side[side],e->end[side],&frame,0,&ok);
         memcpy(q->defined,defined,sizeof defined);
-        for (int v=0;v<q->symbols && ok;v++) ok=q->symbol[v].kind!='x' || q->symbol[v].at<1;
+        for (int v=0;v<q->symbols && ok;v++) ok=q->symbol[v].kind!='x' || q->symbol[v].at<=from;
         return ok;
     }
     /* Con i numeri finché un termine scritto può entrarci; poi l'indice è
@@ -210383,13 +210431,9 @@ static int ck_nu_rb_claim(CkNuBounds *q,const char *text) {
     return ck_nu_rb_add(q,text,to,s.at,s.at+strlen(s.at),op,'q',q->index,q->base);
 }
 static int ck_nu_rb_proved(CkNuBounds *q,char **claim) {
-    int count,ok=1;
+    int count;
     if (!ck_word("parts") || !ck_tr_int(&q->parts,1,60) || !ck_tr_line() || !ck_word("quantities") || !ck_tr_int(&count,0,CK_NU_RB_TEXTS) || !ck_tr_line()) return 0;
     for (;q->texts<count;q->texts++) if (!(q->text[q->texts]=ck_ls_named_text(q->now.scan.work,"quantity",0))) return 0;
-    q->mark=ck_used;
-    /* Ogni confronto dell'enunciato deve essere della notazione, anche se la
-     * dimostrazione non lo usa. */
-    for (int r=0;r<q->settled;r++) { ck_nu_rb_move(q,0,0,0,0);(void)ck_nu_rb_compare(q,r,0,&ok);if (ck_status!=CK_ACCEPTED) return 0; }
     if (!ck_word("descend") || !ck_tr_int(&q->falls,0,1) || !ck_tr_line() || (q->falls && !q->gated)) return 0;
     if (q->falls) {
         ck_nu_rb_move(q,0,1,1,0);
@@ -210400,6 +210444,17 @@ static int ck_nu_rb_proved(CkNuBounds *q,char **claim) {
         if (!(claim[q->known]=ck_ls_named_text(q->now.scan.work,"claim",0)) || !ck_nu_rb_claim(q,claim[q->known]) || !ck_nu_rb_induct(q,q->bounds-1,q->bounds)) return 0;
     }
     return ck_nu_rb_induct(q,0,q->settled);
+}
+/* Legge fino in fondo i due lati di ogni confronto dell'enunciato, prima di sapere quali
+ * servono. Dei valori trovati non resta niente: valgono per un posto qualunque. */
+static int ck_nu_rb_legible(CkNuBounds *q) {
+    q->parts=1;q->mark=ck_used;
+    ck_nu_rb_move(q,0,0,0,0);
+    for (int r=0,ok;r<q->settled && ck_status==CK_ACCEPTED;r++) {
+        (void)ck_nu_rb_difference(q,r,0,0,&ok);
+        ck_nu_rb_move(q,0,0,0,0);
+    }
+    return ck_status==CK_ACCEPTED;
 }
 static CkAnswer ck_recursive_bound(const char **text,const char **why,long long steps,const CkExpected *expected) {
     ck_begin(*text,steps);
@@ -210428,6 +210483,7 @@ static CkAnswer ck_recursive_bound(const char **text,const char **why,long long 
     ck_la_space(&q->now.scan);
     if (!read || *q->now.scan.at || !q->goals || !q->index) { ck_unsupported("the statement is outside the notation of the recursive bounds");goto done; }
     q->settled=q->last=q->bounds;
+    if (!ck_nu_rb_legible(q)) goto done;
     if (!(route=='p'?ck_nu_rb_proved(q,claim):ck_nu_rb_refuted(q))) ck_reject(route=='p'?"a step of the induction is not justified":"the numbers do not refute the statement");
     else if (!ck_word("end") || !ck_tr_line()) ck_reject("the certificate of the bound is malformed");
 done:
