@@ -278736,7 +278736,7 @@ static int test_physical_quantities(void) {
     FILE *out = tmpfile(), *stream = tmpfile();
     int items = 0, certificates = 0;
     char line[1024];
-    int ok = out && stream && !phy_run(data, 1, out, stream);
+    int ok = out && stream && !phy_run(data, 1, out, stream, NULL);
     if (ok) {
         rewind(out);
         while (fgets(line, sizeof line, out)) items++;
@@ -278953,7 +278953,7 @@ static int test_physical_systems(void) {
     char line[1 << 16];
     int run = out && stream;
     if (run) {
-        phy_run(data, 1, out, stream);
+        phy_run(data, 1, out, stream, NULL);
         rewind(out);
         while (fgets(line, sizeof line, out)) items += strchr(line, '\n') != NULL;
         rewind(stream);
@@ -278963,8 +278963,58 @@ static int test_physical_systems(void) {
     if (stream) fclose(stream);
     free(data);
     printf("  %d physical systems, %d solved, %d as expected\n", count, solved, correct);
-    return !check_result(run && failures == before && count == 195 && correct == count && items == count && certificates == solved,
+    return !check_result(run && failures == before && count == 312 && correct == count && items == count && certificates == solved,
                          "physical systems from their components: verdicts, certificates, altered certificates and equivalent descriptions");
+}
+
+/* Il documento con i passaggi di un sistema fisico (capitolo P13a di
+ * main.c). Le voci del blocco physical_system_document si scrivono nel
+ * documento di --proofs come lo scrive il programma, e il test rilegge il
+ * .tex: ogni voce risolta ha le sue parti (componenti, dati, modello,
+ * equazioni con la loro provenienza, derivazione, valori iniziali, risposta,
+ * garanzia), la voce rifiutata dice perché, l'accento di una derivata sta
+ * sulla grandezza (c.\dot{v}, non \dot{c.v}) e le stesse voci danno lo
+ * stesso file, byte per byte. Un .tex non si compila: il test non dipende
+ * dal compilatore LaTeX. */
+static int test_physical_document(void) {
+    engine_init();
+    char *data = read_domain_file("physical_system_document");
+    if (!data) return 1;
+    const char *folder = getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp";
+    char name[1024], *tex[2] = {NULL, NULL};
+    int written = 1, before = failures;
+    snprintf(name, sizeof name, "%s/mathresearcher_test_physical_document.tex", folder);
+
+    /* Due volte lo stesso documento, nello stesso file: il secondo deve
+     * essere identico al primo. */
+    for (int round = 0; round < 2 && written; round++) {
+        Document document;
+        FILE *out = tmpfile();
+        if (!out || document_open(&document, name)) { written = 0; if (out) fclose(out); break; }
+        document_section(&document, "physical_system_document");
+        phy_run(data, 1, out, NULL, &document);
+        fclose(out);
+        written = document_close(&document) == NULL && (tex[round] = read_file(name)) != NULL;
+    }
+    check(written, "the document of the physical systems is written twice without problems");
+    if (written) {
+        const char *t = tex[0];
+        check(!strcmp(tex[0], tex[1]), "the same items give the same document, byte for byte");
+        check(count(t, "\\textbf{Components.}") == 6, "every item lists its components");
+        check(count(t, "\\textbf{Derivation.}") >= 5 && count(t, "\\textbf{Initial values.}") >= 5,
+              "every solved item derives its states and gives their initial values");
+        check(count(t, "\\textbf{Guarantee.} Level 3 of 6, a symbolic solution proved.") == 5, "every solved item states its guarantee");
+        check(count(t, "\\textbf{Guarantee.} Level 1 of 6") == 1, "the refused item states that nothing is proved");
+        check(strstr(t, "contradicts the model or the other conditions") != NULL, "the refused item says why");
+        check(count(t, "\\textbf{A simpler model.}") >= 1, "a simpler model with the same answer is shown");
+        check(strstr(t, "(Fritzson 5.5.1)") && strstr(t, "[HRW"), "connections and laws cite their source");
+        check(!strstr(t, "\\dot{c.") && strstr(t, "c.\\dot{v}"), "the accent of a derivative stands on the quantity, not on its path");
+    }
+    free(tex[0]);
+    free(tex[1]);
+    free(data);
+    remove(name);
+    return !check_result(failures == before, "the document of physical systems: its parts, its accents and the same bytes every time");
 }
 #endif
 
@@ -295716,7 +295766,7 @@ static int test_physical_system_certificates(void) {
         free(answer);
     }
     free(data);
-    check(cases == 306 && counted[0] == 45 && counted[1] == 217 && counted[2] == 44, "every hand-written physical-system certificate was read");
+    check(cases == 461 && counted[0] == 88 && counted[1] == 316 && counted[2] == 57, "every hand-written physical-system certificate was read");
     return failures != before;
 }
 #endif
@@ -296069,6 +296119,7 @@ static const Test tests[] = {
 #endif
     {"physics/test_physical_quantities", WITH_ENGINE, IN_ENGINE(test_physical_quantities)},
     {"physics/test_physical_systems", WITH_ENGINE, IN_ENGINE(test_physical_systems)},
+    {"physics/test_physical_document", WITH_ENGINE, IN_ENGINE(test_physical_document)},
     {"checker/test_physical_certificates", CHECKER_ONLY, IN_CHECKER(test_physical_certificates)},
     {"checker/test_physical_system_certificates", CHECKER_ONLY, IN_CHECKER(test_physical_system_certificates)},
     {"checker/test_principal_identity_certificates", CHECKER_ONLY, IN_CHECKER(test_principal_identity_certificates)},
