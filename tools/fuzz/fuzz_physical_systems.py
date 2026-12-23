@@ -3263,6 +3263,8 @@ def check_claims(truth, outcome):
 # 11. SCRITTURA DI UN SISTEMA
 # ======================================================================================================================
 
+# Una frazione di due numeri all'inizio di un testo, come la scrive number(): dopo un numero è il caso della regola 9k.
+NUMBER_FRACTION = re.compile(r'\\frac\{\d+\}\{\d+\}')
 UNIT_CHOICES = r'''V|mV|kV|\mu V|W/A|J/C|A \cdot \Omega
 A|mA|\mu A|kA|C/s|V/\Omega
 \Omega|k\Omega|m\Omega|M\Omega|V/A|W/A^2
@@ -3396,7 +3398,10 @@ class Writer:
         if kind == '*':
             left, right = self.show(node[1], 1), self.show(node[2], 1)
             glue = self.pick(r' \cdot ', r'\,', ' ', r' \times ')
-            if right[0].isdigit() or '(' in right[:6] or right[0] == '.':
+            # Un numero accanto a un altro numero, o a una frazione di due numeri, non è un prodotto (regola 9k di main.c):
+            # 1\,000 si legge mille e 3\frac{1}{2} tre e mezzo, e il programma rifiuta la scrittura perché ha due letture.
+            # Il segno si sceglie lo stesso, così lo stesso seme dà ancora gli stessi sistemi.
+            if right[0].isdigit() or '(' in right[:6] or right[0] == '.' or (left[-1].isdigit() and NUMBER_FRACTION.match(right)):
                 glue = r' \cdot '
             return left + glue + right, 1
         if kind == '/':

@@ -284516,7 +284516,7 @@ static int test_physical_systems(void) {
     if (stream) fclose(stream);
     free(data);
     printf("  %d physical systems, %d solved, %d as expected\n", count, solved, correct);
-    return !check_result(run && failures == before && count == 312 && correct == count && items == count && certificates == solved,
+    return !check_result(run && failures == before && count == 479 && correct == count && items == count && certificates == solved,
                          "physical systems from their components: verdicts, certificates, altered certificates and equivalent descriptions");
 }
 
@@ -284525,10 +284525,13 @@ static int test_physical_systems(void) {
  * documento di --proofs come lo scrive il programma, e il test rilegge il
  * .tex: ogni voce risolta ha le sue parti (componenti, dati, modello,
  * equazioni con la loro provenienza, derivazione, valori iniziali, risposta,
- * garanzia), la voce rifiutata dice perché, l'accento di una derivata sta
- * sulla grandezza (c.\dot{v}, non \dot{c.v}) e le stesse voci danno lo
- * stesso file, byte per byte. Un .tex non si compila: il test non dipende
- * dal compilatore LaTeX. */
+ * garanzia), la voce rifiutata dice perché, la voce con una tolleranza dà i
+ * limiti della differenza e il livello 4, quelle con un evento mostrano le
+ * loro due fasi, le condizioni di salto all'evento e la grandezza che non
+ * deve saltare perché una legge ha la sua derivata in un prodotto, l'accento
+ * di una derivata sta sulla grandezza (c.\dot{v}, non \dot{c.v}) e le
+ * stesse voci danno lo stesso file, byte per byte. Un .tex non si compila:
+ * il test non dipende dal compilatore LaTeX. */
 static int test_physical_document(void) {
     engine_init();
     char *data = read_domain_file("physical_system_document");
@@ -284553,13 +284556,23 @@ static int test_physical_document(void) {
     if (written) {
         const char *t = tex[0];
         check(!strcmp(tex[0], tex[1]), "the same items give the same document, byte for byte");
-        check(count(t, "\\textbf{Components.}") == 6, "every item lists its components");
+        check(count(t, "\\textbf{Components.}") == 9, "every item lists its components");
         check(count(t, "\\textbf{Derivation.}") >= 5 && count(t, "\\textbf{Initial values.}") >= 5,
               "every solved item derives its states and gives their initial values");
         check(count(t, "\\textbf{Guarantee.} Level 3 of 6, a symbolic solution proved.") == 5, "every solved item states its guarantee");
         check(count(t, "\\textbf{Guarantee.} Level 1 of 6") == 1, "the refused item states that nothing is proved");
         check(strstr(t, "contradicts the model or the other conditions") != NULL, "the refused item says why");
         check(count(t, "\\textbf{A simpler model.}") >= 1, "a simpler model with the same answer is shown");
+        check(count(t, "\\textbf{Tolerance.}") == 1 && count(t, "\\textbf{Bounds.}") == 1 &&
+              count(t, "\\textbf{Guarantee.} Level 4 of 6") == 1,
+              "the item with a tolerance states it, bounds the difference of the simpler model and has level 4");
+        check(count(t, "\\textbf{Events.}") == 2 && count(t, "\\textbf{Phase ") == 4 &&
+              count(t, "\\textbf{At $t = 2\\,\\mathrm{s}$.}") == 1 && count(t, "\\textbf{At $t = 1\\,\\mathrm{s}$.}") == 1 &&
+              strstr(t, "\\right] = 0$ from (") != NULL &&
+              count(t, "\\textbf{Guarantee.} Level 3 of 6, a symbolic solution proved, phase by phase.") == 2,
+              "the items with an event show their two phases, the jump conditions at the event and their guarantee");
+        check(count(t, "These quantities must not jump either") == 1 && strstr(t, "$d.x$ (") != NULL,
+              "the position of the heating damper must not jump, and the document says so");
         check(strstr(t, "(Fritzson 5.5.1)") && strstr(t, "[HRW"), "connections and laws cite their source");
         check(!strstr(t, "\\dot{c.") && strstr(t, "c.\\dot{v}"), "the accent of a derivative stands on the quantity, not on its path");
     }
@@ -301568,7 +301581,7 @@ static int test_physical_system_certificates(void) {
         free(answer);
     }
     free(data);
-    check(cases == 461 && counted[0] == 88 && counted[1] == 316 && counted[2] == 57, "every hand-written physical-system certificate was read");
+    check(cases == 529 && counted[0] == 102 && counted[1] == 363 && counted[2] == 64, "every hand-written physical-system certificate was read");
     return failures != before;
 }
 #endif
