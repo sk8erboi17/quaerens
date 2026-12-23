@@ -209182,6 +209182,30 @@ done:
  * successioni reali, ipotesi su di loro (anche per ogni indice) e una o più tesi
  * T(n) per ogni indice n da base in poi: 0 per \mathbb{N}_{0}, 1 per \mathbb{N}.
  *
+ * LA TABELLA. Dalla lettura restano due elenchi, le lettere (told) e i confronti
+ * (bound), che insieme dicono: per ogni valore delle lettere, se valgono tutte le
+ * condizioni valgono tutte le tesi. È l'enunciato scritto per quattro ragioni; un
+ * testo in cui una manca non si sa controllare.
+ *
+ *   1. Un quantificatore vale per quello che lo segue subito (INSTRUCTION.md, 4.2):
+ *      in \forall n\ A(n) \implies B la premessa è tutto \forall n\ A(n), e B non
+ *      è nella portata di n. Dopo il corpo di un \forall non può quindi venire un
+ *      connettivo, se non dopo la parentesi che chiude il gruppo.
+ *   2. Ogni confronto porta scritto che cos'è, condizione o tesi, e l'indice per
+ *      cui vale. Si provano tutti quelli segnati come tesi, ovunque siano.
+ *   3. Ogni condizione vale per ogni tesi. Una condizione, che sia una premessa o
+ *      l'insieme di una lettera, riguarda la formula che la segue: un gruppo che
+ *      ne contiene non può quindi avere accanto un'altra tesi. Altrimenti in
+ *      (A) \land (\forall a \in (1, 0)\ (B)) l'insieme vuoto proverebbe anche A.
+ *   4. Un nome indica una cosa sola in tutto il testo. La portata di una lettera va
+ *      dalla fine della dichiarazione alla fine del gruppo: il testo non la nomina
+ *      altrove, non la dichiara di nuovo e, se è una successione x, non chiama
+ *      x_{1} un'altra lettera. Un indice non è tra le lettere: sta nei confronti
+ *      scritti nella sua portata, e gli altri non lo conoscono.
+ *
+ * Una lettera senza condizioni si può allora portare davanti a tutto: \mathbb{R} e
+ * le successioni non sono vuoti, e il resto del testo non la nomina.
+ *
  * answer true, route proof. Teorema certificato: dove le ipotesi valgono e le
  * espressioni sono definite, ogni tesi vale per ogni n. Si dimostra per
  * induzione. Un gruppo di confronti (un'affermazione intermedia, o tutte le tesi
@@ -209198,7 +209222,7 @@ done:
  * fattori sono qualunque. I fattori, ognuno con la sua ragione:
  *
  *   h r s   l'ipotesi r letta nel posto s;     c i s   l'affermazione i, già provata;
- *   g j s   il confronto j del gruppo in N+s, s < D, l'ipotesi induttiva;
+ *   g j s   la tesi j del gruppo in N+s, s < D, l'ipotesi induttiva;
  *   n       N - base \ge 0;
  *   x i d   e^{x} \ge \sum_{k \le d} x^{k}/k! con d dispari: il resto di Taylor è
  *           e^{\xi} x^{d+1}/(d+1)! \ge 0;
@@ -209233,9 +209257,9 @@ enum { CK_NU_RB_NAMES=16, CK_NU_RB_BOUNDS=48, CK_NU_RB_CLAIMS=16, CK_NU_RB_TEXTS
  * ipotesi dicono, scritto come 0 \le x, che non è mai negativo. */
 typedef struct { int name, kind, start, sign; const char *from, *to; } CkNuTold;
 /* Un confronto right - left \ge 0 ('g'), > 0 ('>') o = 0 ('='), con i lati nel
- * testo tra due estremi; un lato senza testo vale zero. kind: 'c' una condizione,
- * 'm' una condizione sull'indice della tesi, 'k' un'ipotesi per ogni letter da
- * start in poi, 'g' una tesi, 'q' un'affermazione intermedia. */
+ * testo tra due estremi; un lato senza testo vale zero. kind dice che cos'è: una
+ * condizione, 'c' senza indice, 'm' sull'indice della tesi, 'k' per ogni letter da
+ * start in poi; una tesi, 'g'; un'affermazione intermedia, 'q'. */
 typedef struct { const char *side[2], *end[2]; int op, kind, letter, start; } CkNuCompare;
 /* Una quantità del posto, che nei polinomi è un'indeterminata:
  *   'n' N;   'r' la lettera name;   'x' il termine N+at, o at se fixed, di name;
@@ -209258,10 +209282,11 @@ typedef struct { CkLaSource scan; const CkNuBinder *frame; int bars, low, inside
  * dipende dal posto (symbol, value) si dimentica quando si cambia posto. */
 typedef struct {
     CkNuReading now;
+    const char *statement; /* L'inizio dell'enunciato. */
     CkNuTold told[CK_NU_RB_NAMES]; int names;
-    /* I confronti: prima i settled dell'enunciato, con le tesi per ultime, poi le
-     * affermazioni. gated: c'è una condizione sull'indice; falls: vale anche
-     * negli indici prima. */
+    /* I confronti: i settled dell'enunciato come sono scritti, e tra loro goals
+     * tesi; poi le affermazioni. gated: c'è una condizione sull'indice; falls: vale
+     * anche negli indici prima. */
     CkNuCompare bound[CK_NU_RB_BOUNDS]; int bounds, goals, settled, gated, falls;
     char *text[CK_NU_RB_TEXTS]; int texts, parts;
     /* index: la lettera della tesi, da base. */
@@ -209569,6 +209594,13 @@ static int ck_nu_rb_seek(const CkNuBounds *q,int name) {
     for (int i=0;i<q->names;i++) if (name && q->told[i].name==name) return i;
     return -1;
 }
+/* Legge il nome di una lettera nuova; 0 se il nome è già di un'altra o se, senza
+ * indice, è di una successione: allora x_{1} è un suo termine. */
+static int ck_nu_rb_fresh(CkNuBounds *q) {
+    CkLaSource look=q->now.scan;
+    int name=ck_nu_ef_name(&q->now.scan),i=ck_nu_rb_seek(q,ck_nu_letter(&look));
+    return ck_nu_rb_seek(q,name)>=0 || (i>=0 && q->told[i].kind=='s')?0:name;
+}
 static CkRat ck_nu_rb_bound_letter(CkNuBounds *q,const CkNuBinder *f) {
     CkRat at=ck_rat_int(f->at);
     return f->fixed?at:ck_nu_rb_plus(q,ck_nu_rb_symbol(q,(CkNuSymbol){.kind='n'}),at,0);
@@ -209619,7 +209651,7 @@ static CkRat ck_nu_rb_member(CkNuBounds *q,int name) {
 static CkRat ck_nu_rb_series(CkNuBounds *q,int kind) {
     CkLaSource *s=&q->now.scan;
     int first,last,fixed,name;
-    if (!ck_la_take(s,"_") || !ck_la_take(s,"{") || !(name=ck_nu_ef_name(s)) || ck_nu_rb_seek(q,name)>=0 || !ck_la_take(s,"=") || !ck_nu_integer(s,&first) || !ck_la_take(s,"}") || !ck_la_take(s,"^")) return ck_nu_rb_wrong(q);
+    if (!ck_la_take(s,"_") || !ck_la_take(s,"{") || !(name=ck_nu_rb_fresh(q)) || !ck_la_take(s,"=") || !ck_nu_integer(s,&first) || !ck_la_take(s,"}") || !ck_la_take(s,"^")) return ck_nu_rb_wrong(q);
     for (const CkNuBinder *f=q->now.frame;f;f=f->outer) if (f->name==name) return ck_nu_rb_wrong(q);
     CkRat top=ck_nu_rb_group(q),r=ck_rat_int(kind=='u');
     const CkNuBinder *before=q->now.frame;
@@ -209778,6 +209810,12 @@ static int ck_nu_rb_above(CkNuBounds *q,CkRat v) {
     CkNuSplit top,bottom;
     return ck_nu_rb_split(q,v.num,&top) && ck_nu_rb_split(q,v.den,&bottom) && ck_num_sign(top.front)*ck_num_sign(bottom.front)>0;
 }
+/* La i-esima cosa da provare tra i confronti da first a last, dove contano solo le
+ * tesi e le affermazioni; -1 se sono meno. */
+static int ck_nu_rb_thesis(const CkNuBounds *q,int i) {
+    for (int r=q->first;r<q->last;r++) if (strchr("gq",q->bound[r].kind) && !i--) return r;
+    return -1;
+}
 /* Legge un fattore. *loose: può essere negativo. */
 static int ck_nu_rb_reason(CkNuBounds *q,CkNuFactor *f,int *loose) {
     int i,s,ok=1,r=-1;
@@ -209796,9 +209834,9 @@ static int ck_nu_rb_reason(CkNuBounds *q,CkNuFactor *f,int *loose) {
     if (!kind) return 0;
     if (strchr("hcg",kind)) {
         if (!ck_tr_int(&i,0,CK_NU_RB_BOUNDS-1) || !ck_tr_int(&s,-1,CK_NU_RB_SHIFTS-2)) return 0;
-        if (kind=='h') { if (i>=q->settled-q->goals || !ck_nu_rb_holds(q,i,s)) return 0;r=i; }
+        if (kind=='h') { if (i>=q->settled || !ck_nu_rb_holds(q,i,s)) return 0;r=i; }
         else if (kind=='c') { if (i>=q->known || !ck_nu_rb_holds(q,q->settled+i,s)) return 0;r=q->settled+i; }
-        else { if (!q->assume || q->first+i>=q->last || s<0 || s>=q->at || (q->gated && s<q->allowed)) return 0;r=q->first+i; }
+        else if ((r=ck_nu_rb_thesis(q,i))<0 || !q->assume || s<0 || s>=q->at || (q->gated && s<q->allowed)) return 0;
         f->v=ck_nu_rb_compare(q,r,s,&ok);
         f->strict=q->bound[r].op=='>';f->zero=q->bound[r].op=='=';
         return ok;
@@ -209879,9 +209917,9 @@ static int ck_nu_rb_induct(CkNuBounds *q,int first,int last) {
      * l'ipotesi induttiva non si può usare. */
     if (cases && q->gated && !q->falls) return 0;
     q->first=first;q->last=last;
-    for (int i=0;i<=cases;i++) for (int r=first;r<last;r++) {
-        if (r==first) ck_nu_rb_move(q,i<cases,i,0,i==cases);
-        if (!ck_nu_rb_confirm(q,r,i)) return 0;
+    for (int i=0;i<=cases;i++) {
+        ck_nu_rb_move(q,i<cases,i,0,i==cases);
+        for (int j=0,r;(r=ck_nu_rb_thesis(q,j))>=0;j++) if (!ck_nu_rb_confirm(q,r,i)) return 0;
     }
     return 1;
 }
@@ -209901,14 +209939,13 @@ static const char *ck_nu_rb_stop(const char *p) {
     }
     return p;
 }
-/* Vero se il connettivo word viene prima che la formula finisca. */
-static int ck_nu_rb_ahead(const char *p,const char *word) {
-    while (*(p=ck_nu_rb_stop(p)) && !strchr("})]",*p)) {
-        if (ck_la_command_at(p,word)) return 1;
-        p++;
-    }
-    return 0;
+/* Il primo connettivo word fuori dalle parentesi, o dove la formula finisce. */
+static const char *ck_nu_rb_until(const char *p,const char *word) {
+    while (*(p=ck_nu_rb_stop(p)) && !strchr("})]",*p) && !ck_la_command_at(p,word)) p++;
+    return p;
 }
+/* Vero se il connettivo word viene prima che la formula finisca. */
+static int ck_nu_rb_ahead(const char *p,const char *word) { return ck_la_command_at(ck_nu_rb_until(p,word),word); }
 /* Il segno di un confronto; *swap: i lati si scambiano per avere right - left. */
 static int ck_nu_rb_relation(CkLaSource *s,int *swap) {
     *swap=0;
@@ -209918,11 +209955,17 @@ static int ck_nu_rb_relation(CkLaSource *s,int *swap) {
     *swap=1;
     return ck_la_take(s,"\\geq") || ck_la_take(s,"\\ge")?'g':ck_la_take(s,">")?'>':0;
 }
-/* Vero se tra from e to si nomina la lettera name. */
-static int ck_nu_rb_mentions(CkLaSource look,const char *from,const char *to,int name) {
+/* Vero se tra from e to si nomina la lettera name; con any anche con un indice, come
+ * il termine x_{0} per la successione x. La lettera di \mathbb{R} non è un nome. */
+static int ck_nu_rb_mentions(CkLaSource look,const char *from,const char *to,int name,int any) {
     for (const char *p=from;p<to;) {
+        if (ck_la_command_at(p,"\\mathbb")) { p+=strcspn(p,"}");continue; }
         look.at=p;
-        if (isalpha((unsigned char)*p) || *p=='\\') if (ck_nu_ef_name(&look)==name) return 1;
+        if (isalpha((unsigned char)*p) || *p=='\\') {
+            /* Uno spazio "\ " in fondo porterebbe la lettura oltre to. */
+            int here=!any?ck_nu_ef_name(&look):*p=='e'?'e':ck_nu_letter(&look);
+            if (here==name && look.at<=to) return 1;
+        }
         if (*p++=='\\') while (isalpha((unsigned char)*p)) p++;
     }
     return 0;
@@ -209948,6 +209991,7 @@ static int ck_nu_rb_alone(const CkNuBounds *q,const char *from,const char *to,in
 static int ck_nu_rb_add(CkNuBounds *q,const char *left,const char *left_end,const char *right,const char *right_end,int op,int kind,int letter,int start) {
     if (q->bounds==CK_NU_RB_BOUNDS) return 0;
     q->bound[q->bounds++]=(CkNuCompare){{left,right},{left_end,right_end},op,kind,letter,start};
+    q->goals+=kind=='g';
     /* 0 \le x: x non è mai negativo. */
     int digits=left && op!='=' && (kind=='c' || kind=='k');
     for (const char *p=left;p<left_end && digits;p++) digits=isdigit((unsigned char)*p) || isspace((unsigned char)*p);
@@ -209963,8 +210007,8 @@ static int ck_nu_rb_declare(CkNuBounds *q,int premise,int *letter,int *start) {
     do {
         ck_la_space(s);
         const char *from=s->at;
-        int name=*from=='e' && !isalpha((unsigned char)from[1])?(s->at++,'e'):ck_nu_ef_name(s);
-        if (!name || q->names==CK_NU_RB_NAMES || ck_nu_rb_seek(q,name)>=0) return 0;
+        int name=*from=='e' && !isalpha((unsigned char)from[1]) && ck_nu_rb_seek(q,'e')<0?(s->at++,'e'):ck_nu_rb_fresh(q);
+        if (!name || q->names==CK_NU_RB_NAMES) return 0;
         q->told[q->names++]=(CkNuTold){.name=name,.kind='r',.from=from,.to=s->at};
     } while (ck_la_take(s,","));
     if (!ck_la_take(s,"\\in")) return 0;
@@ -210020,7 +210064,7 @@ static int ck_nu_rb_chain(CkNuBounds *q,int kind,int letter,int start) {
     while ((op=ck_nu_rb_relation(s,&swap))) {
         ck_la_space(s);
         const char *next=s->at,*end=s->at=ck_nu_rb_stop(s->at);
-        int gate=kind=='c' && letter && (ck_nu_rb_mentions(*s,from,to,letter) || ck_nu_rb_mentions(*s,next,end,letter)),free=kind=='c' && !gate;
+        int gate=kind=='c' && letter && (ck_nu_rb_mentions(*s,from,to,letter,0) || ck_nu_rb_mentions(*s,next,end,letter,0)),free=kind=='c' && !gate;
         if (gate) q->gated=1;
         if (!ck_nu_rb_add(q,swap?next:from,swap?end:to,swap?from:next,swap?to:end,op,gate?'m':kind,free?0:letter,free?0:start)) return 0;
         from=next;to=end;count++;
@@ -210042,34 +210086,39 @@ static int ck_nu_rb_premises(CkNuBounds *q,int grouped,int kind,int letter,int s
     } while (ck_la_take(s,"\\land"));
     return 1;
 }
+/* Una formula, che finisce con il gruppo: \forall e il suo corpo, premesse \implies
+ * formula, o una congiunzione di tesi e di gruppi. letter è l'indice delle tesi, da
+ * start in poi; 0 se non è ancora dichiarato. */
 static int ck_nu_rb_formula(CkNuBounds *q,int letter,int start) {
     CkLaSource *s=&q->now.scan;
     if (++q->now.depth>50 || ck_status!=CK_ACCEPTED) return 0;
     if (ck_la_take(s,"\\forall")) {
-        int k=0,first=0;
+        int k=0,first=0,names=q->names;
         if (!ck_nu_rb_declare(q,0,&k,&first)) return 0;
-        /* \forall x (A) \implies B non dice se B è nella portata di x. */
-        CkLaSource look=*s;
-        ck_la_space(&look);
-        if (*look.at=='(') { look.at=ck_nu_ef_closing(look.at);ck_la_space(&look);if (ck_la_command_at(look.at,"\\implies")) return 0; }
+        const char *end=ck_nu_rb_until(s->at,"\\land");
+        if (*end=='\\' || ck_nu_rb_ahead(s->at,"\\implies")) return 0;
+        /* Una lettera si nomina solo nella sua portata: non prima, non nel suo
+         * insieme e non dopo end. */
+        for (;names<q->names;names++) {
+            const CkNuTold *e=q->told+names;
+            int any=e->kind=='s';
+            if (ck_nu_rb_mentions(*s,q->statement,e->from,e->name,any) || ck_nu_rb_mentions(*s,e->to,s->at,e->name,any) ||
+                ck_nu_rb_mentions(*s,end,end+strlen(end),e->name,any)) return 0;
+        }
         if (!k) return ck_nu_rb_formula(q,letter,start);
         if (letter || (q->index && q->base!=first)) return 0;
         if (!q->index) { q->index=k;q->base=first; }
         return ck_nu_rb_formula(q,k,first);
     }
     if (ck_nu_rb_ahead(s->at,"\\implies"))
-        return !q->goals && ck_nu_rb_premises(q,0,'c',letter,start) && ck_la_take(s,"\\implies") && ck_nu_rb_formula(q,letter,start);
+        return ck_nu_rb_premises(q,0,'c',letter,start) && ck_la_take(s,"\\implies") && ck_nu_rb_formula(q,letter,start);
     do {
-        int before=q->bounds;
+        int goals=q->goals,conditions=q->bounds-goals;
         if (ck_nu_or_whole(*s,1)) {
-            int premises=q->bounds-q->goals;
             if (!ck_la_take(s,"(") || !ck_nu_rb_formula(q,letter,start) || !ck_la_take(s,")")) return 0;
-            /* Le ipotesi scritte in un gruppo valgono solo per quel gruppo. */
-            if (q->bounds-q->goals!=premises && ck_nu_rb_ahead(s->at,"\\land")) return 0;
-        } else {
-            if (!letter || !ck_nu_rb_chain(q,'g',letter,start)) return 0;
-            q->goals+=q->bounds-before;
-        }
+            /* Un gruppo che aggiunge condizioni è solo: nessuna tesi accanto. */
+            if (q->bounds-q->goals!=conditions && (goals || ck_nu_rb_ahead(s->at,"\\land"))) return 0;
+        } else if (!letter || !ck_nu_rb_chain(q,'g',letter,start)) return 0;
     } while (ck_la_take(s,"\\land"));
     return 1;
 }
@@ -210163,7 +210212,7 @@ static int ck_nu_rb_refuted(CkNuBounds *q) {
         int kind=q->bound[r].kind;
         if (kind=='c'?ck_nu_rb_truth(q,r,0)!=1:kind=='m'?ck_nu_rb_truth(q,r,index)!=1:kind=='k' && !ck_nu_rb_forever(q,r)) return 0;
     }
-    return ck_nu_rb_truth(q,q->settled-q->goals+goal,index)==0;
+    return ck_nu_rb_truth(q,ck_nu_rb_thesis(q,goal),index)==0;
 }
 
 /* Legge l'affermazione text, che vale per ogni indice da base in poi. */
@@ -210192,7 +210241,7 @@ static int ck_nu_rb_proved(CkNuBounds *q,char **claim) {
     for (;q->known<count;q->known++) {
         if (!(claim[q->known]=ck_ls_named_text(q->now.scan.work,"claim",0)) || !ck_nu_rb_claim(q,claim[q->known]) || !ck_nu_rb_induct(q,q->bounds-1,q->bounds)) return 0;
     }
-    return ck_nu_rb_induct(q,q->settled-q->goals,q->settled);
+    return ck_nu_rb_induct(q,0,q->settled);
 }
 static CkAnswer ck_recursive_bound(const char **text,const char **why,long long steps,const CkExpected *expected) {
     ck_begin(*text,steps);
@@ -210216,11 +210265,11 @@ static CkAnswer ck_recursive_bound(const char **text,const char **why,long long 
     }
     *to=0;
     if (strchr(plain,'%') || ck_nu_ambiguous(q->now.scan,plain)) { ck_unsupported("a power, a mixed number or a comment is ambiguous");goto done; }
-    q->now.scan.at=plain;
+    q->now.scan.at=q->statement=plain;
     int read=ck_nu_rb_formula(q,0,0);
     ck_la_space(&q->now.scan);
     if (!read || *q->now.scan.at || !q->goals || !q->index) { ck_unsupported("the statement is outside the notation of the recursive bounds");goto done; }
-    q->settled=q->bounds;
+    q->settled=q->last=q->bounds;
     if (!(route=='p'?ck_nu_rb_proved(q,claim):ck_nu_rb_refuted(q))) ck_reject(route=='p'?"a step of the induction is not justified":"the numbers do not refute the statement");
     else if (!ck_word("end") || !ck_tr_line()) ck_reject("the certificate of the bound is malformed");
 done:

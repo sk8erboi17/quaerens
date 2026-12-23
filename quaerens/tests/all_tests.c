@@ -294851,6 +294851,7 @@ static int test_method_order_certificates(void) {
  * provata; e a smentire con numeri che non soddisfano le ipotesi per ogni indice. */
 #define BOUND_E "\\forall e \\in \\mathbb{R}^{\\mathbb{N}_{0}}\\ "
 #define BOUND_N "\\forall n \\in \\mathbb{N}_{0}\\ "
+#define BOUND_INDEX "\\forall x \\in \\mathbb{N}\\ "
 #define BOUND_STEP(r) "(" BOUND_N "(e_{n+1} " r "))"
 #define BOUND_GROWTH BOUND_E "(e_{0} = 1 \\land " BOUND_STEP("= 2e_{n}+1") " \\implies " BOUND_N "(e_{n} = 2^{n+1}-1))"
 #define BOUND_HALF(t) BOUND_E "(e_{0} \\le 1 \\land " BOUND_STEP("\\le \\frac{1}{2}e_{n}+1") " \\implies " BOUND_N "(e_{n} " t "))"
@@ -294859,8 +294860,18 @@ static int test_method_order_certificates(void) {
 #define BOUND_SMALL(m) "\\forall h \\in \\mathbb{R}_{>0}\\ " BOUND_E "(e_{0} = 0 \\land (" BOUND_N "(|e_{n+1}| \\le (1+h)|e_{n}|+" m ")) \\implies " BOUND_N "(|e_{n}| \\le h((1+h)^{n}-1)))"
 #define BOUND_NAPIER(k) BOUND_N "\\forall x \\in \\mathbb{R}\\ (x \\ge " k " \\implies (1+x)^{n} \\le e^{nx})"
 #define BOUND_PRODUCT "\\forall d \\in \\mathbb{R}^{\\mathbb{N}_{0}}\\ ((\\forall k \\in \\mathbb{N}_{0}\\ (0 \\le d_{k})) \\implies " BOUND_N "(0 < \\prod_{k=0}^{n-1} (1+d_{k})))"
+#define BOUND_TERMS(all,goal) "\\forall x \\in \\mathbb{R}^{\\mathbb{N}_{0}}\\ ((\\forall k \\in \\mathbb{N}_{0}\\ (" all ")) \\implies " goal ")"
 #define BOUND_PLAIN "route proof\nparts 1\nquantities 0\ndescend 0\nclaims 0\n"
+#define BOUND_ONE(a) "route proof\nparts 1\nquantities 1\nquantity " a "\ndescend 0\nclaims 0\n"
 #define BOUND_TWO(a,b) "route proof\nparts 1\nquantities 2\nquantity " a "\nquantity " b "\ndescend 0\nclaims 0\n"
+#define BOUND_FOUR(a,b,c,d) "route proof\nparts 1\nquantities 4\nquantity " a "\nquantity " b "\nquantity " c "\nquantity " d "\ndescend 0\nclaims 0\n"
+/* Da due condizioni h e k con somma -1 segue ogni T > 0: 2T = (T+1)^2 + (T^2+1)(-1).
+ * t e u sono i numeri delle quantità T e T+1. */
+#define BOUND_ABSURD(t,u,h,k) "whole\nsum 5\n1 2 1 s " u "\n1 2 2 s " t " h " h " 0\n1 2 2 s " t " h " k " 0\n1 2 1 h " h " 0\n1 2 1 h " k " 0\n"
+#define BOUND_FIVE BOUND_TWO("5 78202d2035","9 78202d2035202b2031")
+/* Lo stesso da b < a < b, e l'enunciato con quell'insieme vuoto: qui -1 = (b-a)/(a-b). */
+#define BOUND_APART "whole\nsum 3\n1 2 1 s 1\n1 2 3 s 0 h 1 0 / h 0 0\n1 2 2 h 1 0 / h 0 0\n"
+#define BOUND_SAME(t) "\\forall b \\in \\mathbb{R}\\ (\\forall a \\in (b, b)\\ " t ")"
 #define BOUND_CLAIM(c) "route proof\nparts 1\nquantities 0\ndescend 0\nclaims 1\nclaim " c "\n"
 #define BOUND_DOWN "route proof\nparts 1\nquantities 0\ndescend 1\nwhole\nsum 2\n1 1 1 h 1 1\n1 1 1 h 0 0\nclaims 1\nclaim 13 30203c2028312b75295e7b6e7d\nby 1\nwhole\nsum 1\n1 1 0\nwhole\nsum 2\n1 1 2 h 0 0 g 0 0\n1 1 1 g 0 0\n"
 #define BOUND_EQUAL "by 1\nequal\nsum 1\n1 1 1 h 0 0\nsum 1\n-1 1 1 h 0 0\nequal\nsum 2\n1 1 1 h 1 0\n2 1 1 g 0 0\nsum 2\n-1 1 1 h 1 0\n-2 1 1 g 0 0\n"
@@ -294933,6 +294944,70 @@ static int test_recursive_bound_certificates(void) {
         {CK_UNSUPPORTED,BOUND_E "(" BOUND_STEP("\\le e_{n}") " \\implies " BOUND_N "(e_{n} \\le e^{0}e_{0}))","true",BOUND_PLAIN "by 1\nwhole\nsum 0\nwhole\nsum 2\n1 1 1 h 0 0\n1 1 1 g 0 0\n","one letter for a sequence and for Euler's number"},
         {CK_UNSUPPORTED,BOUND_FALLS("e_{n} \\le e_{0}+m-m"),"true",BOUND_PLAIN "by 1\nwhole\nsum 0\nwhole\nsum 2\n1 1 1 h 0 0\n1 1 1 g 0 0\n","a letter that is not declared"},
         {CK_UNSUPPORTED,BOUND_FALLS("e_{n} \\le e_{0}+\\sum_{n=0}^{n-1} 0"),"true",BOUND_PLAIN "by 1\nwhole\nsum 0\nwhole\nsum 2\n1 1 1 h 0 0\n1 1 1 g 0 0\n","a sum over the letter of the goal"},
+        /* Una condizione scritta dopo una tesi. In una congiunzione vale solo per il
+         * suo gruppo, e la prima tesi va provata lo stesso: le condizioni di un
+         * intervallo vuoto dimostrerebbero tutto. */
+        {CK_UNSUPPORTED,"(" BOUND_INDEX "(x \\ge 5)) \\land (\\forall a \\in (1, 0)\\ \\forall b \\in (0, +\\infty)\\ (" BOUND_INDEX "(x \\ge b)))","true",
+            BOUND_FOUR("1 62","5 62202b2031","5 78202d2062","9 78202d2062202b2031") "by 0\n" BOUND_ABSURD("0","1","1","2") BOUND_ABSURD("2","3","1","2"),"a false goal before the conditions of an empty set"},
+        {CK_UNSUPPORTED,"(" BOUND_INDEX "(x < x)) \\land (\\forall a \\in (1, 0)\\ \\forall b \\in (0, +\\infty)\\ (" BOUND_INDEX "(x \\ge b)))","true",
+            BOUND_FOUR("1 62","5 62202b2031","5 78202d2062","9 78202d2062202b2031") "by 0\n" BOUND_ABSURD("0","1","1","2") BOUND_ABSURD("2","3","1","2"),"an absurd goal before the conditions of an empty set"},
+        {CK_ACCEPTED,"\\forall b \\in (0, 1)\\ ((" BOUND_INDEX "(x \\ge b)) \\land (" BOUND_INDEX "(x + b \\ge 1)))","true",
+            BOUND_PLAIN "by 0\nwhole\nsum 2\n1 1 1 n\n1 1 1 h 1 0\nwhole\nsum 2\n1 1 1 n\n1 1 1 h 0 0\n","two goals under the same conditions"},
+        /* Una lettera, o la condizione del suo insieme, dopo la sua portata. */
+        {CK_UNSUPPORTED,"\\forall a \\in (1, 0)\\ (" BOUND_INDEX "(x \\ge a)) \\land (" BOUND_INDEX "(x \\ge 5))","true",
+            BOUND_FOUR("5 78202d2061","9 78202d2061202b2031","5 78202d2035","9 78202d2035202b2031") "by 0\n" BOUND_ABSURD("0","1","0","1") BOUND_ABSURD("2","3","0","1"),"an empty set used after its scope"},
+        {CK_UNSUPPORTED,"\\forall a \\in (0, 1)\\ (" BOUND_INDEX "(x \\ge a)) \\land (" BOUND_INDEX "(x + a \\ge 1))","true",
+            BOUND_PLAIN "by 0\nwhole\nsum 2\n1 1 1 n\n1 1 1 h 1 0\nwhole\nsum 2\n1 1 1 n\n1 1 1 h 0 0\n","a letter used after its scope"},
+        {CK_UNSUPPORTED,"(\\forall a \\in \\mathbb{R}\\ (" BOUND_INDEX "(x \\ge 1))) \\land (" BOUND_INDEX "(a^{2} + x \\ge 1))","true",
+            BOUND_ONE("1 61") "by 0\nwhole\nsum 1\n1 1 1 n\nwhole\nsum 2\n1 1 1 s 0\n1 1 1 n\n","a letter used after its parentheses"},
+        {CK_UNSUPPORTED,BOUND_INDEX "x \\ge 1 \\land 2x \\ge 2","true",
+            BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 n\nwhole\nsum 1\n2 1 1 n\n","an index used after its scope"},
+        {CK_ACCEPTED,"(\\forall a \\in \\mathbb{R}\\ (" BOUND_INDEX "(a^{2} + x \\ge 1))) \\land (" BOUND_INDEX "(x \\ge 1))","true",
+            BOUND_ONE("1 61") "by 0\nwhole\nsum 2\n1 1 1 s 0\n1 1 1 n\nwhole\nsum 1\n1 1 1 n\n","a letter of the first group only"},
+        {CK_ACCEPTED,"(" BOUND_INDEX "(x \\ge 1)) \\land (\\forall a \\in \\mathbb{R}\\ (" BOUND_INDEX "(a^{2} + x \\ge 1)))","true",
+            BOUND_ONE("1 61") "by 0\nwhole\nsum 1\n1 1 1 n\nwhole\nsum 2\n1 1 1 s 0\n1 1 1 n\n","a letter of the second group only"},
+        {CK_ACCEPTED,BOUND_INDEX "(x \\ge 1 \\land 2x \\ge 2)","true",
+            BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 n\nwhole\nsum 1\n2 1 1 n\n","two goals in the scope of the index"},
+        /* Una lettera prima della sua dichiarazione, o nel suo stesso insieme. */
+        {CK_UNSUPPORTED,"\\forall a \\in (b, 2)\\ \\forall b \\in (0, 1)\\ (" BOUND_INDEX "(a + x \\ge b))","true",
+            BOUND_PLAIN "by 0\nwhole\nsum 3\n1 1 1 h 0 0\n1 1 1 n\n1 1 0\n","a set that uses a later letter"},
+        {CK_UNSUPPORTED,"\\forall a \\in (a - 1, +\\infty)\\ (" BOUND_INDEX "(x \\ge 1))","true",
+            BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 n\n","a set that uses its own letter"},
+        {CK_UNSUPPORTED,"b \\ge 1 \\implies \\forall b \\in \\mathbb{R}\\ (" BOUND_INDEX "(bx \\ge 1))","true",
+            BOUND_PLAIN "by 0\nwhole\nsum 3\n1 1 2 h 0 0 n\n1 1 1 h 0 0\n1 1 1 n\n","a condition on a later letter"},
+        {CK_UNSUPPORTED,"\\forall a \\in (s_{1}, 2)\\ \\forall s \\in \\mathbb{R}^{\\mathbb{N}}\\ (" BOUND_INDEX "(a + x \\ge s_{1}))","true",
+            BOUND_PLAIN "by 0\nwhole\nsum 3\n1 1 1 h 0 0\n1 1 1 n\n1 1 0\n","a term of a later sequence"},
+        {CK_UNSUPPORTED,BOUND_INDEX "\\forall x \\in \\mathbb{R}^{\\mathbb{N}}\\ (x \\ge 1)","true",
+            BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 n\n","an index declared again as a sequence"},
+        {CK_ACCEPTED,"\\forall b \\in (0, 1)\\ \\forall a \\in (b, 2)\\ (" BOUND_INDEX "(a + x \\ge b))","true",
+            BOUND_PLAIN "by 0\nwhole\nsum 3\n1 1 1 h 2 0\n1 1 1 n\n1 1 0\n","a set that uses an earlier letter"},
+        {CK_ACCEPTED,"\\forall a,\\ b \\in (0, 1)\\ (" BOUND_INDEX "(a + x \\ge b))","true",
+            BOUND_PLAIN "by 0\nwhole\nsum 3\n1 1 1 h 0 0\n1 1 1 n\n1 1 1 h 3 0\n","two letters with a space between them"},
+        {CK_ACCEPTED,"\\forall b_{1}, b_{2} \\in \\mathbb{R}\\ (b_{1} \\ge 1 \\implies " BOUND_INDEX "(b_{1}x \\ge 1))","true",
+            BOUND_PLAIN "by 0\nwhole\nsum 3\n1 1 2 h 0 0 n\n1 1 1 h 0 0\n1 1 1 n\n","two letters that differ by the index"},
+        {CK_ACCEPTED,"\\forall s \\in \\mathbb{R}^{\\mathbb{N}}\\ \\forall a \\in (s_{1}, 2)\\ (" BOUND_INDEX "(a + x \\ge s_{1}))","true",
+            BOUND_PLAIN "by 0\nwhole\nsum 3\n1 1 1 h 0 0\n1 1 1 n\n1 1 0\n","a set that uses a term of a sequence"},
+        /* Senza parentesi \forall vale solo per quello che lo segue subito. Letto fino
+         * in fondo, un insieme vuoto proverebbe la tesi che viene dopo, e un numero
+         * smentirebbe un'implicazione che è vera perché la premessa è falsa. */
+        {CK_UNSUPPORTED,"\\forall a \\in (1, 0)\\ a \\ge 5 \\implies " BOUND_INDEX "(x \\ge 5)","true",
+            BOUND_FIVE "by 0\n" BOUND_ABSURD("0","1","0","1"),"an empty set beyond an implication"},
+        {CK_ACCEPTED,"\\forall a \\in (1, 0)\\ (a \\ge 5 \\implies " BOUND_INDEX "(x \\ge 5))","true",
+            BOUND_FIVE "by 0\n" BOUND_ABSURD("0","1","0","1"),"an empty set around an implication"},
+        {CK_UNSUPPORTED,BOUND_SAME("(" BOUND_INDEX "(x \\ge 5)) \\land (" BOUND_INDEX "(x \\ge 5))"),"true",
+            BOUND_FIVE "by 0\n" BOUND_APART BOUND_APART,"an empty set beyond a conjunction"},
+        {CK_ACCEPTED,BOUND_SAME("((" BOUND_INDEX "(x \\ge 5)) \\land (" BOUND_INDEX "(x \\ge 5)))"),"true",
+            BOUND_FIVE "by 0\n" BOUND_APART BOUND_APART,"an empty set around a conjunction"},
+        {CK_UNSUPPORTED,"(" BOUND_INDEX "(x \\ge 5)) \\land (\\forall a \\in (1, 0)\\ (" BOUND_INDEX "(x \\ge 5)))","true",
+            BOUND_FIVE "by 0\n" BOUND_ABSURD("0","1","1","2") BOUND_ABSURD("0","1","1","2"),"an empty set in the group that follows"},
+        {CK_UNSUPPORTED,"(\\forall a \\in (1, 0)\\ (" BOUND_INDEX "(x \\ge 5))) \\land (" BOUND_INDEX "(x \\ge 5))","true",
+            BOUND_FIVE "by 0\n" BOUND_ABSURD("0","1","0","1") BOUND_ABSURD("0","1","0","1"),"an empty set in the group before"},
+        {CK_UNSUPPORTED,BOUND_SAME("a \\ge 5 \\implies " BOUND_INDEX "(x \\ge 5)"),"true",
+            BOUND_FIVE "by 0\n" BOUND_APART,"a set between equal bounds beyond an implication"},
+        {CK_UNSUPPORTED,BOUND_INDEX "x \\ge 5 \\implies 1 \\le 0","false","route fails\nfails 0 5\n","a refutation beyond an implication"},
+        {CK_ACCEPTED,BOUND_INDEX "(x \\ge 5 \\implies 1 \\le 0)","false","route fails\nfails 0 5\n","a refutation of an implication"},
+        {CK_UNSUPPORTED,"\\forall a \\in (0, 1)\\ a \\ge \\frac{1}{2} \\implies " BOUND_INDEX "(x \\ge 5)","false",
+            "route fails\nletter 1 2\nfails 0 1\n","a refutation with a letter beyond an implication"},
     };
     static char cert[4096],changed[4096];
     for (size_t i=0;i<sizeof cases/sizeof *cases;i++) {
@@ -294960,10 +295035,52 @@ static int test_recursive_bound_certificates(void) {
             }
         }
     }
+
+    /* La lettera %s si dichiara dove l'indice x è già in vista, o lo sarà. Con z
+     * la tesi parla dell'indice ed è vera; con x parlerebbe dell'altra lettera, e
+     * quasi sempre è falsa. La prova scritta nel certificato è la stessa. Nelle
+     * ultime tre x è una successione, di cui x_{0} e x_{1} sono termini. */
+    static const struct { const char *source, *tail; } again[]={
+        {BOUND_INDEX "\\forall %s \\in \\mathbb{R}\\ (x \\ge 1)",BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 n\n"},
+        {BOUND_INDEX "\\forall %s \\in \\mathbb{R}\\ (x > 0)",BOUND_PLAIN "by 0\nwhole\nsum 2\n1 1 1 n\n1 1 0\n"},
+        {BOUND_INDEX "\\forall y \\in \\mathbb{R}\\ \\forall %s \\in \\mathbb{R}\\ (x \\ge 1)",BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 n\n"},
+        {BOUND_INDEX "\\forall %s, y \\in \\mathbb{R}\\ (x \\ge 1)",BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 n\n"},
+        {"\\forall y \\in \\mathbb{R}\\ " BOUND_INDEX "\\forall %s \\in \\mathbb{R}\\ (x + y^{2} \\ge 1)",BOUND_ONE("1 79") "by 0\nwhole\nsum 2\n1 1 1 s 0\n1 1 1 n\n"},
+        {BOUND_INDEX "\\forall %s \\in \\mathbb{R}\\ (x \\ge 1 \\land x^{2} \\ge 1)",
+            BOUND_ONE("1 78") "by 1\nwhole\nsum 0\nwhole\nsum 0\nwhole\nsum 2\n1 1 1 g 0 0\n1 1 0\nwhole\nsum 3\n1 1 1 s 0\n2 1 1 g 0 0\n2 1 0\n"},
+        {BOUND_INDEX "\\forall %s \\in \\mathbb{R}\\ (x^{2} \\ge x)",BOUND_ONE("1 78") "by 1\nwhole\nsum 0\nwhole\nsum 3\n1 1 1 s 0\n1 1 1 n\n1 1 0\n"},
+        {BOUND_INDEX "\\forall %s \\in \\mathbb{R}\\ (x \\ge 0 \\implies x \\ge 1)",
+            "route proof\nparts 1\nquantities 0\ndescend 1\nwhole\nsum 2\n1 2 1 h 0 1\n1 2 1 n\nclaims 0\nby 0\nwhole\nsum 1\n1 1 1 n\n"},
+        {"\\forall %s \\in \\mathbb{R}\\ " BOUND_INDEX "(x \\ge 1)",BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 n\n"},
+        {"\\forall y \\in \\mathbb{R}\\ " BOUND_INDEX "(\\forall %s \\in \\mathbb{R}\\ (x + y^{2} \\ge 1))",BOUND_ONE("1 79") "by 0\nwhole\nsum 2\n1 1 1 s 0\n1 1 1 n\n"},
+        {BOUND_INDEX "((\\forall %s \\in \\mathbb{R}\\ (x \\ge 1)) \\land x \\ge 1)",BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 n\nwhole\nsum 1\n1 1 1 n\n"},
+        {"\\forall x \\in \\mathbb{N}_{0}\\ \\forall %s \\in \\mathbb{R}\\ (x \\ge 0)",BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 n\n"},
+        {BOUND_INDEX "\\forall %s \\in [0, 1]\\ (x \\ge 1)",BOUND_PLAIN "by 0\nwhole\nsum 1\n1 1 1 n\n"},
+        {BOUND_TERMS("x_{k} \\ge 0","\\forall %s_{0} \\in \\mathbb{R}\\ (" BOUND_N "(x_{0} + n \\ge 0))"),
+            BOUND_PLAIN "by 1\nwhole\nsum 1\n1 1 1 h 0 0\nwhole\nsum 2\n1 1 1 g 0 0\n1 1 0\n"},
+        {BOUND_TERMS("x_{k} \\ge 2","\\forall %s_{1} \\in \\mathbb{N}\\ (x_{1} \\ge 2)"),BOUND_PLAIN "by 1\nwhole\nsum 1\n1 1 1 h 0 0\nwhole\nsum 1\n1 1 1 g 0 0\n"},
+        {BOUND_TERMS("0 \\le x_{k} \\le 0",BOUND_N "(\\sum_{%s_{1}=0}^{n} x_{1} \\le 0)"),
+            BOUND_CLAIM("11 785f7b317d205c6c652030") "by 1\nwhole\nsum 1\n1 1 1 h 1 1\nwhole\nsum 1\n1 1 1 g 0 0\n"
+            "by 1\nwhole\nsum 1\n1 1 1 h 1 1\nwhole\nsum 2\n1 1 1 g 0 0\n1 1 1 c 0 0\n"},
+    };
+    for (size_t i=0;i<sizeof again/sizeof *again;i++) for (int twice=0;twice<2;twice++) {
+        char source[256];
+        const char *at=cert,*why=NULL;
+        snprintf(source,sizeof source,again[i].source,twice?"x":"z");
+        CkExpected expected={source,"true"};
+        if (nu_certificate(cert,sizeof cert,"recursive-bound",source,"true",again[i].tail)>=sizeof cert) return 1;
+        CkAnswer want=twice?CK_UNSUPPORTED:CK_ACCEPTED,got=ck_check_request(&at,&why,0,&expected);
+        at=cert;
+        if (got!=want || ck_check(&at,&why,0)!=want) {
+            fprintf(stderr,"bound certificate with the index declared %s (%zu): answer %d, %s\n",twice?"twice":"once",i,(int)got,why?why:"");
+            return 1;
+        }
+    }
     return 0;
 }
 #undef BOUND_E
 #undef BOUND_N
+#undef BOUND_INDEX
 #undef BOUND_STEP
 #undef BOUND_GROWTH
 #undef BOUND_HALF
@@ -294972,8 +295089,15 @@ static int test_recursive_bound_certificates(void) {
 #undef BOUND_SMALL
 #undef BOUND_NAPIER
 #undef BOUND_PRODUCT
+#undef BOUND_TERMS
 #undef BOUND_PLAIN
+#undef BOUND_ONE
 #undef BOUND_TWO
+#undef BOUND_FOUR
+#undef BOUND_ABSURD
+#undef BOUND_FIVE
+#undef BOUND_APART
+#undef BOUND_SAME
 #undef BOUND_CLAIM
 #undef BOUND_DOWN
 #undef BOUND_EQUAL
