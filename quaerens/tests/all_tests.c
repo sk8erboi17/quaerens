@@ -71485,6 +71485,15 @@ static int test_exact_algebraic_certificates(void) {
     }
     if (exact_algebraic_certificate_case(cases[0].source,cases[0].body,cases[0].answer,1)==CK_ACCEPTED) passed=0;
     if (exact_algebraic_certificate_case(cases[0].source,cases[0].body,cases[0].answer,0)!=CK_ACCEPTED) passed=0;
+    /* Quindici parentesi una dentro l'altra si leggono, sessanta no: una volta finiva lo stack. */
+    for (int levels=15;levels<=60;levels+=45) {
+        char nested[128];
+        snprintf(nested,sizeof nested,"%.*s1%.*s=1",levels,"((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((",
+            levels,"))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))");
+        if (exact_algebraic_certificate_case(nested,"basis 0\nroots 0\nresult true\n","\\mathrm{true}",0)==(levels==15?CK_ACCEPTED:CK_UNSUPPORTED)) continue;
+        printf("exact algebraic certificate with %d parentheses\n",levels);
+        passed=0;
+    }
     /* I primi tre budget si esauriscono rispettivamente prima di
      * racchiudere il valore, durante il raddoppio e durante la bisezione. */
     const long long budgets[]={64,256,512,1024};
@@ -72915,7 +72924,9 @@ static int test_constant_limit_certificates(void) {
  * (ln 4 >= 0, sqrt 36 = 2 3), un esiste in un punto in cui non vale, una
  * lettera che non è del punto, un punto con un valore in meno. Non
  * controllabile: sqrt 6 = sqrt 2 sqrt 3, un'uguaglianza vera che gli
- * intervalli non decidono, e un'operazione che il verificatore non conosce. */
+ * intervalli non decidono, un'operazione che il verificatore non conosce, e un
+ * termine con troppe operazioni una dentro l'altra, un prodotto di 512 fattori o
+ * 440 seni: una volta finiva lo stack. Con cento il calcolo si fa. */
 static int test_point_values_certificates(void) {
 #define PV(letters, condition, claim, point) "certificate point-values\nletters " letters "\ncondition " condition "\nclaim " claim "\npoint " point "\nend\n"
 #define PV_LN "(<= 0 (ln (+ (^ x 2) (^ y 2))))"
@@ -72943,7 +72954,27 @@ static int test_point_values_certificates(void) {
         printf("  %s: %s (%s)\n", cases[i].name, answer_name(actual), why ? why : "");
         passed = 0;
     }
-    printf("%s: %zu point-values certificates, accepted, rejected or not checkable as expected\n", passed ? "PASS" : "FAIL", sizeof cases / sizeof *cases);
+    static const struct { const char *open, *close; int levels; CkAnswer expected; } tall[] = {
+        {"(* ", " 1)", 100, CK_ACCEPTED},
+        {"(* ", " 1)", 512, CK_UNSUPPORTED},
+        {"(* 1 ", ")", 512, CK_UNSUPPORTED},
+        {"(sin ", ")", 440, CK_UNSUPPORTED},
+    };
+    for (size_t i = 0; i < sizeof tall / sizeof *tall; i++) {
+        static char text[8192];
+        const char *cursor = text, *why = NULL;
+        int n = snprintf(text, sizeof text, "certificate point-values\nletters x\ncondition (< ");
+        for (int k = 0; k < tall[i].levels; k++) n += snprintf(text + n, sizeof text - (size_t)n, "%s", tall[i].open);
+        n += snprintf(text + n, sizeof text - (size_t)n, "x");
+        for (int k = 0; k < tall[i].levels; k++) n += snprintf(text + n, sizeof text - (size_t)n, "%s", tall[i].close);
+        snprintf(text + n, sizeof text - (size_t)n, " 0)\nclaim fails\npoint 1\nend\n");
+        CkAnswer actual = ck_check(&cursor, &why, 0);
+        if (actual == tall[i].expected) continue;
+        printf("  %d times %s: %s (%s)\n", tall[i].levels, tall[i].open, answer_name(actual), why ? why : "");
+        passed = 0;
+    }
+    printf("%s: %zu point-values certificates, accepted, rejected or not checkable as expected\n", passed ? "PASS" : "FAIL",
+        sizeof cases / sizeof *cases + sizeof tall / sizeof *tall);
 #undef PV
 #undef PV_LN
 #undef PV_ROOTS

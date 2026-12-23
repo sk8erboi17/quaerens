@@ -58149,6 +58149,7 @@ static CkAnswer ck_transcendental(const char **text, const char **why, long long
 
 #define CK_PV_LETTERS 8   /* lettere di un certificato point-values */
 #define CK_PV_BITS 4096   /* la precisione più alta provata */
+#define CK_PV_DEEP 128    /* operazioni una dentro l'altra, al più: ognuna tiene tre valori sullo stack, 27 KB senza ottimizzazioni */
 
 /* Il valore di una sottoespressione nel punto: state 0 esatta (exact), 1
  * racchiusa (box), 2 senza valore, 3 non decisa. */
@@ -58162,6 +58163,7 @@ typedef struct {
 static _Thread_local char ck_pv_letter[CK_PV_LETTERS];
 static _Thread_local CkNum ck_pv_value[CK_PV_LETTERS];
 static _Thread_local int ck_pv_letters;
+static _Thread_local int ck_pv_depth; /* le operazioni aperte in ck_pv_eval, 0 fuori */
 
 /* L'intervallo del valore v (esatto o racchiuso) in *out; 0 se un razionale
  * esatto non sta nei 64 bit, che ck_iv_ratio() vuole. */
@@ -58193,10 +58195,14 @@ static CkPv ck_pv_eval(const CkNode *node, long long bits) {
     }
 
     /* Gli operandi: uno senza valore rende tutto senza valore, uno non
-     * deciso tutto non deciso. */
+     * deciso tutto non deciso. Le operazioni si contano, così un termine
+     * troppo alto ha la stessa risposta con ogni stack. */
+    if (ck_pv_depth == CK_PV_DEEP) { ck_unsupported("a term of the condition has too many operations inside one another"); return out; }
+    ck_pv_depth++;
     a = ck_pv_eval(node->a, bits);
     int binary = node->kind == CK_ADD || node->kind == CK_SUB || node->kind == CK_MUL || node->kind == CK_DIV;
     if (binary) b = ck_pv_eval(node->b, bits);
+    ck_pv_depth--;
     if (a.state == 2 || (binary && b.state == 2)) { out.state = 2; return out; }
     if (a.state == 3 || (binary && b.state == 3)) return out;
     int exact = a.state == 0 && (!binary || b.state == 0);
@@ -113866,6 +113872,7 @@ done:
 #define CK_AE_RANK 6
 #define CK_AE_DIM (1 << CK_AE_RANK)
 #define CK_AE_ROOTS 128
+#define CK_AE_DEEP 40     /* profondità della lettura, al più: una parentesi ne prende due, e 220 KB di stack senza ottimizzazioni */
 typedef struct { CkNum c[CK_AE_DIM]; } CkAeReal;
 
 /* Un numero complesso del campo: re + im \mathrm{i}. */
@@ -114378,7 +114385,7 @@ static CkAeValue ck_ae_rounded(CkAeContext *q,CkAeValue a,int ceiling) {
 
 static CkAeValue ck_ae_primary(CkAeContext *q) {
     CkAeValue zero=ck_ae_value(ck_num_int(0));
-    if (++q->depth>96||++q->nodes>1024||!ck_ae_spend(q,1)) { ck_ae_error(q,"the exact algebraic expression exceeds its parsing budget"); q->depth--; return zero; }
+    if (++q->depth>CK_AE_DEEP||++q->nodes>1024||!ck_ae_spend(q,1)) { ck_unsupported("the exact algebraic expression exceeds its parsing budget"); q->depth--; return zero; }
     int form=0; CkAeValue result=zero; ck_ae_space(q);
     if (*q->at=='('||*q->at=='{') result=ck_ae_group(q);
     else if (ck_ae_take(q,"\\frac")||ck_ae_take(q,"\\dfrac")||ck_ae_take(q,"\\tfrac")) {
@@ -114467,7 +114474,7 @@ static CkAeValue ck_ae_primary(CkAeContext *q) {
 done: q->numeric_form=form; q->depth--; return result;
 }
 static CkAeValue ck_ae_unary(CkAeContext *q) {
-    if (++q->depth>96) { ck_ae_error(q,"the algebraic unary nesting exceeds its budget"); q->depth--; return ck_ae_value(ck_num_int(0)); }
+    if (++q->depth>CK_AE_DEEP) { ck_unsupported("the algebraic unary nesting exceeds its budget"); q->depth--; return ck_ae_value(ck_num_int(0)); }
     CkAeValue a;
     if (ck_ae_take(q,"+")) a=ck_ae_unary(q);
     else if (ck_ae_take(q,"-")) { a=ck_ae_unary(q); a.re=ck_ae_scale(&a.re,ck_num_int(-1)); a.im=ck_ae_scale(&a.im,ck_num_int(-1)); }
