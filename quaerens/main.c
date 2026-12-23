@@ -44704,10 +44704,15 @@ static JdLetters jd_coordinates(const JdReader *r) {
 /* 640e. I TERMINI
  *
  * La grammatica è quella di 4.4: un prodotto si raggruppa da sinistra e contiene / e
- * \bmod allo stesso livello; un segno davanti vale per tutto l'addendo; \sum prende
- * l'addendo che segue, \lim il resto dell'espressione, un integrale ciò che sta prima
- * del suo differenziale. Le parentesi che raggruppano allargano il tratto del nodo che
- * contengono e non ne creano uno: (t) è t, |(t)| è |t|. */
+ * \bmod allo stesso livello; un segno davanti vale per tutto l'addendo; \sum, \prod e
+ * \lim prendono l'addendo che segue, un integrale ciò che sta prima del suo
+ * differenziale. Le parentesi che raggruppano allargano il tratto del nodo che
+ * contengono e non ne creano uno: (t) è t, |(t)| è |t|.
+ *
+ * Così 1 - \lim_{x \to 0} x + 1 vale 2, e non 0. Un limite ha una condizione in più: in
+ * \lim_{x \to 0} x + x^{2} il secondo x è del limite o è un'altra lettera, e la scrittura
+ * non lo dice. Se la sua lettera torna, libera, dopo il corpo, il limite non si legge
+ * (jd_sum()). */
 
 /* Un indice o un estremo: il tratto [from,to), to = 0 se manca. */
 typedef struct { int from, to; } JdSpan;
@@ -44945,17 +44950,29 @@ static int jd_ends_term(const JdReader *r, int i) {
     return jd_kind(r, i, NF_NUMBER) || jd_name(r, i) >= 0 || jd_char(r, i, '!') || jd_char(r, i, '\'') || jd_char(r, i, '|');
 }
 
+/* La fine dell'addendo che comincia in p: il primo + o - dopo l'inizio. Un segno all'inizio
+ * del corpo di un legame è del corpo, \sum_{k = 1}^{n} -k, e ciò che sta fra un \int e il suo
+ * differenziale non si guarda. Ritorna 0 se il segno sta dove il termine non è finito. */
+static int jd_addend_end(const JdReader *r, int p, int to) {
+    int end = p, begun = 0;
+    to = jd_inside(r, p, to);
+    while (end < to && !(begun && (jd_char(r, end, '+') || jd_char(r, end, '-')))) {
+        int kind = jd_word(r, end)->kind, binds = kind == JD_INTEGRATES || kind == JD_REPEATS || kind == JD_TENDS;
+        int next = binds ? jd_unscripted(r, end + 1, to) : jd_skip(r, end), at = kind == JD_INTEGRATES ? jd_own_differential(r, next, to) : 0;
+        end = at ? jd_differential(r, at, to) + 1 : next;
+        begun = !binds || at;
+    }
+    return end < to && !jd_ends_term(r, end - 1) ? 0 : end;
+}
+
 /* Una somma o un prodotto, fra due estremi o su una condizione: \sum_{k = 1}^{n} a,
- * \sum_{d \mid n} a. Il corpo è l'addendo che segue, fino al primo + o - . */
+ * \sum_{d \mid n} a. Il corpo è l'addendo che segue. */
 static int jd_series(JdReader *r, int i, int to) {
     JdSpan low, high;
     int p = jd_scripts(r, i + 1, to, &low, &high), name = p && low.to ? jd_name(r, low.from) : -1;
     if (name < 0) return 0;
-    int ranged = high.to && low.from + 1 < low.to && jd_char(r, low.from + 1, '='), end = p;
-    if (high.to && !ranged) return 0;
-    to = jd_inside(r, p, to);
-    while (end < to && (end == p || !(jd_char(r, end, '+') || jd_char(r, end, '-')))) end = jd_skip(r, end);
-    if (end < to && !jd_ends_term(r, end - 1)) return 0;
+    int ranged = high.to && low.from + 1 < low.to && jd_char(r, low.from + 1, '='), end = jd_addend_end(r, p, to);
+    if (!end || (high.to && !ranged)) return 0;
     if (ranged && (!jd_end(r, low.from + 2, low.to, 1) || !jd_end(r, high.from, high.to, 1))) return 0;
     if (!jd_bind(r, name)) return 0;
     if (!ranged) jd_make(r, JD_OPAQUE, 0, low.from, low.to);
@@ -44967,7 +44984,8 @@ static int jd_series(JdReader *r, int i, int to) {
     return end;
 }
 
-/* Un limite, anche da un lato: x \to 0^{+}. Il corpo è il resto dell'espressione. */
+/* Un limite, anche da un lato: x \to 0^{+}. Il corpo è l'addendo che segue; che la lettera
+ * non torni dopo lo controlla jd_sum(). */
 static int jd_limit(JdReader *r, int i, int to) {
     JdSpan low, high;
     JdOp op = JD_LIMIT;
@@ -44978,11 +44996,11 @@ static int jd_limit(JdReader *r, int i, int to) {
         op = jd_char(r, sign, '+') ? JD_LIMIT_RIGHT : JD_LIMIT_LEFT;
         low.to = raised;
     }
-    to = jd_inside(r, p, to);
-    if (!jd_end(r, low.from + 2, low.to, 0) || !jd_bind(r, name) || !jd_body(r, p, to)) return 0;
+    int end = jd_addend_end(r, p, to);
+    if (!end || !jd_end(r, low.from + 2, low.to, 0) || !jd_bind(r, name) || !jd_body(r, p, end)) return 0;
     jd_remove(&r->scope, name);
-    jd_make(r, op, 2, i, to)->letter = (JdName)name;
-    return to;
+    jd_make(r, op, 2, i, end)->letter = (JdName)name;
+    return end;
 }
 
 /* Il primo pezzo di un fattore, senza esponenti. */
@@ -45073,15 +45091,34 @@ static int jd_product(JdReader *r, int i, int to) {
     return i;
 }
 
-/* Una somma da i, con gli addendi nell'ordine scritto. */
+/* Le lettere dei limiti che finiscono dove finisce t e che nessun segno chiude: quella di
+ * 2 \lim_{x \to 0} x e di \sum_{k = 1}^{3} \lim_{x \to 0} k x, non quella di
+ * (\lim_{x \to 0} x). In un pezzo opaco, tutte quelle scritte sotto un \lim. */
+static JdLetters jd_trailing(const JdReader *r, const JdTerm *t) {
+    JdLetters out = {{0, 0}};
+    if (jd_mate(r, t->to - 1) == t->from) return out;
+    if (t->op >= JD_LIMIT && t->op <= JD_LIMIT_LEFT) jd_add(&out, t->letter);
+    for (int k = t->from; t->op == JD_OPAQUE && k < t->to; k = jd_skip(r, k))
+        if (jd_word(r, k)->kind == JD_TENDS) out = jd_union(out, jd_letters(r, k, jd_unscripted(r, k + 1, t->to)));
+    for (int k = 0; k < t->args; k++) if (t->arg[k]->to == t->to) out = jd_union(out, jd_trailing(r, t->arg[k]));
+    return out;
+}
+
+/* Una somma da i, con gli addendi nell'ordine scritto. Non si legge se la lettera di un
+ * limite torna libera in un addendo che lo segue. */
 static int jd_sum(JdReader *r, int i, int to) {
     size_t base = r->top;
+    JdLetters open = {{0, 0}};                      /* le lettere dei limiti già letti che nessun segno chiude */
     int negative = jd_char(r, i, '-');
     if (negative || jd_char(r, i, '+')) i++;
     for (;;) {
         int start = i;
         i = jd_product(r, i, to);
-        if (!i) return 0;
+        if (!i || r->refused) return 0;
+        JdLetters free = jd_last(r)->unknown;
+        if (jd_last(r)->flags & JD_HAS_CONSTANT) free = jd_union(free, r->constants);       /* una i di \lim_{i \to 0} */
+        if (jd_any(jd_common(open, free))) return 0;
+        open = jd_union(open, jd_trailing(r, jd_last(r)));
         if (negative) jd_make(r, JD_NEGATIVE, 1, start - 1, i);
         if (i >= to || !(jd_char(r, i, '+') || jd_char(r, i, '-'))) break;
         negative = jd_char(r, i++, '-');

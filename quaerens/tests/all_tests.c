@@ -16070,7 +16070,7 @@ static int test_judgement_steps(void) {
         "0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
         "1 1 1 1 1 1 1 1 "
         "2 2 12 12 12 "
-        "3 3 3 3 3 35 3 35 3 3 3 3 3 35 "
+        "3 3 3 3 3 35 3 35 3 3 3 3 3 3 3 3 3 3 3 3 35 "
         "4 4 4 4 4 4 4 45 34 "
         "5 5 5 5 "
         "13 13 134 12345 13";
@@ -16097,7 +16097,7 @@ static int test_judgement_steps(void) {
 static int test_judgement_differences(void) {
     static const struct { const char *block; JudgementRelation wanted; int pairs; } groups[] = {
         {"judgement_weaker", JUDGEMENT_WEAKER, 15},
-        {"judgement_different", JUDGEMENT_UNRELATED, 99},
+        {"judgement_different", JUDGEMENT_UNRELATED, 108},
         {"judgement_attacks", JUDGEMENT_NEVER, 77}
     };
     static char text[2][JUDGEMENT_TEXT];
@@ -16236,7 +16236,7 @@ static int judgement_reads_back(const Judgement *j, const char *text) {
 static int test_judgement_forms(void) {
     /* Per ogni sorgente di judgement_forms, quali forme ha: nel blocco la seguono, in
      * quest'ordine. Le altre mancano perché sono la sorgente o una forma già data. */
-    static const char *const expected[] = {"0123", "123", "012", "023", "0", "023", "02", "023", "02", "012", "0"};
+    static const char *const expected[] = {"0123", "123", "012", "023", "0", "023", "02", "023", "02", "012", "0", "2", "02"};
     static char text[1 + JD_FORMS][JUDGEMENT_TEXT];
     char what[128];
 
