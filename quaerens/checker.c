@@ -196433,7 +196433,11 @@ done:
  *       esistono. È dato soltanto ciò che ne segue, che per potenze e radici è meno di
  *       ciò che basta a d2: a > 0 basta perché a^{1/2} esista, ma da X^{1/2} >= 0 segue
  *       soltanto X >= 0, perché 0^{1/2} vale 0; da X^{4/2} >= 0 e da \sqrt[3]{X} >= -2
- *       non segue nulla, perché X^{4/2} è X^2 e \sqrt[3]{-8} vale -2 (ck_mi_base());
+ *       non segue nulla, perché X^{4/2} è X^2 e \sqrt[3]{-8} vale -2 (ck_mi_base()). Fa
+ *       eccezione a^{b} quando b contiene una lettera che la sorgente non ha, come p per
+ *       E[X]: a > 0 è dovuto, come in d3. Nella sorgente conta il valore di b, e
+ *       (-2)^{E[X]} vale 1 se X = 0; per i figli e per le identità p è una lettera reale,
+ *       e (-2)^{p} non esiste per nessun p. Con a > 0 le due letture sono la stessa;
  *   d2. nella tesi è dovuta: va provata prima dell'ultimo passo, e prima di deny;
  *   d3. in un evento è dovuta anche se l'evento sta in un'ipotesi. L'evento 1/X > 0 ha
  *       una probabilità anche quando X può essere zero, ma lì è falso come il suo
@@ -196462,7 +196466,12 @@ done:
  * 429e. LA CONFUTAZIONE. In uno spazio finito ogni media è una somma. Si vuole che
  * le masse siano positive con somma 1, che le ipotesi valgano in ogni atomo, che
  * le variabili dichiarate indipendenti abbiano la massa congiunta uguale al
- * prodotto, e che la tesi non valga. */
+ * prodotto, e che la tesi non valga.
+ *
+ * Mettere un numero al posto di una lettera reale nell'esponente cambierebbe la lettura:
+ * X^{a} è e^{a \ln X} e per X = -1 non esiste, mentre (-1)^{2} vale 1. Perciò dove
+ * l'esponente, o l'indice di una radice, contiene una lettera reale la base deve essere
+ * positiva. Una media nell'esponente è invece un numero, se non nomina un parametro. */
 
 enum { CK_MI_VARIABLES = 4, CK_MI_PARAMETERS = 12, CK_MI_ITEMS = 48, CK_MI_MARKS = 8, CK_MI_SIGNS = 5, CK_MI_CHILDREN = 96, CK_MI_SETS = 6, CK_MI_ROWS = 24, CK_MI_ATOMS = 9, CK_MI_SIDES = 4, CK_MI_NEEDS = 64 };
 
@@ -196975,11 +196984,10 @@ static void ck_mi_meet(CkMi *m, int k, int mode) {
  * (INSTRUCTION.md, 4.4), -1 se nessuno.
  *   Con b intero la potenza è un prodotto: esiste per ogni a, tranne a = 0 con b < 0.
  *   Con un'altra frazione vuole a > 0, o a >= 0 se b > 0.
- *   Con le sole lettere della sorgente è e^{b \ln a}, e vuole a > 0, se le lettere
- *   contano: due valori diversi di b lo provano. In X^{2+a-a} non ce ne sono, e il testo
- *   ha due letture.
- *   Ogni altro b non dice nulla: \sqrt{4}, un modulo o una media possono valere 2, e la
- *   lettera che li sostituisce non è nella sorgente. */
+ *   Con delle lettere è e^{b \ln a}, e vuole a > 0, se le lettere contano: due valori
+ *   diversi di b lo provano. In X^{2+a-a} non ce ne sono, e il testo ha due letture.
+ *   Ogni altro b non dice nulla.
+ * Di b con una lettera che la sorgente non ha si occupa ck_mi_exists(). */
 static int ck_mi_base(const CkMi *m, const CkNode *b) {
     const CkNode *at[2][256] = {{0}};
     CkNum value;
@@ -197004,6 +197012,14 @@ static int ck_mi_base(const CkMi *m, const CkNode *b) {
     ck_reason = "";
     ck_used = mark;
     return kind;
+}
+
+/* 1 se n contiene una lettera che la sorgente non ha: una radice, un modulo, un'indicatrice
+ * o un momento. */
+static int ck_mi_introduced(const CkMi *m, const CkNode *n) {
+    if (!n) return 0;
+    if (n->kind == CK_LETTER) return !memchr(m->parameter, n->name, (size_t)m->parameters) && !memchr(m->value, n->name, (size_t)m->variables);
+    return ck_mi_introduced(m, n->a) || ck_mi_introduced(m, n->b) || ck_mi_introduced(m, n->c);
 }
 
 /* Percorre n e le condizioni con cui esiste, nel modo mode. */
@@ -197032,6 +197048,7 @@ static void ck_mi_exists(CkMi *m, const CkNode *n, int mode) {
         break;
     case CK_POW:
         of = n->a;
+        if (mode == CK_MI_GRANTED && ck_mi_introduced(m, n->b)) mode = CK_MI_OWED;
         kind = mode == CK_MI_GRANTED ? ck_mi_base(m, n->b) : !ck_exponent(n->b, &power) ? 2 : power < 0 ? 0 : -1;
         break;
     default: ck_unsupported("the statement on expectations contains a function that is not handled"); return;
@@ -197666,26 +197683,52 @@ static const CkNode *ck_mi_average(CkMi *m, const char *g, size_t g_length, cons
     return sum;
 }
 
+/* 1 se tra i primi n byte di s c'è una lettera reale: un parametro o, fuori dalle medie,
+ * una variabile. */
+static int ck_mi_real(const CkMi *m, const char *s, size_t n, int averaged) {
+    for (size_t i = 0; i < n; i++) {
+        if (s[i] == '\\') while (i + 1 < n && isalpha((unsigned char)s[i + 1])) i++;
+        else if (memchr(m->parameter, s[i], (size_t)m->parameters) || (!averaged && memchr(m->variable, s[i], (size_t)m->variables))) return 1;
+    }
+    return 0;
+}
+
+/* Vuole che in n una potenza con una lettera reale nell'esponente, o una radice che ne ha
+ * una nell'indice, abbia la base positiva quando le lettere valgono letters. */
+static void ck_mi_bases(const CkNode *n, const CkNode *const *letters) {
+    if (!n || ck_status != CK_ACCEPTED) return;
+    ck_mi_bases(n->a, letters);
+    ck_mi_bases(n->b, letters);
+    ck_mi_bases(n->c, letters);
+    const CkNode *base = n->kind == CK_POW && !ck_only_letter(n->b, 0) ? n->a : n->kind == CK_RADICAL && !ck_only_letter(n->a, 0) ? n->b : NULL;
+    if (base && ck_status == CK_ACCEPTED && ck_prim_order(ck_ev_fill(base, letters), ck_number_node(0)) != 1) ck_unsupported("a power with a letter in its exponent has a base that is not positive in the finite space");
+}
+
 /* Il valore dell'espressione s nell'atomo dato, o fuori da ogni atomo con -1: allora
- * una variabile può stare solo dentro una media. */
+ * una variabile può stare solo dentro una media. letters sono i valori; read è ciò che il
+ * lettore mette nell'albero, cioè la lettera stessa quando è reale. */
 static const CkNode *ck_mi_value(CkMi *m, const char *s, size_t n, int atom) {
     static const CkNode *const none[256] = {0};
-    const CkNode *letters[256] = {0};
+    const CkNode *letters[256] = {0}, *read[256] = {0};
     CkPbText out = {0};
     char next = 'A';
     for (int i = 0; i < m->parameters; i++) letters[(unsigned char)m->parameter[i]] = ck_num_tree(m->given[i]);
     for (int v = 0; v < m->variables && atom >= 0; v++) letters[(unsigned char)m->variable[v]] = ck_num_tree(m->at[atom][v]);
+    for (int c = 'A'; c <= 'z'; c++) if (letters[c]) read[c] = ck_tp_variable(c);
     for (size_t i = 0, step; i < n && ck_status == CK_ACCEPTED; i += step) {
         const char *in;
         size_t length;
         const CkNode *value = NULL;
+        int averaged = 1;
         if ((step = ck_mi_operator(s + i, "\\mathbb{E}", &in, &length)) != 0) value = ck_mi_average(m, in, length, NULL, 0);
         else if ((step = ck_mi_operator(s + i, "\\Pr", &in, &length)) != 0) {
             CkNum mass = ck_num_int(0);
             for (int k = 0; k < m->atoms; k++) if (ck_mi_truth(m, in, length, k)) mass = ck_num_add(mass, m->weight[k]);
             value = ck_num_tree(mass);
-        } else if ((step = ck_mi_operator(s + i, "\\mathbf{1}_", &in, &length)) != 0) value = ck_number_node(ck_mi_truth(m, in, length, atom));
-        else if ((step = ck_mi_operator(s + i, "\\operatorname{Var}", &in, &length)) != 0 || (step = ck_mi_operator(s + i, "\\operatorname{Cov}", &in, &length)) != 0) {
+        } else if ((step = ck_mi_operator(s + i, "\\mathbf{1}_", &in, &length)) != 0) {
+            value = ck_number_node(ck_mi_truth(m, in, length, atom));
+            averaged = 0;
+        } else if ((step = ck_mi_operator(s + i, "\\operatorname{Var}", &in, &length)) != 0 || (step = ck_mi_operator(s + i, "\\operatorname{Cov}", &in, &length)) != 0) {
             static const char *const comma[] = {","};
             int which, covariance = s[i + 14] == 'C';
             size_t cut = covariance ? ck_mi_find(in, length, comma, 1, &which) : length;
@@ -197696,9 +197739,11 @@ static const CkNode *ck_mi_value(CkMi *m, const char *s, size_t n, int atom) {
         } else if (s[i] == '|') {
             static const char *const bar[] = {"|"};
             int which;
-            length = ck_mi_find(s + i + 1, n - i - 1, bar, 1, &which);
+            in = s + i + 1;
+            length = ck_mi_find(in, n - i - 1, bar, 1, &which);
             if (length == n - i - 1) { ck_reject("an absolute value is not closed"); break; }
-            value = ck_mi_value(m, s + i + 1, length, atom);
+            value = ck_mi_value(m, in, length, atom);
+            averaged = 0;
             int sign = ck_prim_order(value, ck_number_node(0));
             if (sign == 2) { ck_unsupported("the sign of a value in the finite space is not known"); break; }
             if (sign < 0) value = ck_pair(CK_NEG, value, NULL);
@@ -197710,11 +197755,13 @@ static const CkNode *ck_mi_value(CkMi *m, const char *s, size_t n, int atom) {
         while (next <= 'z' && (!isalpha((unsigned char)next) || next == 'e' || next == 'i' || letters[(unsigned char)next] || memchr(m->variable, next, (size_t)m->variables))) next++;
         if (next > 'z') { ck_unsupported("too many expectations in one expression"); break; }
         letters[(unsigned char)next] = ck_ev_fill(value, none);
+        read[(unsigned char)next] = ck_mi_real(m, in, length, averaged) ? ck_tp_variable(next) : letters[(unsigned char)next];
         ck_mi_put(&out, &next, 1);
         next++;
     }
-    const CkNode *tree = ck_mi_tree(m, ck_mi_keep(&out), letters);
-    return ck_status == CK_ACCEPTED ? ck_ev_fill(tree, none) : tree;
+    const CkNode *tree = ck_mi_tree(m, ck_mi_keep(&out), read);
+    ck_mi_bases(tree, letters);
+    return ck_status == CK_ACCEPTED ? ck_ev_fill(tree, letters) : tree;
 }
 
 /* Controlla che le variabili di set siano indipendenti nello spazio finito: per

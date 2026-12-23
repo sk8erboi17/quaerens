@@ -42892,6 +42892,14 @@ exponent is an integer written in another way, or a number whose value is not co
 nothing follows for the base. In items 94 and 102 the letter of the exponent cancels. The
 manual does not decide such a power where the base is not positive, so nothing follows
 either. In item 107 the root has no value for any $X$.
+
+Items 108 to 117 have a letter or an expectation in the exponent. With a real letter a
+power exists only where its base is positive, so the hypothesis of the first three gives
+$X>0$ and they are true: a law with $X=-1$ is no counterexample although $(-1)^{2}=1$. Item
+113 is true as well, because $(-2)^{a}$ has no value for any $a$. These four stay without a
+verdict. An expectation in the exponent is a number, and its value counts: items 111 and
+112 need $X>0$ from another hypothesis, and in items 114 to 117 a finite law refutes the
+statement, with $(-2)^{0}=1$ in item 116 and $(-1)^{3}=-1$ in item 117.
 \begin{enumerate}
 \item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=\mathbb{E}[X]+\sqrt{0})$
 \item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=\mathbb{E}[X]+\sqrt{-1})$
@@ -43000,6 +43008,16 @@ either. In item 107 the root has no value for any $X$.
 \item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X^{\frac{1}{2}}]\ge 0\implies 0\cdot\mathbb{E}[\frac{1}{X}]=0)$
 \item $\displaystyle \forall X\in L^{1}\ (\sqrt[3]{X}\le 0\implies\mathbb{E}[\sqrt{X}]\ge 0)$
 \item $\displaystyle \forall X\in L^{1}\ (X\ge 0\implies 0\cdot\mathbb{E}[\sqrt[0]{X}]=0)$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (X^{a}\ge 1\implies\mathbb{E}[X]\ge 0)$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (a=2\land X^{a}\ge 1\implies\mathbb{E}[X]\ge 0)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (X^{Y}\ge 1\implies\mathbb{E}[X]\ge 0)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (X>0\land X^{\mathbb{E}[Y]}\ge 1\implies\mathbb{E}[X]>0)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (X^{\mathbb{E}[Y]}\ge 1\land X>0\implies\mathbb{E}[X]>0)$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ ((-2)^{a}\ge 1\implies\mathbb{E}[X]\ge 3)$
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (X^{a}\ge 1\implies\mathbb{E}[X]\ge 1)$
+\item $\displaystyle \forall X,Y\in L^{2}\ (X^{\mathbb{E}[Y]}\ge 1\implies\mathbb{E}[X]\ge 0)$
+\item $\displaystyle \forall X\in L^{2}\ ((-2)^{\mathbb{E}[X]}\ge 1\implies\mathbb{E}[X]\ge 3)$
+\item $\displaystyle \forall X,Y\in L^{1}\ (X\cdot(-1)^{2\mathbb{E}[Y]}\ge 1\implies\mathbb{E}[X]\ge 1)$
 \end{enumerate}
 
 % FILE: claim_conjunctions

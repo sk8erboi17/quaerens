@@ -43293,11 +43293,14 @@ static int test_moment_hypotheses(void) {
  * un radicando è negativo o un divisore è zero. È falso, perché un confronto vale solo dove
  * i suoi membri hanno un valore, e non deve mai essere dimostrato. Poi vengono le ipotesi:
  * dove valgono i loro termini esistono, tranne quelli di un evento, come 1/X > 0, che ha una
- * probabilità anche quando X può essere zero. Le ultime 23 dicono che cosa segue, per la
- * base, da una potenza o da una radice che esiste: meno di ciò che serve a farla esistere. */
+ * probabilità anche quando X può essere zero. Altre 23 dicono che cosa segue, per la
+ * base, da una potenza o da una radice che esiste: meno di ciò che serve a farla esistere.
+ * Le ultime 10 hanno una lettera o una media nell'esponente: con una lettera la potenza vuole
+ * la base positiva, e una legge con la base negativa non smentisce niente. Le prime tre sono
+ * vere, e prima della correzione erano dichiarate false. */
 static int test_mean_existence(void) {
     static const char outcomes[] = "PNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPN"
-                                   "PPPPPPPPPPPNNNNFFFFF" "PNPNPNPNPNPNNNNNNNNNNNN";
+                                   "PPPPPPPPPPPNNNNFFFFF" "PNPNPNPNPNPNNNNNNNNNNNN" "NNNPPNFFFF";
     static const char *const parts[sizeof outcomes] = {0};
     return test_checked_block("mean_existence", "certificate mean-inequality\n", outcomes, parts);
 }
@@ -151040,6 +151043,11 @@ static int test_mean_inequality_certificates(void) {
  *
  * Un'ipotesi con una potenza o una radice dice della base soltanto ciò che segue dalla loro
  * esistenza: X = 0 soddisfa X^{3/2} >= 0, e ogni X soddisfa X^{4/2} >= 0.
+ *
+ * Gli ultimi casi vengono dalla revisione del capitolo: una potenza con una lettera reale
+ * nell'esponente esiste solo dove la base è positiva (INSTRUCTION.md, 4.4), mentre dove
+ * l'esponente è una media ne conta il valore. Scambiare le due letture dimostrava enunciati
+ * falsi, o ne smentiva di veri.
  */
 
 /* La media di function è uguale a sé stessa, sotto hypothesis: il certificato non ha fatti,
@@ -151148,6 +151156,38 @@ static int test_mean_existence_certificates(void) {
         "condition (implies (< 0 (/ 1 x)) (< 0 (+ (^ x 2) (* 0 1))))\nclaim forall true\nfactor x\ninterval -2 true\npoint 0 true\ninterval 2 true\nend\n>\n"
         "values x\nevent j 3\n@left \\frac{1}{x}\n@right 0\nmoment q\n@of x^{2}\nbody\n@mean q\nrows 1\nrow 1 q\n@coefficient 1\nfact pointwise 1\n@low 0\n"
         "@high x^{2}+0\\cdot j\nusing 0\n@mean q\nrows 1\nrow 1 q\n@coefficient 1\nfinal\nsame 2\n";
+    /* Falso per X = 0, con figli veri: (-2)^{p} non esiste per nessun p reale, ma nella
+     * sorgente l'esponente è una media, che può valere un intero. */
+    static const char MEAN_EXPONENT[] =
+        "@source \\forall X \\in L^{2}\\ ((-2)^{\\mathbb{E}[X]} \\ge 1 \\implies \\mathbb{E}[X] \\ge 3)\n@answer true\nchildren 2\n"
+        "@request \\forall p\\in\\mathbb{R}((-2)^{(p)}\\ge1\\implies0\\le-1)\n@written true\n<\ncertificate set-bridge\n"
+        "version 1\nsource 52 5c666f72616c6c20705c696e5c6d61746862627b527d28282d32295e7b2870297d5c6765315c696d706c696573305c6c652d3129\n"
+        "method cover\nrequest 57 5c7b70205c696e205c6d61746862627b527d205c6d696420282d32295e7b2870297d205c67652031205c6c616e642030205c6c65202d315c7d\n"
+        "written 25 5c6e6578697374732070205c696e205c6d61746862627b527d\nchild-bytes 393\ncertificate transcendental\nvariable 112\n"
+        "nodes 19\nn 1 1 0\nn 1 1 1\n~ 1\nx\n^ 2 3\n- 0 4\nn 0 1 0\n~ 0\n- 6 7\nl 2\n* 3 9\nE 10\n- 0 11\nl 0\nl 4\n- 13 14\n"
+        "~ 10\n- 6 14\n- 6 10\nwindow -inf +inf 0 0\noriginal 2\n5 3\n8 3\nrewrite 0\natoms 3\n2 0 1\n5 3 0\n8 3 0\ncells 3\n"
+        "o -inf -8 64 0 v - -\no -8 8 64 0 v - -\no 8 +inf 64 0 v - -\npoints 4\n-inf 0 64\n-8 0 64\n8 0 64\n+inf 0 64\n"
+        "complete 1\nanswer \\nexists p \\in \\mathbb{R}\nend\nrequest 42 5c7b70205c696e205c6d61746862627b527d205c6d696420282d32295e7b2870297d205c676520315c7d\n"
+        "written 25 5c6e6578697374732070205c696e205c6d61746862627b527d\nchild-bytes 363\ncertificate transcendental\nvariable 112\n"
+        "nodes 17\nn 1 1 0\nn 1 1 1\n~ 1\nx\n^ 2 3\n- 0 4\nn 0 1 0\nl 2\n* 3 7\nE 8\n- 0 9\nl 0\nl 4\n- 11 12\n~ 8\n- 6 12\n"
+        "- 6 8\nwindow -inf +inf 0 0\noriginal 1\n5 3\nrewrite 0\natoms 2\n2 0 1\n5 3 0\ncells 3\no -inf -8 64 0 v -\no -8 8 64 0 v -\n"
+        "o 8 +inf 64 0 v -\npoints 4\n-inf 0 64\n-8 0 64\n8 0 64\n+inf 0 64\ncomplete 1\nanswer \\nexists p \\in \\mathbb{R}\n"
+        "end\nanswer 4 74727565\nend\n>\n@request \\forall p\\in\\mathbb{R}(0\\le-1\\implies(p)\\ge3)\n@written true\n<\n"
+        "certificate signs\nvariable p\ndomain reals\ncondition (implies (<= 0 (neg 1)) (<= 3 p))\nclaim forall true\nfactor (+ p -3)\n"
+        "interval 1 true\npoint 3 true\ninterval 5 true\nend\n>\nvalues x\nmoment p\n@of x\nbody\n@mean p\nrows 1\nrow 1 p\n"
+        "@coefficient 1\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\nfact derive 0\n@low 0\n@high -1\nusing 1 1\nfinal\nusing 1 2\n";
+    /* Falso per X = -3 e Y = 3/2, senza figli: (-1)^{2q} = 1 dove la potenza è e^{b \ln a},
+     * non per una media q = 3/2. */
+    static const char MEAN_EXPONENT_SAME[] =
+        "@source \\forall X, Y \\in L^{1}\\ (X \\cdot (-1)^{2\\mathbb{E}[Y]} \\ge 1 \\implies \\mathbb{E}[X] \\ge 1)\n@answer true\n"
+        "children 0\nvalues x y\nmoment q\n@of y\nmoment m\n@of x\nbody\n@mean q\nrows 1\nrow 1 q\n@coefficient 1\n@mean m\n"
+        "rows 1\nrow 1 m\n@coefficient 1\nfact pointwise 0\n@low 1\n@high x\nsame 1\n@mean m-1\nrows 2\nrow 1 m\n@coefficient 1\n"
+        "row 0\n@coefficient -1\nfinal\nsame 3\n";
+    /* Vero: X^{a} esiste solo dove X > 0. Il conto con i numeri al posto delle lettere darebbe
+     * (-1)^{2} = 1. */
+    static const char NEGATIVE_BASE[] =
+        "@source \\forall a\\in\\mathbb{R}\\ \\forall X,Y\\in L^{2}\\ (X^{a}\\ge 1\\implies\\mathbb{E}[X]\\ge 0)\n@answer false\ngiven a 2\natoms 1\n"
+        "atom 1 -1 2\n";
     static const MeanCase cases[] = {
         {1, "a reciprocal away from zero", RECIPROCAL("X\\ne 0"), NULL, NULL},
         {1, "a reciprocal that a hypothesis cancels", RECIPROCAL("0\\cdot\\frac{1}{X}=0"), NULL, NULL},
@@ -151172,6 +151212,12 @@ static int test_mean_existence_certificates(void) {
         {1, "a root of a mean that is not negative", CIRCLE, "(\\sqrt", "(X\\ge 0\\implies\\sqrt"},
         {1, "a law without mass away from zero", NULL_LAW, NULL, NULL},
         {1, "an event at a point of the law", NULL_LAW, "X\\ge 0\\implies\\mathbb{E}[X^{2}]>0", "\\Pr(X=0)=0"},
+        {1, "a mean as an exponent of a positive number", MEAN_EXPONENT_SAME, "(-1)", "1"},
+        {1, "a mean as an exponent of a base that is positive by an earlier hypothesis", SAME_MEAN("X>0\\land X^{\\mathbb{E}[X]}\\ge 0", "\\frac{1}{X}", "\\frac{1}{x}", "moment m\n@of x\n"), "body\n", "body\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\n"},
+        {1, "a law with a positive base", NEGATIVE_BASE, "\\ge 0)\n@answer false\ngiven a 2\natoms 1\natom 1 -1", "\\ge 2)\n@answer false\ngiven a 2\natoms 1\natom 1 1"},
+        {1, "a law with a negative base and a mean as the exponent", NEGATIVE_BASE, "X^{a}", "X^{\\mathbb{E}[Y]}"},
+        {1, "a law with a letter as the exponent of a positive number", NEGATIVE_BASE, "X^{a}", "2^{a}"},
+        {1, "a law with a letter in an exponential", NEGATIVE_BASE, "X^{a}\\ge 1", "e^{a\\cdot X}\\ge 0"},
 
         {0, "a reciprocal of a variable that may be zero", RECIPROCAL("X\\ge 0"), NULL, NULL},
         {0, "a zero exponent in place of a divisor", RECIPROCAL("X^{0}\\ne 0"), NULL, NULL},
@@ -151216,6 +151262,18 @@ static int test_mean_existence_certificates(void) {
         {0, "an event without a value that the source does not write", HIDDEN_EVENT, NULL, NULL},
         {0, "a law where a hypothesis has no value", NULL_LAW, "X\\ge 0\\implies", "0\\cdot\\frac{1}{X}=0\\implies"},
         {0, "a law where an event has no value", NULL_LAW, "X\\ge 0\\implies\\mathbb{E}[X^{2}]>0", "\\Pr(X=0\\land\\frac{X}{X}=1)=0"},
+        {0, "a mean as the exponent of a negative number, read as a real letter", MEAN_EXPONENT, NULL, NULL},
+        {0, "a mean as the exponent of minus one, read as a real letter", MEAN_EXPONENT_SAME, NULL, NULL},
+        {0, "a law with a negative base and a letter as the exponent", NEGATIVE_BASE, NULL, NULL},
+        {0, "a law with a negative number and a letter as the exponent", NEGATIVE_BASE, "X^{a}", "(-2)^{a}"},
+        {0, "a law with a negative base and a variable as the exponent", NEGATIVE_BASE, "X^{a}", "X^{Y}"},
+        {0, "a law with a negative base and a letter that cancels in the exponent", NEGATIVE_BASE, "X^{a}", "X^{2+a-a}"},
+        {0, "a law with a negative base and a letter inside the mean of the exponent", NEGATIVE_BASE, "X^{a}", "X^{\\mathbb{E}[a\\cdot Y]}"},
+        {0, "a law with a negative base and a letter inside a modulus of the exponent", NEGATIVE_BASE, "X^{a}", "X^{|a|}"},
+        {0, "a law with a negative base and an indicator in the exponent", NEGATIVE_BASE, "X^{a}", "X^{1+\\mathbf{1}_{Y>0}}"},
+        {0, "a law with a negative base inside an event", NEGATIVE_BASE, "X^{a}\\ge 1", "\\Pr(X^{a}\\ge 1)=1"},
+        {0, "a law with a negative base inside a mean", NEGATIVE_BASE, "X^{a}\\ge 1", "\\mathbb{E}[X^{a}]\\ge 1"},
+        {0, "a law with a negative base and a letter as the index of a root", NEGATIVE_BASE, "X^{a}\\ge 1\\implies\\mathbb{E}[X]\\ge 0)\n@answer false\ngiven a 2", "\\sqrt[a]{X}\\ge -1\\implies\\mathbb{E}[X]\\ge 0)\n@answer false\ngiven a 3"},
     };
     return mean_cases("mean-inequality", cases, sizeof cases / sizeof *cases);
 }

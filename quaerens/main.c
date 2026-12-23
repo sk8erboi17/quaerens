@@ -393051,7 +393051,9 @@ static Verdict cvx_minimum(const char *formula, Verdict before) {
  * 429d. LA CONFUTAZIONE. Una disuguaglianza falsa è falsa di solito già per una
  * variabile con due o tre valori. Si provano leggi con pochi atomi razionali, anche
  * con media zero o uno, e il prodotto di leggi per le variabili indipendenti. Una
- * media è allora una somma, e il conto è esatto.
+ * media è allora una somma, e il conto è esatto. Le lettere diventano numeri, ma la
+ * lettura resta quella della sorgente: X^{a} vuole X > 0 anche dove a vale 2
+ * (INSTRUCTION.md, 4.4), e una legge con X = -1 non la smentisce.
  *
  * 429e. I MOMENTI DATI DALLE IPOTESI. Con E[X] = 3 e Var(X) = 2 tra le ipotesi una legge
  * presa a caso non va quasi mai bene, e per la prova h va scelta tra infinite funzioni.
@@ -393099,6 +393101,11 @@ static Verdict cvx_minimum(const char *formula, Verdict before) {
  * non dà niente. Con la stessa condizione nei due versi si dimostrava \forall X \in L^{1}\
  * (X^{1/2} >= 0 \implies 0 \cdot E[1/X] = 0), falso se X è 0.
  *
+ * Una potenza a^{b} con una media, una radice o un'indicatrice in b deve a > 0 anche in
+ * un'ipotesi, come un evento. Nella sorgente b è un numero e può essere intero: (-2)^{E[X]}
+ * vale 1 se E[X] = 0. Nelle domande al motore E[X] è invece una lettera reale p, e
+ * (-2)^{p} non esiste mai: da quell'ipotesi seguirebbe qualunque cosa.
+ *
  * Molte condizioni dovute si vedono da com'è scritta l'espressione o sono la differenza di
  * un'ipotesi. Le altre si provano come la tesi, e prima della tesi: sono confronti, 0 <= u o
  * 0 < u, e diventano fatti. Per \sqrt{\operatorname{Var}(X)} basta la media di
@@ -393145,12 +393152,13 @@ typedef struct MiText {
  * MI_MODULUS il modulo |left|, con MI_ROOT la radice \sqrt{left}, con MI_MOMENT la
  * media di left. depends sono le variabili da cui dipende, un bit ciascuna; growth
  * il grado con cui cresce, o -1; finite è 1 se il momento è finito, e whole, se lo è solo
- * perché è finita una media della sorgente, è la funzione di quella. lead, se non è
- * NULL, è il monomio che un momento composto, come E[(X - m)^2], sostituisce. */
+ * perché è finita una media della sorgente, è la funzione di quella. parameter è 1 se la
+ * lettera nomina un parametro, anche attraverso altre lettere. lead, se non è NULL, è il
+ * monomio che un momento composto, come E[(X - m)^2], sostituisce. */
 enum { MI_MODULUS = -1, MI_ROOT = -2, MI_MOMENT = -3 };
 typedef struct {
     char letter;
-    int relation, growth, finite;
+    int relation, growth, finite, parameter;
     unsigned depends;
     const char *left, *right, *lead, *whole;
 } MiLetter;
@@ -393445,12 +393453,14 @@ static void mi_reset(void) {
     for (int i = 0; i < mi.parameters; i++) atom_var(mi.parameter[i]);
 }
 
-/* Il valore esatto dell'espressione text. */
-static Rat mi_eval(const char *text) {
-    const Node *tree = failure ? NULL : text_tree(text);
+/* Il valore dell'albero tree, NULL se il suo testo non si legge. */
+static Rat mi_eval_tree(const Node *tree) {
     if (!tree) { if (!failure) fail("an expression of the statement on expectations is not read"); return rat_int(0); }
     return eval(tree);
 }
+
+/* Il valore esatto dell'espressione text. */
+static Rat mi_eval(const char *text) { return mi_eval_tree(failure ? NULL : text_tree(text)); }
 
 /* Le variabili da cui dipende l'atomo, un bit per ciascuna. */
 static unsigned mi_depends(int atom) {
@@ -393623,9 +393633,17 @@ static int mi_poly_growth(Rat r) {
     return degree;
 }
 
+/* 1 se s nomina un parametro, anche attraverso una lettera dichiarata. */
+static int mi_has_parameter(const char *s) {
+    for (int i = 0; i < mi.parameters; i++) if (mi_names(s, mi.parameter[i])) return 1;
+    for (int k = 0; k < mi.declared; k++) if (mi.letter[k].parameter && mi_names(s, mi.letter[k].letter)) return 1;
+    return 0;
+}
+
 /* Dichiara una lettera. Ritorna il suo indice. */
 static int mi_declare(MiLetter d) {
     if (mi.declared == MI_DECLARED) { mi.why = "too many expectations in one statement" RESOURCE_LIMIT(RESOURCE_SIZE); return 0; }
+    d.parameter = mi_has_parameter(d.left) || (d.right && mi_has_parameter(d.right));
     mi.letter[mi.declared] = d;
     return mi.declared++;
 }
@@ -393771,8 +393789,7 @@ static int mi_condition(const char *text, int sign, int mode) {
 }
 
 /* 1 se l'espressione n cambia con le lettere dell'enunciato: è una somma di monomi in
- * quelle lettere, e non un numero. Una lettera introdotta dalla lettura non conta, perché
- * può stare per un numero, come \sqrt{4}; una che si cancella, come in 2 + t - t, non
+ * quelle lettere, e non un numero. Una lettera che si cancella, come in 2 + t - t, non
  * resta nella somma. */
 static int mi_varies(const Node *n) {
     Rat value = eval(n);
@@ -393803,14 +393820,21 @@ static int mi_base_sign(const Node *b, int given) {
     return frac_sign(value) < 0 ? 2 : 1;
 }
 
+/* 1 se n contiene una lettera dichiarata dalla lettura, che la sorgente non ha. */
+static int mi_introduced(const Node *n) {
+    for (int k = 0; k < mi.declared; k++) if (node_uses_letter(n, mi.letter[k].letter)) return 1;
+    return 0;
+}
+
 /* Mette in list, dopo le prime count, le condizioni con cui esiste l'albero n, dalle più
- * interne: quelle che ne seguono con given, quelle che bastano senza. Ritorna il loro
- * numero, o -1 se n ha una funzione che il verificatore non tratta, o una radice il cui
- * indice non è un intero positivo scritto. */
+ * interne: quelle che ne seguono con given, quelle che bastano senza. Tra le prime, events
+ * segna quelle da provare: la base di una potenza che ha nell'esponente una lettera
+ * introdotta. Ritorna il loro numero, o -1 se n ha una funzione che il verificatore non
+ * tratta, o una radice il cui indice non è un intero positivo scritto. */
 static int mi_walk(const Node *n, int given, MiNeed list[MI_NEEDS], int count) {
     const Node *of = n ? n->a : NULL;
     long long index = 2;
-    int sign = 0;
+    int sign = 0, owed = 0;
     if (!n || count < 0) return count;
     count = mi_walk(n->b, given, list, mi_walk(n->a, given, list, count));
     switch (n->kind) {
@@ -393818,7 +393842,8 @@ static int mi_walk(const Node *n, int given, MiNeed list[MI_NEEDS], int count) {
     case N_DIV: of = n->b; break;
     case N_POW:
         if (n->a->kind == N_VAR && n->a->name == 'e') return count;
-        sign = mi_base_sign(n->b, given);
+        owed = given && mi_introduced(n->b);
+        sign = mi_base_sign(n->b, given && !owed);
         break;
     case N_CALL:
         if (n->op == FN_SIN || n->op == FN_COS || n->op == FN_ARCTAN) return count;
@@ -393832,7 +393857,7 @@ static int mi_walk(const Node *n, int given, MiNeed list[MI_NEEDS], int count) {
     /* \log_{b} u è \ln u / \ln b: anche b > 0, e \ln b diverso da zero. */
     int base = n->kind == N_CALL && n->op == FN_LOG, first = count;
     if (count < 0 || count + 1 + 2 * base > MI_NEEDS) return -1;
-    list[count++] = (MiNeed){mi_tree_text(of), sign, 0};
+    list[count++] = (MiNeed){mi_tree_text(of), sign, owed};
     if (base) { list[count++] = (MiNeed){mi_tree_text(n->b), 2, 0}; list[count++] = (MiNeed){mi_tree_text(node_call(FN_LN, n->b, NULL)), 0, 0}; }
     for (int k = first; k < count; k++) if (!list[k].text) return -1;
     return count;
@@ -393859,7 +393884,7 @@ static int mi_exists(const char *text, int mode) {
     int count = n ? mi_walk(n, mode == MI_GRANTED, list, 0) : -1;
     failure = syntax_error = NULL;
     if (count < 0 && mode != MI_NEEDED) mi.stuck = "the statement on expectations contains an expression that is not handled";
-    for (int k = 0; k < count && known; k++) known = mi_condition(list[k].text, list[k].sign, mode);
+    for (int k = 0; k < count && known; k++) known = mi_condition(list[k].text, list[k].sign, list[k].events ? MI_OWED : mode);
     return known && (count >= 0 || mode != MI_NEEDED);
 }
 
@@ -394372,11 +394397,42 @@ static Frac mi_pick_value(void) {
     return values[mi_pick(sizeof values / sizeof *values)];
 }
 
+/* 1 se n ha una lettera reale: una variabile, un parametro o una lettera dichiarata che ne
+ * dipende. Una media senza parametri è un numero. In una domanda a prove(), con asked, ogni
+ * lettera è reale. */
+static int mi_real(const Node *n, int asked) {
+    if (!n) return 0;
+    if (n->kind != N_VAR) return mi_real(n->a, asked) || mi_real(n->b, asked) || mi_real(n->c, asked);
+    int real = asked && n->name != 'e';
+    for (int v = 0; v < mi.variables; v++) real |= mi.value[v] == n->name;
+    for (int i = 0; i < mi.parameters; i++) real |= mi.parameter[i] == n->name;
+    for (int k = 0; k < mi.declared; k++) real |= mi.letter[k].letter == n->name && (mi.letter[k].depends || mi.letter[k].parameter);
+    return real;
+}
+
+/* 1 se in n, con le lettere legate, è positiva la base di ogni potenza che ha una lettera
+ * reale nell'esponente, e di ogni radice che ne ha una nell'indice. Dove non lo è la potenza
+ * non ha un valore, ma il conto con i numeri al posto delle lettere ne darebbe uno (429d). */
+static int mi_bases(const Node *n, int asked) {
+    if (!n) return 1;
+    if (!mi_bases(n->a, asked) || !mi_bases(n->b, asked) || !mi_bases(n->c, asked)) return 0;
+    int power = n->kind == N_POW && !(n->a->kind == N_VAR && n->a->name == 'e'), root = n->kind == N_CALL && n->op == FN_ROOT;
+    return !(power || root) || !mi_real(n->b, asked) || mi_sign(eval(n->a)) == 4;
+}
+
+/* Il valore dell'espressione text con le lettere legate, o un fallimento se una sua potenza
+ * non ne ha uno. asked è quello di mi_real(). */
+static Rat mi_value(const char *text, int asked) {
+    const Node *tree = failure ? NULL : text_tree(text);
+    if (tree && !mi_bases(tree, asked)) fail("a power with a letter in its exponent has a base that is not positive");
+    return mi_eval_tree(failure ? NULL : tree);
+}
+
 /* Il valore della lettera marcata d con le lettere legate: 0 se non si sa. */
 static int mi_mark_value(const MiLetter *d, Rat *out) {
-    Rat value = mi_eval(d->relation == MI_ROOT ? mi_format("\\sqrt{%s}", d->left) : d->left);
+    Rat value = mi_value(d->relation == MI_ROOT ? mi_format("\\sqrt{%s}", d->left) : d->left, 0);
     if (d->relation >= 0) {
-        int sign = failure ? 0 : mi_sign(rat_add(value, mi_eval(d->right), 1));
+        int sign = failure ? 0 : mi_sign(rat_add(value, mi_value(d->right, 0), 1));
         value = rat_int((sign & mi_relation[d->relation].holds) != 0);
         if (!sign) return 0;
     } else if (d->relation == MI_MODULUS) {
@@ -394389,9 +394445,9 @@ static int mi_mark_value(const MiLetter *d, Rat *out) {
 }
 
 /* La verità di left R right con le lettere legate ai valori in uso: 1, 0, o -1 se non
- * si sa. */
-static int mi_compare(const char *left, int relation, const char *right) {
-    Rat a = mi_eval(left), b = mi_eval(right);
+ * si sa. asked è quello di mi_real(). */
+static int mi_compare(const char *left, int relation, const char *right, int asked) {
+    Rat a = mi_value(left, asked), b = mi_value(right, asked);
     int sign = failure ? 0 : mi_sign(rat_add(a, b, 1));
     failure = NULL;
     return !sign ? -1 : (sign & mi_relation[relation].holds) != 0;
@@ -394462,8 +394518,8 @@ static int mi_fails(const char *request) {
         /* A caso un'uguaglianza tra le ipotesi non varrebbe quasi mai. */
         unsigned char fixed[LETTERS] = {0};
         for (int i = 0; i < premises; i++) if (kind[i] == 4) mi_settle(left[i], right[i], name, letters, fixed);
-        for (int i = 0; i < premises && holds; i++) holds = mi_compare(left[i], kind[i], right[i]) == 1;
-        for (int i = premises; i < count && holds; i++) if (!mi_compare(left[i], kind[i], right[i])) { env_count = 0; return 1; }
+        for (int i = 0; i < premises && holds; i++) holds = mi_compare(left[i], kind[i], right[i], 1) == 1;
+        for (int i = premises; i < count && holds; i++) if (!mi_compare(left[i], kind[i], right[i], 1)) { env_count = 0; return 1; }
         env_count = 0;
     }
     return 0;
@@ -395506,10 +395562,10 @@ static int mi_point(const Frac at[MI_VARIABLES]) {
         const MiLetter *d = &mi.letter[k];
         Rat value;
         mo.f[mo.points][k] = frac_int(0);
-        if (d->relation == MI_MOMENT) good = mi_rational(mi_eval(d->left), &mo.f[mo.points][k]);
+        if (d->relation == MI_MOMENT) good = mi_rational(mi_value(d->left, 0), &mo.f[mo.points][k]);
         else if ((good = mi_mark_value(d, &value)) != 0) env_push(d->letter, value);
     }
-    for (int i = 0; i < mi.items && good; i++) if (mi.item[i].kind == MI_GIVEN && mi.item[i].random) good = mi_compare(mi.item[i].low, mi.item[i].relation, mi.item[i].high) == 1;
+    for (int i = 0; i < mi.items && good; i++) if (mi.item[i].kind == MI_GIVEN && mi.item[i].random) good = mi_compare(mi.item[i].low, mi.item[i].relation, mi.item[i].high, 0) == 1;
     failure = NULL;
     env_count = 0;
     if (!good) return 0;
@@ -396001,7 +396057,7 @@ static int mi_measure(const MiLaw *law, Rat mark[MI_DECLARED][MI_ATOMS]) {
         for (int a = 0; a < law->atoms; a++) {
             mi_bind(law, a, mark, k);
             Rat value;
-            if (d->relation == MI_MOMENT) { value = mi_eval(d->left); sum = rat_add(sum, rat_mul(value, rat_frac(law->weight[a])), 0); }
+            if (d->relation == MI_MOMENT) { value = mi_value(d->left, 0); sum = rat_add(sum, rat_mul(value, rat_frac(law->weight[a])), 0); }
             else if (!mi_mark_value(d, &value)) return 0;
             if (failure) return 0;
             mark[k][a] = value;
@@ -396039,12 +396095,12 @@ static int mi_violates(MiLaw *law) {
         const MiItem *g = &mi.item[i];
         for (int a = 0; g->kind == MI_GIVEN && a < (g->random ? law->atoms : 1); a++) {
             mi_bind(law, g->random ? a : -1, mark, mi.declared);
-            if (mi_compare(g->low, g->relation, g->high) != 1) return 0;
+            if (mi_compare(g->low, g->relation, g->high, 0) != 1) return 0;
         }
     }
     int truth = 1;
     mi_bind(law, -1, mark, mi.declared);
-    for (int k = 0; k + 1 < mi.sides && truth; k++) truth = mi_compare(mi.side[k], mi.relation[k], mi.side[k + 1]) != 0;
+    for (int k = 0; k + 1 < mi.sides && truth; k++) truth = mi_compare(mi.side[k], mi.relation[k], mi.side[k + 1], 0) != 0;
     return !truth;
 }
 
