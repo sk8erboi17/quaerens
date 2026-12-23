@@ -406,7 +406,9 @@ The reader accepts:
   3 + 1/2, so all three are refused, in every domain and before any method
   (59a); write `1 \cdot 2`, `3 \cdot \frac{1}{2}` or `3 + \frac{1}{2}`. Braces
   that only group are not printed and change nothing: `3{\frac{1}{2}}` is
-  refused too. After a power a number is a factor again: `2^{3} 3^{2}` is 72;
+  refused too, and so is a number after a fraction of two numbers,
+  `\frac{1}{2} 3`. After a power, a parenthesis or a term with a letter a number
+  is a factor again: `2^{3} 3^{2}` is 72 and `\frac{x}{2} 3` is `\frac{3x}{2}`;
 - powers `a^{b}`, roots `\sqrt{x}` and `\sqrt[n]{x}`, and absolute value
   `|x|` or `\left|x\right|`; a bar inside new parentheses or braces never
   closes one opened outside them, so `|\sin(2|x|)|` is read as written.
@@ -419,6 +421,9 @@ The reader accepts:
   can be paired in another way, the statement is refused, in every domain and
   before any method (59a-2): for `|2|x| - 5|` write `\left|` and `\right|`, or
   `|(2|x| - 5)|`;
+- an exponent raises what stands right before it: after `\frac{}{}` or
+  `\binom{}{}` that is the whole fraction or binomial, so `\frac{3}{2}^{2}` is
+  `\frac{9}{4}` and `\binom{4}{2}^{2}` is 36;
 - an exponent, a subscript or an argument of `\frac` and `\binom` without
   braces is one sign, as TeX prints it, and what follows it is the next
   factor, with or without a blank. In every domain `x^10` is `x^{1} \cdot 0`,
@@ -430,8 +435,8 @@ The reader accepts:
   `2^{1.5}` and `\frac{1}{2.5}`. In `2^3 .5` the blank separates two factors,
   and the value is 4. The chat passes a single relation in one unknown to the
   program as it was typed: `x^12 > 2` there is the notation of a keyboard, not
-  LaTeX, and the exponent is 12. A LaTeX command typed there keeps its rule, and
-  `\frac12x` is half of `x`;
+  LaTeX, and the exponent is 12; `2*x` is a product there. A LaTeX command typed
+  there keeps its rule, and `\frac12x` is half of `x`;
 - factorials `n!`, binomials `\binom{n}{k}`, Fibonacci numbers `F_{n}` and
   harmonic numbers `H_{n}`;
 - the greatest common divisor `\gcd(a, b)` and the least common multiple
@@ -462,7 +467,8 @@ The reader accepts:
   without parentheses is one factor with its power, and a number takes the
   letters and the `\pi` that follow it: `\ln x^{2}` is `\ln(x^{2})`, `\sin 2x`
   is `\sin(2x)`, `\sin 1\pi` is `\sin(1\pi) = 0`. To multiply afterwards write
-  `\pi\sin 1`, `\sin(1)\pi` or `\sin 1 \cdot \pi`, as the answers do;
+  `\pi\sin 1`, `\sin(1)\pi` or `\sin 1 \cdot \pi`, as the answers do. An
+  exponent after the name raises the value: `\sin^{2} x` is `(\sin x)^{2}`;
 - an angle in degrees, only after a number: `30^{\circ}`, `22.5^{\circ}` and
   `30^\circ` are the exact constants `\frac{\pi}{6}`, `\frac{\pi}{8}` and
   `\frac{\pi}{6}`. `x^{\circ}` is refused: write `\frac{\pi x}{180}`;
@@ -528,6 +534,26 @@ write \cdot, \times or the factors side by side (2 \cdot 16, 2(16), x y)".
 that declares it, `\ast \colon S \times S \to S` (section 5.8), it is refused
 too: "\ast is an operation of a structure and is not declared here". A
 starred name such as `R^{*}` is a superscript and stays legal (rule 9m).
+
+Some writings are read in more than one way, or have no reading in LaTeX. They
+are refused in every domain and before any method (59a-3), with a reason that
+says what to write:
+
+| Refused | Write |
+|---|---|
+| `\frac{1}{2} 3`, `\frac12 3` | `\frac{1}{2} \cdot 3` |
+| `2^{3}^{2}`, `x_{1}_{2}` | `(2^{3})^{2}` or `2^{3^{2}}`, `x_{12}` |
+| `2^-1`, `x^+ y` | `2^{-1}`, `x^{+} y` |
+| `\sin^{-1} x`, and the same for `\cos`, `\tan`, `\cot`, `\sec`, `\csc` and the hyperbolic functions | `\arcsin x` or `\frac{1}{\sin x}` |
+| `2*3`, `2*x`, `x*2` | `2 \cdot 3`, `2x` |
+| `1{,}000`, `1{,}5` | `1000`, `1.5` |
+| `3 + -2`, `3 \cdot -2`, `6 / -2` | `3 + (-2)`, `3 \cdot (-2)`, `6 / (-2)` |
+| `3 \pm 2` | two statements, one with `3 + 2` and one with `3 - 2` |
+
+The sign alone is still an exponent in `x \to 0^-` and `\mathbb{R}^+`, and
+`^{-1}` is still the inverse in `\Phi^{-1}(x)`, `f^{-1}` and `A^{-1}`. A sign can
+follow a bracket, a comparison, a comma or an open brace: `(-2)`, `x = -2`,
+`2^{-1}`.
 
 ### 4.5 Equivalent writings
 
@@ -10315,9 +10341,9 @@ residue classes, a function or set defined piecewise, a number.
 membership, and
 
 - `\lim_{n\to\infty}e=v`, `\lim_{x\to c}e=v`, `\lim_{x\to c^{+}}`,
-  `\lim_{x\to c^{-}}`, `\lim_{x\to\pm\infty}`, where `v` is a term, `+\infty`
-  or `-\infty`; `\lim ...\in\mathbb{R}` says that the limit exists and is
-  finite;
+  `\lim_{x\to c^{-}}`, `\lim_{x\to+\infty}`, `\lim_{x\to-\infty}`, where `v` is
+  a term, `+\infty` or `-\infty`; `\lim ...\in\mathbb{R}` says that the limit
+  exists and is finite;
 - `\sum_{k=b}^{\infty}t\in\mathbb{R}` or `=s`, by partial sums.
 
 Terms use `+`, `-`, products, `\frac{}{}`, powers with a natural exponent,
@@ -18403,7 +18429,7 @@ functions of the parameter, each polynomial written as
 after clearing the denominators, and that every denominator has nonnegative
 coefficients and a positive leading one, hence is positive for `\lambda>0`.
 The limit at `0^+` (by continuity, the denominators do not vanish at `0`) is
-the minimum-norm least-squares solution `A^+b`; the limit at `+\infty` (by
+the minimum-norm least-squares solution `A^{+}b`; the limit at `+\infty` (by
 degrees) is `0`.
 
 Certificates use the witnesses `krylov`, `gmres` and `restarted-gmres`;

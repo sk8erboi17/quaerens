@@ -1370,6 +1370,7 @@
  *            richieste complete e diagnosi sulla posizione originale
  *            59a-1. Le regole di ogni grammatica, su ogni strada
  *            59a-2. Le barre annidate, per chi toglie \left e \right
+ *            59a-3. Le altre scritture con più letture
  *       59b. Alberi logici posseduti, passi, rilettura e confronti esatti
  *       59c. Ingresso dei metodi e certificato originale/canonico
  *       59d. Intervalli comuni e casi affini del valore assoluto
@@ -8811,6 +8812,10 @@ static int joins;
  * risultavano dimostrate. Il prodotto si scrive con \cdot, il numero misto
  * con +. Dopo una potenza o una parentesi un numero resta un prodotto:
  * `2^{3} 3^{2}` è 72 nei libri come qui, e `3\frac{x}{2}` è 3x/2. */
+
+/* Il motivo di 9m, che la regola 59a-3 dà per un asterisco accanto a un numero. */
+static const char *const ASTERISK_REFUSED = "the sign * is not a product: write \\cdot, \\times or the factors side by side (2 \\cdot 16, 2(16), x y)";
+
 /* 9m. L'asterisco non e un segno di prodotto.
  *
  * In LaTeX `*` e un asterisco: `2*16` non e 32, e `x*y` non e un prodotto.
@@ -8832,7 +8837,7 @@ static int joins;
 static void refuse_asterisk(void) {
     static char message[256];
     if (is_char('*')) {
-        syntax("the sign * is not a product: write \\cdot, \\times or the factors side by side (2 \\cdot 16, 2(16), x y)");
+        syntax(ASTERISK_REFUSED);
         return;
     }
     /* `\ast` e `\star` sono i due nomi dello stesso segno; map_find() dice se
@@ -41473,12 +41478,13 @@ static void mt_write_node(int n, void (*put)(const char *, ...)) {
  * chiamato da questa lettura.
  *
  * Un enunciato che questa lettura non riconosce puo' averlo un capitolo con
- * un lettore suo, e i metodi si chiedono lo stesso. Tre regole invece valgono
- * in ogni grammatica, e il loro rifiuto e' la risposta su ogni strada (59a-1,
- * prima di prove_named()): due numeri accostati (9k) non sono un prodotto,
- * tranne i cicli; un decimale vuole le graffe quando è un esponente, un pedice
- * o un argomento di \frac (8a); barre semplici che si leggono in due modi non
- * dicono quale valore assoluto contiene l'altro (59a-2).
+ * un lettore suo, e i metodi si chiedono lo stesso. Quattro regole invece
+ * valgono in ogni grammatica, e il loro rifiuto e' la risposta su ogni strada
+ * (59a-1, prima di prove_named()): due numeri accostati (9k) non sono un
+ * prodotto, tranne i cicli; un decimale vuole le graffe quando è un esponente,
+ * un pedice o un argomento di \frac (8a); barre semplici che si leggono in due
+ * modi non dicono quale valore assoluto contiene l'altro (59a-2); le altre
+ * scritture con più letture, come 2^{3}^{2} e \sin^{-1} x (59a-3).
  *
  * Le posizioni sono intervalli di byte nella stringa originale; il testo
  * dell'errore conta i caratteri UTF-8 da uno. Non si sottraggono puntatori
@@ -41497,6 +41503,7 @@ typedef struct {
     NfTokenKind kind;
     int ch, interval, comma;
     int inner;      /* Di una barra: 1 se apre, -1 se chiude un valore assoluto che va fra parentesi (59a-2). */
+    int grouped;    /* Vero se subito dopo finisce un gruppo di graffe tolte da nf_drop_plain_braces(). */
     size_t at, end, mate;
 } NfToken;
 typedef struct {
@@ -42041,11 +42048,20 @@ static int nf_fraction(const NfReader *r,size_t i) {
     return nf_word(r,i,"frac")||nf_word(r,i,"dfrac")||nf_word(r,i,"tfrac");
 }
 /* Se il token q comincia un argomento di una frazione fatto di un numero
- * solo, 3 o {12}, ritorna la posizione dopo di lui, altrimenti q. */
+ * solo, 3, {12} o {1.5}, ritorna la posizione dopo di lui, altrimenti q. */
 static size_t nf_number_argument(const NfReader *r,size_t q) {
-    if(q<r->count && r->token[q].kind==NF_NUMBER)return q+1;
-    return q+2<r->count && r->token[q].kind==NF_OPEN && r->token[q].ch=='{' && r->token[q+1].kind==NF_NUMBER &&
-        r->token[q+2].kind==NF_CLOSE && r->token[q+2].ch=='}' ? q+3 : q;
+    if(q>=r->count||r->token[q].kind==NF_NUMBER)return q+(q<r->count);
+    size_t p=q+1,numbers=0;
+    for(;p<r->count&&(r->token[p].kind==NF_NUMBER||nf_char(r,p,'.'));p++)numbers+=r->token[p].kind==NF_NUMBER;
+    return r->token[q].kind==NF_OPEN && r->token[q].ch=='{' && numbers && p==r->token[q].mate ? p+1 : q;
+}
+/* Se il token q comincia una frazione di due numeri, ritorna la posizione dopo
+ * di lei, altrimenti q. \frac12 ha i due argomenti in un token solo. */
+static size_t nf_number_fraction(const NfReader *r,size_t q) {
+    if(!nf_fraction(r,q))return q;
+    size_t bottom=nf_number_argument(r,q+1),end=nf_number_argument(r,bottom);
+    if(bottom==q+2&&r->token[q+1].end-r->token[q+1].at>=2)return bottom;
+    return bottom==q+1||end==bottom?q:end;
 }
 
 /* 1 se il token i, un numero o una graffa aperta, comincia un indice, un
@@ -42087,7 +42103,7 @@ static void nf_drop_plain_braces(NfReader *r) {
             if(!nf_argument(r,kept)){++*plain;continue;}
             t->mate=open;open=kept;
         } else if(t->kind==NF_CLOSE&&t->ch=='}') {
-            if(*plain){--*plain;continue;}
+            if(*plain){--*plain;if(kept)r->token[kept-1].grouped=1;continue;}
             if(open!=(size_t)-1) {
                 size_t outer=r->token[open].mate;
                 r->token[open].mate=kept;t->mate=open;open=outer;
@@ -42150,13 +42166,8 @@ static int nf_number_alone(NfReader *r,size_t i) {
     size_t q=i+1;
     /* In 2.\frac{1}{2} il punto senza cifre dopo è ancora del numero. */
     if(q+1<r->count&&nf_char(r,q,'.')&&r->token[q+1].kind!=NF_NUMBER)q++;
-    if(q>=r->count)return 1;
-    if(r->token[q].kind==NF_NUMBER)return nf_cycle_points(r,i,q);
-    if(!nf_fraction(r,q))return 1;
-    /* \frac12 ha i due argomenti in un token solo. */
-    size_t bottom=nf_number_argument(r,q+1);
-    int both=bottom==q+2 && r->token[q+1].end-r->token[q+1].at>=2;
-    if(bottom==q+1 || (!both && nf_number_argument(r,bottom)==bottom))return 1;
+    if(q<r->count&&r->token[q].kind==NF_NUMBER)return nf_cycle_points(r,i,q);
+    if(nf_number_fraction(r,q)==q)return 1;
     nf_problem(r,NF_SHAPE_MALFORMED,r->token[i].at,r->token[q].end,(size_t)-1,"an operation between a number and a fraction",
         "a fraction of numbers next to a number reads as a mixed number, 3\\frac{1}{2} = 3 + \\frac{1}{2}: write the product with \\cdot, or the sum with +");
     return 0;
@@ -42622,13 +42633,148 @@ static char *nf_plain_text(const char *text) {
     return out;
 }
 
+/* 59a-3. LE ALTRE SCRITTURE CON PIÙ LETTURE. Per ognuna due lettori, o due
+ * libri, scelgono letture diverse, e un metodo dimostrava quella del suo:
+ *
+ *   \frac{1}{2} 3       due numeri accostati, dall'altro lato di 9k
+ *   2^{3}^{2}           (2^{3})^{2} o 2^{3^{2}}: lo rifiuta anche LaTeX
+ *   2^-1                senza graffe l'esponente è il segno solo (8a)
+ *   \sin^{-1} x         \arcsin x o \frac{1}{\sin x}
+ *   2*3                 un prodotto, o l'operazione di una struttura
+ *   1{,}000, 1{,}5      mille o uno per zero, uno e mezzo o la coppia (1, 5)
+ *   3 + -2              1, o la differenza di due termini di cui manca uno
+ *   3 \pm 0             due valori
+ *
+ * Il testo si rifiuta e il motivo dice come scriverlo. Le regole guardano i
+ * token che restano dopo nf_drop_plain_braces(). Ognuna riceve la posizione del
+ * suo token, ritorna 1 se la scrittura è buona, e altrimenti 0 con il motivo
+ * nella forma.
+ * Warning: checker.c rifiuta gli stessi testi con regole sue. Chi ne aggiunge
+ * una qui la chiede anche lì, e la scrive nel manuale (4.4). */
+
+/* 9k dall'altro lato: il numero che segue la frazione i di due numeri. In
+ * \frac123 è la cifra che resta dopo i due argomenti. Una frazione che è a sua
+ * volta un esponente, x^\frac12 3, ha dopo di sé un fattore come ogni potenza. */
+static int nf_fraction_alone(NfReader *r,size_t i) {
+    size_t q=nf_number_fraction(r,i);
+    if(q==i||nf_argument(r,i))return 1;
+    const NfToken *last=&r->token[q-1];
+    size_t taken=q==i+2?2:1;   /* le cifre della frazione, se il suo ultimo token è un numero senza graffe */
+    if(last->kind!=NF_NUMBER||last->end-last->at==taken) {
+        size_t next=q+(size_t)nf_char(r,q,'.');
+        if(next>=r->count||r->token[next].kind!=NF_NUMBER)return 1;
+        if(next>q&&!nf_decimal_whole(r,q))return 0;   /* \frac12.5 ha un motivo più preciso */
+        last=&r->token[next];
+    }
+    nf_problem(r,NF_SHAPE_MALFORMED,r->token[i].at,last->end,(size_t)-1,"an operation between a fraction and a number",
+        "a fraction of numbers and a number next to each other are not a product: write it with \\cdot, as in \\frac{1}{2} \\cdot 3");
+    return 0;
+}
+
+/* La posizione dopo l'indice o l'esponente che comincia con il segno i. Senza
+ * graffe è un token solo, e con lui i suoi argomenti se è un comando. */
+static size_t nf_script_end(const NfReader *r,size_t i) {
+    size_t q=i+1;
+    do {
+        size_t close=q<r->count&&r->token[q].kind==NF_OPEN&&r->token[q].ch=='{'?r->token[q].mate:q;
+        q=close>q&&close<r->count?close+1:q+1;
+    } while(q<r->count&&nf_argument(r,q));
+    return q;
+}
+
+/* Una base ha un esponente e un indice. In {2^{3}}^{2} la base è nuova: la
+ * graffa che la chiudeva non c'è più, e lo ricorda grouped. Dal secondo segno
+ * di una catena si ripete il controllo di una parte, senza danno. */
+static int nf_script_once(NfReader *r,size_t i) {
+    int used=0;
+    for(size_t p=i;nf_char(r,p,'^')||nf_char(r,p,'_');) {
+        int mark=r->token[p].ch=='^'?1:2;
+        if(used&mark) {
+            nf_problem(r,NF_SHAPE_MALFORMED,r->token[i].at,r->token[p].end,(size_t)-1,"one exponent and one subscript for each base",
+                "a base has one exponent and one subscript, as in LaTeX: write (2^{3})^{2} or 2^{3^{2}}");
+            return 0;
+        }
+        used|=mark;
+        p=nf_script_end(r,p);
+        if(p>r->count||r->token[p-1].grouped)return 1;
+    }
+    return 1;
+}
+
+/* Il segno solo è l'esponente di 0^- e di \mathbb{R}^-; se dopo c'è un termine
+ * chi scrive intendeva 2^{-1}. L'insieme invece può averlo dopo, in
+ * \forall x \in \mathbb{R}^+\ x > 0. Un indice così vuole un numero: a_-b non
+ * ha un'altra lettura. */
+static int nf_script_sign(NfReader *r,size_t i) {
+    if(!nf_char(r,i+1,'+')&&!nf_char(r,i+1,'-'))return 1;
+    size_t q=i+2,base=i&&r->token[i-1].kind==NF_CLOSE?r->token[i-1].mate:0;
+    int term=nf_name_start(r,q)||nf_fraction(r,q)||nf_word(r,q,"sqrt")||nf_word(r,q,"binom")||(q<r->count&&!nf_negation(r,q)&&nf_prefix(r,q));
+    if(q>=r->count||(r->token[q].kind!=NF_NUMBER&&(!term||nf_char(r,i,'_')))||(base&&nf_word(r,base-1,"mathbb")))return 1;
+    nf_problem(r,NF_SHAPE_MALFORMED,r->token[i].at,r->token[q].end,(size_t)-1,"an exponent in braces",
+        "without braces an exponent or a subscript is the sign alone, as in x \\to 0^-: write 2^{-1}, or x^{+} y for a product");
+    return 0;
+}
+
+/* Il nome della funzione comincia nel token i: è un comando, sta nelle graffe
+ * di \operatorname, o nella grafia da tastiera è una parola senza \. */
+static int nf_inverse_named(NfReader *r,size_t i) {
+    static const struct { const char *name,*inverse; } functions[]={
+        {"sin","\\arcsin x or "},{"cos","\\arccos x or "},{"tan","\\arctan x or "},{"cot","\\arccot x or "},{"sec",""},{"csc",""},
+        {"sen","\\arcsin x or "},{"tg","\\arctan x or "},{"ctg","\\arccot x or "},
+        {"sinh","\\operatorname{arsinh} x or "},{"cosh","\\operatorname{arcosh} x or "},{"tanh","\\operatorname{artanh} x or "},
+        {"coth",""},{"sech",""},{"csch",""},
+    };
+    const NfToken *t=&r->token[i];
+    int typed=compact_relation_input&&t->kind==NF_NAME&&!(i&&r->token[i-1].kind==NF_NAME&&r->token[i-1].end==t->at);
+    for(size_t k=0;k<sizeof functions/sizeof *functions;k++) {
+        const char *name=functions[k].name;
+        size_t length=strlen(name),p=nf_word(r,i,name)?i+1:0;
+        if(nf_word(r,i,"operatorname")&&nf_group_word(r,i+1,name))p=r->token[i+1].mate+1;
+        if(typed&&!strncmp(r->text+t->at,name,length))p=i+length;
+        if(!p||!nf_char(r,p,'^')||p+4>=r->count||r->token[p+1].kind!=NF_OPEN||r->token[p+1].mate!=p+4||
+           !nf_char(r,p+2,'-')||r->token[p+3].end-r->token[p+3].at!=1||r->text[r->token[p+3].at]!='1')continue;
+        int written=(int)(r->token[p-1].end-t->at);
+        char message[320];
+        snprintf(message,sizeof message,"%.*s^{-1} is the inverse function in some books and the reciprocal in others: write %s\\frac{1}{%.*s x}",
+                 written,r->text+t->at,functions[k].inverse,written,r->text+t->at);
+        nf_problem(r,NF_SHAPE_MALFORMED,t->at,r->token[p+4].end,(size_t)-1,"the inverse function or the reciprocal",message);
+        return 0;
+    }
+    return 1;
+}
+
+/* Le regole del token i. Quelle di una riga stanno qui: la scrittura e il
+ * motivo. Nella grafia da tastiera * è un prodotto; dopo ^ o _ è un segno del
+ * nome, come + e -: V^*, x^+ - x^-. */
+static int nf_token_rules(NfReader *r,size_t i) {
+    const NfToken *t=&r->token[i];
+    if(t->kind==NF_NUMBER)return nf_argument(r,i)||nf_number_alone(r,i);
+    if(t->kind==NF_NAME)return !compact_relation_input||nf_inverse_named(r,i);
+    if(nf_char(r,i,'.'))return nf_decimal_whole(r,i);
+    if(nf_char(r,i,'^')||nf_char(r,i,'_'))return nf_script_once(r,i)&&nf_script_sign(r,i);
+    int left=i&&r->token[i-1].kind==NF_NUMBER,right=i+1<r->count&&r->token[i+1].kind==NF_NUMBER;
+    int script=nf_char(r,i-1,'^')||nf_char(r,i-1,'_'),after=nf_char(r,i-2,'^')||nf_char(r,i-2,'_');
+    int joined=!after&&(nf_char(r,i-1,'+')||nf_char(r,i-1,'-')||nf_char(r,i-1,'/')||nf_word(r,i-1,"cdot")||nf_word(r,i-1,"times"));
+    const char *wrong=
+        nf_char(r,i,'*')&&!compact_relation_input&&!script&&(right||(left&&!nf_argument(r,i-1)))?ASTERISK_REFUSED:
+        nf_char(r,i,',')&&t->grouped&&left&&right?
+            "a comma in braces between two digits is read in two ways, 1{,}000 as a thousand and 1{,}5 as a decimal: write 1000 and 1.5":
+        (nf_char(r,i,'+')||nf_char(r,i,'-'))&&joined?
+            "a sign right after +, -, \\cdot, \\times or / needs parentheses: write 3 + (-2)":
+        nf_word(r,i,"pm")||nf_word(r,i,"mp")?
+            "\\pm stands for two values: write the two statements, as in x = -1 \\lor x = 1":NULL;
+    if(!wrong)return t->kind!=NF_COMMAND||(nf_fraction_alone(r,i)&&nf_inverse_named(r,i));
+    nf_problem(r,NF_SHAPE_MALFORMED,r->token[i?i-1:0].at,t->end,(size_t)-1,"an expression with one reading",wrong);
+    return 0;
+}
+
 /* Le regole che valgono in ogni grammatica: 9k sui numeri accostati, 8a sui
- * decimali senza graffe, 59a-2 sulle barre semplici. Aprono la forma comune, e
- * servono ai capitoli che leggono un enunciato prima di lei e su ogni strada
- * (59a-1). Guardano soltanto i token: i delimitatori sono della grammatica di
- * chi legge, e un intervallo [0, \infty) fuori posto per la forma comune non
- * deve nascondere un 2\frac{1}{2}. Un testo che non si divide in token è
- * rifiutato. */
+ * decimali senza graffe, 59a-2 sulle barre semplici, 59a-3 sulle altre
+ * scritture con più letture. Aprono la forma comune, e servono ai capitoli che
+ * leggono un enunciato prima di lei e su ogni strada (59a-1). Guardano soltanto
+ * i token: i delimitatori sono della grammatica di chi legge, e un intervallo
+ * [0, \infty) fuori posto per la forma comune non deve nascondere un
+ * 2\frac{1}{2}. Un testo che non si divide in token è rifiutato. */
 static NormalShape normal_rules_check(const char *text) {
     NfReader r={.text=text,.length=strlen(text),.shape={.status=NF_SHAPE_VALID,.opening=(size_t)-1,.family="formal statement",.expected="a complete statement"}};
     int saved_guard=stack_guard;
@@ -42637,8 +42783,7 @@ static NormalShape normal_rules_check(const char *text) {
     stack_chain_levels=0;
     if(nf_lex(&r)&&nf_pair_bars(&r)) {
         nf_drop_plain_braces(&r);
-        for(size_t i=0,good=1;i<r.count&&good;i++)
-            good=r.token[i].kind==NF_NUMBER?nf_argument(&r,i)||nf_number_alone(&r,i):!nf_char(&r,i,'.')||nf_decimal_whole(&r,i);
+        for(size_t i=0,good=1;i<r.count&&good;i++)good=nf_token_rules(&r,i);
     }
     free(r.token);
     stack_guard=saved_guard;
@@ -54089,10 +54234,13 @@ static void put_node(const Node *n, int need) {
         put_node(n->b, 0);
         proof_add("}");
         break;
-    case N_POW:
+    case N_POW: {
         /* La potenza di una funzione si scrive \cos^{2}(x), come la legge il
-         * parser. */
-        if (n->a->kind == N_CALL && n->a->op >= FN_SIN && n->a->op <= FN_LN) {
+         * parser. Con un esponente negativo la funzione va tra parentesi:
+         * \cos^{-1}(x) ha due letture, e il testo sarebbe rifiutato (59a-3). */
+        const Node *exponent = shown_value && n->b->kind == N_VAR && n->b->name == shown_name ? shown_value : n->b;
+        int function = n->a->kind == N_CALL && n->a->op >= FN_SIN && n->a->op <= FN_LN;
+        if (function && exponent->kind != N_NEG && !(exponent->kind == N_NUM && exponent->value < 0)) {
             proof_add("\\%s^{", call_name[n->a->op]);
             put_node(n->b, 0);
             proof_add("}\\left(");
@@ -54104,7 +54252,7 @@ static void put_node(const Node *n, int need) {
          * rilegge bene, ma a occhio sembra il quadrato del solo x. Così un
          * logaritmo con la base: \log_{3}\left(x\right)^{2} si
          * rileggerebbe come il logaritmo del quadrato (40j). */
-        int fenced = n->a->kind == N_DIV || (n->a->kind == N_CALL && n->a->op == FN_LOG);
+        int fenced = function || n->a->kind == N_DIV || (n->a->kind == N_CALL && n->a->op == FN_LOG);
         if (fenced) proof_add("\\left(");
         put_node(n->a, 5);
         if (fenced) proof_add("\\right)");
@@ -54112,6 +54260,7 @@ static void put_node(const Node *n, int need) {
         put_node(n->b, 0);
         proof_add("}");
         break;
+    }
     case N_BIGOP: {
         /* L'indice nasconde, nel corpo, una variabile con lo stesso nome. */
         const Node *kept = shown_value;
@@ -141819,7 +141968,7 @@ static int nm_linear(CardReader *r,int x,int y,int *a,int *b,int depth){
     if(card_take_char(r,'-'))sign=-1;else card_take_char(r,'+');
     do{
         int c=nm_num(r),u=0,v=0;
-        if(c>=0){card_take_word(r,"cdot");card_take_char(r,'*');}else c=1;
+        if(c>=0)card_take_word(r,"cdot");else c=1;
         if(card_take_kind(r,T_OPEN)){if(!nm_linear(r,x,y,&u,&v,depth+1)||!card_take_kind(r,T_CLOSE))return 0;}
         else{int z=card_letter(r);if(z==x)u=1;else if(z==y)v=1;else return 0;}
         long long aa=(long long)*a+sign*(long long)c*u,bb=(long long)*b+sign*(long long)c*v;
@@ -141838,9 +141987,9 @@ static int nm_fraction(CardReader *r,int x,int y,int *a,int *b){
 static int nm_ratio(CardReader *r,int *x,int *y){return card_take_word(r,"frac")&&card_take_char(r,'{')&&(*x=ic_lower(r))>=0&&card_take_char(r,'}')&&card_take_char(r,'{')&&(*y=ic_lower(r))>=0&&*x!=*y&&card_take_char(r,'}');}
 static int nm_radix(CardReader *r,int x,int y,int *base,int *residue){
     *base=nm_num(r);if(*base<2||!card_take_char(r,'^')||!card_take_char(r,'{')||card_letter(r)!=x||!card_take_char(r,'-')||!card_number(r,1)||!card_take_char(r,'}'))return 0;
-    card_take_word(r,"cdot");card_take_char(r,'*');
+    card_take_word(r,"cdot");
     if(!card_take_kind(r,T_OPEN)||!card_number(r,*base))return 0;
-    card_take_word(r,"cdot");card_take_char(r,'*');
+    card_take_word(r,"cdot");
     if(card_letter(r)!=y||!card_take_char(r,'-'))return 0;
     *residue=nm_num(r);return *residue>0&&*residue<*base&&card_take_kind(r,T_CLOSE);
 }
@@ -141886,7 +142035,7 @@ static int nm_claim(CardReader *r,NumberMap *m,int start,int end,int depth){
     if(card_word2(r,"lnot","neg")){int a=nm_claim(r,m,r->pos,end,depth+1);if(a<0||m->nn>=96)return -1;m->n[m->nn]=(CardNode){'N',a,0};return m->nn++;}
     int p=nm_property(r,m);if(!p||r->pos!=end)return -1;m->n[m->nn]=(CardNode){(char)p,0,0};return m->nn++;
 }
-static int nm_cross(CardReader *r,int *x,int *y){*x=ic_lower(r);card_take_word(r,"cdot");card_take_char(r,'*');*y=ic_lower(r);return *x>=0&&*y>=0&&*x!=*y;}
+static int nm_cross(CardReader *r,int *x,int *y){*x=ic_lower(r);card_take_word(r,"cdot");*y=ic_lower(r);return *x>=0&&*y>=0&&*x!=*y;}
 static int nm_same_pair(int a,int b,int x,int y){return (a==x&&b==y)||(a==y&&b==x);}
 /* Due rappresentazioni della stessa frazione: si verifica che il prodotto
  * incrociato usi proprio le quattro variabili delle forme omogenee. */
@@ -171567,7 +171716,7 @@ static int ls_read_primary(LaWork *work, LsQuery *query) {
     if(query->scalar_literal_parameter&&token.kind==T_LETTER&&token.ch==query->scalar_literal_parameter){
         ParserState saved=parser_save();const char *old_consumed=consumed,*old_where=syntax_where;
         int parameter=token.ch;next_token();
-        if(is_command("cdot")||is_command("times")||is_char('*'))next_token();
+        if(is_command("cdot")||is_command("times"))next_token();
         if(is_command("begin")||(token.kind==T_NUM&&token.value==0)){
             id=ls_read_primary(work,query);
             if(id<0)return -1;
@@ -175319,8 +175468,8 @@ static int lq_starts_primary(void) {
 static int lq_read_product(LaWork *w,const LqCoordinates *c,LqPolynomial *out,int depth) {
     if(!lq_read_unary(w,c,out,depth+1))return 0;
     while(!syntax_error&&!w->error[0]){
-        int divide=is_char('/'),explicit=divide||is_char('*')||is_command("cdot")||is_command("times");
-        if(!explicit&&!lq_starts_primary())break;
+        int divide=is_char('/'),explicit=divide||is_command("cdot")||is_command("times");
+        if(!explicit&&!lq_starts_primary()){refuse_asterisk();break;}
         if(explicit)next_token();
         else if(out->bare_number&&(token.kind==T_NUM||token.kind==T_BIGNUM)){
             lq_poly_clear(w,out);return la_error(w,"adjacent numeric literals require an explicit product");
@@ -185749,8 +185898,8 @@ static inline int lns_starts(void){
 static int lns_read_product(LaWork *w,LnScalarQuery *q,int depth){
     int left=lns_read_unary(w,q,depth+1);
     while(left>=0&&!syntax_error&&!w->error[0]){
-        int divide=is_char('/'),explicit=divide||is_char('*')||is_command("cdot")||is_command("times");
-        if(!explicit&&!lns_starts())break;
+        int divide=is_char('/'),explicit=divide||is_command("cdot")||is_command("times");
+        if(!explicit&&!lns_starts()){refuse_asterisk();break;}
         if(explicit)next_token();
         else if(q->node[left].bare&&(token.kind==T_NUM||token.kind==T_BIGNUM)){la_error(w,"adjacent numerical literals require an explicit product");return -1;}
         int right=lns_read_unary(w,q,depth+1);if(right<0)return -1;
@@ -281175,7 +281324,7 @@ static DgVector dg_read(DgTree *t,int precedence,int level) {
         else if (precedence==1 && tp_take(s,"-")) op='-';
         else if (tp_take(s,"/")) op='/';
         else if (tp_take(s,"\\times")) op='x';
-        else if (tp_take(s,"\\cdot") || tp_take(s,"*")) op='*';
+        else if (tp_take(s,"\\cdot")) op='*';
         else if (!strncmp(s->at,"\\land",5) || !strncmp(s->at,"\\le",3) || !strncmp(s->at,"\\ge",3) || !strncmp(s->at,"\\ne",3) ||
                  !strncmp(s->at,"\\implies",8) || !strncmp(s->at,"\\notin",6) || !strncmp(s->at,"\\in",3)) break;
         else if ((t->outer && *s->at==t->outer) || (t->index && *s->at==t->index) ||
@@ -288535,7 +288684,7 @@ static int te_expr(TeQuery *q,int depth,int level,Poly *out) {
         if (level==1 && tp_take(s,"+")) op='+';
         else if (level==1 && tp_take(s,"-")) op='-';
         else if (tp_take(s,"/")) op='/';
-        else if (tp_take(s,"\\cdot") || tp_take(s,"*") || *s->at=='(' || s->names[(unsigned char)*s->at]) op='*';
+        else if (tp_take(s,"\\cdot") || *s->at=='(' || s->names[(unsigned char)*s->at]) op='*';
         else break;
         Poly b;
         int sum=op=='+' || op=='-';
@@ -288563,7 +288712,7 @@ static int te_vector_side(TeQuery *q,int letter,int subtract) {
         Poly factor=poly_const(num_int(1));
         if (isdigit((unsigned char)*s->at) || !strncmp(s->at,"\\frac",5)) {
             if (!te_expr(q,0,3,&factor) || !poly_is_constant(factor)) return 0;
-            if (!tp_take(s,"\\cdot")) tp_take(s,"*");
+            tp_take(s,"\\cdot");
         }
         tp_skip(s);
         int variable=*s->at==letter;
@@ -293279,7 +293428,7 @@ static int iwd_line(Iwd *q,IwdLine *out) {
         tp_skip(s);
         int literal=isdigit((unsigned char)*s->at),k=1;
         if (literal && (!tp_number(s,&k) || k>1000000)) return 0;
-        int times=literal && (tp_take(s,"\\cdot") || tp_take(s,"*"));
+        int times=literal && tp_take(s,"\\cdot");
         int a=tp_letter(s);
         int v=minus?-k:k;
         if (!a) {
@@ -294105,7 +294254,7 @@ static int fsu_expr(Fsu *q,Rat *out,int sum,int depth) {
         if (!fsu_factor(q,&v,depth)) return 0;
         while (!failure && !qa_stopped) {
             int div=tp_take(s,"/");
-            if (!div && !tp_take(s,"*") && !tp_take(s,"\\cdot")) {
+            if (!div && !tp_take(s,"\\cdot")) {
                 tp_skip(s);
                 if (!isalpha((unsigned char)*s->at) && *s->at!='(' &&
                     strncmp(s->at,"\\sum",4) && strncmp(s->at,"\\frac",5)) break;
@@ -300535,13 +300684,13 @@ static int pcl_exp(TpInput *s,int *n,int *half) {
     if (minus) *n=-*n;
     return !brace || tp_take(s,"}");
 }
-/* Il segno che lega il fattore appena letto a quello che segue: '*', anche
- * quando i due sono accostati, oppure '/'. Vale 0 se il termine finisce qui.
- * Consuma il segno scritto. */
+/* L'operazione che lega il fattore appena letto a quello che segue: '*' per
+ * \cdot e per due fattori accostati, oppure '/'. Vale 0 se il termine finisce
+ * qui. Consuma il segno scritto. */
 static int pcl_joined(PclInput *q) {
     TpInput *s=&q->scan;
     if (tp_take(s,"/")) return '/';
-    return tp_take(s,"*") || tp_take(s,"\\cdot") || *s->at=='(' || isalpha((unsigned char)*s->at) ||
+    return tp_take(s,"\\cdot") || *s->at=='(' || isalpha((unsigned char)*s->at) ||
            (q->equation && isdigit((unsigned char)*s->at) && s->at[-1]=='}') ||
            (*s->at=='\\' && strncmp(s->at,"\\land",5) && strncmp(s->at,"\\right",6) &&
             (!q->wave || strncmp(s->at,"\\implies",8)))?'*':0;
@@ -301307,7 +301456,7 @@ static VfoValue vfo_expr(Vfo *v,int level,int depth) {
         else if (tp_take(s,"\\times")) op='x';
         else if (tp_take(s,"\\cdot")) op='.';
         else if (tp_take(s,"/")) op='/';
-        else if (tp_take(s,"*") || *s->at=='(' || isalpha((unsigned char)*s->at) ||
+        else if (*s->at=='(' || isalpha((unsigned char)*s->at) ||
                  !strncmp(s->at,"\\left(",6) || !strncmp(s->at,"\\frac",5)) op='*';
         else break;
         VfoValue b=vfo_expr(v,op=='+' || op=='-'?2:3,depth+1);
@@ -301826,7 +301975,7 @@ static int fct_product(Fct *f,int sign,int depth) {
         }
         tp_skip(s);
         if (*s->at=='=' || *s->at==')' || *s->at=='}') return 1;
-        if (!tp_take(s,"\\cdot")) tp_take(s,"*");
+        tp_take(s,"\\cdot");
     }
 }
 static int fct_read(Fct *f) {
@@ -324080,7 +324229,7 @@ static int seq_product(SeqLimits *p, const SeqName *index, SeqRow *a, int depth)
     if (!seq_factor(p,index,a,depth+1)) return 0;
     for (;;) {
         int divide=card_take_char(r,'/');
-        int multiply=divide || card_take_word(r,"cdot") || card_take_word(r,"times") || card_take_char(r,'*');
+        int multiply=divide || card_take_word(r,"cdot") || card_take_word(r,"times");
         if (!multiply && !seq_starts_factor(card_token(r))) return !p->bad;
         /* Come nel lettore generale, non si interpreta un numero misto
          * come un prodotto: fra un intero e una frazione serve un segno. */
@@ -324555,7 +324704,7 @@ static int sa_product(SeqAlgebra *s,const SeqName *index,int depth) {
     int a=sa_factor(s,index,depth+1);
     while (a>=0) {
         int divide=card_take_char(r,'/');
-        int explicit=divide || card_take_word(r,"cdot") || card_take_word(r,"times") || card_take_char(r,'*');
+        int explicit=divide || card_take_word(r,"cdot") || card_take_word(r,"times");
         if (!explicit && !seq_starts_factor(card_token(r))) return a;
         if (!explicit && r->pos>0 && r->tokens[r->pos-1].kind==T_NUM &&
             (card_token(r)->kind==T_NUM || (card_token(r)->kind==T_COMMAND &&
@@ -426571,9 +426720,10 @@ static int bound_matrix_original(const char *source, const BoundNames *names, Ve
 }
 
 /* 59a-1. LE REGOLE DI OGNI GRAMMATICA, SU OGNI STRADA. Il rifiuto dei numeri
- * accostati (9k), di un decimale senza le graffe che gli servono (8a) e delle
- * barre che si leggono in due modi (59a-2) è la risposta all'enunciato, e si dà
- * prima di scegliere chi lo legge.
+ * accostati (9k), di un decimale senza le graffe che gli servono (8a), delle
+ * barre che si leggono in due modi (59a-2) e delle altre scritture con più
+ * letture (59a-3) è la risposta all'enunciato, e si dà prima di scegliere chi lo
+ * legge.
  * prove_with_context_raw() lo dava, ma il suo NON TRATTATO lascia provare i
  * metodi seguenti: quelli chiesti per ultimi in prove_with_context(), le
  * richieste (277, 278) e la ricerca composizionale (207) rileggevano il testo

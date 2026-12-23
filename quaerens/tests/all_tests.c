@@ -195,6 +195,7 @@
  *       7.33ws-1 test_adjacent_numbers_paths
  *       7.33ws-2 test_nested_bars
  *       7.33ws-3 test_bare_scripts
+ *       7.33ws-4 test_several_readings
  *       7.33a3 test_repeated_names
  *       7.33a4 test_operator_reach
  *       7.33a5 test_claim_frames
@@ -15116,7 +15117,13 @@ static int test_bound_names_block(const char *block, const char *outcomes, const
         {'A', "next to each other"}, {'A', "next to a number"},   /* due numeri accostati */
         {'B', "plain bars"},                                      /* barre semplici con due letture */
         {'D', "a decimal would be cut in two"},                   /* un decimale senza graffe */
+        {'E', "is the sign alone"},                               /* un esponente che è un segno */
+        {'G', "needs parentheses"},                               /* un segno dopo un'operazione */
+        {'H', "stands for two values"},                           /* \pm */
+        {'I', "the inverse function in some books"},              /* \sin^{-1} */
+        {'M', "the sign * is not a product"},                     /* un asterisco */
         {'R', "same letter has two meanings"},                    /* un nome dichiarato due volte */
+        {'V', "a comma in braces"},                               /* 1{,}000 */
     };
     engine_init();
     char *data = read_domain_file(block);
@@ -15217,7 +15224,7 @@ static int test_adjacent_numbers_paths(void) {
         {RELATION, NULL, "2\\frac{1}{2} x = 1", UNSUPPORTED},
         {RELATION, NULL, "2 \\cdot \\frac{1}{2} x = 1", SOLVED},
     };
-    test_bound_names_block("adjacent_numbers_paths", "AAAPAAAPAAAPAAAPAPAAAPAPAAASASANPAPAPNPPPPPAAPAP", parts);
+    test_bound_names_block("adjacent_numbers_paths", "AAAPAAAPAAAPAAAPAPAAAPAPAAASASANPAPAPNPPPAPAAPAP", parts);
     check_entries(cases, sizeof cases / sizeof *cases, "next to each other", "next to a number");
     return failures != 0;
 }
@@ -15290,6 +15297,17 @@ static int test_nested_bars(void) {
     return failures != 0;
 }
 
+/* Le relazioni di typed, scritte come in chat, hanno ognuna la sua risposta con
+ * un certificato, o sono rifiutate se la risposta è NULL. */
+static void check_typed(const char *const typed[][2], size_t count, const char *what) {
+    for (size_t i = 0; i < count; i++) {
+        Verdict v = solve_real_relation(typed[i][0]);
+        int ok = typed[i][1] ? v.outcome == SOLVED && v.certificate && v.detail && !strcmp(v.detail, typed[i][1]) : v.outcome == UNSUPPORTED;
+        if (!ok) { printf("  %s: ", typed[i][0]); verdict_print(stdout, &v); putchar('\n'); }
+        check(ok, what);
+    }
+}
+
 /* 7.33ws-3. Senza graffe un esponente, un pedice o un argomento è un segno
  * solo (8a), per il lettore comune e per quelli delle famiglie, che una volta
  * prendevano tutto il numero: dicevano dimostrato
@@ -15311,18 +15329,55 @@ static int test_bare_scripts(void) {
         {PHYSICS, NULL, "\\{x\\in\\mathbb{R}\\mid x\\mathrm{km}=2\\cdot 10^1.5\\mathrm{m}\\}", UNSUPPORTED},
         {RELATION, NULL, "\\frac{1}2.5 = x", UNSUPPORTED},
     };
-    static const struct { const char *text, *answer; } typed[] = {
+    static const char *const typed[][2] = {
         {"x^12 = 1", "x = -1 \\lor x = 1"}, {"x^1.5 = 8", "x = 4"}, {"log_10 100 = x", "x = 2"}, {"sqrt 16 = x", "x = 4"},
         {"\\frac12x = 3", "x = 6"}, {"\\frac34 x = 3", "x = 4"}, {"\\sqrt 16 = x", "x = 6"}, {"\\sqrt 2.25 = x", "x = \\frac{3}{2}"},
     };
     test_bound_names_block("bare_scripts", "PFPPPFPPFPPPPPPPPFAPNPNPNPNPNPNPNPFPFPNNPNPNFNPNNPNPNPNPNPNPNPNPFPNPNPPNPNPFNFNPNPNPNPNPNPPNFNSPPPPPDDDDDDPDPDD", parts);
     check_entries(cases, sizeof cases / sizeof *cases, decimal, "an integer power is required");
-    for (size_t i = 0; i < sizeof typed / sizeof *typed; i++) {
-        Verdict v = solve_real_relation(typed[i].text);
-        int ok = v.outcome == SOLVED && v.certificate && v.detail && !strcmp(v.detail, typed[i].answer);
-        if (!ok) { printf("  %s: ", typed[i].text); verdict_print(stdout, &v); putchar('\n'); }
-        check(ok, "a relation typed in the chat keeps whole exponents and subscripts, and one digit for the argument of a LaTeX command");
-    }
+    check_typed(typed, sizeof typed / sizeof *typed, "a relation typed in the chat keeps whole exponents and subscripts, and one digit for the argument of a LaTeX command");
+    return failures != 0;
+}
+
+/* 7.33ws-4. Le scritture con più letture (59a-3) si rifiutano prima di ogni
+ * metodo, con il motivo che dice come scriverle; quelle che somigliano a loro
+ * tengono la risposta. Tra due lettere un asterisco lo rifiuta il lettore di ogni
+ * famiglia (N): il blocco ne ha un enunciato per ogni lettore che lo prendeva per
+ * un prodotto, e sotto c'è lo stesso con \cdot. In chat * è un prodotto, e le
+ * altre regole valgono anche lì. */
+static int test_several_readings(void) {
+    static const char *const parts[] = {"0"};
+    /* LaTeX non compone due esponenti di seguito, e un documento non li può contenere. */
+    static const EntryCase scripts[] = {
+        {ALONE, NULL, "$\\displaystyle 2^{3}^{2} = 64$", UNSUPPORTED},
+        {ALONE, NULL, "$\\displaystyle 2^{3}^{2} = 512$", UNSUPPORTED},
+        {ALONE, NULL, "$\\displaystyle \\sup_{x\\in[0,2]}(x^3-3x) = 2^{3}^{2} - 62$", UNSUPPORTED},
+        {ALONE, NULL, "$\\displaystyle f(x, y) = x |x| y \\implies f_{x}(0, 1) = 2^{3}^{2} - 64$", UNSUPPORTED},
+        {ALONE, NULL, "$\\displaystyle \\forall x_{1} \\in \\mathbb{R}\\ (x_{1}^{2}_{3} = x_{1}^{2}_{3})$", UNSUPPORTED},
+        {DIRECT, NULL, "2^3^2 = 64", UNSUPPORTED},
+        {DIRECT, NULL, "(2^3)^2 = 64", PROVED},
+        {RELATION, NULL, "x^2^2 = 16", UNSUPPORTED},
+        {RELATION, NULL, "(x^2)^2 = 16", SOLVED},
+    };
+    static const EntryCase doors[] = {
+        {ALONE, "signs", "$\\displaystyle \\forall x \\in \\mathbb{R}\\ (x + -1 < x)$", UNSUPPORTED},
+        {ALONE, "signs", "$\\displaystyle \\forall x \\in \\mathbb{R}\\ (x + (-1) < x)$", PROVED},
+        {DIRECT, NULL, "\\forall x \\in \\mathbb{R}\\ (x + -1 < x)", UNSUPPORTED},
+        {DIRECT, NULL, "\\forall x \\in \\mathbb{R}\\ (x + (-1) < x)", PROVED},
+        {PHYSICS, NULL, "\\{x\\in\\mathbb{R}\\mid x\\mathrm{km}=2\\cdot 10^{3}\\mathrm{m}+-1\\mathrm{km}\\}", UNSUPPORTED},
+        {PHYSICS, NULL, "\\{x\\in\\mathbb{R}\\mid x\\mathrm{km}=2\\cdot 10^{3}\\mathrm{m}+(-1)\\mathrm{km}\\}", SOLVED},
+        {RELATION, NULL, "x = 3 + -2", UNSUPPORTED},
+        {RELATION, NULL, "sin^{-1}(x) = 1", UNSUPPORTED},
+        {RELATION, NULL, "\\sin^{-1}(x) = 1", UNSUPPORTED},
+    };
+    static const char *const typed[][2] = {
+        {"2*x = 6", "x = 3"}, {"x*2 = 6", "x = 3"}, {"x = 2^3*4", "x = 32"}, {"x = 3 * (-2)", "x = -6"}, {"\\frac12*3x = 3", "x = 2"},
+        {"\\frac12 3x = 3", NULL}, {"x^-1 = 2", NULL}, {"x = \\pm 2", NULL}, {"x = 1{,}5", NULL},
+    };
+    test_bound_names_block("several_readings", "AAAAAAAAPPPPPPPFPPPPFEEEPPPIIIIPPPPMMMMMPMPMPMPNPNPNPNPNPNPNPNPNSPVVGGGGGGPPPGHHP", parts);
+    check_entries(scripts, sizeof scripts / sizeof *scripts, "one exponent and one subscript", "one exponent and one subscript");
+    check_entries(doors, sizeof doors / sizeof *doors, "needs parentheses", "the inverse function in some books");
+    check_typed(typed, sizeof typed / sizeof *typed, "a relation typed in the chat reads * as a product, and refuses what has more than one reading");
     return failures != 0;
 }
 
@@ -16231,8 +16286,8 @@ static int test_judgement_steps(void) {
 static int test_judgement_differences(void) {
     static const struct { const char *block; JudgementRelation wanted; int pairs; } groups[] = {
         {"judgement_weaker", JUDGEMENT_WEAKER, 15},
-        {"judgement_different", JUDGEMENT_UNRELATED, 108},
-        {"judgement_attacks", JUDGEMENT_NEVER, 77}
+        {"judgement_different", JUDGEMENT_UNRELATED, 106},
+        {"judgement_attacks", JUDGEMENT_NEVER, 79}
     };
     static char text[2][JUDGEMENT_TEXT];
     char what[128];
@@ -16249,7 +16304,7 @@ static int test_judgement_differences(void) {
         free(data);
     }
     /* LaTeX rifiuta due esponenti di seguito, quindi questa coppia non può stare nel documento. */
-    check(judgement_related("x^{2}^{3} = y", "(x^{2})^{3} = y", JUDGEMENT_UNRELATED, 0), "two exponents in a row are not a power of a power");
+    check(judgement_related("x^{2}^{3} = y", "(x^{2})^{3} = y", JUDGEMENT_NEVER, 0), "two exponents in a row are not a power of a power");
     check_result(!failures, "a weaker statement covers a stronger one only one way, and two different statements never convert");
     return failures ? 1 : 0;
 }
@@ -26446,7 +26501,7 @@ static const IntegralExpected integral_expected[] = {
     {"3\\left(\\frac{-\\arctan x}{x} + \\ln\\frac{|x|}{\\sqrt{1 + x^{2}}}\\right)", 0, 1},
     {"3 \\cdot \\left[\\frac{\\pi}{4} - \\ln\\frac{1}{\\sqrt{2}}\\right]", 1, 1},
     {"1", 1, 1},
-    {"\\frac{3}{2}2^{2/3}", 1, 1},
+    {"\\frac{3}{2} \\cdot 2^{2/3}", 1, 1},
     {"\\frac{\\pi}{4}", 1, 1},
     {"+\\infty", 1, 0},
     {"\\pi", 1, 1},
@@ -299724,6 +299779,7 @@ static const Test tests[] = {
     {"engine/test_adjacent_numbers_paths", WITH_ENGINE, IN_ENGINE(test_adjacent_numbers_paths)},
     {"engine/test_nested_bars", WITH_ENGINE, IN_ENGINE(test_nested_bars)},
     {"engine/test_bare_scripts", WITH_ENGINE, IN_ENGINE(test_bare_scripts)},
+    {"engine/test_several_readings", WITH_ENGINE, IN_ENGINE(test_several_readings)},
     {"engine/test_repeated_names", WITH_ENGINE, IN_ENGINE(test_repeated_names)},
     {"engine/test_operator_reach", WITH_ENGINE, IN_ENGINE(test_operator_reach)},
     {"engine/test_claim_frames", WITH_ENGINE, IN_ENGINE(test_claim_frames)},
