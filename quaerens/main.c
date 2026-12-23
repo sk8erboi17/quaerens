@@ -398015,9 +398015,10 @@ static int gq_case(GqTerm *t, const char *written) {
 }
 
 /* Gli enunciati di una regione: quello intero, quello senza ipotesi (432e di checker.c) e quello
- * che mette le ipotesi nella regione (432d), senza testo se contengono medie, se una media lì non
- * ha un valore o se la regione non ha condizioni. fails è 1 se una media non ha un valore, total
- * il numero di regioni, 0 se l'enunciato non si divide. */
+ * che mette nella regione tutti i valori di cui l'enunciato parla (432d), senza testo in una
+ * richiesta, se le ipotesi contengono medie, se una media lì non ha un valore o se la regione non ha
+ * condizioni. fails è 1 se una media non ha un valore, total il numero di regioni, 0 se l'enunciato
+ * non si divide. */
 typedef struct {
     DtText full, bare, inside;
     int fails, total;
@@ -398081,7 +398082,8 @@ static void gq_region(GqCell *cell, const char *source, const Composition *list,
     if (!broken) {
         gq_write(&cell->full, plain.text, &own, all.used ? all.text : "", 1, own.claim, own.claim_length);
         gq_write(&cell->bare, plain.text, &own, "", 0, own.claim, own.claim_length);
-        if (all.used && !cell->fails && whole.premise && !gq_count(whole.premise, whole.premise + whole.premise_length)) gq_show(&cell->inside, source, &whole, "", &all);
+        if (all.used && !cell->fails && !whole.letter && !(whole.premise && gq_count(whole.premise, whole.premise + whole.premise_length)))
+            gq_show(&cell->inside, source, &whole, "", &all);
         broken = cell->full.broken || cell->bare.broken || cell->inside.broken;
     }
     if (broken) cell->total = 0;
@@ -398175,13 +398177,14 @@ static int solve_regions(const char *formula, Verdict *verdict) {
         else if (total > GQ_REGIONS) why = "the values of the expectations have too many cases";
     }
 
-    /* La regione in cui stanno le ipotesi, se è una sola; altrimenti si guardano tutte. Serve
-     * anche con un caso solo, se vale sotto una condizione. */
+    /* La regione in cui stanno tutti i valori di cui l'enunciato parla, se è una sola; altrimenti si
+     * guardano tutte. Serve anche con un caso solo, se vale sotto una condizione, e senza ipotesi:
+     * con m \in \mathbb{R}^{+} la regione dove \operatorname{Poisson}(m) non esiste è vuota. */
     until = total;
-    for (int k = 0; !why && shape.premise && k < total && !within; k++) {
+    for (int k = 0; !why && !shape.letter && k < total && !within; k++) {
         cell = (GqCell){0};
         gq_region(&cell, source.text, &c, k, NULL);
-        char *truth = cell.inside.used ? gq_child(cell.inside.text, "The hypotheses lie in one region.", &inside, &proofs, &v) : NULL;
+        char *truth = cell.inside.used ? gq_child(cell.inside.text, shape.premise ? "The hypotheses lie in one region." : "The letters lie in one region.", &inside, &proofs, &v) : NULL;
         if (truth && !strcmp(truth, "true")) { within = 1; from = k; until = k + 1; }
         else { dt_cut(&inside, 0); dt_cut(&proofs, 0); }
         free(truth);
@@ -428821,19 +428824,66 @@ static int prove_instance(const char *formula, const char *point, Verdict *verdi
     return done;
 }
 
+/* 207a. IL LEGAME DELL'ENUNCIATO SCRITTO. Quasi ogni certificato porta
+ * l'enunciato tradotto da questo programma nella notazione di checker.c:
+ * che la traduzione dica ciò che la voce dice lo garantiva solo il lettore
+ * di qui. Un verdetto DIMOSTRATO con un certificato numbers o composed si
+ * avvolge allora in un certificato statement (capitolo 207 di checker.c),
+ * con la voce com'è scritta: il verificatore la rilegge con il suo lettore
+ * e controlla che il certificato dimostri proprio lei.
+ *   - accettato: il certificato del verdetto diventa lui (lo scrive
+ *     --certificates, e lo rilegge chiunque con checker);
+ *   - respinto: il certificato dimostra un altro enunciato. È un errore di
+ *     questo programma: il verdetto diventa NON DIMOSTRATO, e il passo
+ *     conta tra quelli scartati (unjustified_steps);
+ *   - non controllabile (una voce fuori dal nucleo che il verificatore
+ *     rilegge, capitolo 206b di checker.c): il verdetto resta com'era,
+ *     con il legame affidato al lettore di qui, come prima.
+ * Il testo del certificato avvolto vale fino al verdetto dopo, come le
+ * altre stringhe di un verdetto. */
+static void statement_link(Verdict *v, const char *formula) {
+    static char *wrapped;
+    if (v->outcome != PROVED || !v->certificate || !formula) return;
+    if (strncmp(v->certificate, "certificate numbers\n", 20) && strncmp(v->certificate, "certificate composed\n", 21)) return;
+    size_t a = strlen(formula), b = strlen(v->certificate);
+    if (!b || v->certificate[b - 1] != '\n') return;
+    char *text = malloc(a + b + 128);
+    if (!text) return;
+    snprintf(text, a + b + 128, "certificate statement\nversion 1\nsource-bytes %zu\n%s\nchild-bytes %zu\n%send\n", a, formula, b, v->certificate);
+    const char *at = text, *why = NULL;
+    CkExpected expected={formula,"true"};
+    CkAnswer answer=ck_check_request(&at,&why,checker_steps(),&expected);
+    if (answer == CK_ACCEPTED) {
+        free(wrapped);
+        wrapped = text;
+        v->certificate = wrapped;
+        return;
+    }
+    if (answer == CK_REJECTED) {
+        static char reason[700];
+        snprintf(reason, sizeof reason, "the certificate does not prove the statement as written: %s", why ? why : "");
+        unjustified_steps++;
+        v->outcome = NOT_PROVED;
+        v->reason = reason;
+        v->certificate = v->proof = v->method = NULL;
+    }
+    free(text);
+}
+
 /* 277c. UN ENUNCIATO DENTRO UN ALTRO
  *
  * Chi divide un enunciato in parti (432) ha bisogno del certificato di ognuna, e di uno che
  * il verificatore leghi al testo della parte: quello di una tabella dei segni, per esempio,
  * porta solo la forma normale. prove() prova il ponte solo per l'enunciato più esterno, e solo se
  * nessun metodo lo ha deciso: qui si prova anche per una parte, e anche quando un metodo l'ha
- * decisa senza un certificato che si leghi. Senza, l'esito non serve a chi chiama, e diventa
- * NOT PROVED. Il dispatch non si può rifare da capo, perché libererebbe la forma normale su cui
- * sta lavorando chi chiama. */
+ * decisa senza un certificato che si leghi. A un certificato sugli interi basta il legame di
+ * 207a. Senza un legame l'esito non serve a chi chiama, e diventa NOT PROVED. Il dispatch non si
+ * può rifare da capo, perché libererebbe la forma normale su cui sta lavorando chi chiama. */
 static Verdict prove_certified(const char *formula) {
     static char reason[ANSWER_BYTES];
     char point[1024];
     Verdict v = prove(formula, 'n', 0, 0);
+    statement_link(&v, formula);
     int found = v.outcome;
     const char *result = found == PROVED ? "true" : found == REFUTED ? "false" : found == SOLVED ? v.detail : NULL;
     if (v.certificate && result) {
@@ -429197,52 +429247,6 @@ static void qa_budget_verdict(Verdict *v) {
         v->reason = reason;
         if (shown && shown == v->note) v->note = NULL;
     }
-}
-
-/* 207a. IL LEGAME DELL'ENUNCIATO SCRITTO. Quasi ogni certificato porta
- * l'enunciato tradotto da questo programma nella notazione di checker.c:
- * che la traduzione dica ciò che la voce dice lo garantiva solo il lettore
- * di qui. Un verdetto DIMOSTRATO con un certificato numbers o composed si
- * avvolge allora in un certificato statement (capitolo 207 di checker.c),
- * con la voce com'è scritta: il verificatore la rilegge con il suo lettore
- * e controlla che il certificato dimostri proprio lei.
- *   - accettato: il certificato del verdetto diventa lui (lo scrive
- *     --certificates, e lo rilegge chiunque con checker);
- *   - respinto: il certificato dimostra un altro enunciato. È un errore di
- *     questo programma: il verdetto diventa NON DIMOSTRATO, e il passo
- *     conta tra quelli scartati (unjustified_steps);
- *   - non controllabile (una voce fuori dal nucleo che il verificatore
- *     rilegge, capitolo 206b di checker.c): il verdetto resta com'era,
- *     con il legame affidato al lettore di qui, come prima.
- * Il testo del certificato avvolto vale fino al verdetto dopo, come le
- * altre stringhe di un verdetto. */
-static void statement_link(Verdict *v, const char *formula) {
-    static char *wrapped;
-    if (v->outcome != PROVED || !v->certificate || !formula) return;
-    if (strncmp(v->certificate, "certificate numbers\n", 20) && strncmp(v->certificate, "certificate composed\n", 21)) return;
-    size_t a = strlen(formula), b = strlen(v->certificate);
-    if (!b || v->certificate[b - 1] != '\n') return;
-    char *text = malloc(a + b + 128);
-    if (!text) return;
-    snprintf(text, a + b + 128, "certificate statement\nversion 1\nsource-bytes %zu\n%s\nchild-bytes %zu\n%send\n", a, formula, b, v->certificate);
-    const char *at = text, *why = NULL;
-    CkExpected expected={formula,"true"};
-    CkAnswer answer=ck_check_request(&at,&why,checker_steps(),&expected);
-    if (answer == CK_ACCEPTED) {
-        free(wrapped);
-        wrapped = text;
-        v->certificate = wrapped;
-        return;
-    }
-    if (answer == CK_REJECTED) {
-        static char reason[700];
-        snprintf(reason, sizeof reason, "the certificate does not prove the statement as written: %s", why ? why : "");
-        unjustified_steps++;
-        v->outcome = NOT_PROVED;
-        v->reason = reason;
-        v->certificate = v->proof = v->method = NULL;
-    }
-    free(text);
 }
 
 /* =============================================================================

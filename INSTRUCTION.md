@@ -4720,7 +4720,9 @@ law:
   false when it is false in one.
 - When the hypotheses contain no expectation and lie in one region where every expectation has a
   value, that region is enough. This is also how a mean that is finite only for some values, such
-  as $k>1$, may be used: with $k>0$ the statement stays `NOT PROVED`.
+  as $k>1$, may be used: with $k>0$ the statement stays `NOT PROVED`. The sets of the quantifiers
+  count too: with `\forall m \in \mathbb{R}^{+}` the law `\operatorname{Poisson}(m)` always exists,
+  and no hypothesis is needed.
 - The statement gets no verdict when the event of a probability may have no value where the law
   exists, as `X\le\frac{1}{a}` under `\operatorname{N}(0,1)`, and when an operation that is not
   defined everywhere joins the observation and a letter, as `\frac{1}{X - r}`. A power of the

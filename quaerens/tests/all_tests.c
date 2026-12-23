@@ -43820,7 +43820,7 @@ static int test_letter_regions(void) {
  * dall'enunciato, e \forall p\ (p < 0 \implies \operatorname{Mean}(X) = 7) sotto la legge di
  * Poisson di parametro p usciva dimostrato. */
 static int test_expectations_without_value(void) {
-    static const char outcomes[] = "SSSSSSSSSSPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFNNNNNNU";
+    static const char outcomes[] = "SSSSSSSSSSPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFNNNNNNUPPPPPPPFN";
     static const char *const parts[sizeof outcomes] = {
         "r < -5 \\lor r > 0", "r \\le 0", "r > 0", "r = 2", "r \\le 0 \\lor r = 2", "0 < r < 2 \\lor r > 2", "r < 2 \\lor r > 2", "m \\le 1", "r < 0 \\lor r > 0", "r = 0"
     };
@@ -152124,10 +152124,11 @@ static int test_distribution_certificates(void) {
  *
  * Certificati letter-regions (capitolo 432 di checker.c) e instance (433), scritti in chiaro
  * come in 25.85o. A essere cambiati sono l'enunciato, la risposta, le regioni e i valori che vi
- * stanno. Tre falsi sono costruiti da capo, con figli tutti veri: in HYPOTHESIS l'ipotesi
- * contiene una probabilità, e mostrarla dentro una regione non dice niente delle altre; in
- * UNBOUND la confutazione dimentica l'ipotesi; in LAWLESS un confronto con la media di una legge
- * che non esiste è preso per vero.
+ * stanno. I falsi costruiti da capo hanno figli tutti veri: in HYPOTHESIS l'ipotesi contiene una
+ * probabilità, e mostrarla dentro una regione non dice niente delle altre; in UNBOUND la
+ * confutazione dimentica l'ipotesi; in LAWLESS un confronto con la media di una legge che non esiste
+ * è preso per vero; in EVERYWHERE la legge esiste per le lettere di un altro insieme. Gli altri hanno
+ * il commento accanto.
  */
 static int test_letter_region_certificates(void) {
     /* La mediana di una legge uniforme: tre regioni. */
@@ -152473,6 +152474,37 @@ static int test_letter_region_certificates(void) {
         "request 56 5c7b61205c696e205c6d61746862627b527d205c6d6964205c6c6566742861205c6e652030205c6c616e6420613d305c7269676874295c7d\n"
         "written 25 5c6e6578697374732061205c696e205c6d61746862627b527d\nchild-bytes 164\ncertificate signs\nvariable a\ndomain reals\ncondition (and (neq a 0) (= a 0))\n"
         "claim solve\nsolution none\nfactor a\ninterval -2 false\npoint 0 false\ninterval 2 false\nend\nanswer 4 74727565\nend\n>\n" AT_ZERO;
+    /* 432d senza ipotesi. Per m positivo la legge \operatorname{Poisson}(m) esiste sempre, e la regione
+     * dove manca è vuota. Per m reale no, e l'enunciato è falso in m = -1: che i positivi stiano nella
+     * regione non lo dice di tutti. */
+#define POSITIVE \
+        "within 1\n@request \\displaystyle \\forall m \\in \\mathbb{R}^{+}\\ (0<m)\n@written true\n<\ncertificate set-bridge\n" \
+        "version 1\nsource 49 5c646973706c61797374796c65205c666f72616c6c206d205c696e205c6d61746862627b527d5e7b2b7d5c2028303c6d29\n" \
+        "method cover\nrequest 46 5c7b6d205c696e205c6d61746862627b527d5e7b2b7d205c6d6964205c6c65667428303c6d5c7269676874295c7d\n" \
+        "written 5 6d203e2030\nchild-bytes 164\ncertificate signs\nvariable m\ndomain reals\ncondition (and (< 0 m) (< 0 m))\n" \
+        "claim solve\nsolution (< 0 m)\nfactor m\ninterval -2 false\npoint 0 false\ninterval 2 true\nend\nanswer 4 74727565\n" \
+        "end\n>\n"
+    static const char ABOVE[] =
+        "version 2\n@source \\displaystyle \\forall m \\in \\mathbb{R}^{+}\\ (\\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(m)}(X)=m)\n"
+        "@answer true\nchildren 1\n@request \\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(m)}(X)\n@written m\n<\ncertificate moment-mean\n"
+        "version 1\nsource 55 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b506f6973736f6e7d286d297d285829\n"
+        "answer 1 6d\nend\n>\n" POSITIVE
+        "defined 0\nregions 0 1\n@request \\displaystyle \\forall m \\in \\mathbb{R}^{+}\\ (0<m\\implies \\left(m\\right)=m)\n"
+        "@written true\n<\ncertificate set-bridge\nversion 1\nsource 74 5c646973706c61797374796c65205c666f72616c6c206d205c696e205c6d61746862627b527d5e7b2b7d5c2028303c6d5c696d706c696573205c6c656674286d5c7269676874293d6d29\n"
+        "method cover\nrequest 82 5c7b6d205c696e205c6d61746862627b527d5e7b2b7d205c6d6964205c6c65667428303c6d5c726967687429205c6c616e64205c6c656674285c6c656674286d5c7269676874293d6d5c7269676874295c7d\n"
+        "written 5 6d203e2030\nchild-bytes 178\ncertificate signs\nvariable m\ndomain reals\ncondition (and (< 0 m) (and (< 0 m) (= m m)))\n"
+        "claim solve\nsolution (< 0 m)\nfactor m\ninterval -2 false\npoint 0 false\ninterval 2 true\nend\nanswer 4 74727565\n"
+        "end\n>\n";
+    static const char EVERYWHERE[] =
+        "version 2\n@source \\displaystyle \\forall m \\in \\mathbb{R}\\ (\\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(m)}(X)=m)\n"
+        "@answer true\nchildren 1\n@request \\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(m)}(X)\n@written m\n<\ncertificate moment-mean\n"
+        "version 1\nsource 55 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b506f6973736f6e7d286d297d285829\n"
+        "answer 1 6d\nend\n>\n" POSITIVE
+        "defined 0\nregions 0 1\n@request \\displaystyle \\forall m \\in \\mathbb{R}\\ (\\left(m\\right)=m)\n@written true\n"
+        "<\ncertificate set-bridge\nversion 1\nsource 58 5c646973706c61797374796c65205c666f72616c6c206d205c696e205c6d61746862627b527d5c20285c6c656674286d5c7269676874293d6d29\n"
+        "method cover\nrequest 55 5c7b6d205c696e205c6d61746862627b527d205c6d6964205c6c656674285c6c656674286d5c7269676874293d6d5c7269676874295c7d\n"
+        "written 24 5c666f72616c6c206d205c696e205c6d61746862627b527d\nchild-bytes 105\ncertificate signs\nvariable m\ndomain reals\n"
+        "condition (= m m)\nclaim solve\nsolution all\ninterval 0 true\nend\nanswer 4 74727565\nend\n>\n";
     static const MeanCase regions[] = {
         {1, "a quantile", QUANTILE, NULL, NULL},
         {1, "one region that holds the hypotheses", RATE, NULL, NULL},
@@ -152487,6 +152519,7 @@ static int test_letter_region_certificates(void) {
         {1, "a quotient without a value in one point", REMOVED, NULL, NULL},
         {1, "a law that does not exist for some letters", MISSING, NULL, NULL},
         {1, "a power without a value in one point", INVERSE, NULL, NULL},
+        {1, "a law that exists for every letter of the set", ABOVE, NULL, NULL},
         {1, "the same solutions written in another way", QUANTILE, "@answer m = 2", "@answer 2\\le m \\land m\\le 2"},
 
         {0, "another solution", QUANTILE, "@answer m = 2", "@answer m = 3"},
@@ -152544,6 +152577,10 @@ static int test_letter_region_certificates(void) {
         {0, "a parameter that no quantifier declares", UNIT, NULL, NULL},
         {0, "a case with a condition on a letter that no quantifier declares", VACANT, NULL, NULL},
         {0, "the power of exponent zero without a value", ZEROTH, NULL, NULL},
+        {0, "a law that exists for the letters of another set", EVERYWHERE, NULL, NULL},
+        {0, "a larger set of letters", ABOVE, "\\mathbb{R}^{+}\\ (\\operatorname", "\\mathbb{R}\\ (\\operatorname"},
+        {0, "a set of letters with zero", ABOVE, "\\mathbb{R}^{+}\\ (\\operatorname", "\\mathbb{R}_{0}^{+}\\ (\\operatorname"},
+        {0, "letters that nobody shows to lie in the region", ABOVE, POSITIVE, "within 0\n"},
     };
 
     /* e^{-(s+t)/2} non è una somma: basta t = 0. */
@@ -152577,6 +152614,7 @@ static int test_letter_region_certificates(void) {
 #undef LAWFUL
 #undef ELSEWHERE
 #undef AT_ZERO
+#undef POSITIVE
 
 /* -----------------------------------------------------------------------------
  * 25.85t test_normal_quantile_certificates

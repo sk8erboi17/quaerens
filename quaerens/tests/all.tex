@@ -43883,7 +43883,9 @@ contains the expectation is false there, and its negation is true. The others ar
 to 10 are requests, items 11 to 25 are true and items 26 to 45 are false: most of the false ones
 fail exactly where the expectation has no value, and used to be proved, because those letters were
 left out. Items 25 and 45 have the exponent $-0$, which is $0$: the power has the value $1$ for
-$a=0$ too, and item 45 was proved. Items 46 to 52 stay open.
+$a=0$ too, and item 45 was proved. Items 46 to 52 stay open. In items 53 to 59 every value of the
+letters in their sets gives a law, although no hypothesis says so: they are true. Item 60 is false.
+So is item 61, at $n=0$, which stays open.
 \begin{enumerate}
 \item $\displaystyle \{r \in \mathbb{R} \mid \operatorname{Mean}_{X \sim \operatorname{Gamma}(1, r)}(X) = r \lor r < -5\}$
 \item $\displaystyle \{r \in \mathbb{R} \mid \lnot(\operatorname{Mean}_{X \sim \operatorname{Gamma}(1, r)}(X) = r)\}$
@@ -43937,6 +43939,15 @@ $a=0$ too, and item 45 was proved. Items 46 to 52 stay open.
 \item $\displaystyle \forall b \in \mathbb{R}\ (b > 0 \implies \lnot(\operatorname{Mean}_{X \sim \operatorname{Uniform}(0, b)}(e^{(b - 1) X}) = 1))$
 \item $\displaystyle \{t \in \mathbb{R} \mid \operatorname{Mean}_{X \sim \operatorname{Uniform}(0, 1)}(e^{tX}) = 1\}$
 \item $\displaystyle \forall t \in \mathbb{R}\ (\lnot(\operatorname{Mean}_{X \sim \operatorname{Uniform}(0, 1)}(e^{tX}) = 1))$
+\item $\displaystyle \forall m \in \mathbb{R}^{+}\ (\operatorname{Mean}_{X \sim \operatorname{Gamma}(1, m)}(X) = m)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{Mean}_{X \sim \operatorname{Poisson}(n)}(X) = n)$
+\item $\displaystyle \forall a, b \in \mathbb{R}^{+}\ (\operatorname{Mean}_{X \sim \operatorname{Gamma}(a, b)}(X) = ab)$
+\item $\displaystyle \forall m \in \mathbb{R}\ \forall s \in \mathbb{R}^{+}\ (\operatorname{Mean}_{X \sim \operatorname{N}(m, s)}(X) = m)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}^{+}\ (\operatorname{Mean}_{X \sim \operatorname{Uniform}(a, a + b)}(X) = a + \frac{b}{2})$
+\item $\displaystyle \forall v \in \mathbb{R}^{+}\ (\operatorname{Prob}_{X \sim \operatorname{N}(0, v)}(X \le 0) = \frac{1}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\operatorname{Prob}_{X \sim \operatorname{N}(0, e^{x})}(X \le 0) = \frac{1}{2})$
+\item $\displaystyle \forall m \in \mathbb{R}^{+}\ (\operatorname{Mean}_{X \sim \operatorname{Poisson}(m)}(X) = 2m)$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ (\operatorname{Mean}_{X \sim \operatorname{Poisson}(n)}(X) = n)$
 \end{enumerate}
 
 % FILE: normal_partitions

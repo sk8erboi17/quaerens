@@ -198807,7 +198807,9 @@ done:;
  * dice niente: per dimostrarlo basta lei. I casi possono allora non coprire D: con k > 1 tra
  * le ipotesi, la media di Pareto(1, k), che esiste solo lì, è sempre k/(k - 1). Se H contenesse una
  * media, H con i valori della regione non sarebbe più H fuori da essa, e il ragionamento
- * cadrebbe.
+ * cadrebbe. Se l'enunciato non ha ipotesi basta \forall x R, con ogni lettera nell'insieme del suo
+ * quantificatore: per m \in \mathbb{R}^{+} la legge \operatorname{Poisson}(m) esiste sempre, e la
+ * regione dove manca non ha nessun valore di m.
  *
  * 432e. SENZA IPOTESI. Al posto di \forall x (R \land H \implies P') il figlio di una regione vera
  * può dimostrare \forall x P', che dice di più.
@@ -199379,9 +199381,10 @@ static char *ck_gq_case(const char *written, int k) {
     return k ? NULL : ck_comp_copy(written, stop ? (size_t)(stop - written) : strlen(written));
 }
 
-/* Gli enunciati di una regione: quello intero, quello senza ipotesi (432e) e quello che mette le
- * ipotesi nella regione (432d), senza testo se contengono medie, se una media lì non ha un valore o
- * se la regione non ha condizioni. total è il numero di regioni. */
+/* Gli enunciati di una regione: quello intero, quello senza ipotesi (432e) e quello che mette nella
+ * regione tutti i valori di cui l'enunciato parla (432d), senza testo in una richiesta, se le ipotesi
+ * contengono medie, se una media lì non ha un valore o se la regione non ha condizioni. total è il
+ * numero di regioni. */
 typedef struct {
     CkPbText full, bare, inside;
     int total;
@@ -199467,7 +199470,8 @@ static void ck_gq_region(CkGqCell *cell, CkGqNeeds *needs, const char *source, c
     if (ck_status == CK_ACCEPTED) {
         ck_gq_write(&cell->full, plain.text, &own, all.text ? all.text : "", 1, own.claim, own.claim_length);
         ck_gq_write(&cell->bare, plain.text, &own, "", 0, own.claim, own.claim_length);
-        if (all.used && !fails && whole.premise && !ck_gq_count(whole.premise, whole.premise + whole.premise_length)) ck_gq_show(&cell->inside, source, &whole, "", all.text);
+        if (all.used && !fails && !whole.letter && !(whole.premise && ck_gq_count(whole.premise, whole.premise + whole.premise_length)))
+            ck_gq_show(&cell->inside, source, &whole, "", all.text);
     }
     for (int i = 0; term && i < count; i++) { free(term[i].exists.text); free(term[i].event.text); free(term[i].under.text); free(term[i].written); }
     free(c.child); free(term); free(every.text); free(kept.text); free(plain.text); free(all.text);
