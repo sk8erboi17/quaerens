@@ -574,6 +574,7 @@
  *       32.4 test_metric_witnesses
  *       32.5 test_sequence_tails
  *       32.6 test_metric_written_nodes
+ *       32.7 test_metric_declarations
  *   33. La ricerca composizionale
  *       33.1 test_composed_statements
  *       33.2 test_composed_false
@@ -2621,6 +2622,30 @@ static inline int check_refuted_at_least(const char *path, int at_least) {
     snprintf(summary, sizeof summary, "%d of %d statements of %s are REFUTED (at least %d wanted), %d are PROVED (none allowed)",
              refuted, total, path, at_least, proved);
     return check_result(refuted >= at_least && proved == 0, summary);
+}
+
+/* Controllo 9-0: ognuno degli expected enunciati di path è NON SUPPORTATO, con
+ * un motivo. Stampa gli altri. Ritorna 1 se il controllo è riuscito. */
+static inline int check_all_unsupported(const char *path, int expected) {
+    char summary[512];
+    char *text = read_domain_file(path);
+    if (!text) {
+        snprintf(summary, sizeof summary, "cannot read %s", path);
+        return check_result(0, summary);
+    }
+    const char *position = text, *item, *end;
+    int total = 0, unsupported = 0;
+    while (next_item(&position, &item, &end)) {
+        Verdict verdict = prove_item(item, end);
+        total++;
+        if (verdict.outcome == UNSUPPORTED && verdict.reason && verdict.reason[0]) { unsupported++; continue; }
+        printf("  statement %d should be unsupported, with a reason: ", total);
+        verdict_print(stdout, &verdict);
+        putchar('\n');
+    }
+    free(text);
+    snprintf(summary, sizeof summary, "%d of %d statements outside the language are unsupported, each with its reason, in %s", unsupported, total, path);
+    return check_result(total == expected && unsupported == total, summary);
 }
 
 /* Controllo 9-1: ognuno dei total elementi di path, richieste di una
@@ -47959,12 +47984,28 @@ static int test_metric_written_nodes(void) {
     return !(metric_block("tests/metric_spaces/false_metric_sequences.tex", REFUTED, 1, 11, "refuted") && passed);
 }
 
+/* 32.7. La tavola delle dichiarazioni (165f-165j). Per ogni modo di dichiarare
+ * una lettera o una mappa un enunciato dice quello che la dichiarazione dà, e
+ * si dimostra; un altro dice poco di più, e non si dimostra mai. Una mappa
+ * aveva un valore anche fuori dal suo dominio, il suo codominio non contava
+ * e una barra annidata chiudeva quella sbagliata: ognuna delle tre cose
+ * dimostrava un falso, con un certificato accettato. Le scritture con due
+ * letture si rifiutano. Una condizione sempre falsa (x \in K_{0} per K da
+ * \mathbb{N}) dà disgiunzioni con una parte vera: dividerle non finiva mai. */
+static int test_metric_declarations(void) {
+    engine_init();
+    int passed = metric_block("tests/metric_spaces/metric_declarations.tex", PROVED, 1, 64, "proved");
+    passed = check_refuted_at_least("tests/metric_spaces/false_metric_declarations.tex", 21) && passed;
+    passed = check_all_unsupported("tests/metric_spaces/metric_refused_writings.tex", 18) && passed;
+    return !(check_result(!unjustified_steps, "every step of the metric declarations is justified") && passed);
+}
+
 /* 32.4. Witnesses on infinite index sets. The certificate must prove the
  * quantified statement, not merely verify some finite prefix. */
 static int test_metric_witnesses(void) {
     engine_init();
     const char *path = "tests/metric_spaces/metric_witnesses.tex";
-    int passed = metric_block(path, PROVED, 1, 6, "proved");
+    int passed = metric_block(path, PROVED, 1, 7, "proved");
     char *text = read_domain_file(path);
     const char *position = text, *item, *end;
     int count = 0, rejected = 0;
@@ -47985,7 +48026,7 @@ static int test_metric_witnesses(void) {
         free(bad);
     }
     free(text);
-    passed = check_result(count == 6 && rejected == 2,"independent checker rejects forged choice and recursion steps") && passed;
+    passed = check_result(count == 7 && rejected == 2,"independent checker rejects forged choice and recursion steps") && passed;
     passed = check_result(!unjustified_steps,"no unjustified metric witness steps") && passed;
     return !passed;
 }
@@ -51210,7 +51251,6 @@ static int lt_other_answer(char *out, size_t size, const char *text, const char 
 
 /* I tensori riusano il controllo delle richieste del capitolo successivo. */
 static CkAnswer reread(const char *text, const char **why);
-static int check_all_unsupported(const char *path, int expected);
 
 /* Controlla il blocco path: ogni enunciato ha il verdetto expected con un
  * certificato accettato, e lo stesso certificato con la risposta contraria
@@ -51629,29 +51669,6 @@ static int index_check_certified(const char *path, int truth, int expected) {
     int passed = check_result(total == expected && decided == total && certified == total, summary);
     snprintf(summary, sizeof summary, "%d of %d altered certificates rejected for the right reason, for %s", stopped, alterations, path);
     return check_result(alterations > 0 && stopped == alterations, summary) && passed;
-}
-
-/* Controlla che ogni enunciato del file path sia NON SUPPORTATO. */
-static int check_all_unsupported(const char *path, int expected) {
-    char summary[512];
-    char *text = read_domain_file(path);
-    if (!text) {
-        snprintf(summary, sizeof summary, "cannot read %s", path);
-        return check_result(0, summary);
-    }
-    const char *position = text, *item, *end;
-    int total = 0, unsupported = 0;
-    while (next_item(&position, &item, &end)) {
-        Verdict verdict = prove_item(item, end);
-        total++;
-        if (verdict.outcome == UNSUPPORTED && verdict.reason && verdict.reason[0]) { unsupported++; continue; }
-        printf("  statement %d should be unsupported, with a reason: ", total);
-        verdict_print(stdout, &verdict);
-        putchar('\n');
-    }
-    free(text);
-    snprintf(summary, sizeof summary, "%d of %d statements outside the language are unsupported, each with its reason, in %s", unsupported, total, path);
-    return check_result(total == expected && unsupported == total, summary);
 }
 
 /* Un enunciato, il verdetto atteso e un pezzo del testo che lo accompagna:
@@ -300046,6 +300063,7 @@ static const Test tests[] = {
     {"metric_spaces/test_metric_witnesses", WITH_ENGINE, IN_ENGINE(test_metric_witnesses)},
     {"metric_spaces/test_sequence_tails", WITH_ENGINE, IN_ENGINE(test_sequence_tails)},
     {"metric_spaces/test_metric_written_nodes", WITH_ENGINE, IN_ENGINE(test_metric_written_nodes)},
+    {"metric_spaces/test_metric_declarations", WITH_ENGINE, IN_ENGINE(test_metric_declarations)},
     {"hardware_architecture/test_lenient_circuits", WITH_ENGINE, IN_ENGINE(test_hardware_lenient_circuits)},
     {"hardware_architecture/test_lru_traces", WITH_ENGINE, IN_ENGINE(test_hardware_lru_traces)},
     {"hardware_architecture/test_gate_bases", WITH_ENGINE, IN_ENGINE(test_hardware_gate_bases)},

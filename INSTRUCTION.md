@@ -13212,12 +13212,14 @@ Inside the formula:
   `\forall \varphi \colon [0, +\infty) \to \mathbb{R}`, families `\forall f
   \colon [0, T) \times X \to Y` applied as `f_{t}(x)` or `f(t, x)`,
   sequences `\forall x \in X^{\mathbb{N}}` with values `x_{n}`, sequences of
-  indices `\mathbb{N}^{\mathbb{N}}` whose values are positive at every positive
-  index. A map with an interval as domain is read
-  as defined on all of `\mathbb{R}`, and the statement says what it says only
-  on the interval (where every application has its argument in the domain
-  the two readings agree);
-- subsets `\forall D \subseteq X`, subspaces `\forall W \le V` (the
+  indices `\mathbb{N}^{\mathbb{N}}`. The domain of each argument and the
+  codomain are a set letter, a subset letter, `\mathbb{R}`,
+  `\mathbb{R}^{+}`, `\mathbb{N}`, `\mathbb{N}_{0}` or an interval. A map has
+  values on its domain only, and they lie in its codomain: `f \colon [0, 1]
+  \to \mathbb{R}^{+}` gives `f(1) > 0`, and `f(2)` does not exist;
+- subsets `\forall D \subseteq X` of a set letter or of `\mathbb{R}` (those
+  of `\mathbb{N}` and of an interval are not read), subspaces
+  `\forall W \le V` (the
   subspace axioms become a hypothesis), sequences of subsets `\forall K
   \colon \mathbb{N} \to \mathcal{P}(X)` with `x \in K_{n}`; membership `x
   \in D`, `x \notin W`;
@@ -13229,13 +13231,38 @@ Inside the formula:
   norm, with `N(t x) = |t| N(x)`;
 - terms: `+`, `-`, products (a real times a vector, `t x`), `\frac{a}{k}`
   with `k` a number, powers with a small integer exponent, `|a|`,
-  `\min(a, b)`, `\max(a, b)`, `\|v\|`, the vector `0`;
+  `\min(a, b)`, `\max(a, b)`, `\|v\|` (bars pair as in section 4.4; `\bigl|`
+  and `\bigr|`, in any size, pair like `\left|` and `\right|`), the vector
+  `0`;
 - limits, written out by the reader: `\lim_{n \to \infty} e = L` is
   `\forall \varepsilon > 0\ \exists N \in \mathbb{N}\ \forall n \ge N\ (|e
   - L| < \varepsilon)`; `\lim_{t \to c^{+}} e = L` (and `c^{-}`, `c`) the
-  same with `\delta`. Convergence in a space is written `\lim_{n \to \infty}
+  same with `\delta`. The inequality fails where `e` has no value.
+  Convergence in a space is written `\lim_{n \to \infty}
   d(x_{n}, x) = 0`; Cauchy sequences, completeness, density, continuity,
   closures and balls are written with these quantifiers.
+
+**Existence.** As everywhere in the notation (sections 2.1 and 5.8), an
+atomic formula holds only where its terms exist. With `x \in
+X^{\mathbb{N}}` both `x_{0} = x_{0}` and `x_{0} \ne x_{0}` are false, and
+`d(x_{n - 1}, x_{n}) \ge 0` holds only for `n \ge 2`. The reader writes in
+front of an atomic formula the conditions that the declarations do not
+already give: `1 \le n - 1` in the last example, none in `d(x_{n}, x_{n +
+1}) \ge 0`. A condition on an end of an interval belongs to the
+declaration: with `a \in \mathbb{R}^{\mathbb{N}}`, `\exists t \in [a_{0},
+1]\ F` is false and `\forall t \in [a_{0}, 1]\ F` is true, whatever `F`
+is. `(x, y) \mapsto e` is a distance only if `e` has a value for every `x`
+and `y`. Two maps declared on the same set are equal when their values
+there are equal; maps declared on different sets are not compared. A map
+`f \colon [0, T) \to X` can be the empty map into a set without points. It
+is read when that case cannot decide the statement: a declaration says that
+`[0, T)` has an element (`T \in \mathbb{R}^{+}`), a point of `X` is declared
+before the map, or `T > 0` is a hypothesis of what follows `\forall f` (a
+part of what follows `\exists f`). Otherwise it is unsupported.
+
+**One name, one object.** A letter `x_{1}` next to a sequence `x`, or
+`f_{0}` next to a family `f_{t}`, would write two objects in the same way:
+the statement is unsupported (section 4.2).
 
 A quantifier binds what immediately follows it (section 4.2). The
 concrete distance on the reals, `((x, y) \mapsto e) \in

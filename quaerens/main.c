@@ -779,7 +779,8 @@
  *       di una serie trigonometrica, 180g i due indici interi)
  *  165. Spazi metrici: notazione e albero (165a i generi, 165b i nodi, 165c
  *       le abbreviazioni scritte per esteso, 165d la testa, 165e-165h la
- *       lettura, 165i la scrittura nella notazione del certificato)
+ *       lettura, 165j le condizioni di esistenza, 165i la scrittura nella
+ *       notazione del certificato)
  *
  *     QUAERENS MATH, di nuovo
  *   10. Vocabolario: le successioni note, come dati
@@ -39153,7 +39154,7 @@ static int fou_read_series(const char *formula, FouSeriesClaim *claim, char *bod
  *     \mathbb{N} con |e - L| < \varepsilon per ogni n \ge N;
  *     \lim_{t \to c^{+}} e = L: per ogni \varepsilon > 0 esiste \delta > 0
  *     con |e - L| < \varepsilon per c < t < c + \delta (c^{-} e c come al
- *     solito);
+ *     solito); dove e non ha un valore la disuguaglianza è falsa (165j);
  *   - un dominio scritto (\varepsilon \in \mathbb{R}^{+}, t \in [0, T),
  *     n \in \mathbb{N}, x \in D) diventa una guardia: \forall x \in S\ F è
  *     \forall x (x \in S \implies F), \exists x \in S\ F è \exists x (x
@@ -39164,12 +39165,14 @@ static int fou_read_series(const char *formula, FouSeriesClaim *claim, char *bod
  * come i quattro assiomi su numeri reali (mt_concrete_distance()), un
  * enunciato di Quaerens Math.
  *
- * Una mappa con un dominio intervallo (\varphi \colon [0, +\infty) \to
- * \mathbb{R}) si legge definita su tutto \mathbb{R}, con le ipotesi solo
- * dove l'enunciato le scrive: dove ogni applicazione ha l'argomento nel
- * dominio le due letture dicono lo stesso, perché ogni mappa
- * sull'intervallo si estende a \mathbb{R} e ogni estensione si
- * restringe (come in 23a di checker.c).
+ * Una mappa f \colon A \to B tra due parti dei generi S e T (\varphi \colon
+ * [0, +\infty) \to \mathbb{R}, x \in X^{\mathbb{N}}) è nel grafo una mappa da S
+ * a T, con due aggiunte: la guardia della lettera dice che f(t) \in B per
+ * ogni t \in A (mt_map_domain()), e ogni formula elementare con f(t) porta
+ * la condizione t \in A (165j). Così i valori fuori da A non contano, e le
+ * due letture dicono lo stesso: una mappa su A si estende a S con valori
+ * qualsiasi, e ogni estensione si restringe ad A. Una sola mappa non si
+ * estende, quella vuota in uno spazio senza punti: mt_map_type().
  *
  * 165d. LA TESTA. Le lettere di \mathbf{Met}, \mathbf{Vec} e \mathbf{Nrm}
  * stanno in testa, dopo un \lnot facoltativo, tutte dello stesso tipo: i
@@ -39181,8 +39184,10 @@ static int fou_read_series(const char *formula, FouSeriesClaim *claim, char *bod
  *
  * Che cosa non si legge. Prosa, insiemi scritti per comprensione, la
  * divisione per un termine che non è un numero, prodotti di due vettori, le
- * potenze con un esponente che non è un intero piccolo. Un enunciato con
- * \mathbf{Met} che non si legge è UNSUPPORTED, con il motivo.
+ * potenze con un esponente che non è un intero piccolo, i sottoinsiemi di
+ * una parte di un genere (D \subseteq \mathbb{N}), una lettera x_{1} accanto
+ * a una successione x (165f). Un enunciato con \mathbf{Met} che non si legge
+ * è UNSUPPORTED, con il motivo.
  */
 
 #define MT_MAX_ARITY 4     /* argomenti di una mappa */
@@ -39240,8 +39245,27 @@ typedef struct {
     int first;
 } MtNode;
 
-/* Una lettera legata: il genere e il nome come è scritto. */
-typedef struct { int sort; char name[MT_NAME]; } MtVar;
+/* Un insieme scritto in una dichiarazione, dopo \in, \colon, \subseteq o
+ * \le, con quello che se ne sa (165j): gli elementi del genere sort per cui
+ * vale la formula guard nella lettera segnaposto place (guard = -1: tutto
+ * il genere). Se bounded, ogni elemento è almeno least, e di più se strict.
+ * Per un insieme di mappe least limita i valori che la mappa prende nel suo
+ * dominio, e arg_guard[i], nella lettera arg_place[i], dice quando
+ * l'argomento i vi sta (-1: sempre). inhabited è una condizione che basta
+ * perché l'insieme abbia un elemento quando il suo genere ne ha uno (-1: ne
+ * ha sempre uno); per un insieme di mappe è la condizione da cui dipende la
+ * mappa vuota (mt_map_type()). */
+typedef struct {
+    int sort, place, guard;
+    int bounded, strict;
+    Frac least;
+    int arg_place[MT_MAX_ARITY], arg_guard[MT_MAX_ARITY];
+    int inhabited;
+} MtDomain;
+
+/* Una lettera legata: il genere, il nome come è scritto e l'insieme in cui
+ * l'enunciato la dichiara (tutto il genere, se non la dichiara lui). */
+typedef struct { int sort; char name[MT_NAME]; MtDomain domain; } MtVar;
 
 /* Un simbolo: una costante di qualsiasi genere (anche una mappa). origin
  * dice chi l'ha creata: MT_FRESH le lettere nuove della ricerca (167, con
@@ -39340,6 +39364,13 @@ static int mt_numeric(int sort) { return sort == MT_REAL || sort == MT_INDEX; }
 /* Il genere ha la somma: numerico o di vettori. */
 static int mt_additive(int sort) { return sort >= 0 && (mt_numeric(sort) || mt_sort[sort].kind == MT_S_VECTOR); }
 
+/* Tutto il genere sort, senza altro da dirne. */
+static MtDomain mt_whole(int sort) {
+    MtDomain d = {.sort = sort, .place = -1, .guard = -1, .least = frac_int(0), .inhabited = -1};
+    for (int i = 0; i < MT_MAX_ARITY; i++) d.arg_place[i] = d.arg_guard[i] = -1;
+    return d;
+}
+
 /* Una lettera legata nuova, del genere sort; ritorna il suo numero. */
 static int mt_new_var(int sort, const char *name) {
     /* Il nome si copia prima di crescere: chi rinomina una lettera passa
@@ -39349,8 +39380,16 @@ static int mt_new_var(int sort, const char *name) {
     snprintf(copy, sizeof copy, "%s", name);
     if (!mt_grow((void **)&mt_var, &mt_var_cap, (size_t)mt_var_count + 1, sizeof *mt_var)) return 0;
     mt_var[mt_var_count].sort = sort;
+    mt_var[mt_var_count].domain = mt_whole(sort);
     snprintf(mt_var[mt_var_count].name, MT_NAME, "%s", copy);
     return mt_var_count++;
+}
+
+/* Una lettera legata nuova dichiarata nell'insieme d. */
+static int mt_letter(const MtDomain *d, const char *name) {
+    int v = mt_new_var(d->sort, name);
+    if (!failure) mt_var[v].domain = *d;
+    return v;
 }
 
 /* Un simbolo nuovo; name e latex possono essere NULL, e allora il nome è
@@ -39537,16 +39576,16 @@ static int mt_subst(int node, int var, int term) { return mt_subst_many(node, 1,
  * accento (\bar{t}); il pedice resta a parte, nel testo sub, e i suoi
  * simboli seguono il nome tra MT_T_SUB_OPEN e MT_T_SUB_CLOSE: il lettore
  * decide poi se il pedice fa parte del nome (d_{X}, x_{0} dichiarati così)
- * o è un argomento (x_{n}, f_{t}). Gli spazi, \left, \right e
- * \displaystyle non sono simboli; una barra ricorda però se era scritta con
- * \left o con \right (59a-2).
+ * o è un argomento (x_{n}, f_{t}). Gli spazi, \left, \right, le grandezze
+ * come \bigl e \displaystyle non sono simboli; una barra ricorda però il lato
+ * che \left, \right o la grandezza le danno (59a-2, mt_side()).
  * -------------------------------------------------------------------------- */
 
 typedef enum { MT_T_END, MT_T_NAME, MT_T_NUM, MT_T_OP, MT_T_SUB_OPEN, MT_T_SUB_CLOSE } MtTokKind;
 
 /* Un simbolo letto: text è il nome o l'operatore ("(", "\\forall",
  * "\\mathbb{R}"), sub il pedice di un nome come è scritto, value il valore
- * di un numero, o il verso di una barra: 1 con \left, -1 con \right, 0 da sola. */
+ * di un numero, o il lato di una barra: 1 se apre, -1 se chiude, 0 da sola. */
 typedef struct {
     MtTokKind kind;
     char text[MT_NAME];
@@ -39622,7 +39661,9 @@ static const char *mt_name_tail(const char *p) {
     MtTok *t = &mt_tok[mt_ntok - 1];
     while (*p == '\'') {
         size_t l = strlen(t->text);
-        if (l + 1 < MT_NAME) { t->text[l] = '\''; t->text[l + 1] = 0; }
+        if (l + 1 >= MT_NAME) { mt_syntax("a name too long" RESOURCE_LIMIT(RESOURCE_LENGTH)); return ""; }
+        t->text[l] = '\'';
+        t->text[l + 1] = 0;
         p++;
     }
     if (*p != '_') return p;
@@ -39647,6 +39688,15 @@ static const char *mt_name_tail(const char *p) {
     mt_tokenize(sub);
     mt_push_tok(MT_T_SUB_CLOSE, "}", 0);
     return p;
+}
+
+/* Il lato detto da una parola davanti a un delimitatore: 1 se apre, -1 se chiude, 0
+ * se non lo dice, come \big. \bigl e \Bigr fissano la grandezza e anche il lato:
+ * in \bigl|2\bigl|t\bigr|3\bigr| il valore assoluto di t sta dentro l'altro. */
+static int mt_side(const char *word) {
+    static const char *const sided[2][5] = {{"\\left", "\\bigl", "\\Bigl", "\\biggl", "\\Biggl"}, {"\\right", "\\bigr", "\\Bigr", "\\biggr", "\\Biggr"}};
+    for (int k = 0; k < 5; k++) for (int closes = 0; closes < 2; closes++) if (!strcmp(word, sided[closes][k])) return closes ? -1 : 1;
+    return 0;
 }
 
 /* Divide il testo p in simboli, in fondo a mt_tok (165e). */
@@ -39682,13 +39732,12 @@ static void mt_tokenize(const char *p) {
             memcpy(word, p, l);
             word[l] = 0;
             p += l;
-            int side = !strcmp(word, "\\left") ? 1 : !strcmp(word, "\\right") ? -1 : 0;
+            int side = mt_side(word);
             while (side && isspace((unsigned char)*p)) p++;
             if (side && *p == '|') { mt_push_tok(MT_T_OP, "|", side); p++; continue; }
             if (side && !strncmp(p, "\\|", 2)) { mt_push_tok(MT_T_OP, "\\|", side); p += 2; continue; }
             if (side || !strcmp(word, "\\displaystyle") || !strcmp(word, "\\quad") ||
-                !strcmp(word, "\\qquad") || !strcmp(word, "\\big") || !strcmp(word, "\\Big") || !strcmp(word, "\\bigl") ||
-                !strcmp(word, "\\bigr") || !strcmp(word, "\\Bigl") || !strcmp(word, "\\Bigr")) {
+                !strcmp(word, "\\qquad") || !strcmp(word, "\\big") || !strcmp(word, "\\Big")) {
                 if (*p == '.') p++;
                 continue;
             }
@@ -39738,13 +39787,34 @@ typedef struct { char name[MT_NAME]; int is_sort; int id; } MtScope;
 static MtScope mt_scope[MT_MAX_SCOPE];
 static int mt_scope_count;
 
+/* 1 se una mappa di d, il cui primo argomento è un indice, ha un valore in 0. */
+static int mt_takes_zero(const MtDomain *d) {
+    return d->arg_guard[0] < 0 || mt_decided(mt_subst(d->arg_guard[0], d->arg_place[0], mt_int(0, MT_INDEX))) != mt_truth(0);
+}
+
+/* 1 se la lettera letter si scrive come un valore della mappa map: x_{1} e
+ * una successione x, f_{t} e una famiglia f \colon [0, T) \times X \to Y. Con
+ * x da 1 in su x_{0} non è un suo valore, e può essere un'altra lettera. */
+static int mt_same_writing(const MtScope *map, const MtScope *letter) {
+    if (map->is_sort || letter->is_sort || mt_sort[mt_var[map->id].sort].kind != MT_S_MAP) return 0;
+    size_t length = strlen(map->name);
+    if (strncmp(letter->name, map->name, length) || strncmp(letter->name + length, "_{", 2)) return 0;
+    int first = mt_sort[mt_var[map->id].sort].arg[0];
+    return first == MT_REAL || (first == MT_INDEX && (strcmp(letter->name + length, "_{0}") || mt_takes_zero(&mt_var[map->id].domain)));
+}
+
+/* Aggiunge un nome a quelli visibili; ritorna 0 se non si distingue da uno
+ * di loro. */
 static int mt_declare(const char *name, int is_sort, int id) {
     if (mt_scope_count == MT_MAX_SCOPE) { mt_syntax("too many letters" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
-    for (int i = 0; i < mt_scope_count; i++)
-        if (!strcmp(mt_scope[i].name, name)) { mt_syntax("a letter is bound twice"); return 0; }
-    snprintf(mt_scope[mt_scope_count].name, MT_NAME, "%s", name);
-    mt_scope[mt_scope_count].is_sort = is_sort;
-    mt_scope[mt_scope_count].id = id;
+    MtScope *added = &mt_scope[mt_scope_count];
+    if (snprintf(added->name, MT_NAME, "%s", name) >= MT_NAME) { mt_syntax("a name too long" RESOURCE_LIMIT(RESOURCE_LENGTH)); return 0; }
+    added->is_sort = is_sort;
+    added->id = id;
+    for (const MtScope *s = mt_scope; s < added; s++) {
+        if (!strcmp(s->name, name)) { mt_syntax("a letter is bound twice"); return 0; }
+        if (mt_same_writing(s, added) || mt_same_writing(added, s)) { mt_syntax("a letter written like a value of a map: x_{1} next to a sequence x"); return 0; }
+    }
     mt_scope_count++;
     return 1;
 }
@@ -39843,6 +39913,233 @@ static int mt_subspace_axioms(int pred, int sort) {
 }
 
 /* -----------------------------------------------------------------------------
+ * 165j. Le condizioni di esistenza
+ *
+ * PERCHÉ. Un simbolo del grafo è una funzione totale, una mappa
+ * dell'enunciato no: con x \in X^{\mathbb{N}} il termine x_{0} non ha un
+ * valore, e una formula elementare vale solo se i suoi termini esistono
+ * (INSTRUCTION.md, 2.1 e 5.19b), quindi x_{0} = x_{0} è falsa, e lo è anche
+ * x_{0} \ne x_{0}. Il lettore raccoglie le condizioni K_1, ..., K_m dei
+ * termini di una formula elementare A, nell'ordine in cui li legge e
+ * ognuna una volta, e scrive K_1 \land (K_2 \land (... \land A)). Dove una
+ * condizione è falsa la formula è falsa qualunque cosa valga il simbolo
+ * fuori dal dominio; dove sono tutte vere i valori sono quelli della mappa.
+ *
+ * QUALI. Per f(t_1, ..., t_n), dopo le condizioni degli argomenti, t_i \in
+ * A_i per ogni argomento il cui insieme A_i non è un genere intero: b \le
+ * t_i per gli indici da b in su. Dentro un limite stanno sotto il
+ * quantificatore della sua lettera. Quelle degli estremi di un insieme
+ * stanno nella guardia della lettera che vi è dichiarata: \exists t \in
+ * [x_{0}, 1]\ F non vale per nessun t.
+ *
+ * QUALI NON SI SCRIVONO. In x_{n} con n \in \mathbb{N} la condizione 1 \le n
+ * è già la guardia di n: ripeterla davanti a ogni formula allungherebbe
+ * ogni dimostrazione. Di ogni lettera si conserva perciò l'insieme in cui è
+ * dichiarata (MtDomain), e mt_least() ne ricava un minorante least(t):
+ *
+ *   1. t fatto solo di numeri, somme e prodotti: il suo valore;
+ *   2. una lettera: il minorante del suo insieme (1 per \mathbb{N}, 0 per
+ *      \mathbb{N}_{0}, nessuno per \mathbb{Z});
+ *   3. una somma: la somma dei minoranti;
+ *   4. un prodotto: il prodotto dei minoranti, se sono tutti \ge 0;
+ *   5. f(t_1, ..., t_n): il minorante dei valori di f, se le condizioni dei
+ *      suoi argomenti seguono dai loro minoranti;
+ *   6. |t|, tra i reali: 0. Un altro termine non ne ha.
+ *
+ * Una condizione a \le t con a un numero e a \le least(t) non si scrive
+ * (a < t vuole a < least(t), o che il minorante non sia mai raggiunto).
+ *
+ * TEOREMA. In ogni modello, per ogni scelta delle lettere che rispetta le
+ * guardie delle dichiarazioni visibili, t \ge least(t). Per induzione su t.
+ * 1 è un calcolo. 2: lo dice la guardia della lettera; la lettera di
+ * \lim_{n \to \infty} corre su n \ge N \ge 1. 3: le disuguaglianze si
+ * sommano. 4: da 0 \le l \le u e 0 \le m \le v segue lm \le uv. 5: per
+ * l'ipotesi induttiva gli argomenti stanno nel dominio di f, e lì la
+ * guardia di f limita i valori. 6 è chiara.
+ *
+ * COROLLARIO. Lasciare fuori una condizione K che segue dalle guardie non
+ * cambia l'enunciato: \forall x (G \implies B) e \exists x (G \land B)
+ * guardano B solo dove vale G, e lì K \land A e A hanno lo stesso valore.
+ * Per la stessa ragione non si scrive una condizione che è già parte di una
+ * guardia visibile (mt_declared()).
+ *
+ * I numeri sono esatti (Frac), senza un limite oltre il quale il minorante
+ * si perda in silenzio: chi non ha un minorante porta la sua condizione.
+ * -------------------------------------------------------------------------- */
+
+/* Il valore di un termine fatto solo di numeri, somme e prodotti, in *value;
+ * ritorna 0 se contiene altro. */
+static int mt_closed_value(int t, Frac *value) {
+    const MtNode n = mt_node[t];
+    if (n.kind == MT_NUM) { *value = n.num; return 1; }
+    if (n.kind != MT_ADD && n.kind != MT_MUL) return 0;
+    Frac total = frac_int(n.kind == MT_MUL), v;
+    for (int i = 0; i < n.count; i++) {
+        if (!mt_closed_value(mt_k(t, i), &v)) return 0;
+        total = n.kind == MT_ADD ? frac_add(total, v) : frac_mul(total, v);
+    }
+    *value = total;
+    return 1;
+}
+
+/* La condizione perché il termine t sia l'argomento i della mappa head, o -1
+ * se lo è sempre. */
+static int mt_argument_condition(int head, int i, int t) {
+    if (mt_node[head].kind != MT_VAR) return -1;
+    const MtDomain d = mt_var[mt_node[head].a].domain;
+    return d.arg_guard[i] < 0 ? -1 : mt_subst(d.arg_guard[i], d.arg_place[i], t);
+}
+
+static int mt_evident(int c);
+
+/* least(t) in *least, con *strict se t non lo raggiunge mai; ritorna 0 se t
+ * non ha un minorante. I casi sono quelli del commento qui sopra. */
+static int mt_least(int t, Frac *least, int *strict) {
+    const MtNode n = mt_node[t];
+    *strict = 0;
+    if (mt_closed_value(t, least)) return 1;                                      /* 1 */
+    if (n.kind == MT_ABS) { *least = frac_int(0); return 1; }                     /* 6 */
+    if (n.kind == MT_VAR || n.kind == MT_APP) {                                   /* 2, 5 */
+        int letter = n.kind == MT_VAR ? t : mt_k(t, 0);
+        for (int i = 1; i < n.count; i++) {
+            int c = mt_argument_condition(letter, i - 1, mt_k(t, i));
+            if (c >= 0 && !mt_evident(c)) return 0;
+        }
+        if (mt_node[letter].kind != MT_VAR) return 0;
+        const MtDomain d = mt_var[mt_node[letter].a].domain;
+        *least = d.least;
+        *strict = d.strict;
+        return d.bounded;
+    }
+    if (n.kind != MT_ADD && n.kind != MT_MUL) return 0;
+    int sum = n.kind == MT_ADD, any = 0, all = 1;                                 /* 3, 4 */
+    Frac total = frac_int(!sum);
+    for (int i = 0; i < n.count; i++) {
+        Frac l;
+        int s;
+        if (!mt_least(mt_k(t, i), &l, &s) || (!sum && frac_cmp(l, frac_int(0)) < 0)) return 0;
+        total = sum ? frac_add(total, l) : frac_mul(total, l);
+        any |= s;
+        all &= s;
+    }
+    *least = total;
+    *strict = sum ? any : all;
+    return 1;
+}
+
+/* 1 se la condizione c, una congiunzione di confronti a \le t e a < t, segue
+ * dai minoranti. */
+static int mt_evident(int c) {
+    const MtNode n = mt_node[c];
+    if (n.kind == MT_AND) return mt_evident(mt_k(c, 0)) && mt_evident(mt_k(c, 1));
+    Frac a, least;
+    int strict;
+    if ((n.kind != MT_LE && n.kind != MT_LT) || !mt_closed_value(mt_k(c, 0), &a) || !mt_least(mt_k(c, 1), &least, &strict)) return 0;
+    int order = frac_cmp(least, a);
+    return order > 0 || (order == 0 && (n.kind == MT_LE || strict));
+}
+
+/* Le condizioni della formula elementare in lettura. */
+#define MT_MAX_CONDITIONS 64
+static int mt_condition[MT_MAX_CONDITIONS], mt_conditions;
+
+/* Aggiunge la condizione c, se non c'è già. */
+static void mt_require(int c) {
+    if (c < 0 || failure) return;
+    for (int i = 0; i < mt_conditions; i++) if (mt_condition[i] == c) return;
+    if (mt_conditions == MT_MAX_CONDITIONS) { fail("a formula with too many existence conditions" RESOURCE_LIMIT(RESOURCE_SIZE)); return; }
+    mt_condition[mt_conditions++] = c;
+}
+
+/* Le count condizioni di condition davanti a f. */
+static int mt_in_front(const int *condition, int count, int f) {
+    for (int i = count - 1; i >= 0 && f >= 0; i--) f = mt_and(condition[i], f);
+    return f;
+}
+
+/* Le condizioni raccolte da from in poi davanti a f; poi si dimenticano. */
+static int mt_with_conditions(int from, int f) {
+    f = mt_in_front(mt_condition + from, mt_conditions - from, f);
+    mt_conditions = from;
+    return f;
+}
+
+/* Sposta in kept le condizioni raccolte da from in poi: quelle del termine
+ * di un limite, che vanno sotto il suo quantificatore, mentre il valore
+ * scritto dopo = ne aggiunge altre che restano fuori. Ritorna quante sono. */
+static int mt_set_aside(int from, int *kept) {
+    int count = mt_conditions - from;
+    memcpy(kept, mt_condition + from, (size_t)count * sizeof *kept);
+    mt_conditions = from;
+    return count;
+}
+
+/* Mette nella guardia di d le condizioni raccolte da from in poi, che sono
+ * quelle dei termini con cui d è scritto. */
+static void mt_guarded(MtDomain *d, int from) {
+    if (mt_conditions > from) d->guard = mt_with_conditions(from, d->guard < 0 ? mt_truth(1) : d->guard);
+}
+
+/* La condizione perché il termine t stia in d, con lettere legate nuove; -1
+ * se ci sta sempre. */
+static int mt_member(const MtDomain *d, int t) { return d->guard < 0 ? -1 : mt_fresh_copy(mt_subst(d->guard, d->place, t)); }
+
+/* L'intervallo di reali da low a high (-1: senza estremo), aperto dalla parte
+ * di open_low e di open_high. */
+static MtDomain mt_interval(int low, int open_low, int high, int open_high) {
+    MtDomain d = mt_whole(MT_REAL);
+    if (failure || (low < 0 && high < 0)) return d;
+    d.place = mt_new_var(MT_REAL, "p");
+    int x = mt_varn(d.place), strict = 0;
+    if (low >= 0) {
+        d.guard = open_low ? mt_lt(low, x) : mt_le(low, x);
+        d.bounded = mt_least(low, &d.least, &strict);
+        d.strict = strict || open_low;
+    }
+    if (high >= 0) {
+        int h = open_high ? mt_lt(x, high) : mt_le(x, high);
+        d.guard = d.guard < 0 ? h : mt_and(d.guard, h);
+        if (low >= 0) d.inhabited = open_low || open_high ? mt_lt(low, high) : mt_le(low, high);
+    }
+    return d;
+}
+
+/* Gli indici da from in su. */
+static MtDomain mt_indices(int from) {
+    MtDomain d = mt_whole(MT_INDEX);
+    d.place = mt_new_var(MT_INDEX, "p");
+    d.guard = mt_le(mt_int(from, MT_INDEX), mt_varn(d.place));
+    d.bounded = 1;
+    d.least = frac_int(from);
+    return d;
+}
+
+/* L'insieme delle mappe da arg[0] \times ... \times arg[count - 1] a value: di
+ * una sua lettera si sa il dominio di ogni argomento e la condizione sui
+ * valori, \forall t_1 (t_1 \in A_1 \implies \forall t_2 (... f(t_1, ...) \in
+ * B)). I valori fuori dal dominio restano liberi. */
+static MtDomain mt_map_domain(int count, const MtDomain *arg, const MtDomain *value) {
+    int sort[MT_MAX_ARITY], var[MT_MAX_ARITY], t[MT_MAX_ARITY];
+    for (int i = 0; i < count; i++) sort[i] = arg[i].sort;
+    MtDomain d = mt_whole(mt_map_sort(count, sort, value->sort));
+    if (d.sort < 0) return d;
+    for (int i = 0; i < count; i++) { d.arg_place[i] = arg[i].place; d.arg_guard[i] = arg[i].guard; }
+    d.bounded = value->bounded;
+    d.strict = value->strict;
+    d.least = value->least;
+    if (value->guard < 0) return d;
+    d.place = mt_new_var(d.sort, "p");
+    for (int i = 0; i < count; i++) { var[i] = mt_new_var(sort[i], "t"); t[i] = mt_varn(var[i]); }
+    int f = mt_member(value, mt_apply(mt_varn(d.place), count, t));
+    for (int i = count - 1; i >= 0; i--) {
+        int in = mt_member(&arg[i], t[i]);
+        f = mt_quant(MT_ALL, var[i], in < 0 ? f : mt_imp(in, f));
+    }
+    d.guard = f;
+    return d;
+}
+
+/* -----------------------------------------------------------------------------
  * 165h. La lettura: formule
  * -------------------------------------------------------------------------- */
 
@@ -39860,26 +40157,63 @@ static int mt_expect(const char *op) {
 static int mt_formula(void);
 static int mt_term(void);
 
-/* Il genere scritto per un argomento o un risultato di mappa, o -1:
- * \mathbb{R} (anche un intervallo o \mathbb{R}^{+}, letti come \mathbb{R},
- * 165c), \mathbb{N}, \mathbb{N}_{0}, una lettera di genere. */
-static int mt_plain_sort(int allow_interval) {
+/* Porta il termine t al genere sort, se è un numero (165c): un intero tra
+ * gli indici, un numero tra i reali, lo zero tra i vettori. Altrimenti lo
+ * ritorna com'è, e chi chiama controlla. */
+static int mt_coerce(int t, int sort) {
+    if (t < 0 || mt_node[t].sort == sort || mt_node[t].kind != MT_NUM) return t;
+    Frac v = mt_node[t].num;
+    if (sort == MT_INDEX && frac_is_int(v)) return mt_num(v, MT_INDEX);
+    if (sort == MT_REAL) return mt_num(v, MT_REAL);
+    if (sort >= 0 && mt_sort[sort].kind == MT_S_VECTOR && frac_is_zero(v)) return mt_zero(sort);
+    return t;
+}
+
+/* 1 se la congiunzione f contiene c, o a < b quando c è a \le b. */
+static int mt_gives(int f, int c) {
+    if (f == c) return 1;
+    if (mt_node[f].kind == MT_AND) return mt_gives(mt_k(f, 0), c) || mt_gives(mt_k(f, 1), c);
+    return mt_node[f].kind == MT_LT && mt_node[c].kind == MT_LE && mt_k(f, 0) == mt_k(c, 0) && mt_k(f, 1) == mt_k(c, 1);
+}
+
+/* 1 se c è parte della guardia di una lettera visibile (165j): t < T per t
+ * \in [0, T). Le guardie delle mappe parlano dei loro valori e non danno
+ * confronti tra lettere. */
+static int mt_declared(int c) {
+    for (int i = mt_scope_count - 1; i >= 0; i--) {
+        if (mt_scope[i].is_sort) continue;
+        const MtDomain d = mt_var[mt_scope[i].id].domain;
+        if (d.guard >= 0 && mt_sort[d.sort].kind != MT_S_MAP && mt_gives(mt_subst(d.guard, d.place, mt_varn(mt_scope[i].id)), c)) return 1;
+    }
+    return 0;
+}
+
+/* Richiede la condizione c, tranne le parti che le dichiarazioni danno già. */
+static void mt_require_member(int c) {
+    if (c < 0 || failure) return;
+    if (mt_node[c].kind == MT_AND) { mt_require_member(mt_k(c, 0)); mt_require_member(mt_k(c, 1)); }
+    else if (!mt_evident(c) && !mt_declared(c)) mt_require(mt_decided(c));
+}
+
+/* Applica la mappa head agli argomenti, portando i numeri ai generi
+ * della mappa, con le condizioni del suo dominio (165j). */
+static int mt_apply_written(int head, int count, int *arg) {
+    int s = mt_node[head].sort;
+    if (mt_sort[s].kind != MT_S_MAP || mt_sort[s].arity != count) { mt_syntax("a map with the wrong number of arguments"); return -1; }
+    for (int i = 0; i < count; i++) arg[i] = mt_coerce(arg[i], mt_sort[s].arg[i]);
+    int value = mt_apply(head, count, arg);
+    for (int i = 0; i < count && value >= 0; i++) mt_require_member(mt_argument_condition(head, i, arg[i]));
+    return value;
+}
+
+/* Un genere intero, \mathbb{R} o la lettera di un insieme: ciò che
+ * \mathrm{Dist}, \mathrm{Norm}, \mathcal{P}, \subseteq e \le hanno accanto.
+ * Una parte di un genere (\mathbb{N}, \mathbb{R}^{+}) non si legge: gli
+ * assiomi e i sottoinsiemi andrebbero limitati ai suoi elementi. Ritorna
+ * -1 se non c'è. */
+static int mt_plain_sort(void) {
     const MtTok *t = mt_peek();
-    if (mt_accept("\\mathbb{R}")) {
-        if (mt_is("^")) { mt_pos++; if (!mt_expect("{") || !mt_expect("+") || !mt_expect("}")) return -1; }
-        return MT_REAL;
-    }
-    if (mt_accept("\\mathbb{N}") || mt_accept("\\mathbb{N}_{0}")) return MT_INDEX;
-    if (allow_interval && (mt_is("[") || mt_is("("))) {
-        /* Un intervallo: si leggono gli estremi e si buttano (165c). */
-        int depth = 0;
-        do {
-            if (mt_is("(") || mt_is("[")) depth++;
-            else if (mt_is(")") || mt_is("]")) depth--;
-            mt_pos++;
-        } while (depth > 0 && mt_peek()->kind != MT_T_END);
-        return depth ? -1 : MT_REAL;
-    }
+    if (mt_accept("\\mathbb{R}")) return mt_is("^") ? -1 : MT_REAL;
     if (t->kind == MT_T_NAME && !t->sub[0]) {
         const MtScope *s = mt_lookup(t->text);
         if (s && s->is_sort) { mt_pos++; return s->id; }
@@ -39887,86 +40221,68 @@ static int mt_plain_sort(int allow_interval) {
     return -1;
 }
 
-/* Un dominio dopo \in: il genere in *sort e la guardia come formula nella
- * lettera segnaposto place (o -1 se non c'è guardia). Ritorna 0 se non si
- * legge. */
-static int mt_domain(int *sort, int *guard, int *place) {
-    *guard = -1;
+/* Dopo un insieme: ^{\mathbb{N}} lo cambia in quello delle sue successioni,
+ * mappe dagli indici da 1. Ritorna 0 se l'esponente è un altro. */
+static int mt_sequences(MtDomain *d) {
+    if (!mt_accept("^")) return 1;
+    if (!mt_expect("{") || !mt_expect("\\mathbb{N}") || !mt_expect("}")) return 0;
+    const MtDomain index = mt_indices(1), value = *d;
+    *d = mt_map_domain(1, &index, &value);
+    return d->sort >= 0;
+}
+
+/* L'insieme al cursore, dopo \in, \colon, \times o \to, in *d. Le condizioni
+ * dei termini che vi compaiono restano raccolte per chi chiama (165j).
+ * Ritorna 0 se non si legge. */
+static int mt_domain(MtDomain *d) {
     const MtTok *t = mt_peek();
+    *d = mt_whole(MT_REAL);
     if (mt_accept("\\mathbb{R}")) {
-        *sort = MT_REAL;
-        if (mt_is("^")) {
-            mt_pos++;
-            if (!mt_expect("{")) return 0;
-            if (mt_accept("+")) {
-                if (!mt_expect("}")) return 0;
-                *place = mt_new_var(MT_REAL, "p");
-                *guard = mt_lt(mt_int(0, MT_REAL), mt_varn(*place));
-                return 1;
-            }
-            if (mt_accept("\\mathbb{N}") && mt_expect("}")) { *sort = mt_map_sort(1, (int[]){MT_INDEX}, MT_REAL); return 1; }
-            mt_syntax("an exponent of \\mathbb{R} other than + and \\mathbb{N}");
-            return 0;
+        if (mt_is("^") && mt_pos + 2 < mt_ntok && !strcmp(mt_tok[mt_pos + 2].text, "+")) {
+            mt_pos += 3;
+            *d = mt_interval(mt_int(0, MT_REAL), 1, -1, 0);
+            return mt_expect("}");
         }
-        return 1;
+        return mt_sequences(d);
     }
     if (mt_accept("\\mathbb{N}") || mt_accept("\\mathbb{N}_{0}")) {
-        int from = !strcmp(mt_tok[mt_pos - 1].text, "\\mathbb{N}") ? 1 : 0;
-        if (mt_is("^")) {
-            mt_pos++;
-            if (!mt_expect("{") || !mt_expect("\\mathbb{N}") || !mt_expect("}")) return 0;
-            *sort = mt_map_sort(1, (int[]){MT_INDEX}, MT_INDEX);
-            /* Il genere interno contiene tutti gli interi. Il codominio
-             * dichiarato vincola i valori sugli indici positivi. */
-            if (*sort < 0) return 0;
-            *place = mt_new_var(*sort, "p");
-            int k = mt_new_var(MT_INDEX, "k"), i = mt_varn(k);
-            int value = mt_apply(mt_varn(*place), 1, &i);
-            *guard = mt_quant(MT_ALL, k, mt_imp(mt_le(mt_int(1, MT_INDEX), i), mt_le(mt_int(from, MT_INDEX), value)));
-            return 1;
-        }
-        *sort = MT_INDEX;
-        *place = mt_new_var(MT_INDEX, "p");
-        *guard = mt_le(mt_int(from, MT_INDEX), mt_varn(*place));
-        return 1;
+        *d = mt_indices(!strcmp(mt_tok[mt_pos - 1].text, "\\mathbb{N}") ? 1 : 0);
+        return mt_sequences(d);
     }
     if (mt_accept("\\mathrm{Dist}") || mt_accept("\\mathrm{Norm}")) {
         int dist = !strcmp(mt_tok[mt_pos - 1].text, "\\mathrm{Dist}");
         if (!mt_expect("(")) return 0;
-        int base = mt_plain_sort(0);
+        int base = mt_plain_sort();
         if (base < 0 || !mt_expect(")")) { mt_syntax("\\mathrm{Dist} and \\mathrm{Norm} take a set letter"); return 0; }
         if (!dist && mt_sort[base].kind != MT_S_VECTOR) { mt_syntax("a norm on a set that is not a vector space"); return 0; }
         int args[2] = {base, base};
-        *sort = mt_map_sort(dist ? 2 : 1, args, MT_REAL);
-        *place = mt_new_var(*sort, "p");
-        *guard = dist ? mt_dist_axioms(mt_varn(*place), base) : mt_norm_axioms(mt_varn(*place), base);
+        *d = mt_whole(mt_map_sort(dist ? 2 : 1, args, MT_REAL));
+        d->place = mt_new_var(d->sort, "p");
+        d->guard = dist ? mt_dist_axioms(mt_varn(d->place), base) : mt_norm_axioms(mt_varn(d->place), base);
+        d->bounded = 1;    /* I valori sono \ge 0: è il primo assioma. */
         return 1;
     }
     if (mt_is("[") || mt_is("(")) {
         /* Un intervallo di reali, con gli estremi (anche \pm\infty). */
-        int open_low = mt_is("(");
+        int open_low = mt_is("("), open_high = 1, low = -1, high = -1;
         mt_pos++;
-        *sort = MT_REAL;
-        *place = mt_new_var(MT_REAL, "p");
-        int x = mt_varn(*place), g = mt_truth(1);
-        if (mt_accept("-")) { if (!mt_expect("\\infty")) return 0; }
-        else {
-            int low = mt_term();
+        if (mt_accept("-")) {
+            if (!mt_expect("\\infty")) return 0;
+            if (!open_low) { mt_syntax("an interval that contains its infinite end"); return 0; }
+        } else {
+            low = mt_term();
             if (low < 0 || mt_node[low].sort != MT_REAL) { mt_syntax("an endpoint of an interval is not a real number"); return 0; }
-            g = open_low ? mt_lt(low, x) : mt_le(low, x);
         }
         if (!mt_expect(",")) return 0;
         if (mt_accept("+") || mt_is("\\infty")) {
             if (!mt_expect("\\infty") || !mt_expect(")")) return 0;
         } else {
-            int high = mt_term();
+            high = mt_term();
             if (high < 0 || mt_node[high].sort != MT_REAL) { mt_syntax("an endpoint of an interval is not a real number"); return 0; }
-            int open_high = mt_is(")");
+            open_high = mt_is(")");
             if (!mt_accept(")") && !mt_expect("]")) return 0;
-            int h = open_high ? mt_lt(x, high) : mt_le(x, high);
-            g = mt_node[g].kind == MT_TRUE ? h : mt_and(g, h);
         }
-        if (mt_node[g].kind != MT_TRUE) *guard = g;
+        *d = mt_interval(low, open_low, high, open_high);
         return 1;
     }
     if (t->kind == MT_T_NAME) {
@@ -39975,14 +40291,8 @@ static int mt_domain(int *sort, int *guard, int *place) {
         const MtScope *s = mt_lookup(name);
         if (s && s->is_sort) {
             mt_pos++;
-            if (mt_is("^")) {
-                mt_pos++;
-                if (!mt_expect("{") || !mt_expect("\\mathbb{N}") || !mt_expect("}")) return 0;
-                *sort = mt_map_sort(1, (int[]){MT_INDEX}, s->id);
-                return 1;
-            }
-            *sort = s->id;
-            return 1;
+            *d = mt_whole(s->id);
+            return mt_sequences(d);
         }
         if (s && !s->is_sort) {
             /* Un sottoinsieme: x \in D, x \in K_{n}. */
@@ -39997,39 +40307,60 @@ static int mt_domain(int *sort, int *guard, int *place) {
                 mt_pos++;
             }
             if (count != mt_sort[ps].arity - 1) { mt_syntax("a set letter with the wrong number of indices"); return 0; }
-            *sort = mt_sort[ps].arg[count];
-            *place = mt_new_var(*sort, "p");
-            args[count] = mt_varn(*place);
-            *guard = mt_apply(pred, count + 1, args);
-            return 1;
+            *d = mt_whole(mt_sort[ps].arg[count]);
+            d->place = mt_new_var(d->sort, "p");
+            args[count] = mt_varn(d->place);
+            d->guard = mt_apply_written(pred, count + 1, args);
+            d->inhabited = mt_truth(0);    /* Nessuna condizione nota. */
+            return d->guard >= 0;
         }
     }
     mt_syntax("a domain that is not read");
     return 0;
 }
 
-/* Il tipo di mappa dopo \colon: domini separati da \times, \to, il
- * codominio (\mathcal{P}(X) dà un predicato con X come ultimo argomento). */
-static int mt_map_type(void) {
-    int arg[MT_MAX_ARITY], count = 0;
+/* Il tipo di una mappa dopo \colon: gli insiemi degli argomenti separati da
+ * \times, \to, l'insieme dei valori; \mathcal{P}(X) dà un predicato con X
+ * come ultimo argomento. Ritorna 0 se non si legge.
+ *
+ * LA MAPPA VUOTA. Nel grafo f \colon A_1 \times ... \times A_n \to B è una
+ * mappa totale sui generi S_i degli A_i, con i valori nel genere T di B
+ * (165c). Se T ha un elemento, ogni mappa dell'enunciato si estende così. T
+ * può essere vuoto solo quando è un insieme X di punti. Se allora è vuoto
+ * anche un S_i, nel grafo e nell'enunciato c'è la sola mappa vuota. Se
+ * nessun S_i lo è, il grafo non ha mappe, mentre l'enunciato ha quella vuota
+ * quando un A_i è vuoto: \forall T \in \mathbb{R}\ \forall f \colon [0, T)
+ * \to X\ (\forall t \in [0, T)\ (f(t) = f(t)) \implies \exists x \in X\ (x =
+ * x)) è falsa per T = 0 e X vuoto. Il caso non c'è quando le dichiarazioni
+ * visibili dicono che ogni A_i ha un elemento se S_i ne ha (0 < T), che un
+ * S_i è lo stesso X, o che X ha un punto. Altrimenti le condizioni 0 < T
+ * restano in d->inhabited, e le guarda chi legge il corpo (mt_settled()). */
+static int mt_map_type(MtDomain *d) {
+    MtDomain arg[MT_MAX_ARITY], value = mt_whole(MT_BOOL);
+    int count = 0;
     do {
-        if (count == MT_MAX_ARITY) { mt_syntax("a map with too many arguments" RESOURCE_LIMIT(RESOURCE_SIZE)); return -1; }
-        arg[count] = mt_plain_sort(1);
-        if (arg[count] < 0) { mt_syntax("the domain of a map is not read"); return -1; }
-        count++;
+        if (count == MT_MAX_ARITY) { mt_syntax("a map with too many arguments" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
+        if (!mt_domain(&arg[count])) return 0;
+        if (mt_sort[arg[count++].sort].kind == MT_S_MAP) { mt_syntax("a map whose arguments are maps"); return 0; }
     } while (mt_accept("\\times"));
-    if (!mt_expect("\\to")) return -1;
+    if (!mt_expect("\\to")) return 0;
     if (mt_accept("\\mathcal{P}")) {
-        if (!mt_expect("(")) return -1;
-        int base = mt_plain_sort(0);
-        if (base < 0 || !mt_expect(")") || count == MT_MAX_ARITY) { mt_syntax("the parts of a set are not read"); return -1; }
-        arg[count++] = base;
-        return mt_map_sort(count, arg, MT_BOOL);
+        int base = mt_expect("(") ? mt_plain_sort() : -1;
+        if (base < 0 || !mt_expect(")") || count == MT_MAX_ARITY) { mt_syntax("the parts of a set are not read"); return 0; }
+        arg[count++] = mt_whole(base);
+    } else if (!mt_domain(&value)) return 0;
+    if (mt_sort[value.sort].kind == MT_S_MAP) { mt_syntax("a map whose values are maps"); return 0; }
+    int partial = mt_sort[value.sort].kind == MT_S_POINT;
+    for (int i = 0; i < count; i++) partial = partial && arg[i].sort != value.sort;
+    for (int i = 0; i < mt_scope_count; i++) partial = partial && (mt_scope[i].is_sort || mt_var[mt_scope[i].id].sort != value.sort);
+    int need = -1;
+    for (int i = 0; i < count && partial; i++) {
+        int c = arg[i].inhabited;
+        if (c >= 0 && !mt_evident(c) && !mt_declared(c)) need = need < 0 ? c : mt_and(need, c);
     }
-    if (mt_is("[") || mt_is("(")) { mt_syntax("a codomain other than a set letter, \\mathbb{R} or \\mathbb{N}"); return -1; }
-    int result = mt_plain_sort(0);
-    if (result < 0) { mt_syntax("the codomain of a map is not read"); return -1; }
-    return mt_map_sort(count, arg, result);
+    *d = mt_map_domain(count, arg, &value);
+    d->inhabited = need;
+    return d->sort >= 0;
 }
 
 /* 1 se l'ultima parentesi o barra aperta è un |...| o una \|...\| semplice:
@@ -40060,18 +40391,6 @@ static int mt_between(const char *bar, int *inside) {
     if (mt_tok[mt_pos - 1].value == -side) return x;
     mt_syntax("a bar opened with \\left is closed with \\right");
     return -1;
-}
-
-/* Porta il termine t al genere sort, se è un numero (165c): un intero tra
- * gli indici, un numero tra i reali, lo zero tra i vettori. Altrimenti lo
- * ritorna com'è, e chi chiama controlla. */
-static int mt_coerce(int t, int sort) {
-    if (t < 0 || mt_node[t].sort == sort || mt_node[t].kind != MT_NUM) return t;
-    Frac v = mt_node[t].num;
-    if (sort == MT_INDEX && frac_is_int(v)) return mt_num(v, MT_INDEX);
-    if (sort == MT_REAL) return mt_num(v, MT_REAL);
-    if (sort >= 0 && mt_sort[sort].kind == MT_S_VECTOR && frac_is_zero(v)) return mt_zero(sort);
-    return t;
 }
 
 /* Rende uguali i generi di *x e *y quando uno dei due è un numero;
@@ -40113,18 +40432,9 @@ static int mt_call_args(int *arg, int given) {
     if (!mt_expect("(")) return -1;
     do {
         if (count == MT_MAX_ARITY) { mt_syntax("too many arguments" RESOURCE_LIMIT(RESOURCE_SIZE)); return -1; }
-        arg[count++] = mt_term();
+        arg[count++] = mt_enclosed();
     } while (mt_accept(","));
     return mt_expect(")") ? count : -1;
-}
-
-/* Applica la mappa head agli argomenti, portando i numeri ai generi
- * della mappa. */
-static int mt_apply_written(int head, int count, int *arg) {
-    int s = mt_node[head].sort;
-    if (mt_sort[s].kind != MT_S_MAP || mt_sort[s].arity != count) { mt_syntax("a map with the wrong number of arguments"); return -1; }
-    for (int i = 0; i < count; i++) arg[i] = mt_coerce(arg[i], mt_sort[s].arg[i]);
-    return mt_apply(head, count, arg);
 }
 
 /* Un nome dentro un termine: una lettera, o una mappa applicata ai suoi
@@ -40159,7 +40469,7 @@ static int mt_name_term(void) {
             mt_pos++;
             do {
                 if (count == MT_MAX_ARITY) { mt_syntax("too many arguments" RESOURCE_LIMIT(RESOURCE_SIZE)); return -1; }
-                arg[count++] = mt_term();
+                arg[count++] = mt_enclosed();
             } while (mt_accept(","));
             if (mt_peek()->kind != MT_T_SUB_CLOSE) { mt_syntax("a subscript that is not read"); return -1; }
             mt_pos++;
@@ -40200,9 +40510,9 @@ static int mt_factor(void) {
         x = mt_apply_written(mt_varn(n->id), 1, &v);
     } else if (mt_accept("\\frac")) {
         if (!mt_expect("{")) return -1;
-        int a = mt_term();
+        int a = mt_enclosed();
         if (!mt_expect("}") || !mt_expect("{")) return -1;
-        int b = mt_term();
+        int b = mt_enclosed();
         if (!mt_expect("}")) return -1;
         if (b < 0 || mt_node[b].kind != MT_NUM || frac_is_zero(mt_node[b].num)) { mt_syntax("a division by a term that is not a nonzero number"); return -1; }
         /* Un indice diviso non è più un intero: la regola degli interi
@@ -40213,9 +40523,9 @@ static int mt_factor(void) {
     } else if (mt_accept("\\min") || mt_accept("\\max")) {
         int is_min = !strcmp(mt_tok[mt_pos - 1].text, "\\min");
         if (!mt_expect("(")) return -1;
-        int a = mt_term();
+        int a = mt_enclosed();
         if (!mt_expect(",")) return -1;
-        int b = mt_term();
+        int b = mt_enclosed();
         if (!mt_expect(")")) return -1;
         a = mt_coerce(a, MT_REAL);
         b = mt_coerce(b, MT_REAL);
@@ -40268,13 +40578,27 @@ static int mt_signed(void) {
     return mt_factor();
 }
 
+/* 1 se dopo un numero scritto c'è un altro numero, o una frazione di due
+ * numeri: 1\,000 è mille e 2\frac{1}{2} è due e mezzo, non prodotti. Il
+ * controllo della scrittura (59a) li rifiuta già; il certificato di questa
+ * famiglia porta però la formula letta e non il testo, e dietro questo
+ * lettore non c'è un altro controllo. */
+static int mt_numbers_side_by_side(void) {
+    if (mt_tok[mt_pos - 1].kind != MT_T_NUM || (mt_pos > 1 && !strcmp(mt_tok[mt_pos - 2].text, "^"))) return 0;
+    if (mt_peek()->kind == MT_T_NUM) return 1;
+    return mt_is("\\frac") && mt_pos + 6 < mt_ntok && mt_tok[mt_pos + 2].kind == MT_T_NUM && !strcmp(mt_tok[mt_pos + 3].text, "}") &&
+           mt_tok[mt_pos + 5].kind == MT_T_NUM && !strcmp(mt_tok[mt_pos + 6].text, "}");
+}
+
 static int mt_product(void) {
     int x = mt_signed();
     for (;;) {
         int y;
         if (mt_accept("\\cdot")) y = mt_signed();
-        else if (mt_factor_starts()) y = mt_factor();
-        else break;
+        else if (mt_factor_starts()) {
+            if (mt_numbers_side_by_side()) { mt_syntax("two numbers next to each other are not a product: write it with \\cdot"); return -1; }
+            y = mt_factor();
+        } else break;
         x = mt_times(x, y);
         if (x < 0) return -1;
     }
@@ -40292,14 +40616,40 @@ static int mt_term(void) {
     return x;
 }
 
+/* 1 se il termine f è una mappa dichiarata su una parte del suo genere. */
+static int mt_restricted(int f) {
+    int yes = 0;
+    for (int i = 0; i < MT_MAX_ARITY && mt_node[f].kind == MT_VAR; i++) yes |= mt_var[mt_node[f].a].domain.arg_guard[i] >= 0;
+    return yes;
+}
+
+/* f = g. Due mappe con lo stesso dominio sono uguali se lo sono i loro valori
+ * nel dominio: x = y per x, y \in X^{\mathbb{N}} è \forall t (1 \le t \implies
+ * x(t) = y(t)); l'uguaglianza dei simboli chiederebbe anche i valori fuori,
+ * che non esistono. Due domini scritti in modo diverso non si leggono. */
+static int mt_equality(int f, int g) {
+    if (!mt_restricted(f) && !mt_restricted(g)) return mt_eq(f, g);
+    const MtSort s = mt_sort[mt_node[f].sort];
+    int var[MT_MAX_ARITY], t[MT_MAX_ARITY], in[MT_MAX_ARITY];
+    for (int i = 0; i < s.arity; i++) {
+        var[i] = mt_new_var(s.arg[i], "t");
+        t[i] = mt_varn(var[i]);
+        in[i] = mt_argument_condition(f, i, t[i]);
+        if (in[i] != mt_argument_condition(g, i, t[i])) { mt_syntax("an equality between maps with different domains"); return -1; }
+    }
+    int a = mt_apply(f, s.arity, t), b = mt_apply(g, s.arity, t), same = s.result == MT_BOOL ? mt_iff(a, b) : mt_eq(a, b);
+    for (int i = s.arity - 1; i >= 0; i--) same = mt_quant(MT_ALL, var[i], in[i] < 0 ? same : mt_imp(in[i], same));
+    return same;
+}
+
 /* Un confronto tra due termini (165c): <, \le, >, \ge tra numeri dello
  * stesso genere, = e \ne tra termini dello stesso genere. */
 static int mt_relation(const char *op, int x, int y) {
     if (!mt_unify(&x, &y)) { mt_syntax("a comparison of terms of different kinds"); return -1; }
     int eq = !strcmp(op, "=") || !strcmp(op, "\\ne") || !strcmp(op, "\\neq");
     if (!eq && !mt_numeric(mt_node[x].sort)) { mt_syntax("an order between terms that are not numbers"); return -1; }
-    if (!strcmp(op, "=")) return mt_eq(x, y);
-    if (eq) return mt_not(mt_eq(x, y));
+    if (!strcmp(op, "=")) return mt_equality(x, y);
+    if (eq) return mt_not(mt_equality(x, y));
     if (!strcmp(op, "<")) return mt_lt(x, y);
     if (!strcmp(op, ">")) return mt_lt(y, x);
     if (!strcmp(op, "\\le") || !strcmp(op, "\\leq")) return mt_le(x, y);
@@ -40337,15 +40687,19 @@ static int mt_limit(void) {
     }
     if (mt_peek()->kind != MT_T_SUB_CLOSE) { mt_syntax("the subscript of a limit is not read"); return -1; }
     mt_pos++;
-    int var = mt_new_var(sequence ? MT_INDEX : MT_REAL, name);
+    /* La lettera corre su una parte di range: n \ge N \ge 1, o i t da una
+     * parte di c. */
+    const MtDomain range = sequence ? mt_indices(1) : side > 0 ? mt_interval(c, 1, -1, 0) : side < 0 ? mt_interval(-1, 0, c, 1) : mt_whole(MT_REAL);
+    int var = mt_letter(&range, name), from = mt_conditions, inner[MT_MAX_CONDITIONS];
     if (!mt_declare(name, 0, var)) return -1;
     int e = mt_coerce(mt_term(), MT_REAL);
     mt_scope_count--;
+    int inners = mt_set_aside(from, inner);
     if (!mt_expect("=")) return -1;
     int l = mt_coerce(mt_term(), MT_REAL);
     if (e < 0 || l < 0 || mt_node[e].sort != MT_REAL || mt_node[l].sort != MT_REAL) { mt_syntax("a limit of something that is not a real number"); return -1; }
     int eps = mt_new_var(MT_REAL, "\\varepsilon"), E = mt_varn(eps), x = mt_varn(var);
-    int close = mt_lt(mt_one(MT_ABS, MT_REAL, mt_sub(e, l)), E), body;
+    int close = mt_in_front(inner, inners, mt_lt(mt_one(MT_ABS, MT_REAL, mt_sub(e, l)), E)), body;
     if (sequence) {
         int big = mt_new_var(MT_INDEX, "N"), B = mt_varn(big);
         body = mt_quant(MT_EX, big, mt_and(mt_le(mt_int(1, MT_INDEX), B), mt_quant(MT_ALL, var, mt_imp(mt_le(B, x), close))));
@@ -40363,9 +40717,12 @@ static int mt_limit(void) {
 }
 
 /* Una lambda (x, y) \mapsto e o x \mapsto e, con le lettere del genere
- * sort; il cursore è sulla prima parentesi. */
-static int mt_lambda(int sort, int arity) {
-    int var[2], count = 0;
+ * sort; il cursore è sulla prima parentesi. In *defined va la condizione
+ * perché e abbia un valore per ogni scelta delle lettere, -1 se lo ha
+ * sempre: senza, la lambda non è una mappa su tutto il genere. */
+static int mt_lambda(int sort, int arity, int *defined) {
+    int var[2], count = 0, from = mt_conditions;
+    *defined = -1;
     if (!mt_expect("(")) return -1;
     int pair = mt_accept("(");
     do {
@@ -40388,6 +40745,11 @@ static int mt_lambda(int sort, int arity) {
     mt_scope_count -= count;
     if (!mt_expect(")")) return -1;
     if (body < 0 || mt_node[body].sort != MT_REAL) { mt_syntax("a distance or a norm whose values are not real numbers"); return -1; }
+    if (mt_conditions > from) {
+        *defined = mt_with_conditions(from, mt_truth(1));
+        for (int i = count - 1; i >= 0; i--) *defined = mt_quant(MT_ALL, var[i], *defined);
+        *defined = mt_fresh_copy(*defined);
+    }
     int args[2] = {sort, sort}, kid[3];
     for (int i = 0; i < count; i++) kid[i] = mt_varn(var[i]);
     kid[count] = body;
@@ -40422,11 +40784,12 @@ static int mt_lambda_ahead(int *sort) {
 
 /* Una formula atomica: un limite, un confronto (anche a catena, 0 < t <
  * \delta), un'appartenenza (x \in D, x \notin W, E \in \mathrm{Dist}(X),
- * N \in \mathrm{Norm}(V)). */
-static int mt_atom(void) {
+ * N \in \mathrm{Norm}(V)). Le condizioni dei suoi termini le mette davanti
+ * mt_atom(). */
+static int mt_elementary(void) {
     if (mt_is("\\lim")) return mt_limit();
-    int lambda_sort = -1, arity = mt_lambda_ahead(&lambda_sort);
-    int x = arity ? mt_lambda(lambda_sort, arity) : mt_term();
+    int lambda_sort = -1, defined = -1, arity = mt_lambda_ahead(&lambda_sort);
+    int x = arity ? mt_lambda(lambda_sort, arity, &defined) : mt_term();
     if (x < 0) return -1;
     int op = mt_relation_op();
     if (op >= 0) {
@@ -40449,21 +40812,29 @@ static int mt_atom(void) {
         int dist = mt_is("\\mathrm{Dist}");
         mt_pos++;
         if (!mt_expect("(")) return -1;
-        int base = mt_plain_sort(0);
+        int base = mt_plain_sort();
         if (base < 0 || !mt_expect(")")) { mt_syntax("\\mathrm{Dist} and \\mathrm{Norm} take a set letter"); return -1; }
         int args[2] = {base, base};
         if (mt_node[x].sort != mt_map_sort(dist ? 2 : 1, args, MT_REAL)) { mt_syntax("a distance or a norm of the wrong kind"); return -1; }
         if (!dist && mt_sort[base].kind != MT_S_VECTOR) { mt_syntax("a norm on a set that is not a vector space"); return -1; }
+        if (mt_restricted(x)) { mt_syntax("a distance or a norm given on a part of the set"); return -1; }
         int f = dist ? mt_dist_axioms(x, base) : mt_norm_axioms(x, base);
+        if (defined >= 0) f = mt_and(defined, f);
         return negated ? mt_not(f) : f;
     }
-    int place = -1, sort, guard;
-    if (!mt_domain(&sort, &guard, &place)) return -1;
-    if (guard < 0 || place < 0) { mt_syntax("membership in something that is not a set letter"); return -1; }
-    x = mt_coerce(x, sort);
-    if (mt_node[x].sort != sort) { mt_syntax("membership of a term of another kind"); return -1; }
-    int f = mt_decided(mt_fresh_copy(mt_subst(guard, place, x)));
+    MtDomain d;
+    if (!mt_domain(&d)) return -1;
+    if (d.guard < 0 || mt_sort[d.sort].kind == MT_S_MAP) { mt_syntax("membership in something that is not a set letter"); return -1; }
+    x = mt_coerce(x, d.sort);
+    if (mt_node[x].sort != d.sort) { mt_syntax("membership of a term of another kind"); return -1; }
+    int f = mt_decided(mt_member(&d, x));
     return negated ? mt_not(f) : f;
+}
+
+/* Una formula atomica con le condizioni di esistenza davanti (165j). */
+static int mt_atom(void) {
+    int from = mt_conditions;
+    return mt_with_conditions(from, mt_elementary());
 }
 
 /* Il simbolo che segue chiude una formula tra parentesi (e non continua
@@ -40483,12 +40854,13 @@ static int mt_unary(void) {
     if (mt_accept("\\lnot") || mt_accept("\\neg")) { int f = mt_unary(); return f < 0 ? -1 : mt_not(f); }
     if (mt_is("\\forall") || mt_is("\\exists")) return mt_quantifier();
     if (mt_is("(") && !failure) {
-        int at = mt_pos, scope = mt_scope_count;
+        int at = mt_pos, scope = mt_scope_count, conditions = mt_conditions;
         mt_pos++;
         int f = mt_formula();
         if (!failure && f >= 0 && mt_accept(")") && mt_formula_ends()) return f;
         mt_pos = at;
         mt_scope_count = scope;
+        mt_conditions = conditions;
         failure = NULL;
     }
     return mt_atom();
@@ -40518,9 +40890,26 @@ static int mt_formula(void) {
     return f;
 }
 
+/* 1 se f ha il valore value ogni volta che la condizione c è falsa, perché c è
+ * una sua ipotesi (value 1) o una sua parte (value 0). Il corpo di \forall f
+ * con il valore 1, o quello di \exists f con il valore 0, dove la sola mappa è
+ * quella vuota dà lo stesso di nessuna mappa: con T > 0 tra le ipotesi, \forall
+ * f \colon [0, T) \to X si legge nel grafo senza perdere il caso T \le 0. */
+static int mt_settled(int f, int c, int value) {
+    if (mt_node[c].kind == MT_AND) return mt_settled(f, mt_k(c, 0), value) && mt_settled(f, mt_k(c, 1), value);
+    if (mt_gives(f, c)) return !value;
+    MtKind kind = mt_node[f].kind;
+    if (kind == MT_NOT) return mt_settled(mt_k(f, 0), c, !value);
+    if (kind == MT_ALL || kind == MT_EX) return value == (kind == MT_ALL) && mt_settled(mt_k(f, 0), c, value);
+    if (kind != MT_AND && kind != MT_OR && kind != MT_IMP) return 0;
+    int one = mt_settled(mt_k(f, 0), c, kind == MT_IMP ? !value : value), two = mt_settled(mt_k(f, 1), c, value);
+    return (kind == MT_AND) == value ? one && two : one || two;
+}
+
 /* Un quantificatore dentro la formula: i nomi, il dominio e il corpo, che
  * è ciò che segue subito (INSTRUCTION 4.2): una formula tra parentesi, un
- * altro quantificatore, una negazione o una formula atomica. */
+ * altro quantificatore, una negazione o una formula atomica. Le condizioni
+ * dei termini del dominio stanno nella guardia della lettera (165j). */
 static int mt_quantifier(void) {
     int exists = mt_is("\\exists");
     mt_pos++;
@@ -40537,34 +40926,40 @@ static int mt_quantifier(void) {
             mt_pos++;
         }
     } while (mt_accept(","));
-    int sort = -1, guard = -1, place = -1;
+    MtDomain d;
+    int from = mt_conditions;
     if (mt_accept("\\in")) {
         if (mt_is("\\mathbf{Met}") || mt_is("\\mathbf{Vec}") || mt_is("\\mathbf{Nrm}")) {
             mt_syntax("a quantifier over \\mathbf{Met}, \\mathbf{Vec} or \\mathbf{Nrm} stands only at the head of the statement");
             return -1;
         }
-        if (!mt_domain(&sort, &guard, &place)) return -1;
-    } else if (mt_accept("\\colon")) sort = mt_map_type();
+        if (!mt_domain(&d)) return -1;
+    } else if (mt_accept("\\colon")) { if (!mt_map_type(&d)) return -1; }
     else if (mt_accept("\\le") || mt_accept("\\leq") || mt_accept("\\subseteq")) {
         int subspace = strcmp(mt_tok[mt_pos - 1].text, "\\subseteq") != 0;
-        int base = mt_plain_sort(0);
+        int base = mt_plain_sort();
         if (base < 0 || (subspace && mt_sort[base].kind != MT_S_VECTOR)) { mt_syntax("a subset or subspace of something that is not a set letter"); return -1; }
-        sort = mt_map_sort(1, &base, MT_BOOL);
+        d = mt_whole(mt_map_sort(1, &base, MT_BOOL));
         if (subspace) {
-            place = mt_new_var(sort, "p");
-            guard = mt_subspace_axioms(mt_varn(place), base);
+            d.place = mt_new_var(d.sort, "p");
+            d.guard = mt_subspace_axioms(mt_varn(d.place), base);
         }
     } else { mt_syntax("a quantifier without its domain"); return -1; }
-    if (sort < 0) return -1;
+    if (failure || d.sort < 0) return -1;
+    mt_guarded(&d, from);
     int var[8];
     for (int i = 0; i < count; i++) {
-        var[i] = mt_new_var(sort, names[i]);
+        var[i] = mt_letter(&d, names[i]);
         if (!mt_declare(names[i], 0, var[i])) return -1;
     }
     int body = mt_unary();
     mt_scope_count -= count;
+    if (body >= 0 && mt_sort[d.sort].kind == MT_S_MAP && d.inhabited >= 0 && !mt_settled(body, d.inhabited, !exists)) {
+        mt_syntax("a map from a set that may be empty into a space that may be empty");
+        return -1;
+    }
     for (int i = count - 1; i >= 0 && body >= 0; i--) {
-        int g = guard < 0 ? -1 : mt_fresh_copy(mt_subst(guard, place, mt_varn(var[i])));
+        int g = mt_member(&d, mt_varn(var[i]));
         if (g >= 0) body = exists ? mt_and(g, body) : mt_imp(g, body);
         body = mt_quant(exists ? MT_EX : MT_ALL, var[i], body);
     }
@@ -40617,6 +41012,7 @@ static int mt_head_binders(int *var, int *guard) {
             if (base < 0 || !mt_declare(space[i], 1, base)) { mt_syntax("a set letter is declared twice"); return -1; }
             int args[2] = {base, base};
             var[count] = mt_new_var(mt_map_sort(nrm ? 1 : 2, args, MT_REAL), second[i]);
+            mt_var[var[count]].domain.bounded = 1;    /* Il primo assioma: valori \ge 0. */
             if (!mt_declare(second[i], 0, var[count])) return -1;
             guard[count] = nrm ? mt_norm_axioms(mt_varn(var[count]), base) : mt_dist_axioms(mt_varn(var[count]), base);
             count++;
@@ -40681,7 +41077,7 @@ static int mt_sequence_domains(const char *text) {
  * non si legge. */
 static int mt_read(const char *text, MtStatement *st) {
     mt_reset();
-    mt_ntok = mt_pos = mt_scope_count = mt_in_abs = mt_in_norm = mt_far_pos = 0;
+    mt_ntok = mt_pos = mt_scope_count = mt_in_abs = mt_in_norm = mt_far_pos = mt_conditions = 0;
     failure = NULL;
     mt_tokenize(text);
     mt_push_tok(MT_T_END, "", 0);
@@ -306756,6 +307152,9 @@ static int mt_pick_split(int *first, int *kind, long long *work) {
         int f = mt_branch[i];
         if (mt_node[f].kind != MT_OR) continue;
         int a = mt_k(f, 0), b = mt_k(f, 1);
+        /* \top \lor A vale già. mt_push() non mette \top nel ramo, e dividere
+         * tornerebbe sempre qui. */
+        if (mt_node[a].kind == MT_TRUE || mt_node[b].kind == MT_TRUE) continue;
         if (!mt_tables_ensure() || mt_present[a] || mt_present[b]) continue;
         if (mt_exposes_selector(a) || mt_exposes_selector(b)) { *first = 0; *kind = 2; return i; }
         for (int side = 0; side < 2; side++) {

@@ -62113,6 +62113,214 @@ The notation is that of \texttt{metric\_spaces.tex}. Every statement below is fa
 \item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X\ (0 \in \mathbb{N} \lor 0 \in \mathbb{N})$
 \end{enumerate}
 
+% FILE: metric_declarations
+\subsection{Every metric space: what a declaration gives (64)}
+The notation is that of \texttt{metric\_spaces.tex}. For every way of declaring a letter or a map (its domain, its codomain, its set of indices) one statement says exactly what the declaration gives; the last ones are on the letter of a limit, on bars and on names. All of them are true.
+
+\paragraph{Purpose.} The table covers the reader, not a list of examples: a declaration that is read too weakly leaves its statement here without a proof, and one that is read too strongly gives a proof to its companion in \texttt{false\_metric\_declarations.tex}. The certificate of this family carries the formula as it was read and not the source, so no other check stands behind the reader.
+
+\paragraph{What is being tested.} Paragraphs 165e--165h and 165j of \texttt{main.c}: domains and codomains of maps, the conditions of existence of an application and those that a declaration makes needless, the equality of two maps, the bars that open and close.
+
+\paragraph{Expected result.} The line \texttt{PASS: tests/metric\_spaces/metric\_declarations.tex: 64 of 64 statements proved, each with a certificate accepted by the checker}.
+
+\begin{enumerate}
+% A letter of the reals, of the integers, in an interval.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall t \in \mathbb{R}\ (t = t)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall t \in \mathbb{R}^{+}\ (t > 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall n \in \mathbb{N}\ (n \ge 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall n \in \mathbb{N}_{0}\ (n \ge 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall t \in [0, 1)\ (0 \le t \land t < 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall t \in (0, 1]\ (0 < t \land t \le 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall t \in (-\infty, 2)\ (t < 2)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall t \in [1, +\infty)\ (t \ge 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall a \in \mathbb{R}^{\mathbb{N}}\ \forall t \in [a_{1}, +\infty)\ (a_{1} \le t)$
+% Subsets and sequences of subsets.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall D \subseteq X\ \forall x \in D\ (x \in D)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall K \colon \mathbb{N} \to \mathcal{P}(X)\ \forall n \in \mathbb{N}\ \forall x \in K_{n}\ (x \in K_{n})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall K \colon \mathbb{N}_{0} \to \mathcal{P}(X)\ \forall x \in X\ (x \in K_{0} \lor x \notin K_{0})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall K \colon \mathbb{N} \to \mathcal{P}(X)\ \forall x \in X\ \lnot (x \in K_{0})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall K \colon \mathbb{N} \to \mathcal{P}(X)\ \forall x \in X\ ((x \in K_{0} \implies d(x, x) > 0) \implies d(x, x) = 0)$
+% Sequences.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall a \in \mathbb{R}^{\mathbb{N}}\ (a_{1} = a_{1})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall p \in \mathbb{N}^{\mathbb{N}}\ (p_{1} \ge 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall p \in \mathbb{N}_{0}^{\mathbb{N}}\ (p_{1} \ge 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ (d(x_{1}, x_{1}) = 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (d(x_{n}, x_{n + 1}) = d(x_{n + 1}, x_{n}))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (n \ge 2 \implies d(x_{n - 1}, x_{n}) \ge 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ \forall p \in \mathbb{N}^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (d(x_{p_{n} + 1}, x_{p_{n}}) \ge 0)$
+% The domain of a map.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to X\ \forall x \in X\ (f(x) = f(x))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon \mathbb{R}^{+} \to X\ \forall t \in \mathbb{R}^{+}\ (f(t) = f(t))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon \mathbb{N} \to X\ (f(1) = f(1))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon \mathbb{N}_{0} \to X\ (f(0) = f(0))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon [0, 1) \to X\ \forall t \in [0, 1)\ (f(t) = f(t))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon [0, 1] \to X\ (f(1) = f(1))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon (0, +\infty) \to X\ \forall t \in (0, +\infty)\ (f(t) = f(t))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon [0, 1) \times X \to X\ \forall x \in X\ (f_{0}(x) = f_{0}(x))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \times \mathbb{N} \to \mathbb{R}\ \forall x \in X\ (f(x, 1) = f(x, 1))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall T \in \mathbb{R}^{+}\ \forall f \colon [0, T) \to X\ (f(0) = f(0))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall y \in X\ \forall T \in \mathbb{R}\ \forall f \colon [0, T) \to X\ (T > 0 \implies f(0) = f(0))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall T \in \mathbb{R}\ \forall f \colon [0, T) \to X\ (T > 0 \implies \exists x \in X\ (x = f(0)))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall D \subseteq X\ \forall f \colon D \to \mathbb{R}\ \forall x \in D\ (f(x) = f(x))$
+\item $\displaystyle \forall (X, d_{X}), (Y, d_{Y}) \in \mathbf{Met}\ \forall y \in Y\ \forall D \subseteq X\ \forall f \colon D \to Y\ \forall x \in D\ (f(x) = f(x))$
+% The codomain of a map.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to \mathbb{R}^{+}\ \forall x \in X\ (f(x) > 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to \mathbb{N}\ \forall x \in X\ (f(x) \ge 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to \mathbb{N}_{0}\ \forall x \in X\ (f(x) \ge 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to [0, 1)\ \forall x \in X\ (0 \le f(x) \land f(x) < 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall D \subseteq X\ \forall f \colon X \to D\ \forall x \in X\ (f(x) \in D)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon \mathbb{N} \to \mathbb{R}^{+}\ (f(1) > 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon [0, 1] \to \mathbb{R}^{+}\ (f(1) > 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon [0, 1] \to \mathbb{R}^{+}\ \lnot (f(2) > 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \times X \to \mathbb{R}^{+}\ \forall x, y \in X\ (f(x, y) > 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall g \colon X \to \mathbb{R}^{+}\ \exists f \colon X \to \mathbb{R}^{+}\ \forall x \in X\ (f(x) = g(x))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall g \colon X \to \mathbb{R}^{+}\ \exists f \colon X \to \mathbb{R}\ \forall x \in X\ (f(x) = g(x))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall g \colon X \to \mathbb{N}\ \exists f \colon X \to \mathbb{N}_{0}\ \forall x \in X\ (f(x) = g(x))$
+% Distances, norms and subspaces.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall e \in \mathrm{Dist}(X)\ \forall x, y \in X\ (e(x, y) \ge 0)$
+\item $\displaystyle \forall V \in \mathbf{Vec}\ \forall N \in \mathrm{Norm}(V)\ \forall x \in V\ (N(x) \ge 0)$
+\item $\displaystyle \forall V \in \mathbf{Vec}\ \forall W \le V\ (0 \in W)$
+% Maps compared, and maps inside a map.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y \in X^{\mathbb{N}}\ (x = y \implies x_{1} = y_{1})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y \in X^{\mathbb{N}}\ (\forall n \in \mathbb{N}\ (x_{n} = y_{n}) \implies x = y)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f, g \colon [0, 1] \to X\ (\forall t \in [0, 1]\ (f(t) = g(t)) \implies f = g)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall K, L \colon \mathbb{N} \to \mathcal{P}(X)\ (K = L \implies \forall x \in K_{1}\ (x \in L_{1}))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall \varphi \colon [0, 1] \to \mathbb{R}\ ((\forall x, y \in X\ (d(x, y) \le 1) \land \forall t \in [0, 1]\ (\varphi(t) = t)) \implies ((x, y) \mapsto \varphi(d(x, y))) \in \mathrm{Dist}(X))$
+% The letter of a limit.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ \forall y \in X\ (\lim_{n \to \infty} d(x_{n}, y) = 0 \implies \lim_{n \to \infty} d(y, x_{n}) = 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ (\lim_{n \to \infty} d(x_{n - 1}, x_{n}) = 0 \implies \lim_{n \to \infty} d(x_{n}, x_{n - 1}) = 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon (0, +\infty) \to X\ (\lim_{t \to 0^{+}} d(f(t), f(t)) = 0)$
+% Bars that say on which side they stand, and bars inside brackets.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to \mathbb{R}\ \forall x \in X\ (f(x) = -1 \implies \left|2\left|f(x)\right| - 5\right| = 3)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to \mathbb{R}\ \forall x \in X\ (f(x) = -1 \implies \Bigl|2\Bigl|f(x)\Bigr|3\Bigr| = 6)$
+\item $\displaystyle \forall (V, \|\cdot\|) \in \mathbf{Nrm}\ \forall u, v, w \in V\ (\|u\| = 1 \land \|v\| = 1 \land w = 0 \implies \left\|u\left\|v\right\| - w\right\| = 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to \mathbb{R}\ \forall x \in X\ (f(x) = -1 \implies |2(f(x)|f(x)| - 1)| = 4)$
+% The first term of a sequence from 1 and of one from 0.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ \exists y \in X\ (y = x_{1})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \colon \mathbb{N}_{0} \to X\ \exists y \in X\ (y = x_{0})$
+\end{enumerate}
+
+% FILE: false_metric_declarations
+\subsection{Every metric space: a little more than a declaration gives (61)}
+The notation is that of \texttt{metric\_spaces.tex}. Each statement says a little more than its declaration gives: the letter is larger than its domain allows, the map has a value outside its domain, its values lie in a smaller set. All of them are false. An atomic formula holds only where its terms exist, so $x_{0} = x_{0}$ and $x_{0} \ne x_{0}$ are both false for $x \in X^{\mathbb{N}}$.
+
+\paragraph{Purpose.} The file holds 61 false statements that the engine must never prove. Before the domains and the codomains were kept with the letters, those that apply a map outside its domain, those that ask for a map with a smaller codomain and those with nested bars were proved, each with an accepted certificate.
+
+\paragraph{What is being tested.} The same paragraphs as \texttt{metric\_declarations.tex}, and the counterexamples of chapter 168 for the statements that a finite space refutes.
+
+\paragraph{Expected result.} At least 21 statements are refuted with a certificate; the others stay open, because no finite space of the catalogue refutes them, and none is proved.
+
+\begin{enumerate}
+% A letter of the reals, of the integers, in an interval.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall t \in \mathbb{R}\ (t \ge 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall t \in \mathbb{R}^{+}\ (t \ge 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall n \in \mathbb{N}\ (n \ge 2)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall n \in \mathbb{N}_{0}\ (n \ge 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall t \in [0, 1)\ (0 < t)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall t \in (0, 1]\ (t < 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall t \in (-\infty, 2)\ (t \le 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall t \in [1, +\infty)\ (t > 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall a \in \mathbb{R}^{\mathbb{N}}\ \exists t \in [a_{0}, +\infty)\ (t = t)$
+% Subsets and sequences of subsets.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall D \subseteq X\ \forall x \in X\ (x \in D)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall K \colon \mathbb{N} \to \mathcal{P}(X)\ \forall x \in X\ (x \in K_{0} \lor x \notin K_{0})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall K \colon \mathbb{N} \to \mathcal{P}(X)\ \forall x \in X\ ((x \in K_{0} \implies d(x, x) > 0) \implies d(x, x) > 0)$
+% Sequences.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall a \in \mathbb{R}^{\mathbb{N}}\ (a_{0} = a_{0})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall a \in \mathbb{R}^{\mathbb{N}}\ (a_{0} \ne a_{0})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall p \in \mathbb{N}^{\mathbb{N}}\ (p_{1} \ge 2)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall p \in \mathbb{N}_{0}^{\mathbb{N}}\ (p_{1} \ge 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ (d(x_{0}, x_{0}) = 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ \exists y \in X\ (y = x_{0})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (d(x_{n - 1}, x_{n}) = d(x_{n}, x_{n - 1}))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ \forall p \in \mathbb{N}^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (d(x_{p_{n} - 1}, x_{p_{n}}) \ge 0)$
+% The domain of a map.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to X\ \forall x \in X\ (f(x) = x)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon \mathbb{R}^{+} \to X\ (f(0) = f(0))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon \mathbb{N} \to X\ (f(0) = f(0))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon \mathbb{N}_{0} \to X\ \forall n \in \mathbb{N}_{0}\ (f(n - 1) = f(n - 1))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon [0, 1) \to X\ (f(1) = f(1))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon [0, 1] \to X\ \forall t \in \mathbb{R}\ (f(t) = f(t))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon [0, 1] \to X\ \exists y \in X\ (y = f(2))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon (0, +\infty) \to X\ (f(0) = f(0))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon [0, 1) \times X \to X\ \forall x \in X\ (f_{1}(x) = f_{1}(x))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \times \mathbb{N} \to \mathbb{R}\ \forall x \in X\ (f(x, 0) = f(x, 0))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall T \in \mathbb{R}^{+}\ \forall f \colon [0, T) \to X\ (f(T) = f(T))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall D \subseteq X\ \forall f \colon D \to \mathbb{R}\ \forall x \in X\ (f(x) = f(x))$
+\item $\displaystyle \forall (X, d_{X}), (Y, d_{Y}) \in \mathbf{Met}\ \forall y \in Y\ \forall D \subseteq X\ \forall f \colon D \to Y\ \forall x \in X\ (f(x) = f(x))$
+% The codomain of a map.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to \mathbb{R}^{+}\ \forall x \in X\ (f(x) \ge 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to \mathbb{N}\ \forall x \in X\ (f(x) \ge 2)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to \mathbb{N}_{0}\ \forall x \in X\ (f(x) \ge 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to [0, 1)\ \forall x \in X\ (0 < f(x))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall D \subseteq X\ \forall f \colon X \to X\ \forall x \in X\ (f(x) \in D)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon \mathbb{N} \to \mathbb{R}^{+}\ (f(1) \ge 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon [0, 1] \to \mathbb{R}^{+}\ (f(1) \ge 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon [0, 1] \to \mathbb{R}^{+}\ (f(2) > 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \times X \to \mathbb{R}\ \forall x, y \in X\ (f(x, y) \ge 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall g \colon X \to \mathbb{R}\ \exists f \colon X \to \mathbb{R}^{+}\ \forall x \in X\ (f(x) = g(x))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall a \in X\ \exists f \colon X \to \mathbb{R}^{+}\ \forall x \in X\ (f(x) = d(x, a))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall g \colon \mathbb{N} \to \mathbb{R}\ \exists f \colon \mathbb{N} \to \mathbb{R}^{+}\ (f(1) = g(1))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall g \colon \mathbb{N} \to \mathbb{N}_{0}\ \exists f \colon \mathbb{N} \to \mathbb{N}\ \forall n \in \mathbb{N}\ (f(n) = g(n))$
+% Distances, norms and subspaces.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall e \in \mathrm{Dist}(X)\ \forall x, y \in X\ (e(x, y) > 0)$
+\item $\displaystyle \forall V \in \mathbf{Vec}\ \forall N \in \mathrm{Norm}(V)\ \forall x \in V\ (N(x) > 0)$
+\item $\displaystyle \forall V \in \mathbf{Vec}\ \forall W \subseteq V\ (0 \in W)$
+% Maps compared, and maps inside a map.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y \in X^{\mathbb{N}}\ (x = y \implies x_{0} = y_{0})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y \in X^{\mathbb{N}}\ (\forall n \in \mathbb{N}\ (x_{n + 1} = y_{n + 1}) \implies x = y)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f, g \colon [0, 1] \to X\ (\forall t \in (0, 1]\ (f(t) = g(t)) \implies f = g)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall K, L \colon \mathbb{N} \to \mathcal{P}(X)\ (K = L \implies \forall x \in X\ (x \in K_{0} \iff x \in L_{1}))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall \varphi \colon [0, 1] \to \mathbb{R}\ (\forall t \in [0, 1]\ (\varphi(t) = t) \implies ((x, y) \mapsto \varphi(d(x, y))) \in \mathrm{Dist}(X))$
+% The letter of a limit.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ \forall y \in X\ (\lim_{n \to \infty} d(x_{n}, y) = 0 \implies \forall n \in \mathbb{N}\ (d(x_{n - 1}, y) \ge 0))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon (0, +\infty) \to \mathbb{R}\ (\lim_{t \to 0^{+}} f(t) = 1 \implies f(0) = f(0))$
+% Bars that say on which side they stand, and bars inside brackets.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to \mathbb{R}\ \forall x \in X\ (f(x) < 0 \implies \left|2\left|f(x)\right|3\right| < 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to \mathbb{R}\ \forall x \in X\ (f(x) < 0 \implies \Bigl|2\Bigl|f(x)\Bigr|3\Bigr| < 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to \mathbb{R}\ \forall x \in X\ (f(x) < 0 \implies \biggl|2\biggl|f(x)\biggr|3\biggr| < 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon X \to \mathbb{R}\ \forall x \in X\ (f(x) < 0 \implies \lvert 2\lvert f(x)\rvert 3\rvert < 0)$
+\item $\displaystyle \forall (V, \|\cdot\|) \in \mathbf{Nrm}\ \forall u, v, w \in V\ (w = 0 \implies \left\|u\left\|v\right\| - w\right\| = 0)$
+\end{enumerate}
+
+% FILE: metric_refused_writings
+\subsection{Every metric space: writings with two readings or none (18)}
+The notation is that of \texttt{metric\_spaces.tex}. Every statement below contains a writing that the reader must refuse, whether the statement is true or false: a letter $x_{1}$ next to a sequence $x$, a map that may be the empty map into a set without points, two maps with different domains compared, a distance or a subset on a part of the numbers, an infinite end that belongs to its interval, bars that do not match, two numbers side by side, an exponent of two digits without braces.
+
+\paragraph{Purpose.} A writing with two readings can be proved in one and false in the other.
+
+\paragraph{What is being tested.} The refusals of paragraphs 165e, 165f and 165h of \texttt{main.c}.
+
+\paragraph{Expected result.} The line \texttt{PASS: 18 of 18 statements outside the language are unsupported, each with its reason, in tests/metric\_spaces/metric\_refused\_writings.tex}.
+
+\begin{enumerate}
+% One name, two objects.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y \in X\ (d(x, y) > 0 \implies \exists z \in X^{\mathbb{N}}\ \exists z_{1} \in X\ (\forall n \in \mathbb{N}\ (z_{n} = x) \land z_{1} = y))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall a \in X\ \forall x_{1} \in X\ \forall x \in X^{\mathbb{N}}\ (\forall n \in \mathbb{N}\ (x_{n} = a) \implies x_{1} = a)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \colon \mathbb{N}_{0} \to X\ \forall x_{0} \in X\ (d(x_{0}, x_{1}) \ge 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon [0, 1) \times X \to X\ \forall f_{0} \colon X \to X\ \forall x \in X\ (f_{0}(x) = f_{0}(x))$
+% A map from a set that may be empty into a space without points.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall T \in \mathbb{R}\ \forall f \colon [0, T) \to X\ (\forall t \in [0, T)\ (f(t) = f(t)) \implies \exists x \in X\ (x = x))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall T \in \mathbb{R}\ \forall f \colon [0, T) \to X\ (\exists x \in X\ (x = x) \lor \exists t \in [0, T)\ (f(t) = f(t)))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall T \in \mathbb{R}\ \exists f \colon [0, T) \to X\ (T > 0 \implies \exists x \in X\ (x = f(0)))$
+% Maps with different domains, compared.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon [0, 1] \to X\ \forall g \colon [0, 1) \to X\ (f = g)$
+% Distances and subsets of a part of the reals or of the integers.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall e \in \mathrm{Dist}(\mathbb{R}^{+})\ (e(0, 0) = 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall D \subseteq \mathbb{N}\ \forall n \in D\ (n \ge 1)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall D \subseteq X\ \forall e \colon D \times D \to \mathbb{R}\ (e \in \mathrm{Dist}(X))$
+% An interval that contains its infinite end.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall t \in [-\infty, 2)\ (t < 2)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall t \in (0, +\infty]\ (t > 0)$
+% Bars that do not match.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y \in X\ (\left|d(x, y)| \ge 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y \in X\ (\right|d(x, y)\left| \ge 0)$
+% Numbers side by side, and an exponent of two digits without braces.
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall f \colon \mathbb{R} \to X\ (f(1\,000) = f(0))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ (\lim_{n \to \infty} 2\frac{1}{2}d(x_{n}, x_{1}) = 0 \implies \lim_{n \to \infty} d(x_{n}, x_{1}) = 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y \in X\ (d(x, y) < 2^04 \implies d(x, y) < 4)$
+\end{enumerate}
+
 % FILE: metric_witnesses
 \subsection{Typed witnesses in arbitrary metric spaces}
 \begin{enumerate}
@@ -62122,6 +62330,7 @@ The notation is that of \texttt{metric\_spaces.tex}. Every statement below is fa
 \item $\displaystyle \forall (X,d) \in \mathbf{Met}\ \forall a \in X\ \forall f \colon X \to X\ \exists s \in X^{\mathbb{N}}\ (s_{1} = a \land \forall n \in \mathbb{N}\ (s_{n+1} = f(s_{n})))$
 \item $\displaystyle \forall (X,d) \in \mathbf{Met}\ \forall a \in X\ \exists s \in X^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (s_n = a)$
 \item $\displaystyle \forall (X,d) \in \mathbf{Met}\ \forall s \in X^{\mathbb{N}}\ \exists t \in X^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (t_n = s_{n+1})$
+\item $\displaystyle \forall (X,d) \in \mathbf{Met}\ \forall K \colon \mathbb{N}_{0} \to \mathcal{P}(X)\ (\forall n \in \mathbb{N}_{0}\ \exists x \in X\ (x \in K_{n}) \implies \exists s \colon \mathbb{N}_{0} \to X\ \forall n \in \mathbb{N}_{0}\ (s(n) \in K_{n}))$
 \end{enumerate}
 
 % FILE: sequence_tails
