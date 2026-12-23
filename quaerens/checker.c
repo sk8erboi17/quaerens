@@ -2875,10 +2875,30 @@ static const char *ck_scope_twice(const char *source) {
  * 3\frac{1}{2} è tre e mezzo, ma chi li moltiplica trova 0 e \frac{3}{2}. Non li separano
  * gli spazi, né le graffe che raggruppano soltanto: {2}{3} è 2 3. Li separa ogni altro
  * segno: 2^{3} 5, x_1 2 e 2 (5) sono prodotti, e l'1 e il 2 di \frac12 sono due argomenti.
- * Anche il ciclo (1\,2\,3) di una permutazione si rifiuta: nessuna famiglia ne legge uno
- * dalla sorgente. Senza graffe un argomento è una cifra sola, e x^12 è x^{1} 2; ma x^2.5 e
- * \frac{1}2.5 non dicono dove finisce l'argomento, e un decimale lì vuole le graffe. Fa
- * eccezione il radicando: \sqrt 2.25 è \sqrt{2.25}.
+ * Una frazione di due numeri scritti vale come un numero per quello che la segue: \frac{1}{2} 3
+ * si rifiuta, \frac{x}{2} 3 no. Anche il ciclo (1\,2\,3) di una permutazione si rifiuta:
+ * nessuna famiglia ne legge uno dalla sorgente. Senza graffe un argomento è una cifra sola, e
+ * x^12 è x^{1} 2; ma x^2.5 e \frac{1}2.5 non dicono dove finisce l'argomento, e un decimale lì
+ * vuole le graffe. Fa eccezione il radicando: \sqrt 2.25 è \sqrt{2.25}.
+ *
+ * GLI ESPONENTI. Un segno ne ha al più uno, e così gli indici: 2^{3}^{2} può essere 8^{2} o
+ * 2^{9}. Un apice viene prima: y'^{2} è il quadrato di y', ma y^{2}' può essere la derivata di
+ * y^{2}. Un + o un - senza graffe è il lato di 0^- e \mathbb{R}^+; davanti a un numero, o a un
+ * esponente come in e^-x, forse comincia un esponente più lungo. Con le funzioni trigonometriche
+ * e iperboliche {-1} è per alcuni libri la funzione inversa, per altri il reciproco.
+ *
+ * I SEGNI. Un + o un - subito dopo +, -, \cdot, \times o / vuole le parentesi: 3 + (-2). \pm
+ * sta per due valori. L'asterisco tra due fattori non è un prodotto: accanto a un numero si
+ * rifiuta sempre, altrove lo leggono solo le famiglie dell'elenco CK_SIGN_STARRED. Quello di
+ * V^{*} e di \mathop{*} non sta tra due fattori.
+ *
+ * LE EQUIVALENZE. P \iff Q \iff R dice per molti libri che le tre sono equivalenti, mentre presa
+ * alla lettera è (P \iff Q) \iff R, che è vera anche quando una sola delle tre lo è. Le separa
+ * la fine di una riga, non la virgola, che in \forall x, y \in A\ (Q) sta tra due nomi.
+ *
+ * LE GRAFFE CHE RAGGRUPPANO SOLTANTO non si vedono sul foglio: {1 + 1} \cdot 3 è stampato
+ * 1 + 1 \cdot 3, che vale 4, mentre chi le legge come parentesi trova 6. Si ammettono solo se
+ * il testo senza di loro si legge allo stesso modo (ck_sign_bare).
  *
  * LE SBARRE. \left| apre e \right| chiude; una sbarra senza lato lo dice con il posto: in
  * un gruppo di parentesi, e in un tratto senza confronti, virgole e connettivi, chiude se
@@ -2909,14 +2929,21 @@ static const char *ck_scope_twice(const char *source) {
 /* Le parole dopo le quali non è finito un fattore: le funzioni e gli operatori con un corpo,
  * gli operatori tra due fattori, i segni, e ciò che divide il testo in tratti. Un comando che
  * manca vale come una lettera: le parentesi attorno al suo argomento non cambiano niente. */
-#define CK_SIGN_FUNCTIONS "\\ln \\log \\lg \\exp \\sin \\cos \\tan \\cot \\sec \\csc \\arcsin \\arccos \\arctan \\sinh \\cosh \\tanh \\coth \\det \\dim \\ker \\deg \\gcd \\arg \\hom \\Pr \\sum \\prod " \
-    "\\coprod \\int \\iint \\iiint \\oint \\lim \\limsup \\liminf \\max \\min \\sup \\inf \\bigcup \\bigcap \\bigsqcup \\bigoplus \\bigotimes \\bigvee \\bigwedge"
+#define CK_SIGN_EXTREMA "\\max \\min \\sup \\inf"
+#define CK_SIGN_BODIES "\\sum \\prod \\coprod \\int \\iint \\iiint \\oint \\lim \\limsup \\liminf \\bigcup \\bigcap \\bigsqcup \\bigoplus \\bigotimes \\bigvee \\bigwedge"
+#define CK_SIGN_FUNCTIONS "\\ln \\log \\lg \\exp \\sin \\cos \\tan \\cot \\sec \\csc \\arcsin \\arccos \\arctan \\sinh \\cosh \\tanh \\coth \\det \\dim \\ker \\deg \\gcd \\arg \\hom \\Pr " \
+    CK_SIGN_EXTREMA " " CK_SIGN_BODIES
 #define CK_SIGN_OPERATORS "* / : \\cdot \\times \\div \\cup \\cap \\setminus \\circ \\oplus \\otimes \\odot \\ast \\star \\bmod \\sqcup"
 #define CK_SIGN_PLUS "+ - \\pm \\mp"
 #define CK_SIGN_BREAKS "= < > , ; & \\\\ \\le \\leq \\leqslant \\ge \\geq \\geqslant \\ne \\neq \\lt \\gt \\ll \\gg \\in \\notin \\ni \\subset \\subseteq \\subsetneq \\supset \\supseteq \\to \\rightarrow \\mapsto " \
     "\\equiv \\sim \\simeq \\cong \\approx \\propto \\mid \\nmid \\middle \\parallel \\perp \\vdash \\models \\colon \\prec \\preceq \\succ \\succeq \\triangleleft \\trianglelefteq \\leftarrow \\gets \\leftrightarrow " \
     "\\impliedby \\Leftarrow \\forall \\exists \\nexists \\lnot \\neg " CK_SCOPE_LINKS
 #define CK_SIGN_FRACTIONS "\\frac \\dfrac \\tfrac \\cfrac"
+#define CK_SIGN_PAIRS "\\binom \\dbinom \\tbinom \\overset \\underset \\stackrel" /* gli altri comandi con due argomenti */
+/* I comandi con un argomento. */
+#define CK_SIGN_WORDS "\\mathbb \\mathbf \\mathrm \\mathcal \\mathfrak \\mathsf \\mathit \\mathscr \\mathtt \\boldsymbol \\text \\texttt \\textbf \\textit \\textrm \\mbox \\operatorname \\mathop \\substack \\cite " \
+    "\\overline \\underline \\hat \\widehat \\tilde \\widetilde \\bar \\vec \\dot \\ddot \\underbrace \\overbrace \\overleftrightarrow \\overrightarrow \\overleftarrow \\pmod"
+#define CK_SIGN_SCRIPTS "^ _ ' ! \\prime" /* ciò che sta su un segno */
 /* Le lettere greche che una sorgente usa come nomi. \pi è un numero. */
 #define CK_GREEK "\\alpha \\beta \\gamma \\delta \\epsilon \\varepsilon \\zeta \\eta \\theta \\vartheta \\iota \\kappa \\lambda \\mu \\nu \\xi \\rho \\varrho \\sigma \\tau \\upsilon \\phi \\varphi \\chi \\psi \\omega"
 #define CK_SIGN_BARS "| \\vert \\| \\Vert"
@@ -2938,7 +2965,19 @@ typedef struct {
     const char *why; /* NULL finché c'è una lettura sola, poi il perché del rifiuto */
     int depth;       /* i gruppi aperti */
     int nested;      /* 1 se il testo semplice ha preso almeno una parentesi */
+    int starred;     /* 1 se c'è un asterisco tra due fattori */
 } CkSigns;
+
+/* Un gruppo: ciò che serve sapere di lui a chi gli sta accanto. */
+typedef struct {
+    int after;        /* l'ultimo segno: 1 se è un numero, 2 se è una frazione di due numeri. Prima di leggere
+                       * il gruppo, il segno che gli sta a sinistra */
+    int level;        /* 0 se è vuoto, 1 se è un fattore solo, 2 un termine, 3 una formula o più parti,
+                       * 4 il segno di una relazione da solo, come {\le} */
+    int scripted;     /* 1 se ha un indice, un esponente, un apice o un fattoriale */
+    int barred;       /* 1 se ha sbarre senza lato, che la pagina mescola con quelle di fuori */
+    const char *base; /* il primo segno */
+} CkSignGroup;
 
 static void ck_sign_stop(CkSigns *q, const char *why) { if (!q->why) q->why = why; }
 /* Scrive nel testo semplice i byte da from a to. */
@@ -2974,9 +3013,11 @@ static const char *ck_sign_skip(const char *p) {
 /* Copia ciò che cambia solo l'aspetto; ritorna la lunghezza del segno che segue. */
 static int ck_sign_next(CkSigns *q) {
     const char *p = ck_sign_skip(q->at);
+    int n = ck_sign_length(p);
     ck_sign_write(q, q->at, p);
     q->at = p;
-    return ck_sign_length(p);
+    if (ck_scope_is(p, n, "\\pm \\mp")) ck_sign_stop(q, "the sign \\pm of the source stands for two values");
+    return n;
 }
 static void ck_sign_take(CkSigns *q, int n) { ck_sign_write(q, q->at, q->at + n); q->at += n; }
 
@@ -3014,7 +3055,7 @@ static int ck_sign_starts(const char *p) {
     if (side) return side == '|' || side == '"' ? 'b' : 't';
     if (ck_scope_is(p, n, CK_SIGN_BARS)) return 'b';
     if (ck_scope_is(p, n, CK_SIGN_PLUS)) return 's';
-    return n && !ck_sign_side(p, n, 1, &length, &word) && !ck_scope_is(p, n, "^ _ ' ! \\prime " CK_SIGN_OPERATORS " " CK_SIGN_BREAKS) ? 't' : 0;
+    return n && !ck_sign_side(p, n, 1, &length, &word) && !ck_scope_is(p, n, CK_SIGN_SCRIPTS " " CK_SIGN_OPERATORS " " CK_SIGN_BREAKS) ? 't' : 0;
 }
 
 /* Dopo un segno che non è una sbarra di b: term dice se finisce un fattore. */
@@ -3045,7 +3086,7 @@ static void ck_sign_rest(CkSigns *q, CkSignBars bars[3]) {
     }
 }
 
-static int ck_sign_group(CkSigns *q, int kind, int *number);
+static void ck_sign_group(CkSigns *q, int kind, CkSignGroup *g);
 
 /* La lunghezza del numero scritto in p, cifre con al più un punto; 0 se non ce n'è uno. */
 static int ck_sign_number(const char *p) {
@@ -3054,13 +3095,36 @@ static int ck_sign_number(const char *p) {
     while (isdigit((unsigned char)p[n]) || (p[n] == '.' && !point++)) n++;
     return n;
 }
+/* Vero se il gruppo g è soltanto un numero scritto. */
+static int ck_sign_alone(const CkSignGroup *g) { return g->level == 1 && !g->scripted && ck_sign_number(g->base); }
+/* Vero se l'argomento del comando p è una delle parole di list: \operatorname{sen}, \mathrm d. */
+static int ck_sign_worded(const char *p, const char *list) {
+    int n = 0;
+    p = ck_sign_skip(p + ck_sign_length(p));
+    if (*p != '{') return ck_scope_is(p, ck_sign_length(p), list);
+    p = ck_sign_skip(p + 1);
+    while (isalpha((unsigned char)p[n])) n++;
+    return *ck_sign_skip(p + n) == '}' && ck_scope_is(p, n, list);
+}
+/* Vero se il segno p, da solo o in una graffa, è la d di un differenziale o \partial. */
+static int ck_sign_d(const char *p) {
+    while (*p == '{') p = ck_sign_skip(p + 1);
+    int n = ck_sign_length(p);
+    return ck_scope_is(p, n, "d \\partial") || (ck_scope_is(p, n, "\\mathrm \\operatorname") && ck_sign_worded(p, "d"));
+}
+
 /* Un indice, un esponente o un argomento: un gruppo tra graffe, o un segno solo con i suoi
  * argomenti. Ritorna 1 se è soltanto un numero scritto. */
 static int ck_sign_argument(CkSigns *q) {
-    int n = ck_sign_next(q), length, word, number = 0;
+    int n = ck_sign_next(q), length, word;
     const char *p = q->at;
-    if (*p == '{') { ck_sign_take(q, 1); return ck_sign_group(q, '{', &number); }
-    if (ck_sign_side(p, n, 1, &length, &word)) return 0;
+    if (*p == '{') {
+        CkSignGroup g = {0};
+        ck_sign_take(q, 1);
+        ck_sign_group(q, '{', &g);
+        return ck_sign_alone(&g);
+    }
+    if (!n || ck_sign_side(p, n, 1, &length, &word)) { ck_sign_stop(q, "an argument, an exponent or an index of the source is missing"); return 0; }
     ck_sign_take(q, n);
     if (isdigit((unsigned char)*p) && *q->at == '.') {
         /* La parte dopo il punto: cifre, o il periodo di 0.\overline{3}. */
@@ -3068,109 +3132,240 @@ static int ck_sign_argument(CkSigns *q) {
         if (isdigit((unsigned char)q->at[1]) || ck_scope_is(part, ck_sign_length(part), "\\overline")) ck_sign_stop(q, "an argument of the source without braces is one digit, and here it is a decimal");
     }
     if (ck_scope_is(p, n, CK_SIGN_FRACTIONS)) (void)ck_sign_argument(q);
-    if (ck_scope_is(p, n, CK_SIGN_FRACTIONS " \\sqrt \\mathbb \\mathbf \\mathrm \\mathcal \\mathfrak \\overline \\operatorname")) (void)ck_sign_argument(q);
+    if (ck_scope_is(p, n, CK_SIGN_FRACTIONS " \\sqrt " CK_SIGN_WORDS)) (void)ck_sign_argument(q);
     return isdigit((unsigned char)*p) != 0;
 }
 
-/* Legge un gruppo, dal segno dopo il delimitatore kind (ck_sign_side; 0 per tutto il testo)
- * fino a quello che lo chiude, compreso. *number vale 1 se il segno prima del gruppo è un
- * numero, e torna 1 se lo è l'ultimo del gruppo: serve a chi raggruppa soltanto. Ritorna 1 se
- * il gruppo è un numero scritto e basta. */
-static int ck_sign_group(CkSigns *q, int kind, int *number) {
+/* Vero se in p comincia il gruppo {-1}, con quante graffe si vuole. */
+static int ck_sign_minus_one(const char *p) {
+    if (*p != '{') return 0;
+    while (*p == '{') p = ck_sign_skip(p + 1);
+    if (*p != '-') return 0;
+    p = ck_sign_skip(p + 1);
+    while (*p == '{') p = ck_sign_skip(p + 1);
+    return ck_sign_number(p) == 1 && *p == '1' && *ck_sign_skip(p + 1) == '}';
+}
+/* L'indice o l'esponente che comincia al segno corrente e sta sul segno base; *raised ricorda
+ * quali base ha già, 1 per l'indice e 2 per l'esponente. */
+static void ck_sign_script(CkSigns *q, const char *base, int *raised) {
+    int up = *q->at == '^', length, word, name = ck_sign_length(base);
+    ck_sign_take(q, 1);
+    int n = ck_sign_next(q);
+    const char *p = q->at, *then = ck_sign_skip(p + n);
+    while (*then == '{') then = ck_sign_skip(then + 1);
+    if (*raised & (1 << up)) ck_sign_stop(q, "a sign of the source has two exponents or two indices");
+    *raised |= 1 << up;
+
+    /* Un segno senza graffe. L'insieme \mathbb{R}^+ può avere altro accanto, e una funzione f^+
+     * il suo argomento tra parentesi. */
+    if (ck_scope_is(p, n, "+ -") && !ck_scope_is(base, name, "\\mathbb") &&
+        (ck_sign_number(then) || (up && ck_sign_starts(then) == 't' && !ck_sign_side(then, ck_sign_length(then), 0, &length, &word))))
+        ck_sign_stop(q, "an exponent of the source begins with a sign and has no braces");
+
+    if (up && ck_sign_minus_one(p) && (ck_scope_is(base, name, "\\sin \\cos \\tan \\cot \\sec \\csc \\sinh \\cosh \\tanh \\coth") ||
+        (ck_scope_is(base, name, "\\operatorname") && ck_sign_worded(base, "sin cos tan cot sec csc sen tg ctg sinh cosh tanh coth sech csch"))))
+        ck_sign_stop(q, "the exponent -1 on a function of the source is its inverse for some books and its reciprocal for others");
+    (void)ck_sign_argument(q);
+}
+
+/* Vero se before è uno dei segni di codes (ck_sign_group). */
+static int ck_sign_after(int before, const char *codes) { return before && strchr(codes, before); }
+/* Vero se la graffa che raggruppa soltanto g, tra il segno before e il segno next, si può
+ * togliere senza cambiare la lettura, né per chi la salta né per chi la prende per una
+ * parentesi. before è come in ck_sign_group, ends vale 1 se dopo di lei finisce il gruppo che la
+ * contiene.
+ *
+ *   - Una graffa che prende un gruppo intero, ({x + 1}), non dice niente di nuovo.
+ *   - Vuota, separa gli indici di T^{i}{}_{i} e regge quelli di {}_{2}F_{1}.
+ *   - Un termine, {x + 1}, sta tra parentesi, relazioni, connettivi e virgole, che legano meno
+ *     di lui. \wedge e \vee no: in un reticolo sono operazioni.
+ *   - Il segno di una relazione, {\le}, è un nome: non sta tra due termini.
+ *   - Un fattore solo sta quasi dappertutto. {2^{3}}^{2} no: senza graffe ha due esponenti. E non
+ *     dove il segno vicino gli dà un altro senso: {y}(x) e y{(x)} sono la funzione y in x, d{x} e
+ *     {d}x un differenziale. Dopo una funzione dipende da quanto lei prende (4.4):
+ *     \ln{5}^{2} è \ln(5^{2}), \sin{2} x e \sin 2{x} sono \sin(2x); e una derivata o un estremo
+ *     prendono un termine intero, ma di un fattore tra parentesi solo quello (9d). */
+static int ck_sign_bare(const CkSignGroup *g, int before, const char *next, int ends) {
+    const int n = ck_sign_length(next), script = ck_scope_is(next, n, CK_SIGN_SCRIPTS);
+    const int breaks = ends || (ck_scope_is(next, n, CK_SIGN_BREAKS) && !ck_scope_is(next, n, "\\wedge \\vee"));
+    if (!g->level) return script && !ck_sign_after(before, "fFb");
+    if (!before && ends) return 1;
+    if (g->level == 4) return !ck_sign_after(before, "tndfFb*") && !(script && g->scripted);
+    if (g->level > 1 || g->barred) return g->level < 3 && breaks && (!before || before == '=' || (before == '|' && !g->barred));
+
+    int length, word;
+    const int opens = ck_sign_side(next, n, 0, &length, &word), starts = ck_sign_starts(next) == 't';
+    const int m = ck_sign_length(g->base), bracket = ck_sign_side(g->base, m, 0, &length, &word);
+    const int name = !bracket && !ck_sign_number(g->base) && !ck_scope_is(g->base, m, CK_SIGN_FRACTIONS " " CK_SIGN_PAIRS " \\sqrt");
+    if (ck_sign_after(before, "nd") || (before == 't' && bracket) || (name && opens == '(') || (ck_sign_d(g->base) && starts)) return 0;
+    if (script) return !g->scripted && !ck_sign_after(before, "fFb");
+    if (before == 'F') return breaks || ck_scope_is(next, n, "+ -");
+    return before != 'f' || !ck_sign_alone(g) || !starts || (opens && opens != '{') || ck_scope_is(next, n, CK_SIGN_FRACTIONS " " CK_SIGN_PAIRS " \\sqrt " CK_SIGN_FUNCTIONS);
+}
+
+/* Un segno in più nel gruppo g: rank vale quanto varrebbe g->level se fosse solo. */
+static void ck_sign_rank(CkSignGroup *g, const char *p, int rank) {
+    if (!g->level) g->base = p;
+    g->level = !g->level ? rank : g->level > 2 || rank > 2 ? 3 : 2;
+}
+
+/* Legge il gruppo g, dal segno dopo il delimitatore kind (ck_sign_side; 0 per tutto il testo)
+ * fino a quello che lo chiude, compreso.
+ *
+ * before dice che cosa finisce prima del segno corrente: 0 niente, all'inizio del gruppo; '|' una
+ * sbarra che apre; '=' una relazione, un connettivo o una virgola; '+' uno dei segni dopo i quali
+ * un altro segno vuole le parentesi; '*' un asterisco dopo un fattore; 'o' un altro operatore;
+ * 'f' una funzione, che prende un fattore; 'F' una derivata, un estremo o un nome di
+ * \operatorname; 'b' una somma, un limite o un integrale, che prendono il prodotto che segue;
+ * 'n' un numero nell'argomento di una funzione, che prende anche le lettere; 'd' la d di un
+ * differenziale; 't' un altro fattore. */
+static void ck_sign_group(CkSigns *q, int kind, CkSignGroup *g) {
     CkSignBars bars[3]; /* |, \|, e | dopo quella che separa in \{x \in A | P\} */
-    int after = *number, numbers = 0, others = 0, apart = kind != 's', closed = !kind;
+    const char *base = "";
+    int before = 0, raised = 0, linked = 0, apart = kind != 's', closed = !kind;
     for (int k = 0; k < 3; k++) bars[k] = (CkSignBars){.other = k < 2};
     if (++q->depth > CK_SIGN_DEPTH) ck_sign_stop(q, "the source has too many nested groups");
     while (!q->why) {
-        int n = ck_sign_next(q), length, word, side, term = 1, had = after;
-        const char *p = q->at;
+        int n = ck_sign_next(q), length, word, side, term = 1, now = 't', rank = 1, had = g->after;
+        const char *p = q->at, *first = p;
         if (!n) break;
 
-        /* La fine del gruppo. \left. e \right. si accoppiano con ogni altro lato. */
+        /* La fine del gruppo. \left. e \right. si accoppiano con ogni altro lato, ma non tra
+         * loro: sarebbero due parentesi che non si vedono. */
         if ((side = ck_sign_side(p, n, 1, &length, &word))) {
-            closed = side == kind || (kind == '.' && !strchr("{e", side)) || (side == '.' && (kind == '(' || kind == 's'));
+            closed = (side == kind && side != '.') || (kind == '.' && !strchr("{e.", side)) || (side == '.' && (kind == '(' || kind == 's'));
             if (!closed) break;
             ck_sign_write(q, p + word, p + length);
             q->at += length;
             break;
         }
-        after = 0;
-        others++;
+        const int inside = bars[0].open || bars[1].open;
+        g->after = 0;
+
+        /* Ciò che sta sul segno di prima. */
+        if (ck_scope_is(p, n, CK_SIGN_SCRIPTS)) {
+            g->scripted |= !inside;
+            if (*p == '^' || *p == '_') ck_sign_script(q, base, &raised);
+            else {
+                if (raised & 2 && *p != '!') ck_sign_stop(q, "a sign of the source has two exponents or two indices");
+                ck_sign_take(q, n);
+            }
+            continue;
+        }
+
         if ((side = ck_sign_side(p, n, 0, &length, &word))) {
             /* Un altro gruppo. Una coppia di sbarre prende le parentesi quando serve; una
              * graffa e il delimitatore che non si vede lasciano vicini due numeri. */
-            int bar = side == '|' || side == '"', through = side == '{' || side == '.', inner = through && had;
+            int bar = side == '|' || side == '"', through = side == '{' || side == '.';
             int wrap = bar && bars[0].term && (bars[0].open || bars[1].open || kind == '|' || kind == '"');
+            CkSignGroup in = {.after = through ? had : 0, .base = p};
             if (wrap) ck_sign_wrap(q, '(');
             ck_sign_write(q, p + word, p + length);
             q->at += length;
-            int alone = ck_sign_group(q, side, &inner);
+            ck_sign_group(q, side, &in);
             if (wrap) ck_sign_wrap(q, ')');
-            if (through) after = inner;
-            if (through && alone) numbers++, others--;
+            if (through) g->after = in.after;
+            if (side == '{' && !q->why) {
+                const char *next = ck_sign_skip(q->at);
+                int m = ck_sign_length(next), k = ck_scope_is(next, m, "\\| \\Vert");
+                int ends = !m || ck_sign_side(next, m, 1, &length, &word) || (ck_scope_is(next, m, CK_SIGN_BARS) && bars[k].open);
+                /* Il periodo di 0.1\overline{6} è parte del numero: una graffa lo stacca. */
+                int cut = (had == 1 && ck_scope_is(in.base, ck_sign_length(in.base), "\\overline")) || (in.after == 1 && ck_scope_is(next, m, "\\overline"));
+                if (cut || !ck_sign_bare(&in, before, next, ends)) ck_sign_stop(q, "a group in braces of the source is not printed, and without its braces the text reads differently");
+                if (before == '*' && ck_sign_number(in.base)) ck_sign_stop(q, "the sign * of the source is not a product");
+                if (!in.level) continue;
+                g->barred |= in.barred;
+                g->scripted |= in.scripted && !inside;
+                rank = in.level; first = in.base;
+            }
         } else if (ck_scope_is(p, n, CK_SIGN_BARS)) {
             /* Una sbarra senza lato: nella lettura per posto, e in tutte le altre. */
             int k = ck_scope_is(p, n, "\\| \\Vert"), next = ck_sign_starts(ck_sign_skip(p + n));
-            int first = !k && !apart && bars[0].term && !bars[0].open;
+            int separates = !k && !apart && bars[0].term && !bars[0].open;
             int wrap = bars[k].term && !bars[k].open && (bars[1 - k].open || kind == '|' || kind == '"');
             int closes = ck_sign_bar(&bars[k], next);
             if (k) ck_sign_past(&bars[2], closes);
-            else if (first) bars[2] = (CkSignBars){.other = 1}, apart = 1;
+            else if (separates) bars[2] = (CkSignBars){.other = 1}, apart = 1;
             else (void)ck_sign_bar(&bars[2], next);
             ck_sign_past(&bars[1 - k], closes);
             if (wrap) ck_sign_wrap(q, '('), bars[k].wrapped = 1;
             ck_sign_take(q, n);
             if (closes && !bars[k].open && bars[k].wrapped) ck_sign_wrap(q, ')'), bars[k].wrapped = 0;
+            if (!inside) ck_sign_rank(g, p, 1);
+            g->barred = 1;
+            base = p; raised = 0; before = closes ? 't' : separates ? '=' : '|';
             continue;
         } else if (ck_sign_number(p)) {
             ck_sign_take(q, ck_sign_number(p));
-            if (had) ck_sign_stop(q, "two numbers of the source stand next to each other");
-            after = 1; numbers++; others--;
-        } else if (ck_scope_is(p, n, "^ _")) {
-            ck_sign_take(q, n);
-            (void)ck_sign_argument(q);
-            continue;
-        } else if (ck_scope_is(p, n, "' ! \\prime")) {
-            ck_sign_take(q, n);
-            continue;
+            if (had) ck_sign_stop(q, had == 1 ? "two numbers of the source stand next to each other" : "a fraction of two numbers and a number of the source stand next to each other");
+            if (before == '*') ck_sign_stop(q, "the sign * of the source is not a product");
+            g->after = 1;
+            now = ck_sign_after(before, "fFn") ? 'n' : 't';
         } else {
             ck_sign_take(q, n);
             if (ck_scope_is(p, n, CK_SIGN_FRACTIONS)) {
-                int top = ck_sign_argument(q);
-                if (ck_sign_argument(q) && top && had) ck_sign_stop(q, "a number and a fraction of the source stand next to each other");
-            } else if (ck_scope_is(p, n, "\\binom \\dbinom \\tbinom \\overset \\underset \\stackrel")) {
+                /* \frac{d}{dx} prende ciò che segue come una funzione. */
+                if (ck_sign_d(ck_sign_skip(q->at))) now = 'F', rank = 2;
+                int numbers = ck_sign_argument(q);
+                numbers &= ck_sign_argument(q);
+                if (numbers && had == 1) ck_sign_stop(q, "a number and a fraction of the source stand next to each other");
+                g->after = 2 * numbers;
+            } else if (ck_scope_is(p, n, CK_SIGN_PAIRS)) {
                 (void)ck_sign_argument(q); (void)ck_sign_argument(q);
             } else if (ck_scope_is(p, n, "\\sqrt")) {
-                int none = 0;
-                if (ck_sign_next(q) && *q->at == '[') { ck_sign_take(q, 1); (void)ck_sign_group(q, '(', &none); }
-                (void)ck_sign_next(q);
+                CkSignGroup index = {0};
+                if (ck_sign_next(q) && *q->at == '[') { ck_sign_take(q, 1); ck_sign_group(q, '(', &index); }
+                int m = ck_sign_next(q);
                 if (isdigit((unsigned char)*q->at) && q->at[1] == '.') ck_sign_take(q, ck_sign_number(q->at));
-                else (void)ck_sign_argument(q);
-            } else if (ck_scope_is(p, n, "\\mathbb \\mathbf \\mathrm \\mathcal \\mathfrak \\mathsf \\mathit \\mathscr \\boldsymbol \\text \\operatorname \\overline \\underline \\hat \\widehat \\tilde \\widetilde \\bar \\vec \\dot \\ddot \\pmod")) {
+                else if (ck_sign_side(q->at, m, 1, &length, &word) != '(') (void)ck_sign_argument(q); /* \operatorname{Dom}(\sqrt) nomina la funzione */
+            } else if (ck_scope_is(p, n, CK_SIGN_WORDS)) {
+                if (ck_sign_d(p)) now = 'd';
+                else if (ck_scope_is(p, n, "\\operatorname")) now = 'F', rank = 2;
                 (void)ck_sign_argument(q);
+            } else if (ck_scope_is(p, n, CK_SIGN_BREAKS)) {
+                ck_sign_rest(q, bars);
+                if (ck_scope_is(p, n, "& \\\\")) linked = 0;
+                if (ck_scope_is(p, n, "\\iff \\Leftrightarrow \\Longleftrightarrow") && linked++) ck_sign_stop(q, "two equivalences of the source in a row have two readings: (P \\iff Q) \\land (Q \\iff R) has one");
+                term = 0;
+                now = ck_scope_is(p, n, "\\wedge \\vee") ? 'o' : '=';
+                rank = now == '=' && ck_scope_is(p, n, ", ; & \\middle \\forall \\exists \\nexists \\lnot \\neg " CK_SCOPE_LINKS) ? 3 : 4;
+            } else if (ck_scope_is(p, n, CK_SIGN_PLUS " " CK_SIGN_OPERATORS)) {
+                term = 0; rank = 2;
+                now = ck_scope_is(p, n, "+ - \\cdot \\times /") ? '+' : 'o';
+                if (before == '+' && ck_scope_is(p, n, "+ -")) ck_sign_stop(q, "a sign of the source stands right after another one");
+                if (*p == '*' && ck_sign_after(before, "tndfFb*")) {
+                    if (had == 1) ck_sign_stop(q, "the sign * of the source is not a product");
+                    q->starred = 1;
+                    now = '*';
+                }
+            } else if (ck_scope_is(p, n, CK_SIGN_FUNCTIONS " \\Re \\Im")) {
+                term = ck_scope_is(p, n, "\\Re \\Im");
+                now = ck_scope_is(p, n, CK_SIGN_EXTREMA) ? 'F' : ck_scope_is(p, n, CK_SIGN_BODIES) ? 'b' : 'f';
+                rank = 2;
             } else {
-                int stop = ck_scope_is(p, n, CK_SIGN_BREAKS);
-                if (stop) ck_sign_rest(q, bars);
-                term = !stop && !ck_scope_is(p, n, CK_SIGN_PLUS " " CK_SIGN_FUNCTIONS " " CK_SIGN_OPERATORS);
+                now = before == 'n' ? 'n' : ck_sign_d(p) ? 'd' : 't';
+                if (*p == '.') rank = 3; /* {.} non è un fattore */
             }
         }
+        if (!inside || rank > 2) ck_sign_rank(g, first, rank);
+        base = p; raised = 0; before = now;
         for (int k = 0; k < 3; k++) ck_sign_past(&bars[k], term);
     }
+    if (bars[0].open || bars[1].open) g->level = 3;
     ck_sign_rest(q, bars);
     if (!closed) ck_sign_stop(q, "the brackets of the source do not match");
     q->depth--;
-    *number = after;
-    return numbers == 1 && !others;
 }
 /* Ritorna NULL se source ha una lettura sola, altrimenti perché non si sa controllare.
- * plain, se non è NULL, ha posto per 2 strlen(source) + 1 byte e riceve il testo semplice;
- * *nested, se non è NULL, vale poi 1 se quel testo ha parentesi che source non ha. */
-static const char *ck_sign_twice(const char *source, char *plain, int *nested) {
+ * plain, se non è NULL, ha posto per 2 strlen(source) + 1 byte e riceve il testo semplice.
+ * *family, se non è NULL, riceve ciò che solo alcune famiglie sanno leggere: 1 se il testo
+ * semplice ha parentesi che source non ha, più 2 se source ha un asterisco tra due fattori. */
+static const char *ck_sign_twice(const char *source, char *plain, int *family) {
     CkSigns q = {.at = source, .out = plain};
-    int number = 0;
-    (void)ck_sign_group(&q, 0, &number);
+    CkSignGroup whole = {.base = source};
+    ck_sign_group(&q, 0, &whole);
     if (plain) *q.out = 0;
-    if (nested) *nested = q.nested;
+    if (family) *family = q.nested + 2 * q.starred;
     return q.why;
 }
 
@@ -3187,6 +3382,9 @@ static const char *ck_sign_twice(const char *source, char *plain, int *nested) {
     "ode-power-series oscillating-tails outer-preimage parameter-values parameter-waves phase-preimage " \
     "power-mean real-congruence recursive-bound request-pieces scalar-transfer set-bridge set-integral " \
     "statement step-sequences uniform-exponential"
+/* Le famiglie dove l'asterisco tra due fattori ha un significato: il prodotto libero di due
+ * gruppi, e per statement un segno qualunque, che confronta e non legge. */
+#define CK_SIGN_STARRED "free-products statement universal-diagrams"
 /* Le famiglie con la sorgente in un'altra lingua, di cui 1a e 1b non parlano. cs-derive (252cs)
  * legge un'espressione con tutte le parentesi: i numeri di (weights 1 0 0 0) sono quattro
  * argomenti, e il suo lettore rifiuta da sé un indice dichiarato due volte.
@@ -3194,15 +3392,18 @@ static const char *ck_sign_twice(const char *source, char *plain, int *nested) {
 #define CK_SOURCE_OTHER "cs-derive"
 /* Il nome della famiglia che si controlla, seguito dal resto del suo certificato. */
 static _Thread_local const char *ck_family = "";
+/* Perché una sorgente del certificato che si controlla non rispetta le regole 1a e 1b, o NULL. */
+static _Thread_local const char *ck_source_doubt;
 
 /* Ritorna NULL se source rispetta le regole 1a e 1b, o se le regole non la riguardano,
  * altrimenti perché la famiglia che si controlla non la sa leggere. */
 static const char *ck_source_unclear(const char *source) {
-    int nested = 0, name = (int)strcspn(ck_family, " \t\r\n");
+    int some = 0, name = (int)strcspn(ck_family, " \t\r\n");
     if (ck_scope_is(ck_family, name, CK_SOURCE_OTHER)) return NULL;
     const char *why = ck_scope_twice(source);
-    if (!why) why = ck_sign_twice(source, NULL, &nested);
-    if (!why && nested && !ck_scope_is(ck_family, name, CK_SIGN_SIDED)) why = "the source has an absolute value after a factor inside another one, and this family reads the bars by their place";
+    if (!why) why = ck_sign_twice(source, NULL, &some);
+    if (!why && some & 1 && !ck_scope_is(ck_family, name, CK_SIGN_SIDED)) why = "the source has an absolute value after a factor inside another one, and this family reads the bars by their place";
+    if (!why && some & 2 && !ck_scope_is(ck_family, name, CK_SIGN_STARRED)) why = "the sign * of the source is not a product";
     return why;
 }
 
@@ -74221,6 +74422,10 @@ static int ck_transpose_sign(int letter) {
     return 0;
 }
 
+/* La riga source di un certificato: quanti byte ha il testo, e il testo in esadecimale. Ritorna il
+ * testo, che possiede chi chiama, o NULL con lo stato già scritto. Non tutte le famiglie arrivano a
+ * ck_expect_theorem(): le regole 1a e 1b si guardano qui, e ck_check_request() rifiuta alla fine,
+ * così chi trova la sorgente falsa per una ragione sua la dice. */
 static char *ck_la_source_text(CkLaWork *w) {
     long long length;
     if (!ck_word("source") || !ck_tr_ll(&length, 1, LLONG_MAX)) { ck_reject("the original rank source is missing"); return NULL; }
@@ -74239,6 +74444,7 @@ static char *ck_la_source_text(CkLaWork *w) {
     }
     text[length] = 0;
     if (!ck_tr_line()) { ck_reject("the hexadecimal source length does not match its declaration"); free(text); return NULL; }
+    if (!ck_source_doubt) ck_source_doubt = ck_source_unclear(text);
     ck_transpose_names = ck_source_names(text, 'T') + 2 * ck_source_names(text, 't');
     return text;
 }
@@ -247914,15 +248120,18 @@ static CkAnswer ck_check_family(const char **text,const char **why,long long ste
  * applica soltanto alla conclusione esterna. */
 static CkAnswer ck_check_request(const char **text,const char **why,long long steps,const CkExpected *expected) {
     static const char word[]="certificate ";
-    const char *start=*text,*outer=ck_family;
+    const char *start=*text,*outer=ck_family,*doubt=ck_source_doubt;
     while (isspace((unsigned char)*start)) start++;
     ck_family=strncmp(start,word,sizeof word-1)?"":start+sizeof word-1;
+    ck_source_doubt=NULL;
 
     /* Una richiesta con due letture non la soddisfa nessun certificato. */
     const char *unclear=expected && expected->source?ck_source_unclear(expected->source):NULL;
     if (unclear) *why=unclear;
     CkAnswer answer=unclear?CK_UNSUPPORTED:ck_check_family(text,why,steps,expected);
+    if (answer==CK_ACCEPTED && ck_source_doubt) { *why=ck_source_doubt; answer=CK_UNSUPPORTED; }
     ck_family=outer;
+    ck_source_doubt=doubt;
     return answer;
 }
 
