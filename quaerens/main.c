@@ -447222,7 +447222,7 @@ static void cs_data_equalities(CsCands *k) {
         for (int c = 0; c < columns1; c++) v[c] = cs_data_monomial(s, c);
         cs_basis_add(&data, v);
     }
-    if (failure) return (void)(failure = NULL);
+    if (failure) { failure = NULL; return; }
     int lines = cs_basis_null(&data, linear);
     for (int i = 0; i < lines; i++) {
         const CsCond *equation = cs_data_equation(linear[i], columns1);

@@ -103238,9 +103238,13 @@ static CkAnswer ck_epsilon(const char **text, const char **why, long long steps,
     ck_mt_work = 0;
     long long length = 0;
     char *source = NULL;
+
+    /* memchr() si ferma al primo zero (C11, 7.24.5.1), quindi non legge oltre
+     * la fine di un certificato troncato; strnlen() farebbe lo stesso, ma è
+     * di POSIX e un compilatore in C11 stretto non la dichiara. */
     if (!ck_word("certificate") || !ck_word("epsilon") || (ck_next_line(), !ck_word("version")) || !ck_word("1") ||
         (ck_next_line(), !ck_word("source-bytes")) || !ck_read_integer(&length) || *ck_cursor != '\n' || length < 1 || length > 200000 ||
-        strnlen(ck_cursor + 1, (size_t)length) != (size_t)length) ck_reject("a certificate without its statement");
+        memchr(ck_cursor + 1, 0, (size_t)length)) ck_reject("a certificate without its statement");
     else if ((source = malloc((size_t)length + 1))) {
         memcpy(source, ck_cursor + 1, (size_t)length);
         source[length] = 0;
@@ -115863,15 +115867,16 @@ static void ck_pt_check_loops(const CkPt *n, int *loops) {
     CkPt *body;
     int counted = ck_pt_counted(n, &i, &step, &body), point = counted && ck_pt_point_body(body, ck_pt_var(i));
     (*loops)++;
-    if (!ck_word("loop")) return ck_reject("a loop line was expected");
+    if (!ck_word("loop")) { ck_reject("a loop line was expected"); return; }
     if (counted) {
-        if (!ck_word("counted")) return ck_reject("a counted loop is written as general");
+        if (!ck_word("counted")) { ck_reject("a counted loop is written as general"); return; }
         ck_pt_space();
-        if ((unsigned char)*ck_cursor != i) return ck_reject("a counted loop is written with another counter");
+        if ((unsigned char)*ck_cursor != i) { ck_reject("a counted loop is written with another counter"); return; }
         ck_cursor++;
-        if (!ck_tr_ll(&written_step, 1, CK_PT_LIMIT) || written_step != step || !ck_word(point ? "pointwise" : "general") || !ck_tr_line())
-            return ck_reject("the step or the access pattern of a counted loop is not the one computed");
-    } else if (!ck_word("general") || !ck_tr_line()) return ck_reject("a loop that is not counted is written as counted");
+        if (!ck_tr_ll(&written_step, 1, CK_PT_LIMIT) || written_step != step || !ck_word(point ? "pointwise" : "general") || !ck_tr_line()) {
+            ck_reject("the step or the access pattern of a counted loop is not the one computed"); return;
+        }
+    } else if (!ck_word("general") || !ck_tr_line()) { ck_reject("a loop that is not counted is written as counted"); return; }
     ck_pt_check_loops(n->a, loops);
 }
 
