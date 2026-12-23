@@ -430185,6 +430185,10 @@ static int nf_number_body(NfReader *s, size_t p) {
     size_t group = nf_number_set(s, domain);
     if (!group || group >= s->count || s->token[domain+1].mate != group-1 ||
         s->token[group].kind != NF_OPEN || s->token[group].ch != '(') return 1;
+    /* Una condizione, anche tra più coppie di parentesi, non è un
+     * fattore numerico. La sua coda resta di competenza di nf_formula,
+     * che segnala il primo simbolo estraneo dopo il corpo chiuso. */
+    if (nf_boolean_group(s, group + 1, s->token[group].mate)) return 1;
     size_t after = s->token[group].mate + 1;
     if (after >= s->count || s->token[after].kind == NF_CLOSE || nf_joint(s, after) ||
         nf_word(s, after, "Longrightarrow") || nf_word(s, after, "Longleftrightarrow") ||
