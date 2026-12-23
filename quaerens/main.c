@@ -475434,7 +475434,9 @@ static int prove_file(const char *path, Report *report, FILE *out, Document *doc
  *   P12      è il catalogo delle leggi, scritto nella stessa notazione della
  *            domanda: è un dato, non codice;
  *   P13      mettono insieme la risposta;
- *   P14      è l'ingresso --physics.
+ *   P14      è l'ingresso --physics;
+ *   P15-P19  partono dalle leggi in coordinate: dati iniziali, integrazione
+ *            numerica, vincoli impliciti, inclusioni e programmi ibridi.
  *
  * Le idee vengono da tre libri: le leggi da Halliday, Resnick e Walker,
  * Fundamentals of Physics; le classi, i connettori e le equazioni di
@@ -476278,7 +476280,7 @@ static struct {
     PhyPortClass **port;
     PhyClass **class;
     PhyClass system;
-    int initials, forced, goals, claims;
+    int initials, forced, goals, claims, declarations;
     PhyLaw *initial;               /* i dati iniziali, uguaglianze */
     PhyForced *force;
     const PhyNode **goal;          /* le espressioni chieste da \mathbf{find} */
@@ -477575,10 +477577,10 @@ static void phy_begin(void) {
     phy_evaluated = NULL;
 }
 
-/* Legge la voce source dopo le classi di catalogue, un elenco di testi chiuso
+/* Legge il modello di source, fino alla domanda, dopo le classi di catalogue, chiuso
  * da NULL. Ritorna 1 se è un sistema fisico ben scritto; altrimenti 0, con
  * l'errore in syntax_error o failure. */
-static int phy_read(const char *const *catalogue, const char *source) {
+static int phy_read_model(const char *const *catalogue, const char *source) {
     phy_begin();
     syntax_error = NULL;
     for (; *catalogue; catalogue++) {
@@ -477589,6 +477591,7 @@ static int phy_read(const char *const *catalogue, const char *source) {
     }
     phy_cursor = phy_last = source;
     phy_next();
+    phy.declarations = !phy_is_word(PHY_T_KEYWORD, "system");
     if (!phy_read_classes()) return 0;
     if (!phy_take_word(PHY_T_KEYWORD, "system")) return phy_expected("\\mathbf{class}, \\mathbf{port} or \\mathbf{system}");
     for (int read; (read = phy_read_system_section()) != -1;)
@@ -477599,7 +477602,7 @@ static int phy_read(const char *const *catalogue, const char *source) {
         PhyDim dim;
         if (phy.force[i].pieces && !phy_dimension_twice(&phy.system, phy.force[i].pieces, phy_body, 0, &dim)) return 0;
     }
-    return phy_read_goal();
+    return 1;
 }
 
 /* =============================================================================
@@ -482907,7 +482910,7 @@ static const char *phy_certificate(const char *source, const char *answer, const
     PhyText t = {0};
     size_t from[PHY_LETTERS], to[PHY_LETTERS];
     int roots = 0;
-    phy_put(&t, "certificate physical-system\nversion %d\n", phy_positives || phy_valid_written || phy_steady_written || phy.tolerance || phy_events.count ? 2 : 1);
+    phy_put(&t, "certificate physical-system\nversion %d\n", phy.claims ? 3 : phy_positives || phy_valid_written || phy_steady_written || phy.tolerance || phy_events.count ? 2 : 1);
     phy_put_bytes(&t, "source", source);
     phy_put_bytes(&t, "answer", answer);
     /* Le radici e i fatti di S5 nell'ordine in cui il motore li ha trovati: il
@@ -483801,7 +483804,7 @@ typedef struct {
 } PhyPhase;
 
 /* Le fasi della voce, count, per il documento (P13a), che le scrive dopo il
- * verdetto: phy_system() (P13) le azzera a ogni voce, phy_events_solve() le
+ * verdetto: phy_decide() (P14) le azzera a ogni voce, phy_events_solve() le
  * scrive solo quando ha risolto tutte le fasi. Stanno nell'arena fino alla
  * voce successiva. */
 static struct { const PhyPhase *phase; int count; } phy_phases;
@@ -485929,8 +485932,12 @@ static int phy_events_find(const char *source, const char **answer, const char *
 /* Che cosa la voce ha lasciato per il documento (P13a), fino alla voce
  * successiva: built dice se gli oggetti sono costruiti, solved[0] è il
  * modello di riferimento risolto, solved[1] quello più semplice, se è un
- * altro; NULL quando mancano. Li azzera phy_system(). */
-static struct { int built; PhySolution *solved[2]; } phy_found;
+ * altro; NULL quando mancano. Li azzera phy_decide() prima di leggere la voce. */
+static struct {
+    int built, flow, kind, equilibrium, reachable;
+    PhySolution *solved[2];
+    const char *proof;    /* P15: soli passi accettati, nell'arena della voce */
+} phy_found;
 
 /* Mette in *all le risposte del modello s, rilette, separate da virgole.
  * Ritorna 0 con il motivo in failure. */
@@ -485941,6 +485948,39 @@ static int phy_answer_values(const PhySolution *s, PhyText *all) {
         phy_put(all, "%s%s = %s", i ? ", " : "", phy_source(phy.goal[i]), text);
     }
     return !failure;
+}
+
+/* P13-2. Una congiunzione di affermazioni sul modello di riferimento.
+ * Si sostituiscono le soluzioni verificate nei due membri di ogni tesi.
+ * Per l'identità basta la cancellazione formale. Per un ordine si orienta
+ * la differenza e si applica V (P9h) sull'intera semiretta. La prova
+ * copre i tempi di esistenza del modello, non quelli di un'approssimazione.
+ *
+ * Il fallimento del limite inferiore non dà un controesempio: per smentire
+ * serve un segno incompatibile nell'istante 0, senza parametri liberi.
+ * Non si confonde il tempo fittizio di un esponenziale valutato in un
+ * istante (P9g) col tempo dell'evoluzione. */
+static const char *phy_claims_result(const PhySolution *s) {
+    int proved = 1, refuted = 0;
+    for (int i = 0; i < phy.claims && !failure; i++) {
+        const PhyAnswer *a = &s->answer[2*i], *b = a + 1;
+        if (a->instant || b->instant) return NULL;
+        PhyWave d = phy_w_add(a->value, b->value, phy_c_int(-1));
+        PhySign signs = phy_relation_sign(phy.claim[i].relation);
+        if (!d.count) {
+            if (!(signs & PHY_ZERO)) { proved = 0; refuted = 1; }
+            continue;
+        }
+        if (!phy_w_is_plain(d)) return NULL;
+        if (!phy.system.parameters && !(phy_c_sign(phy_w_start(d)) & signs)) refuted = 1;
+        int strict = !(signs & PHY_ZERO);
+        if ((signs & PHY_PLUS) && phy_valid_rule(d, 0, phy_c_int(0), strict)) continue;
+        if ((signs & PHY_MINUS) && phy_valid_rule(phy_w_scale(d, phy_c_int(-1)), 0, phy_c_int(0), strict)) continue;
+        proved = 0;
+    }
+    if (failure) return NULL;
+    if (refuted && !phy.system.parameters && !phy.system.requires && !phy.system.valids) return "false";
+    return proved ? "true" : NULL;
 }
 
 /* Risolve la voce già letta. Lascia in *answer e in *certificate i testi, da
@@ -485954,7 +485994,6 @@ static int phy_answer_values(const PhySolution *s, PhyText *all) {
  * riferimento si rileggono: le note le riportano. */
 static int phy_answer_find(const char *source, const char **answer, const char **certificate) {
     PhyText models = {0}, all = {0};
-    if (!phy.goals) return phy_error("\\mathbf{prove} is read but not decided yet");
     if (!phy_build_all()) return 0;
     phy_found.built = 1;
     if (!phy_list_aspects()) return 0;
@@ -485967,11 +486006,19 @@ static int phy_answer_find(const char *source, const char **answer, const char *
         phy_events.unsupported = 1;
         return phy_error("\\mathbf{within} on an item with events is not handled yet");
     }
+    if (phy_events.raws && phy.claims) return phy_error("claims across switching phases are not yet certified");
     if (phy_events.raws) return phy_events_find(source, answer, certificate);
     if (!phy_choose_reference() || (phy.tolerance && !phy_tolerance_question())) return 0;
     PhySolution *reference = phy_solve(NULL);
     if (!reference) return 0;
     phy_certify_model(&models, &reference->motion, "reference", NULL);
+    if (phy.claims) {
+        *answer = phy_claims_result(reference);
+        if (!*answer) return phy_error("the exact solutions do not settle every claim");
+        phy_found.solved[0] = reference;
+        *certificate = phy_certificate(source, *answer, models.text);
+        return !failure;
+    }
     if (!phy_answer_values(reference, &all)) return 0;
     PhySolution *simplest = phy.tolerance ? phy_tolerance_simplify(reference) : phy_simplify(reference);
     if (simplest != reference) phy_certify_model(&models, &simplest->motion, "simpler", NULL);
@@ -486000,23 +486047,1715 @@ static int phy_is_system(const char *source) {
     return 0;
 }
 
+/* =============================================================================
+ * P15. SISTEMI FISICI: LE LEGGI DIFFERENZIALI E I DATI DI CAUCHY
+ * ============================================================================
+ *
+ * Un sistema già espresso nelle sue coordinate usa le stesse leggi, le
+ * stesse dimensioni e gli stessi alberi del sistema a componenti. P4 ha
+ * letto le sezioni fino alla domanda. Qui si fissa la base ordinata delle
+ * coordinate e si riducono a razionali soltanto i dati costanti. Un metodo
+ * non può perdere una legge, un vincolo o l'incertezza di un dato iniziale.
+ * Il genere della domanda distingue una simulazione senza garanzia da una
+ * richiesta di inclusione, di tangente o di dimostrazione.
+ */
+
+/* Contratto di una domanda: determina quali sezioni sono ammesse. */
+typedef enum { PHY_SIMULATE, PHY_TANGENT, PHY_ENCLOSE, PHY_HYBRID } PhyFlowKind;
+
+/* Una voce del lettore, valida fino al riuso dell'arena. Le leggi puntano
+ * agli alberi di P4. Un dato puntuale è un intervallo con estremi uguali. */
+typedef struct {
+    const char *source;                 /* la voce originale, senza riscritture */
+    PhyFlowKind kind;                    /* cosa deve garantire la risposta */
+    int n, laws;                         /* da 1 a 32 coordinate, almeno una legge */
+    const PhyVariable *var;              /* n coordinate in ordine di dichiarazione */
+    const PhyLaw *law;                   /* le laws equazioni, anche implicite */
+    Frac lo[32], hi[32];                 /* scatola iniziale in unità SI coerenti */
+    Frac start, end, accuracy;           /* istanti in secondi, tolleranza pura */
+    int steps, equilibrium, reachable;   /* passi richiesti (0 automatico), due varianti logiche */
+    const PhyLaw *stop;                  /* evento nullo o uguaglianza di arresto */
+    int domains, guards, resets, cuts, goals; /* lunghezze delle liste che seguono */
+    const PhyLaw *domain, *guard, *reset, *cut, *goal; /* evoluzione, salto, annotazioni e tesi */
+} PhyFlow;
+
+/* Indice di una coordinata o della sua derivata, -1 per ogni altro nodo. */
+static int phy_flow_index(const PhyFlow *f, const PhyNode *x) {
+    if (x && x->kind == PHY_N_PATH && x->parts == 1)
+        for (int i = 0; i < f->n; i++) if (f->var[i].name == x->part[0]) return i;
+    return -1;
+}
+
+/* Riduce un dato costante in unità coerenti. La dimensione si controlla
+ * prima di chiamare questa funzione. Anche gli operandi di u^0 si leggono. */
+static int phy_flow_constant(const PhyNode *x, Frac *v, int depth) {
+    if (!x || failure || !qa_work(1) || depth > PHY_NESTING) return 0;
+    if (x->kind == PHY_N_NUMBER) { *v = x->value; return 1; }
+    Frac a, b;
+    if (!phy_flow_constant(x->a, &a, depth + 1)) return 0;
+    if (x->kind == PHY_N_NEG) *v = frac_neg(a);
+    else if (x->kind == PHY_N_POWER) {
+        if (x->order <= 0 && frac_is_zero(a)) return 0;
+        *v = frac_integer_power(a, frac_int(x->order));
+    } else {
+        if (!phy_flow_constant(x->b, &b, depth + 1)) return 0;
+        switch (x->kind) {
+        case PHY_N_ADD: *v = frac_add(a, b); break;
+        case PHY_N_SUB: *v = frac_add(a, frac_neg(b)); break;
+        case PHY_N_MUL: *v = frac_mul(a, b); break;
+        case PHY_N_DIV: if (frac_is_zero(b)) return 0; *v = frac_div(a, b); break;
+        default: return 0;
+        }
+    }
+    return !failure;
+}
+
+/* Ogni foglia deve avere un posto nella base di stato. I vincoli di
+ * dominio, i salti e le tesi non nominano le derivate. */
+static int phy_flow_tree(const PhyFlow *f, const PhyNode *x, int order, int depth) {
+    if (!x) return 1;
+    if (depth > PHY_NESTING || !qa_work(1)) return phy_error("physical flow expression too deep or too costly");
+    if (x->kind == PHY_N_AT) return phy_error("use bare coordinates in a flow condition and explicit multiplication before parentheses");
+    if (x->kind == PHY_N_PATH)
+        return (phy_flow_index(f, x) >= 0 && x->order <= order) || phy_error("unexpected coordinate or derivative order");
+    return phy_flow_tree(f, x->a, order, depth + 1) && phy_flow_tree(f, x->b, order, depth + 1);
+}
+
+/* Registra una coordinata iniziale una sola volta. Lo zero puro è comune
+ * alle dimensioni, come in P4. seen appartiene al chiamante. */
+static int phy_flow_initial(PhyFlow *f, int *seen, const PhyNode *x, const PhyNode *lo, const PhyNode *hi) {
+    int i = phy_flow_index(f, x);
+    if (i < 0 || x->order || seen[i]) return phy_error("expected one initial value per coordinate");
+    PhyLaw bound = {.left = x, .right = lo, .owner = phy_body};
+    if (!lo || !hi || !phy_homogeneous(&phy.system, &bound, 1)) return 0;
+    bound.right = hi;
+    if (!phy_homogeneous(&phy.system, &bound, 1)) return 0;
+    if (!phy_flow_constant(lo, &f->lo[i], 0) || !phy_flow_constant(hi, &f->hi[i], 0) ||
+        frac_cmp(f->lo[i], f->hi[i]) > 0) return phy_error("expected ordered rational initial bounds");
+    seen[i] = 1;
+    return !failure;
+}
+
+/* Legge le coordinate puntuali e l'eventuale scatola chiusa. Nessun
+ * metodo può completare con zeri le coordinate mancanti. */
+static int phy_flow_data(PhyFlow *f, int *box) {
+    int seen[32] = {0};
+    for (int k = 0; k < phy.initials; k++) {
+        const PhyLaw *a = &phy.initial[k];
+        if (!phy_flow_initial(f, seen, a->left, a->right, a->right)) return 0;
+    }
+    if ((*box = phy_take_word(PHY_T_KEYWORD, "box"))) {
+        do {
+            const PhyNode *x = phy_read_sum(0);
+            if (!x || !phy_take_word(PHY_T_COMMAND, "in") || !phy_need_char('[')) return phy_expected("a coordinate in a closed interval");
+            const PhyNode *a = phy_read_sum(0);
+            if (!a || !phy_need_char(',')) return 0;
+            const PhyNode *b = phy_read_sum(0);
+            if (!b || !phy_need_char(']') || !phy_flow_initial(f, seen, x, a, b)) return 0;
+        } while (phy_take_char(','));
+        if (!phy_need_char(';')) return 0;
+    }
+    for (int i = 0; i < f->n; i++)
+        if (!seen[i]) return phy_error(phy_say("missing initial value for %s", phy_name_text[f->var[i].name]));
+    return 1;
+}
+
+/* Legge una lista di confronti tra espressioni nelle coordinate e nel
+ * tempo. Una lista di assegnazioni richiede il segno di uguaglianza. */
+static int phy_flow_conditions(const PhyFlow *f, const PhyLaw **list, int *count, int equations) {
+    PhyLaw *laws = NULL;
+    /* Una coordinata seguita da parentesi in una domanda è una
+     * valutazione, mai un prodotto implicito che possa annullarsi. */
+    phy_evaluated = &phy.system;
+    int ok = phy_read_laws(&laws, count, phy_body, !equations);
+    phy_evaluated = NULL;
+    if (!ok) return 0;
+    for (int i = 0; i < *count; i++)
+        if (!phy_flow_tree(f, laws[i].left, 0, 0) || !phy_flow_tree(f, laws[i].right, 0, 0) ||
+            !phy_homogeneous(&phy.system, &laws[i], 1)) return 0;
+    *list = laws;
+    return 1;
+}
+
+/* Le annotazioni, nell'ordine del manuale, e la proprietà da decidere.
+ * Il dominio limita soltanto l'evoluzione continua. */
+static int phy_flow_program(PhyFlow *f) {
+    f->kind = PHY_HYBRID;
+    if (phy_take_word(PHY_T_KEYWORD, "domain") &&
+        (!phy_flow_conditions(f, &f->domain, &f->domains, 0) || !phy_need_char(';'))) return 0;
+    if (phy_take_word(PHY_T_KEYWORD, "guard") &&
+        (!phy_flow_conditions(f, &f->guard, &f->guards, 0) || !phy_need_char(';'))) return 0;
+    if (phy_take_word(PHY_T_KEYWORD, "reset") &&
+        (!phy_flow_conditions(f, &f->reset, &f->resets, 1) || !phy_need_char(';'))) return 0;
+    if (phy_take_word(PHY_T_KEYWORD, "cut") &&
+        (!phy_flow_conditions(f, &f->cut, &f->cuts, 0) || !phy_need_char(';'))) return 0;
+    f->reachable = phy_take_word(PHY_T_KEYWORD, "reachable");
+    if (!f->reachable && !phy_take_word(PHY_T_KEYWORD, "invariant"))
+        return phy_expected("a physical flow question");
+    return phy_flow_conditions(f, &f->goal, &f->goals, 0);
+}
+
+/* L'intervallo di tempo è finito. La precisione della simulazione è un
+ * parametro numerico nelle coordinate SI, mai una garanzia sull'errore. */
+static int phy_flow_span(PhyFlow *f) {
+    if (!phy_read_horizon() || !phy.until || !phy_flow_constant(phy.from, &f->start, 0) ||
+        !phy_flow_constant(phy.until, &f->end, 0) || frac_cmp(f->start, f->end) >= 0)
+        return phy_error("expected increasing finite rational times");
+    if (f->kind == PHY_SIMULATE) {
+        PhyDim d;
+        if (!phy_take_word(PHY_T_KEYWORD, "accuracy")) return phy_expected("a simulation accuracy");
+        const PhyNode *x = phy_read_sum(0);
+        if (!x || !phy_dimension(&phy.system, x, phy_body, 1, &d) || !phy_dim_pure(d) ||
+            !phy_flow_constant(x, &f->accuracy, 0) || frac_sign(f->accuracy) <= 0)
+            return phy_error("expected a positive dimensionless accuracy");
+        int stops = 0;
+        if (phy_take_word(PHY_T_KEYWORD, "until") &&
+            (!phy_flow_conditions(f, &f->stop, &stops, 1) || stops != 1)) return phy_expected("one event equation");
+    } else if (phy_take_word(PHY_T_KEYWORD, "steps")) {
+        Frac n = phy_token.value;
+        if (phy_token.kind != PHY_T_NUMBER || !frac_is_int(n) || frac_sign(n) <= 0 || frac_cmp(n, frac_int(4096)) > 0)
+            return phy_expected("a step count from 1 to 4096");
+        f->steps = (int)frac_num(n);
+        phy_next();
+    }
+    return 1;
+}
+
+/* Completa P4. Si rifiutano esplicitamente le parti che non sono state
+ * tradotte in equazioni: perderle ridurrebbe le ipotesi o cambierebbe la
+ * dinamica. Non si presume che la matrice delle derivate sia invertibile. */
+static int phy_flow_read(PhyFlow *f, const char *source) {
+    const PhyClass *c = &phy.system;
+    if (!c->variables || c->variables > 32 || !c->laws || c->parts || c->parameters || c->requires ||
+        c->valids || c->joins || c->sockets || phy.forced || phy.declarations)
+        return phy_error("a physical flow needs 1 to 32 coordinates and explicit law declarations without components");
+    *f = (PhyFlow){.source = source, .n = c->variables, .var = c->variable, .laws = c->laws, .law = c->law,
+                   .start = frac_int(0), .end = frac_int(0), .accuracy = frac_int(0)};
+    for (int k = 0; k < f->laws; k++)
+        if (!phy_flow_tree(f, f->law[k].left, 1, 0) || !phy_flow_tree(f, f->law[k].right, 1, 0)) return 0;
+    int box;
+    if (!phy_flow_data(f, &box)) return 0;
+    if (phy_take_word(PHY_T_KEYWORD, "enclose")) {
+        f->kind = PHY_ENCLOSE;
+        if (!phy_flow_span(f)) return 0;
+    } else if (phy_take_word(PHY_T_KEYWORD, "equilibrium")) {
+        f->kind = PHY_ENCLOSE;
+        f->equilibrium = 1;
+    } else if (box) return phy_error("an initial box requires an interval question");
+    else if (phy_take_word(PHY_T_KEYWORD, "simulate")) {
+        f->kind = PHY_SIMULATE;
+        if (!phy_flow_span(f)) return 0;
+    } else if (phy_take_word(PHY_T_KEYWORD, "tangent")) {
+        f->kind = PHY_TANGENT;
+        const PhyNode *t = phy_read_sum(0);
+        if (!t || t->kind != PHY_N_TIME || !phy_need_char('=')) return phy_expected("the initial time t");
+        const PhyNode *a = phy_read_sum(0);
+        if (!phy_read_bound(a) || !phy_flow_constant(a, &f->start, 0)) return phy_expected("a rational time");
+    } else if (!phy_flow_program(f)) return 0;
+    return !failure && !syntax_error && (phy_token.kind == PHY_T_END || phy_expected("the end of the question"));
+}
+
+/* Il certificato conserva il testo originale, compresi gli spazi, e il
+ * risultato esatto. La famiglia della regola viene dalla domanda riletta,
+ * mai da una scelta libera di chi consegna il certificato. */
+static Verdict phy_flow_checked(const PhyFlow *f, Outcome outcome, const char *method, const char *answer, const char *proof) {
+    if (failure || qa_stopped || !answer || !*answer || !proof || f->kind == PHY_SIMULATE ||
+        (f->kind == PHY_HYBRID ? !((outcome == PROVED && !strcmp(answer, "true")) ||
+                                   (outcome == REFUTED && !strcmp(answer, "false"))) : outcome != SOLVED))
+        return (Verdict){.outcome = NOT_PROVED, .reason = "missing or inconsistent physical flow result"};
+    certificate_length = 0;
+    certificate_broken = 0;
+    cert_add("certificate physical-flow\nversion 1\n");
+    series_certificate_text("source", f->source);
+    series_certificate_text("answer", answer);
+    cert_add("%send\n", proof);
+    const char *at = certificate_text, *why = NULL;
+    CkExpected expected = {f->source, answer};
+    if (certificate_broken || failure || ck_check_request(&at, &why, checker_steps(), &expected) != CK_ACCEPTED || *at)
+        return (Verdict){.outcome = NOT_PROVED, .reason = why && *why ? why : "physical flow certificate unavailable"};
+    phy_found.proof = proof;
+    return (Verdict){.outcome = outcome, .method = method,
+                     .detail = outcome == SOLVED ? answer : outcome == REFUTED ? "on an exact hybrid execution" : NULL,
+                     .certificate = certificate_text};
+}
+
+/* =============================================================================
+ * P16. SISTEMI FISICI: SIMULAZIONE ADATTIVA DI UN FLUSSO REGOLARE
+ * ============================================================================
+ *
+ * P9 chiede forme chiuse. Qui il richiedente sceglie una simulazione:
+ *   P16a  risolve M(t,y) y' = b(t,y) nei punti necessari;
+ *   P16b  avanza di un passo con la coppia di Dormand e Prince;
+ *   P16c  riconosce e restringe un attraversamento della superficie di arresto;
+ *   P16d  regola il passo e riferisce la stima.
+ *
+ * Tutta la traiettoria è numerica, anche se le singole operazioni usano
+ * razionali. Non si dimostrano esistenza, unicità, regolarità o precisione
+ * globale e non si scrive alcun certificato. Un risultato rimane NOT_PROVED.
+ *
+ * Fonte: Hairer, Nørsett e Wanner, Solving Ordinary Differential Equations I,
+ * seconda parte, §§ II.1–5. Le modifiche sono descritte nei paragrafi.
+ */
+
+/* P16a. Su uno stato dato ciascun membro di una legge è affine nelle
+ * derivate. La costante v ha l'unità del membro, c[i] quella del membro
+ * divisa per quella di y_i'. Solo se dotted vale 1 si leggono le prime n
+ * celle di c. Il segnale dipende dalla presenza della derivata nell'albero,
+ * anche se il coefficiente in questo punto è nullo. */
+enum { PHY_RK_SIZE = sizeof ((PhyFlow *)0)->lo / sizeof(Frac) };
+typedef struct {
+    Frac v, c[PHY_RK_SIZE];
+    int dotted;
+} PhyRkForm;
+
+/* Valuta una funzione elementare mediante gli intervalli del capitolo 61.
+ * Rifiuta un dominio dubbio. Del risultato prende il centro, arrotondato
+ * come nel simulatore aritmetico di Quaerens CS: solo una stima. */
+static int phy_rk_function(PhyNodeKind kind, Frac argument, Frac *value) {
+    enum { BITS = 96 };
+    Mb x, y;
+    LaWork work = la_work();
+    if (kind != PHY_N_PI && !ln_mb_fraction(&work, argument, BITS, &x)) return 0;
+    int ok;
+    switch (kind) {
+    case PHY_N_PI:   ok = mf_pi(&y, BITS); break;
+    case PHY_N_SQRT: ok = mb_sqrt(&y, &x, BITS); break;
+    case PHY_N_SIN: case PHY_N_COS: ok = mb_sincos(&y, &x, kind == PHY_N_COS, BITS); break;
+    case PHY_N_TAN:  ok = mb_tan(&y, &x, BITS); break;
+    case PHY_N_LN:   ok = mb_ln(&y, &x, BITS); break;
+    case PHY_N_EXP:  ok = mb_exp(&y, &x, BITS); break;
+    default: return 0;
+    }
+    Frac lo, hi;
+    return ok == 1 && dg_valid(&y) && ln_fraction_mf(&work, &y.lo, &lo) &&
+           ln_fraction_mf(&work, &y.hi, &hi) && cs_fp_round(frac_mul(frac_make(1, 2), frac_add(lo, hi)), value);
+}
+
+/* Calcola il membro x nello stato y all'istante t. Nessun prodotto di due
+ * forme con derivate, neppure se una vale zero nello stato campionato. */
+static int phy_rk_term(const PhyFlow *f, const PhyNode *x, Frac t, const Frac *y, int depth, PhyRkForm *out) {
+    if (!x || failure || depth > PHY_NESTING || !qa_work(1)) return 0;
+    out->dotted = 0;
+    if (x->kind == PHY_N_NUMBER) { out->v = x->value; return 1; }
+    if (x->kind == PHY_N_TIME) { out->v = t; return 1; }
+    if (x->kind == PHY_N_PI) return phy_rk_function(x->kind, frac_int(0), &out->v);
+    if (x->kind == PHY_N_PATH) {
+        int i = phy_flow_index(f, x);
+        if (i < 0 || x->order > 1) return 0;
+        out->v = x->order ? frac_int(0) : y[i];
+        out->dotted = x->order;
+        if (out->dotted)
+            for (int j = 0; j < f->n; j++) out->c[j] = frac_int(j == i);
+        return 1;
+    }
+    PhyRkForm a, b;
+    if (!phy_rk_term(f, x->a, t, y, depth + 1, &a)) return 0;
+    if ((x->kind == PHY_N_ADD || x->kind == PHY_N_SUB || x->kind == PHY_N_MUL || x->kind == PHY_N_DIV) &&
+        !phy_rk_term(f, x->b, t, y, depth + 1, &b)) return 0;
+
+    /* L'operazione non lineare si può fare solo sulla parte priva di
+     * derivate. Lo zero elevato a zero o a esponente negativo non esiste. */
+    if (x->kind == PHY_N_POWER) {
+        if (a.dotted || (x->order <= 0 && frac_is_zero(a.v))) return 0;
+        out->v = frac_integer_power(a.v, frac_int(x->order));
+        return !failure;
+    }
+    if (x->kind == PHY_N_ADD || x->kind == PHY_N_SUB) {
+        int plus = x->kind == PHY_N_ADD;
+        out->v = frac_add(a.v, plus ? b.v : frac_neg(b.v));
+        out->dotted = a.dotted || b.dotted;
+        if (out->dotted) for (int j = 0; j < f->n; j++) {
+            Frac right = b.dotted ? b.c[j] : frac_int(0);
+            out->c[j] = frac_add(a.dotted ? a.c[j] : frac_int(0), plus ? right : frac_neg(right));
+        }
+        return !failure;
+    }
+
+    /* Per un prodotto o un quoziente resta una sola forma da scalare. */
+    const PhyRkForm *p = &a;
+    Frac scale;
+    switch (x->kind) {
+    case PHY_N_NEG: scale = frac_int(-1); break;
+    case PHY_N_MUL:
+        if (a.dotted && b.dotted) return 0;
+        if (b.dotted) p = &b;
+        scale = b.dotted ? a.v : b.v;
+        break;
+    case PHY_N_DIV:
+        if (b.dotted || frac_is_zero(b.v)) return 0;
+        scale = frac_div(frac_int(1), b.v);
+        break;
+    default: return !a.dotted && phy_rk_function(x->kind, a.v, &out->v);
+    }
+    out->v = frac_mul(p->v, scale);
+    out->dotted = p->dotted;
+    if (p->dotted) for (int j = 0; j < f->n; j++) out->c[j] = frac_mul(p->c[j], scale);
+    return !failure;
+}
+
+/* Ricostruisce matrice di massa e termine noto per ogni stadio. Risolve
+ * con l'eliminazione razionale di Quaerens Math e poi arrotonda le pendenze
+ * per limitare la crescita dei denominatori. Il segno del determinante
+ * di una matrice continua non singolare è costante lungo una traiettoria
+ * continua. Si conserva in orientation il primo segno osservato (0 se
+ * ancora ignoto). Una discordanza ai campioni sospende la simulazione:
+ * non basta per dedurre che la matrice vera sia singolare. */
+static const char *phy_rk_field(const PhyFlow *f, Frac t, const Frac *y, Frac *slope, int *orientation) {
+    Frac matrix[PHY_RK_SIZE * (PHY_RK_SIZE + 1)], det;
+    int n = f->n;
+    for (int i = 0; i < n; i++) {
+        PhyRkForm l, r;
+        if (!phy_rk_term(f, f->law[i].left, t, y, 0, &l) ||
+            !phy_rk_term(f, f->law[i].right, t, y, 0, &r))
+            return "a sampled law is undefined, too deep or nonlinear in the derivatives";
+        Frac *row = matrix + i * (n + 1);
+        for (int j = 0; j < n; j++)
+            row[j] = frac_add(l.dotted ? l.c[j] : frac_int(0), r.dotted ? frac_neg(r.c[j]) : frac_int(0));
+        row[n] = frac_add(r.v, frac_neg(l.v));
+    }
+    if (!qa_work((unsigned long long)n * n * n)) return "the mass matrix exceeds the work budget";
+    if (wn_eliminate(matrix, n, n + 1, n, &det) != n) return "a sampled mass matrix is singular";
+    if (*orientation && frac_sign(det) != *orientation) return "the sampled mass determinant changes sign";
+    *orientation = frac_sign(det);
+    for (int i = 0; i < n; i++)
+        if (!cs_fp_round(matrix[i * (n + 1) + n], &slope[i])) return "a slope is outside the numerical range";
+    return NULL;
+}
+
+/* P16b. Un tentativo a partire da (t,y) con la prima pendenza già nota.
+ * Il settimo stadio dà sia il valore di ordine cinque (next) sia la prima
+ * pendenza del passo successivo (last). Error è il massimo delle differenze
+ * relative miste tra gli ordini quattro e cinque, adimensionale. */
+typedef struct {
+    Frac next[PHY_RK_SIZE], last[PHY_RK_SIZE], error;
+} PhyRkStep;
+
+/* Coefficienti della tabella II.4.6 (p. 171). Le prime sei righe formano
+ * gli stadi 2–7, l'ultima ha i pesi dell'ordine quattro. Le ascisse sono
+ * le somme di riga. Di ogni riga i si leggono le sole posizioni 0…i.
+ *
+ * Per l'ordine cinque la convergenza O(h_max^5) del metodo in aritmetica
+ * esatta segue dal teorema II.3.6 (p. 163) se l'errore locale è O(h^6) e
+ * l'incremento è lipschitziano nell'intorno della soluzione. La differenza
+ * con l'ordine quattro stima invece un termine locale di ordine h^5, che
+ * può anche annullarsi: non verifica queste ipotesi e non controlla il
+ * trasporto degli errori, né l'arrotondamento. */
+static const Frac phy_rk_weights[7][7] = {
+    {{1,5}},
+    {{3,40}, {9,40}},
+    {{44,45}, {-56,15}, {32,9}},
+    {{19372,6561}, {-25360,2187}, {64448,6561}, {-212,729}},
+    {{9017,3168}, {-355,33}, {46732,5247}, {49,176}, {-5103,18656}},
+    {{35,384}, {0,1}, {500,1113}, {125,192}, {-2187,6784}, {11,84}},
+    {{5179,57600}, {0,1}, {7571,16695}, {393,640}, {-92097,339200}, {187,2100}, {1,40}}
+};
+
+/* Avanza i sette stadi rispettando la dipendenza triangolare. */
+static const char *phy_rk_step(const PhyFlow *f, Frac t, const Frac *y, const Frac *first, Frac h,
+                               int orientation, PhyRkStep *step) {
+    Frac k[7][PHY_RK_SIZE];
+    memcpy(k[0], first, sizeof *first * (size_t)f->n);
+    step->error = frac_int(0);
+    for (int row = 0; row < 7; row++) {
+        Frac stage[PHY_RK_SIZE], dt = frac_int(0), weight[7];
+        for (int j = 0; j <= row; j++) {
+            weight[j] = frac_mul(h, phy_rk_weights[row][j]);
+            dt = frac_add(dt, weight[j]);
+        }
+        for (int i = 0; i < f->n; i++) {
+            Frac value = y[i];
+            for (int j = 0; j <= row; j++)
+                value = frac_add(value, frac_mul(weight[j], k[j][i]));
+            if (row < 6) {
+                if (!cs_fp_round(value, &stage[i])) return "a stage is outside the numerical range";
+            } else {
+                /* Scala mista di II.4 (p. 167), nelle coordinate SI. */
+                Frac scale = ln_absolute(y[i]), final = ln_absolute(step->next[i]);
+                if (frac_cmp(scale, final) < 0) scale = final;
+                if (frac_cmp(scale, frac_int(1)) < 0) scale = frac_int(1);
+                Frac err = frac_div(ln_absolute(frac_add(step->next[i], frac_neg(value))), scale);
+                if (frac_cmp(err, step->error) > 0) step->error = err;
+            }
+        }
+        if (row < 6) {
+            const char *why = phy_rk_field(f, frac_add(t, dt), stage, k[row + 1], &orientation);
+            if (why) return why;
+            if (row == 5) {
+                memcpy(step->next, stage, (size_t)f->n * sizeof *stage);
+                memcpy(step->last, k[6], (size_t)f->n * sizeof *stage);
+            }
+        }
+        if (failure || !qa_work(1)) return "the simulation exceeded its arithmetic or work budget";
+    }
+    return NULL;
+}
+
+/* P16c. Residuo campionato della superficie g(t,y) = sinistra - destra.
+ * La condizione di arresto non deve dipendere dalle derivate. */
+static int phy_rk_guard(const PhyFlow *f, Frac t, const Frac *y, Frac *residual) {
+    PhyRkForm l, r;
+    if (f->stop->relation != PHY_EQ || !phy_rk_term(f, f->stop->left, t, y, 0, &l) ||
+        !phy_rk_term(f, f->stop->right, t, y, 0, &r) || l.dotted || r.dotted) return 0;
+    *residual = frac_add(l.v, frac_neg(r.v));
+    return !failure;
+}
+
+/* II.5, algoritmo 5.4 (p. 180). Dopo un cambio di segno fra gli estremi
+ * usiamo bisezione invece di Newton: non serve la derivata della guardia.
+ * Il passo di prova riparte sempre da (t,y). L'estremo destro resta quello
+ * di segno opposto o nullo. Si può perdere un contatto tangente o un numero
+ * pari di attraversamenti: mai affermare che l'evento sia il primo. */
+static const char *phy_rk_locate(const PhyFlow *f, Frac t, const Frac *y, const Frac *first,
+                                 int orientation, Frac before, Frac after, Frac *h, PhyRkStep *step) {
+    Frac low = frac_int(0), scale = ln_absolute(before);
+    if (frac_cmp(scale, ln_absolute(after)) < 0) scale = ln_absolute(after);
+    for (int i = 0; i < 48; i++) {
+        PhyRkStep middle = {0};
+        Frac dt = frac_mul(frac_make(1, 2), frac_add(low, *h));
+        const char *why = phy_rk_step(f, t, y, first, dt, orientation, &middle);
+        if (why) return why;
+        if (frac_cmp(middle.error, f->accuracy) > 0) return "a step in event location misses the requested accuracy";
+        Frac residual;
+        if (!phy_rk_guard(f, frac_add(t, dt), middle.next, &residual)) return "the sampled event function is undefined";
+        if (frac_sign(residual) == frac_sign(before)) low = dt;
+        else {
+            *h = dt;
+            *step = middle;
+            after = residual;
+            if (frac_is_zero(after)) break;
+        }
+    }
+    /* Un polo cambia segno senza essere uno zero. Dopo 48 bisezioni
+     * per un attraversamento semplice e regolare il residuo dovrebbe
+     * calare come la larghezza. Si richiede almeno un terzo dei 48 bit
+     * di diminuzione, come precauzione numerica senza valore di prova. */
+    if (frac_cmp(frac_mul(ln_absolute(after), frac_int(1 << 16)), scale) > 0)
+        return "event sign change without a small residual, possible discontinuity";
+    return NULL;
+}
+
+/* P16d. Scrive la stima con quindici cifre significative al più, arrotondate
+ * con i razionali di 321c. Le cifre stampate non sono cifre garantite. */
+static const char *phy_rk_decimal(Frac x) {
+    DgDecimal d;
+    if (!dg_endpoint(x, 15, &d)) {
+        fail("a simulation value is outside the decimal output range");
+        return "";
+    }
+    if (!d.coefficient) return "0";
+    char s[32];
+    int n = snprintf(s, sizeof s, "%lld", llabs(d.coefficient)), point = n + d.exponent;
+    const char *sign = d.coefficient < 0 ? "-" : "";
+    while (n > 1 && s[n-1] == '0') s[--n] = 0;
+    if (point < -4 || point > 15) return phy_say("%s%c%s%se%d", sign, *s, n > 1 ? "." : "", s+1, point-1);
+    if (point <= 0) return phy_say("%s0.%.*s%s", sign, -point, "0000", s);
+    if (point >= n) return phy_say("%s%s%.*s", sign, s, point - n, "000000000000000");
+    return phy_say("%s%.*s.%s", sign, point, s, s + point);
+}
+
+/* Regolatore quantizzato della formula II.4 (4.7'): l'errore stimato varia
+ * come h^5. Si dimezza se supera la soglia e si raddoppia se il margine è
+ * almeno 2 * 2^5. Dopo un rifiuto si evita il raddoppio immediato. Ogni
+ * rifiuto conserva lo stato e la prima pendenza. Con una guardia si limita
+ * anche il passo massimo per campionare il segno più spesso. */
+static const char *phy_rk_run(const PhyFlow *f) {
+    if (f->n < 1 || f->n > PHY_RK_SIZE || f->laws != f->n) return "simulation needs one equation per state";
+    if (frac_sign(f->accuracy) <= 0 || frac_cmp(f->start, f->end) > 0) return "invalid simulation settings";
+    if (frac_cmp(f->accuracy, frac_make(1, 1000000000000000LL)) < 0)
+        return "the requested accuracy is below the simulation precision";
+    Frac y[PHY_RK_SIZE], first[PHY_RK_SIZE], t = f->start;
+    for (int i = 0; i < f->n; i++) {
+        if (f->law[i].relation != PHY_EQ || !frac_same(f->lo[i], f->hi[i]))
+            return "simulation needs equations and point initial values";
+        y[i] = f->lo[i];
+    }
+    int orientation = 0;
+    const char *why = phy_rk_field(f, t, y, first, &orientation);
+    if (why) return why;
+    Frac residual = frac_int(1);
+    int accepted = 0, rejected = 0, retry = 0;
+    if (f->stop && !phy_rk_guard(f, t, y, &residual)) return "simulation needs a defined state and time equality as its event";
+    Frac span = frac_add(f->end, frac_neg(t)), peak = frac_int(0);
+    Frac cap = frac_div(span, frac_int(f->stop ? 16 : 1));
+    Frac h = f->stop ? cap : frac_div(cap, frac_int(4));
+
+    /* Tentativi e profondità dei dimezzamenti hanno limiti distinti:
+     * il secondo ferma il calcolo anche davanti ad una singolarità. */
+    while (!frac_is_zero(residual) && frac_cmp(t, f->end) < 0) {
+        if (accepted + rejected >= 20000 || !qa_work(1))
+            return "simulation step budget exhausted" RESOURCE_LIMIT(RESOURCE_WORK);
+        if (frac_cmp(frac_mul(h, frac_int(1LL << 52)), span) < 0)
+            return "simulation step too small relative to the time horizon";
+        Frac left = frac_add(f->end, frac_neg(t));
+        if (frac_cmp(h, left) > 0) h = left;
+        PhyRkStep step;
+        why = phy_rk_step(f, t, y, first, h, orientation, &step);
+        if (why) return why;
+        if (frac_cmp(step.error, f->accuracy) > 0) {
+            h = frac_mul(h, frac_make(1, 2));
+            retry = 1;
+            rejected++;
+            continue;
+        }
+        if (f->stop) {
+            Frac after;
+            if (!phy_rk_guard(f, frac_add(t, h), step.next, &after)) return "the sampled event function is undefined";
+            if (frac_sign(after) * frac_sign(residual) < 0) {
+                why = phy_rk_locate(f, t, y, first, orientation, residual, after, &h, &step);
+                if (why) return why;
+                residual = frac_int(0);
+            } else residual = after;
+        }
+
+        /* L'ultimo stadio ha la stessa ascissa e lo stesso stato del primo
+         * del passo successivo (II.4, p. 171). */
+        t = frac_add(t, h);
+        memcpy(y, step.next, sizeof *y * (size_t)f->n);
+        memcpy(first, step.last, sizeof *first * (size_t)f->n);
+        accepted++;
+        if (frac_cmp(step.error, peak) > 0) peak = step.error;
+        if (!retry && frac_cmp(frac_mul(step.error, frac_int(64)), f->accuracy) <= 0) {
+            h = frac_mul(h, frac_int(2));
+            if (frac_cmp(h, cap) > 0) h = cap;
+        }
+        retry = 0;
+        if (failure) return failure;
+    }
+
+    /* Lo stato di verifica è parte del messaggio, compreso per t = t_0. */
+    PhyText report = {0};
+    phy_put(&report, "uncertified Dormand-Prince 5(4) estimate at t = %s s", phy_rk_decimal(t));
+    if (f->stop) phy_put(&report, frac_is_zero(residual) ? " (event detected)" : " (no event detected)");
+    for (int i = 0; i < f->n; i++) {
+        const char *unit = phy_unit_text(f->var[i].dim);
+        if (!unit || failure) return "could not display the units of the flow";
+        phy_put(&report, ", %s = %s%s%s", phy_name_text[f->var[i].name], phy_rk_decimal(y[i]), *unit ? " " : "", unit);
+    }
+    phy_put(&report, ", %d accepted steps, %d rejected, maximum scaled local estimate %s, no global bound",
+            accepted, rejected, phy_rk_decimal(peak));
+    return report.text ? report.text : "could not display the simulation";
+}
+
+/* La via numerica non produce mai un certificato né un verdetto di verità. */
+static Verdict phy_flow_rk(const PhyFlow *f) {
+    const char *reason = phy_rk_run(f);
+    return (Verdict){.outcome = NOT_PROVED, .reason = failure ? failure :
+            qa_stopped ? "physics work budget exhausted" : reason};
+}
+
+/* =============================================================================
+ * P17. EQUAZIONI DIFFERENZIALI-ALGEBRICHE: CONSISTENZA LOCALE E TANGENTE
+ * ============================================================================
+ *
+ * P17a. Leggi razionali e punto iniziale nel medesimo anello (91).
+ * P17b. Eliminazione dei tassi e derivazione dei vincoli nascosti.
+ * P17c. Certificato dei perni, delle derivate e della risposta locale (871).
+ *
+ * Kunkel e Mehrmann, seconda edizione, §§4.2 e 6.2: un vincolo di posizione
+ * può imporre vincoli sulle velocità, e questi sulle accelerazioni. La nostra
+ * riduzione è simbolica e locale. Per ogni vincolo g = 0 verifichiamo prima
+ * g(t0,x0) = 0, poi lo sostituiamo con Dg = 0. Solo insieme al controllo
+ * iniziale questa operazione conserva le curve C¹. Con le derivate come
+ * incognite dell'eliminazione si possono scoprire nuovi vincoli anche
+ * quando nessuna legge di partenza era priva di derivate.
+ *
+ * Non si dichiara l'indice del problema: il numero delle derivazioni dipende
+ * dai perni scelti. Non si prolunga la soluzione oltre l'intorno regolare.
+ */
+
+/* P17a. Nell'anello le prime n lettere sono gli stati, le n successive i
+ * tassi, la successiva è t. La dimensione ammessa lascia posto a tutte e tre
+ * le parti anche nell'anello del verificatore (32 lettere). Ogni legge può
+ * subire al più 64 derivazioni: il limite ferma anche catene ridondanti. */
+enum { PHY_DAE_VARS = 15, PHY_DAE_DEPTH = 64 };
+
+/* Massimo grado totale nei soli tassi. Si guarda il polinomio, non la sua
+ * valutazione in un punto dove un coefficiente potrebbe annullarsi. */
+static int phy_dae_degree(QpPoly p, int n) {
+    int degree = 0;
+    for (int i = 0; i < p.count; i++) {
+        int d = 0;
+        for (int j = n; j < 2*n; j++) d += p.t[i].e[j];
+        if (d > degree) degree = d;
+    }
+    return degree;
+}
+
+/* Valore razionale del nodo, con le unità già ridotte da P4. Ogni divisore
+ * deve essere indipendente dai tassi e non nullo nel punto di partenza.
+ * Anche un quoziente cancellato da una somma o elevato a zero deve esistere.
+ * L'ordine della verifica assicura la regolarità in un intorno del punto. */
+static int phy_dae_expression(const PhyFlow *f, const PhyNode *x, const Frac *at, int depth, MwFraction *out) {
+    if (!x || depth > PHY_NESTING || failure || qp_exhausted || !qa_work(1)) return 0;
+    int i, k = x->order;
+    MwFraction a, b;
+    out->den = qp_constant(frac_int(1));
+    switch (x->kind) {
+    case PHY_N_NUMBER: out->num = qp_constant(x->value); break;
+    case PHY_N_TIME: out->num = qp_variable(2*f->n); break;
+    case PHY_N_PATH:
+        i = phy_flow_index(f, x);
+        if (i < 0 || k < 0 || k > 1) return 0;
+        out->num = qp_variable(i + f->n*k);
+        break;
+    case PHY_N_NEG:
+        if (!phy_dae_expression(f, x->a, at, depth+1, &a)) return 0;
+        *out = (MwFraction){qp_scale(a.num, frac_int(-1)), a.den};
+        break;
+    case PHY_N_POWER:
+        if (!phy_dae_expression(f, x->a, at, depth+1, &a)) return 0;
+        if (k <= 0) {
+            if (phy_dae_degree(a.num, f->n) || frac_is_zero(qp_eval(a.num, at))) return 0;
+            a = (MwFraction){a.den, a.num};
+            k = -k;
+        }
+        *out = (MwFraction){qp_pow(a.num, k), qp_pow(a.den, k)};
+        break;
+    case PHY_N_ADD: case PHY_N_SUB: case PHY_N_MUL: case PHY_N_DIV:
+        if (!phy_dae_expression(f, x->a, at, depth+1, &a) || !phy_dae_expression(f, x->b, at, depth+1, &b)) return 0;
+        if (x->kind == PHY_N_DIV) {
+            if (phy_dae_degree(b.num, f->n) || frac_is_zero(qp_eval(b.num, at))) return 0;
+            b = (MwFraction){b.den, b.num};
+        }
+        *out = x->kind == PHY_N_ADD || x->kind == PHY_N_SUB ? mw_fraction_add(a, b, x->kind == PHY_N_ADD ? 1 : -1)
+                                                            : (MwFraction){qp_mul(a.num, b.num), qp_mul(a.den, b.den)};
+        break;
+    default: return 0;
+    }
+    return !failure && !qp_exhausted;
+}
+
+/* P17b. Derivata di g(t,x) lungo una curva: g_t + somma g_{x_j} x'_j.
+ * Si cambia direttamente un fattore del monomio, senza valutare il punto:
+ * servirà ancora il polinomio intero per il prossimo vincolo. */
+static QpPoly phy_dae_derivative(QpPoly g, int n) {
+    long long room = (long long)(n+1) * g.count;
+    if (!qp_spend(room) || !qa_work(room)) return qp_zero();
+    QpTerm *t = qp_alloc(room);
+    int used = 0;
+    for (int i = 0; t && i < g.count && !failure; i++) for (int j = 0; j <= n; j++) {
+        int v = j == n ? 2*n : j;
+        if (!g.t[i].e[v]) continue;
+        QpTerm term = g.t[i];
+        term.c = frac_mul(term.c, frac_int(term.e[v]));
+        term.e[v]--;
+        if (j != n) term.e[n+j]++;
+        t[used++] = term;
+    }
+    return qp_from_terms(t, used);
+}
+
+/* Una riga perno resta fissa. row è il residuo polinomiale di una legge
+ * nell'arena, rate l'indice del suo tasso nell'anello, lead il coefficiente
+ * e value il suo valore non nullo nel punto di partenza. */
+typedef struct {
+    QpPoly row, lead;
+    int rate;
+    Frac value;
+} PhyDaePivot;
+
+/* Togliere il tasso v da r con il perno p. Se r = a v + b e p = c v + d,
+ * r diventa c r - a p. Il fattore c non si annulla vicino al punto: si può
+ * tornare indietro senza cancellare o introdurre soluzioni locali. */
+static QpPoly phy_dae_remove(QpPoly r, const PhyDaePivot *p) {
+    if (!qp_uses(r, p->rate)) return r;
+    QpPoly a = qp_coefficient(r, p->rate, 1);
+    return qp_sub(qp_mul(p->lead, r), qp_mul(a, p->row));
+}
+
+/* Se tutti i residui sono identità, i perni danno un campo regolare,
+ * determinato una volta scelte le derivate libere. Nel caso unico si
+ * risale il triangolo dal basso, con i tassi ancora da ricavare posti a 0. */
+static const char *phy_dae_answer(int n, int rank, const PhyDaePivot *pivot, Frac *at) {
+    if (rank < n) return phy_say("locally consistent, free rates = %d", n-rank);
+    for (int j = rank-1; j >= 0 && !failure; j--) {
+        const PhyDaePivot *p = &pivot[j];
+        at[p->rate] = frac_div(frac_neg(qp_eval(p->row, at)), p->value);
+    }
+    PhyText answer = {0};
+    phy_put(&answer, "locally consistent, initial rates in SI = (");
+    for (int j = n; j < 2*n && !failure; j++) {
+        char top[FRAC_DIGITS], bottom[FRAC_DIGITS];
+        phy_put(&answer, "%s%s", j == n ? "" : ", ", frac_decimal(at[j], FRAC_TOP, top, 1));
+        if (!frac_is_int(at[j])) phy_put(&answer, "/%s", frac_decimal(at[j], FRAC_BOTTOM, bottom, 1));
+    }
+    phy_put(&answer, ")");
+    return answer.text;
+}
+
+/* Le derivate successive di una stessa legge possono chiudersi su una
+ * combinazione dei vincoli precedenti invece di produrre un nuovo perno.
+ * La testa è il vincolo più recente. Ciascun elemento è già stato valutato
+ * nel punto di partenza e non contiene più tassi. */
+typedef struct PhyDaeChain {
+    QpPoly g;
+    struct PhyDaeChain *previous;
+} PhyDaeChain;
+
+/* Divisione multivariata di 91e con più divisori, nell'ordine della catena.
+ * Si scrive il quoziente termine per termine. L'ordine aiuta a trovare
+ * l'identità, ma 871 verifica solo la somma dei prodotti. Se resta un
+ * termine irriducibile, la catena continua con la derivata intera. */
+static int phy_dae_cycle(const PhyDaeChain *head, QpPoly d, int n, int row, PhyText *proof) {
+    if (!head->previous || !d.count || phy_dae_degree(d, n)) return 0;
+    PhyText terms = {0};
+    for (int step = 0; d.count && !failure && !qp_exhausted && qa_work(1); step++) {
+        if (step >= 1024) return 0;
+        const PhyDaeChain *p = head;
+        int offset = 0;
+        while (p && !qp_mono_divides(p->g.t[0].e, d.t[0].e)) {
+            p = p->previous;
+            offset++;
+        }
+        if (!p) return 0;
+        unsigned char e[QP_VARS];
+        for (int v = 0; v < QP_VARS; v++) e[v] = (unsigned char)(d.t[0].e[v] - p->g.t[0].e[v]);
+        Frac c = frac_div(d.t[0].c, p->g.t[0].c);
+        char top[FRAC_DIGITS], bottom[FRAC_DIGITS];
+        phy_put(&terms, "multiple %d %s/%s", offset, frac_decimal(c, FRAC_TOP, top, 1),
+                frac_decimal(c, FRAC_BOTTOM, bottom, 1));
+        for (int v = 0; v < n; v++) phy_put(&terms, " %d", (int)e[v]);
+        phy_put(&terms, " %d\n", (int)e[2*n]);
+        d = qp_sub(d, qp_mul_term(p->g, c, e));
+    }
+    if (failure || qp_exhausted || qa_stopped || d.count || !terms.text) return 0;
+    phy_put(proof, "cycle %d\n%sclosed\n", row, terms.text);
+    return 1;
+}
+
+/* P17c. Il certificato conserva i numeri delle leggi e dei perni, non i
+ * polinomi: il verificatore ricava le righe dalla sorgente. In ogni giro si
+ * sceglie un nuovo perno o si deriva un vincolo. Una riga che conserva
+ * tassi ma non ha più un perno regolare non basta a dire che il problema
+ * non ha soluzioni o ne ha più d'una. */
+static Verdict phy_flow_dae(const PhyFlow *f) {
+    const int n = f->n, m = f->laws;
+    if (n < 1 || n > PHY_DAE_VARS || m < 1)
+        return (Verdict){.outcome=UNSUPPORTED, .reason="DAE reduction needs laws and at most 15 state variables"};
+    Frac at[QP_VARS];
+    for (int j = 0; j < n; j++) {
+        if (!frac_same(f->lo[j], f->hi[j]))
+            return (Verdict){.outcome=UNSUPPORTED, .reason="DAE reduction needs point initial data"};
+        at[j] = f->lo[j];
+        at[n+j] = frac_int(0);
+    }
+    at[2*n] = f->start;
+    QpPoly *row = arena_alloc((size_t)m * sizeof *row);
+    PhyDaeChain **chain = arena_alloc((size_t)m * sizeof *chain);
+    int *derived = arena_alloc((size_t)m * sizeof *derived);
+    PhyDaePivot pivot[PHY_DAE_VARS];
+    PhyText proof = {0};
+    int rank = 0;
+    const char *answer = NULL;
+    qp_order_reset();
+    qp_work = qp_exhausted = 0;
+    qp_work_limit = QP_WORK;
+    if (!row || !chain || !derived) goto exhausted;
+    for (int i = 0; i < m; i++) {
+        const PhyLaw *law = &f->law[i];
+        MwFraction a, b;
+        if (law->relation != PHY_EQ || !phy_dae_expression(f, law->left, at, 0, &a) ||
+            !phy_dae_expression(f, law->right, at, 0, &b)) {
+            if (failure || qp_exhausted || qa_stopped) goto exhausted;
+            return (Verdict){.outcome=UNSUPPORTED, .reason="DAE laws need rational expressions with regular state divisors"};
+        }
+        row[i] = mw_fraction_add(a, b, -1).num;
+        if (phy_dae_degree(row[i], n) > 1)
+            return (Verdict){.outcome=UNSUPPORTED, .reason="DAE laws must be affine in the rates"};
+        derived[i] = 0;
+        chain[i] = NULL;
+    }
+
+    /* Le righe non nulle sono già ridotte rispetto ai perni precedenti.
+     * Se nessun tasso ha coefficiente non nullo nel punto, una costante
+     * diversa da zero è un testimone d'incompatibilità. */
+    while (!failure && !qp_exhausted && qa_work(m)) {
+        int choice = -1, rate = -1, constraint = -1, singular = 0;
+        for (int i = 0; i < m && !failure && !qp_exhausted; i++) {
+            if (!row[i].count) continue;
+            for (int j = n; j < 2*n; j++) if (qp_uses(row[i], j)) {
+                if (frac_is_zero(qp_eval(qp_coefficient(row[i], j, 1), at))) continue;
+                choice = i;
+                rate = j;
+                break;
+            }
+            if (choice >= 0) break;
+            if (!frac_is_zero(qp_eval(row[i], at))) {
+                phy_put(&proof, "inconsistent %d\n", i+1);
+                answer = "inconsistent initial data";
+                break;
+            }
+            if (phy_dae_degree(row[i], n)) singular = 1;
+            else if (constraint < 0) constraint = i;
+        }
+        if (failure || qp_exhausted || qa_stopped || answer) break;
+        if (choice >= 0) {
+            phy_put(&proof, "pivot %d %d\n", choice+1, rate-n+1);
+            QpPoly lead = qp_coefficient(row[choice], rate, 1);
+            if (rank == n) goto exhausted;
+            PhyDaePivot *p = &pivot[rank++];
+            *p = (PhyDaePivot){row[choice], lead, rate, qp_eval(lead, at)};
+            row[choice] = qp_zero();
+            for (int i = 0; i < m && !failure && !qp_exhausted; i++) row[i] = phy_dae_remove(row[i], p);
+        } else if (constraint >= 0) {
+            if (++derived[constraint] > PHY_DAE_DEPTH)
+                return (Verdict){.outcome=NOT_PROVED, .reason="DAE constraint differentiation limit reached"};
+            QpPoly g = row[constraint], d = phy_dae_derivative(g, n), q;
+            for (int i = 0; i < rank && !failure && !qp_exhausted; i++) d = phy_dae_remove(d, &pivot[i]);
+
+            /* Se lungo le righe perno Dg è multiplo di g, ricavare Dg = 0
+             * al suo posto può riproporre per sempre lo stesso vincolo.
+             * L'equazione omogenea per g, con partenza nulla, lo conserva
+             * anche senza la riga, come ricontrolla la regola 871. */
+            if (d.count && !failure && !qp_exhausted && qp_divide(d, g, &q)) {
+                phy_put(&proof, "preserve %d\n", constraint+1);
+                row[constraint] = qp_zero();
+            } else {
+                PhyDaeChain *link = arena_alloc(sizeof *link);
+                if (!link || failure || qp_exhausted) goto exhausted;
+                *link = (PhyDaeChain){g, chain[constraint]};
+                chain[constraint] = link;
+                if (phy_dae_cycle(link, d, n, constraint+1, &proof)) row[constraint] = qp_zero();
+                else {
+                    phy_put(&proof, "derive %d\n", constraint+1);
+                    row[constraint] = d;
+                }
+            }
+        } else {
+            if (singular)
+                return (Verdict){.outcome=NOT_PROVED, .reason="singular DAE reduction at the initial point"};
+            phy_put(&proof, "tangent\n");
+            answer = phy_dae_answer(n, rank, pivot, at);
+            break;
+        }
+    }
+    if (!failure && !qp_exhausted && !qa_stopped && answer)
+        return phy_flow_checked(f, SOLVED, "by exact local DAE reduction", answer, proof.text);
+exhausted:
+    return (Verdict){.outcome=NOT_PROVED, .reason=failure ? failure : "DAE reduction budget exhausted"};
+}
+
+/* =============================================================================
+ * P18. PROPAGAZIONE DI UNA SCATOLA E CONTRAZIONE DI UN EQUILIBRIO
+ * ============================================================================
+ *
+ * Moore, Kearfott e Cloud, Introduction to Interval Analysis, §§3.2, 5.4,
+ * 8.1, 9.3 e 10.1-2. I due problemi usano lo stesso campo. Se il parametro
+ * p è incerto lo si dichiara come stato con p' = 0 e p(0) in un intervallo.
+ * La variabile indipendente del getto è il tempo nell'integrazione, la
+ * coordinata dello stato nel passo di Newton. Non si campiona il campo:
+ * ogni coefficiente è un intervallo diadico arrotondato all'esterno (61).
+ * Il verificatore ricostruisce il campo da solo e ricontrolla le scatole.
+ */
+enum { PHY_BOX_BITS = 96, PHY_BOX_ORDER = 5, PHY_BOX_SLOTS = 160 };
+
+/* Un campo esplicito, in unità SI. rhs[i] è f_i di x'_i=f_i; per l'equilibrio
+ * si può anche chiedere lo zero di una differenza, con sub il sottraendo.
+ * state e tube contengono i getti alle partenze e sui tratti. temp è la
+ * pila dei getti intermedi, riusata dopo ogni valutazione. Le tre aree sono
+ * nell'arena. work è la quota per la conversione dei razionali e le visite. */
+typedef struct {
+    const PhyFlow *f;
+    const PhyNode *rhs[32], *sub;
+    MbJet *state, *tube, *temp;
+    LaWork work;
+} PhyBox;
+
+/* Rifiuta una coordinata senza equazione, con due equazioni o con derivate
+ * implicite. Una derivata annidata nel campo è rifiutata da phy_box_eval. */
+static int phy_box_field(PhyBox *b) {
+    const PhyFlow *f = b->f;
+    if (f->laws != f->n || (f->equilibrium && f->n != 1)) return 0;
+    for (int i = 0; i < f->n; i++) {
+        const PhyNode *x = f->law[i].left, *y = f->law[i].right;
+        if (f->law[i].relation != PHY_EQ) return 0;
+        if (y->kind == PHY_N_PATH && y->order == 1) { const PhyNode *a = x; x = y; y = a; }
+        if (x->kind != PHY_N_PATH || x->order != 1) {
+            if (!f->equilibrium) return 0;
+            b->rhs[0] = x;
+            b->sub = y;
+        } else {
+            int k = phy_flow_index(f, x);
+            if (k < 0 || b->rhs[k]) return 0;
+            b->rhs[k] = y;
+        }
+    }
+    return 1;
+}
+
+/* Le funzioni devono essere regolari su tutta la scatola. La soglia
+ * sull'esponente è di rappresentazione; si verifica a ogni nodo, prima
+ * che composizioni di potenze possano superare gli indici dei diadici. */
+static int phy_box_regular(const Mb *v) {
+    return v->known && !v->lo_inf && !v->hi_inf &&
+           v->lo.e >= -4096 && v->lo.e <= 4096 && v->hi.e >= -4096 && v->hi.e <= 4096;
+}
+
+/* Il getto del nodo x fino all'ordine m in temp[k]. Gli operandi occupano
+ * i posti successivi. La potenza intera usa l'immagine diretta per il
+ * coefficiente costante: in particolare il quadrato non diventa negativo.
+ * Anche u^0 richiede u diverso da zero, come nel resto della fisica. */
+static int phy_box_eval(PhyBox *b, const PhyNode *x, const Mb *time, const MbJet *y, int m, int k) {
+    const int bits = PHY_BOX_BITS;
+    if (k + 2 >= PHY_BOX_SLOTS || !qa_work(1) || !la_spend(&b->work, (m+1)*(m+1))) return 0;
+    MbJet *z = b->temp + k, *a = z + 1, *c = z + 2;
+    Mb v;
+    if (x->a && !phy_box_eval(b, x->a, time, y, m, k+1)) return 0;
+    if (x->b && !phy_box_eval(b, x->b, time, y, m, k+2)) return 0;
+    switch (x->kind) {
+    case PHY_N_NUMBER:
+        if (!ln_mb_fraction(&b->work, x->value, bits, &v)) return 0;
+        mj_const(z, &v, m);
+        break;
+    case PHY_N_PI:
+        if (!mf_pi(&v, bits)) return 0;
+        mj_const(z, &v, m);
+        break;
+    case PHY_N_TIME:
+        if (!time) return 0;
+        mj_const(z, time, m);
+        if (m) mb_set_ll(&z->c[1], 1);
+        break;
+    case PHY_N_PATH: {
+        int i = phy_flow_index(b->f, x);
+        if (x->order || i < 0) return 0;
+        z->order = m;
+        for (int j = 0; j <= m; j++) mb_copy(z->c+j, y[i].c+j);
+        break;
+    }
+    case PHY_N_NEG:
+        z->order = m;
+        for (int j = 0; j <= m; j++) mb_neg(z->c+j, a->c+j);
+        break;
+    case PHY_N_ADD: case PHY_N_SUB:
+        if (!mj_add(z, a, c, x->kind == PHY_N_ADD ? 1 : -1, bits)) return 0;
+        break;
+    case PHY_N_MUL:
+        if (!mj_mul(z, a, c, bits)) return 0;
+        break;
+    case PHY_N_DIV:
+        if (!mj_div(z, a, c, bits)) return 0;
+        break;
+    case PHY_N_POWER:
+        if (x->order <= 0 && !mb_sign(a->c)) return 0;
+        mb_set_ll(&v, 1);
+        mj_const(z, &v, m);
+        for (int j = 0; j < abs(x->order); j++)
+            if (!mj_mul(z, z, a, bits)) return 0;
+        if (x->order < 0) {
+            mj_const(c, &v, m);
+            if (!mj_div(z, c, z, bits)) return 0;
+        }
+        if (!mb_pow_int(z->c, a->c, x->order, bits)) return 0;
+        break;
+    case PHY_N_SQRT:
+        if (mb_sign(a->c) != 1 || mj_sqrt(z, a, bits) != 1) return 0;
+        break;
+    case PHY_N_LN:
+        if (mj_ln(z, a, bits) != 1) return 0;
+        break;
+    case PHY_N_EXP:
+        if (!mj_exp(z, a, bits)) return 0;
+        break;
+    case PHY_N_SIN: case PHY_N_COS: case PHY_N_TAN:
+        if (!mj_sincos(x->kind == PHY_N_COS ? c : z, x->kind == PHY_N_COS ? z : c, a, bits)) return 0;
+        if (x->kind == PHY_N_TAN && !mj_div(z, z, c, bits)) return 0;
+        break;
+    default: return 0;
+    }
+    for (int j = 0; j <= m; j++) if (!phy_box_regular(z->c+j)) return 0;
+    return 1;
+}
+
+/* Scatola iniziale: non arrotondare mai verso l'interno, neppure alla
+ * prima conversione di una frazione non diadica (§3.2). */
+static int phy_box_start(PhyBox *b) {
+    for (int i = 0; i < b->f->n; i++) {
+        Mb *v = b->state[i].c;
+        if (!ln_mf_fraction(&b->work, b->f->lo[i], PHY_BOX_BITS, -1, &v->lo) ||
+            !ln_mf_fraction(&b->work, b->f->hi[i], PHY_BOX_BITS, 1, &v->hi)) return 0;
+        v->known = 1;
+        v->lo_inf = v->hi_inf = 0;
+        if (!phy_box_regular(v) || mf_cmp(&v->lo, &v->hi) > 0) return 0;
+    }
+    return 1;
+}
+
+/* Per ogni tratto, cerca una scatola B con Y+[0,h]F(T,B) nell'interno
+ * di B. Il margine di una frazione dello spostamento serve solo alla
+ * ricerca. Si riprova dopo ogni allargamento, anche quando gli estremi
+ * sono già stati arrotondati per il certificato. */
+static int phy_box_tube(PhyBox *b, const Mb *time, const Mb *h, PhyText *proof) {
+    Mb span, step, image;
+    mb_copy(&span, h);
+    mf_zero(&span.lo);
+    for (int i = 0; i < b->f->n; i++) mb_copy(b->tube[i].c, b->state[i].c);
+    for (int trial = 0; trial < 12; trial++) {
+        int enclosed = 1;
+        for (int i = 0; i < b->f->n; i++) {
+            Mb *v = b->tube[i].c;
+            if (!phy_box_eval(b, b->rhs[i], time, b->tube, 0, 0) ||
+                !mb_mul(&step, &span, b->temp->c, PHY_BOX_BITS) ||
+                !mb_add(&image, b->state[i].c, &step, 1, PHY_BOX_BITS)) return 0;
+            if (mf_cmp(&v->lo, &image.lo) < 0 && mf_cmp(&v->hi, &image.hi) > 0) continue;
+            enclosed = 0;
+            mb_hull(v, v, &image);
+            long long top = mf_top(&step.lo);
+            if (mf_top(&step.hi) > top) top = mf_top(&step.hi);
+            if (top == LLONG_MIN) {
+                top = mf_top(&v->lo);
+                if (mf_top(&v->hi) > top) top = mf_top(&v->hi);
+                top = top == LLONG_MIN ? 0 : top - 32;
+            }
+            Mf radius;
+            mf_set_ll(&radius, 1);
+            radius.e = top - 3;
+            if (!mb_widen(v, &radius, 48) || !phy_box_regular(v)) return 0;
+        }
+        if (enclosed) {
+            phy_put(proof, "tube");
+            for (int i = 0; i < b->f->n; i++) {
+                const Mb *v = b->tube[i].c;
+                const Mf *l = &v->lo, *u = &v->hi;
+                if (mf_bitlen(l) > 48 || mf_bitlen(u) > 48) return 0;
+                phy_put(proof, " %lld %lld %lld %lld", l->n ? l->sign * (long long)l->d[0] : 0, l->e,
+                        u->n ? u->sign * (long long)u->d[0] : 0, u->e);
+            }
+            phy_put(proof, "\n");
+            return !failure;
+        }
+    }
+    return 0;
+}
+
+/* Getti del sistema, §§9.3 e 10.2. Con y_0 noto, il coefficiente k-1 di
+ * f(t,y(t)) dipende solo dai coefficienti precedenti di tutti gli stati.
+ * Vale k y_k. Sul tratto intero la stessa ricorrenza racchiude il resto
+ * di Lagrange anche se il suo punto intermedio cambia da uno stato all'altro. */
+static int phy_box_derive(PhyBox *b, const Mb *t, MbJet *y, int order) {
+    for (int k = 1; k <= order; k++) {
+        Mb divisor;
+        mb_set_ll(&divisor, k);
+        for (int i = 0; i < b->f->n; i++) {
+            if (!phy_box_eval(b, b->rhs[i], t, y, k-1, 0) ||
+                !mb_div(y[i].c+k, b->temp->c+k-1, &divisor, PHY_BOX_BITS)) return 0;
+        }
+    }
+    return 1;
+}
+
+/* Applica l'inclusione di Taylor (9.21) su una partizione uniforme. Ogni
+ * passo riparte dalla scatola ottenuta, non dal suo centro (§10.2, p. 155).
+ * Il tempo iniziale e il passo sono intervalli contenenti i valori esatti. */
+static int phy_box_integrate(PhyBox *b, int steps, PhyText *proof) {
+    const PhyFlow *f = b->f;
+    Mb h, t, next, span;
+    Frac delta = frac_div(frac_add(f->end, frac_neg(f->start)), frac_int(steps));
+    if (failure || frac_sign(delta) <= 0 || !phy_box_start(b) ||
+        !ln_mb_fraction(&b->work, delta, PHY_BOX_BITS, &h) ||
+        !ln_mb_fraction(&b->work, f->start, PHY_BOX_BITS, &t) ||
+        !phy_box_regular(&h) || !phy_box_regular(&t)) return 0;
+    phy_put(proof, "taylor %d\n", steps);
+    for (int j = 0; j < steps; j++) {
+        if (!mb_add(&next, &t, &h, 1, PHY_BOX_BITS)) return 0;
+        mb_hull(&span, &t, &next);
+        if (!phy_box_tube(b, &span, &h, proof) ||
+            !phy_box_derive(b, &t, b->state, PHY_BOX_ORDER-1) ||
+            !phy_box_derive(b, &span, b->tube, PHY_BOX_ORDER)) return 0;
+        for (int i = 0; i < f->n; i++) {
+            Mb v;
+            mb_copy(&v, b->tube[i].c + PHY_BOX_ORDER);
+            for (int k = PHY_BOX_ORDER-1; k >= 0; k--)
+                if (!mb_mul(&v, &v, &h, PHY_BOX_BITS) ||
+                    !mb_add(&v, &v, b->state[i].c+k, 1, PHY_BOX_BITS)) return 0;
+            if (!mb_clip(&v, &b->tube[i].c->lo, &b->tube[i].c->hi)) return 0;
+            mb_copy(b->state[i].c, &v);
+        }
+        mb_copy(&t, &next);
+    }
+    return !failure;
+}
+
+/* Equilibrio scalare: f o il residuo della legge algebrica e, se
+ * richiesto, la derivata rispetto alla coordinata (getto con x_1=1). */
+static int phy_box_residual(PhyBox *b, const Mb *x, Mb *value, Mb *slope) {
+    int m = slope != NULL;
+    mj_const(b->tube, x, m);
+    if (m) mb_set_ll(b->tube->c + 1, 1);
+    if (!phy_box_eval(b, b->rhs[0], NULL, b->tube, m, 0)) return 0;
+    if (b->sub && (!phy_box_eval(b, b->sub, NULL, b->tube, m, 1) ||
+                   !mj_add(b->temp, b->temp, b->temp+1, -1, PHY_BOX_BITS))) return 0;
+    mb_copy(value, b->temp->c);
+    if (slope) mb_copy(slope, b->temp->c+1);
+    return 1;
+}
+
+/* §6.2: unione degli intervalli della derivata sui pezzi dell'intervallo
+ * di ricerca. Una variabile ripetuta può rendere indeciso il segno sul
+ * tutto, anche quando lo si prova su ogni pezzo. Gli estremi di ciascun
+ * pezzo sono calcolati prima come razionali e poi arrotondati all'esterno. */
+static int phy_box_slopes(PhyBox *b, int parts, Mb *slope) {
+    Frac lo = b->f->lo[0], hi = b->f->hi[0];
+    Frac h = frac_div(frac_add(hi, frac_neg(lo)), frac_int(parts));
+    for (int i = 0; i < parts; i++) {
+        Mb v = {.known = 1}, value, d;
+        Frac next = frac_add(lo, h);
+        if (failure || !ln_mf_fraction(&b->work, lo, PHY_BOX_BITS, -1, &v.lo) ||
+            !ln_mf_fraction(&b->work, next, PHY_BOX_BITS, 1, &v.hi) ||
+            !phy_box_residual(b, &v, &value, &d) || !mb_sign(&d)) return 0;
+        if (!i) mb_copy(slope, &d);
+        else mb_hull(slope, slope, &d);
+        if (!mb_sign(slope)) return 0;
+        lo = next;
+    }
+    return 1;
+}
+
+/* Teorema 8.1, (8.7)-(8.8). Ogni zero resta in X intersecato con
+ * m - f(m)/F'(X) per il teorema del valor medio. Prima si dimostrano
+ * esistenza e unicità sull'intervallo originario, con i valori agli estremi
+ * e il segno stretto di F'. Il solo restringimento non basta. */
+static int phy_box_newton(PhyBox *b, PhyText *proof) {
+    Mb *x = b->state->c, edge, value, slope, middle, correction;
+    if (!phy_box_start(b)) return 0;
+    int parts = 1;
+    while (!phy_box_slopes(b, parts, &slope)) {
+        if (failure || qa_stopped || b->work.error[0] || parts == 32) return 0;
+        parts *= 2;
+    }
+    int sign = mb_sign(&slope);
+    for (int side = 0; side < 2; side++) {
+        Frac q = side ? b->f->hi[0] : b->f->lo[0];
+        if (!ln_mb_fraction(&b->work, q, PHY_BOX_BITS, &edge) ||
+            !phy_box_residual(b, &edge, &value, NULL) ||
+            (!mb_is_zero(&value) && mb_sign(&value) != (side ? sign : -sign))) return 0;
+    }
+    for (int i = 0; i < 24 && mf_cmp(&x->lo, &x->hi) < 0; i++) {
+        Mf m;
+        if (!mf_add(&m, &x->lo, &x->hi, 1, PHY_BOX_BITS+1, -1)) return 0;
+        if (m.sign) m.e--;
+        if (mf_cmp(&m, &x->lo) < 0 || mf_cmp(&m, &x->hi) > 0) return 0;
+        mb_set_mf(&middle, &m);
+        if (!phy_box_residual(b, &middle, &value, NULL) ||
+            !mb_div(&correction, &value, &slope, PHY_BOX_BITS) ||
+            !mb_add(&edge, &middle, &correction, -1, PHY_BOX_BITS) ||
+            !mb_clip(&edge, &x->lo, &x->hi)) return 0;
+        if (mf_cmp(&edge.lo, &x->lo) == 0 && mf_cmp(&edge.hi, &x->hi) == 0) break;
+        mb_copy(x, &edge);
+        /* Una pendenza del dominio di partenza resta valida nel sottoinsieme. */
+        Mb tighter;
+        if (phy_box_residual(b, x, &value, &tighter) && mb_sign(&tighter) == sign)
+            mb_copy(&slope, &tighter);
+    }
+    phy_put(proof, "newton %d %d\n", sign, parts);
+    return !failure;
+}
+
+/* Un estremo stampato in unità SI con arrotondamento diretto sulla griglia
+ * decimale. Si usa il valore esatto del diadico, senza passare da double.
+ * Un esponente troppo grande per la scrittura fa rifiutare la risposta. */
+static int phy_box_decimal(PhyBox *b, PhyText *text, const Mf *edge, int upper) {
+    Frac q;
+    if (!ln_fraction_mf(&b->work, edge, &q)) return 0;
+    if (upper) q = frac_neg(q);
+    q = frac_floor_exact(frac_mul(q, frac_int(1000000000000000LL)));
+    if (upper) q = frac_neg(q);
+    char digits[FRAC_DIGITS];
+    const char *s = frac_digits(q, FRAC_SIZE, digits);
+    int n = (int)strlen(s);
+    if (failure || !n || n > 35) return 0;
+    if (frac_sign(q) < 0) phy_put(text, "-");
+    if (n > 15) phy_put(text, "%.*s", n-15, s);
+    else phy_put(text, "0");
+    while (n > 0 && s[n-1] == '0') n--;
+    int start = (int)strlen(s) - 15;
+    if (n > 0 && n > start) {
+        phy_put(text, ".");
+        while (start < 0) { phy_put(text, "0"); start++; }
+        phy_put(text, "%.*s", n-start, s+start);
+    }
+    return !failure;
+}
+
+/* P18 entra dalla domanda formale. La ricerca di una partizione più fine
+ * consuma la quota di lavoro; la quota non decide alcun risultato. */
+static Verdict phy_flow_box(const PhyFlow *f) {
+    PhyBox b = {.f = f, .work = la_work()};
+    if (!phy_box_field(&b))
+        return (Verdict){.outcome=NOT_PROVED, .reason="an explicit equation per state or one scalar equilibrium is required"};
+    b.temp = arena_alloc(PHY_BOX_SLOTS * sizeof *b.temp);
+    b.state = arena_alloc(2 * (size_t)f->n * sizeof *b.state);
+    if (!b.temp || !b.state) return (Verdict){.outcome=NOT_PROVED, .reason=OUT_OF_MEMORY};
+    b.tube = b.state + f->n;
+    PhyText proof = {0}, answer = {0};
+    if (f->equilibrium) {
+        if (!phy_box_newton(&b, &proof))
+            return (Verdict){.outcome=NOT_PROVED, .reason="no certified simple equilibrium bracket on the given box"};
+    } else {
+        /* Su un pannello troppo lungo l'inclusione può essere impossibile
+         * anche se la soluzione esiste. Si dimezza ogni pannello e si
+         * ricomincia dai dati esatti: si certifica la partizione usata. */
+        int minimum = f->steps ? f->steps : 8;
+        int limit = minimum <= 128 ? 32 * minimum : 4096;
+        for (int steps = minimum; ; steps *= 2) {
+            proof.used = 0;
+            if (phy_box_integrate(&b, steps, &proof)) break;
+            if (failure || qa_stopped || b.work.error[0] || steps > limit/2)
+                return (Verdict){.outcome=NOT_PROVED, .reason="no regular tube and Taylor enclosure on the whole time interval"};
+        }
+    }
+    for (int i = 0; i < f->n; i++) {
+        phy_put(&answer, "%s%s \\in [", i ? ", " : "", phy_name_text[f->var[i].name]);
+        int ok = phy_box_decimal(&b, &answer, &b.state[i].c->lo, 0);
+        phy_put(&answer, ",");
+        if (!ok || !phy_box_decimal(&b, &answer, &b.state[i].c->hi, 1))
+            return (Verdict){.outcome=NOT_PROVED, .reason="an enclosure exceeds the decimal answer range"};
+        phy_put(&answer, "]");
+    }
+    if (failure || qa_stopped) return (Verdict){.outcome=NOT_PROVED, .reason=failure ? failure : "interval work exhausted"};
+    return phy_flow_checked(f, SOLVED, f->equilibrium ? "unique equilibrium in the search interval, in SI" :
+                            "certified endpoint enclosure in SI by interval Taylor integration", answer.text, proof.text);
+}
+
+/* =============================================================================
+ * P19. PROGRAMMI IBRIDI: INDUZIONE SULLE TRANSIZIONI E CAMMINI ESATTI
+ * ============================================================================
+ *
+ * Platzer, Logical Foundations of Cyber-Physical Systems, definizioni 3.2-3.3.
+ * Un passo è un tratto di soluzione nell'insieme domain oppure, se la guardia
+ * vale, un aggiornamento simultaneo. La stella permette anche zero passi.
+ * L'invariante deve reggere in entrambi i rami; per raggiungere uno stato
+ * basta esibire un solo cammino. Il tempo è una coordinata con derivata 1.
+ *
+ * P19a traduce nel cap. 91. P19b usa i segni di P5, le derivate di Lie, tagli
+ * e variabili ausiliarie. P19c cerca testimoni polinomiali e P19d affida
+ * entrambi gli esiti al controllo indipendente del cap. 873.
+ */
+
+/* P19a. Una regione elementare: i segni ammessi della differenza p fra
+ * i due membri. Come per ogni QpPoly i termini appartengono all'arena. */
+typedef struct { QpPoly p; PhySign signs; } PhyDlRegion;
+
+/* Un programma a scelta ripetibile, in unità coerenti. n conta anche il
+ * tempo nell'ultimo posto. rate dà il campo, jump l'immagine delle coordinate
+ * dopo il passo discreto, initial il punto di partenza. I tre elenchi hanno
+ * le lunghezze della voce f; claim concatena tagli e obiettivi, in ordine. */
+typedef struct {
+    int n;
+    QpPoly rate[QP_VARS], jump[QP_VARS];
+    Frac initial[QP_VARS];
+    PhyDlRegion domain[PHY_CONDITIONS], guard[PHY_CONDITIONS], claim[PHY_CONDITIONS];
+} PhyDl;
+
+/* Traduzione totale nel dominio scelto. Anche il divisore di un termine
+ * che poi si annulla deve essere una costante diversa da zero. */
+static QpPoly phy_dl_expr(const PhyFlow *f, const PhyNode *x, int depth) {
+    if (failure || qp_exhausted || !qa_work(1)) return qp_zero();
+    if (depth > 4 * PHY_NESTING) { fail("hybrid expression too deep"); return qp_zero(); }
+    if (x->kind == PHY_N_NUMBER) return qp_constant(x->value);
+    if (x->kind == PHY_N_TIME) return qp_variable(f->n);
+    if (x->kind == PHY_N_PATH && !x->order) {
+        int i = phy_flow_index(f, x);
+        if (i >= 0) return qp_variable(i);
+    }
+    if (x->kind == PHY_N_NEG) return qp_scale(phy_dl_expr(f, x->a, depth + 1), frac_int(-1));
+    if (x->kind == PHY_N_POWER && x->order > 0) return qp_pow(phy_dl_expr(f, x->a, depth + 1), x->order);
+    if (x->kind == PHY_N_ADD || x->kind == PHY_N_SUB || x->kind == PHY_N_MUL || x->kind == PHY_N_DIV) {
+        QpPoly a = phy_dl_expr(f, x->a, depth + 1);
+        QpPoly b = phy_dl_expr(f, x->b, depth + 1);
+        if (x->kind == PHY_N_ADD) return qp_add(a, b);
+        if (x->kind == PHY_N_SUB) return qp_sub(a, b);
+        if (x->kind == PHY_N_MUL) return qp_mul(a, b);
+        if (b.count == 1 && !qp_degree(b.t[0].e)) return qp_scale(a, frac_div(frac_int(1), b.t[0].c));
+    }
+    fail("hybrid proofs require polynomial state expressions with constant nonzero divisors");
+    return qp_zero();
+}
+
+/* Traduce un elenco di confronti. */
+static void phy_dl_regions(const PhyFlow *f, PhyDlRegion *to, const PhyLaw *l, int count) {
+    for (int i = 0; i < count && !failure && !qp_exhausted; i++) {
+        QpPoly a = phy_dl_expr(f, l[i].left, 0);
+        to[i].p = qp_sub(a, phy_dl_expr(f, l[i].right, 0));
+        to[i].signs = phy_relation_sign(l[i].relation);
+    }
+}
+
+/* Verifica che il campo sia esplicito, con un'equazione per coordinata,
+ * e che un aggiornamento non dia mai due valori alla stessa coordinata. */
+static int phy_dl_model(const PhyFlow *f, PhyDl *m) {
+    if (f->n >= 32 || f->laws != f->n || (f->guards && !f->resets) || (f->reachable && f->cuts) ||
+        f->cuts + f->goals + f->domains + f->guards > PHY_CONDITIONS) return 0;
+    m->n = f->n + 1;
+    phy_letters = m->n;
+    for (int i = 0; i < m->n; i++) {
+        phy_letter[i].sign = PHY_ANY;
+        if (i < f->n && !frac_same(f->lo[i], f->hi[i])) return 0;
+        m->initial[i] = i == f->n ? frac_int(0) : f->lo[i];
+        m->jump[i] = qp_variable(i);
+    }
+    m->rate[f->n] = qp_constant(frac_int(1));
+    for (int phase = 0; phase <= 1; phase++) {
+        int used[QP_VARS] = {0};
+        const PhyLaw *a = phase ? f->reset : f->law;
+        for (int i = 0; i < (phase ? f->resets : f->laws); i++) {
+            int k = phy_flow_index(f, a[i].left);
+            if (k < 0 || a[i].relation != PHY_EQ || a[i].left->order != 1 - phase || used[k]++) return 0;
+            (phase ? m->jump : m->rate)[k] = phy_dl_expr(f, a[i].right, 0);
+        }
+    }
+    phy_dl_regions(f, m->domain, f->domain, f->domains);
+    phy_dl_regions(f, m->guard, f->guard, f->guards);
+    phy_dl_regions(f, m->claim, f->cut, f->cuts);
+    phy_dl_regions(f, m->claim + f->cuts, f->goal, f->goals);
+    return !failure && !qp_exhausted && !qa_stopped;
+}
+
+/* La congiunzione vale in un punto se ogni confronto ha il segno richiesto. */
+static int phy_dl_holds(const PhyDlRegion *r, int count, const Frac *point) {
+    for (int i = 0; i < count; i++)
+        if (!(phy_sign_frac(qp_eval(r[i].p, point)) & r[i].signs)) return 0;
+    return !failure;
+}
+
+/* Sostituzione simultanea. Il polinomio di una coordinata nuova contiene
+ * solo le vecchie, anche in uno scambio fra due variabili. */
+static QpPoly phy_dl_image(QpPoly p, const QpPoly *map, int n) {
+    QpPoly out = qp_zero();
+    for (int i = 0; i < p.count && !failure && !qp_exhausted; i++) {
+        QpPoly term = qp_constant(p.t[i].c);
+        for (int j = 0; j < n; j++)
+            if (p.t[i].e[j]) term = qp_mul(term, qp_pow(map[j], p.t[i].e[j]));
+        out = qp_add(out, term);
+    }
+    return out;
+}
+
+/* P19b. Derivata di Lie, per Leibniz su ogni monomio (Platzer, §10.3):
+ * al posto di un fattore x_j si mette la sua velocità, una volta per
+ * ciascuna occorrenza. Non si divide per x_j, che potrebbe essere zero. */
+static QpPoly phy_dl_along(const PhyDl *m, QpPoly p) {
+    QpPoly out = qp_zero();
+    for (int k = 0; k < p.count && !failure && !qp_exhausted; k++) {
+        QpTerm u = p.t[k];
+        for (int i = 0; i < m->n; i++) if (u.e[i]) {
+            Frac c = frac_mul(u.c, frac_int(u.e[i]));
+            u.e[i]--;
+            out = qp_add(out, qp_mul_term(m->rate[i], c, u.e));
+            u.e[i]++;
+        }
+    }
+    return out;
+}
+
+/* Inserisce nel contesto dei segni i confronti validi per QUESTO ramo.
+ * Le capacità sono già controllate in phy_dl_model(). */
+static void phy_dl_assume(const PhyDlRegion *r, int count) {
+    for (int i = 0; i < count; i++) {
+        phy_condition[phy_conditions].p = r[i].p;
+        phy_condition[phy_conditions++].sign = r[i].signs;
+    }
+}
+
+/* Due interi esatti, anche oltre i 64 bit. */
+static void phy_dl_fraction(PhyText *s, Frac v) {
+    char a[FRAC_DIGITS], b[FRAC_DIGITS];
+    phy_put(s, " %s %s", frac_decimal(v, FRAC_TOP, a, 1), frac_decimal(v, FRAC_BOTTOM, b, 1));
+}
+
+/* Platzer, lemmi 11.3, 11.6 e 12.2. Prima si tenta l'indebolimento o
+ * l'induzione. Se L(p)=g p, la nuova coordinata y con y'=-g y, y(0)=1
+ * resta positiva e rende p y costante. Il cofattore g esce nella prova
+ * perché il verificatore controlli l'identità con una sola moltiplicazione. */
+static int phy_dl_continuous(const PhyDl *m, PhyDlRegion r, PhyText *s) {
+    if (!(phy_sign_facts(r.p) & ~r.signs)) { phy_put(s, "weaken\n"); return 1; }
+    QpPoly derivative = phy_dl_along(m, r.p);
+    PhySign wanted = (r.signs & PHY_MINUS) && (r.signs & PHY_PLUS) ? PHY_ZERO : r.signs | PHY_ZERO;
+    if (!(phy_sign_facts(derivative) & ~wanted)) { phy_put(s, "induct\n"); return 1; }
+    QpPoly g;
+    if (!qp_divide(derivative, r.p, &g) || !g.count || qp_exhausted) return 0;
+    phy_put(s, "ghost %d\n", g.count);
+    for (int i = 0; i < g.count && !failure; i++) {
+        phy_put(s, "term");
+        phy_dl_fraction(s, g.t[i].c);
+        for (int j = 0; j < m->n; j++) phy_put(s, " %u", (unsigned)g.t[i].e[j]);
+        phy_put(s, "\n");
+    }
+    return !failure;
+}
+
+/* Induzione di ciclo (lemma 7.3). Ogni taglio è anche un invariante
+ * discreto: si prova alla partenza e dopo ogni salto. Nel ramo continuo
+ * entrano solo il dominio e i tagli già dimostrati, mai la guardia.
+ * Nel ramo discreto entrano la guardia e l'invariante, mai il dominio. */
+static int phy_dl_loop(const PhyFlow *f, const PhyDl *m, PhyText *s) {
+    int total = f->cuts + f->goals;
+    if (!phy_dl_holds(m->claim, total, m->initial)) return 0;
+    phy_put(s, "loop\n");
+    phy_conditions = 0;
+    phy_dl_assume(m->domain, f->domains);
+    for (int i = 0; i < total && !failure && !qp_exhausted; i++) {
+        phy_put(s, i < f->cuts ? "cut %d " : "goal %d ", i < f->cuts ? i + 1 : i + 1 - f->cuts);
+        if (!phy_dl_continuous(m, m->claim[i], s)) return 0;
+        phy_dl_assume(m->claim + i, 1);
+    }
+    if (f->resets) {
+        phy_conditions = 0;
+        phy_dl_assume(m->guard, f->guards);
+        phy_dl_assume(m->claim, total);
+        for (int i = 0; i < total && !failure && !qp_exhausted; i++) {
+            QpPoly after = phy_dl_image(m->claim[i].p, m->jump, m->n);
+            if (phy_sign_facts(after) & ~m->claim[i].signs) return 0;
+        }
+        phy_put(s, "reset\n");
+    }
+    return !failure && !qp_exhausted;
+}
+
+/* P19c. Coefficiente di s^k in un polinomio della sola indeterminata 0. */
+static Frac phy_dl_coef(QpPoly p, int k) {
+    for (int i = 0; i < p.count; i++) if (p.t[i].e[0] == k) return p.t[i].c;
+    return frac_int(0);
+}
+
+/* Cerca un tratto polinomiale esatto. In x'=f(x) il coefficiente di s^k
+ * a destra fissa quello di s^(k+1) in x. A ogni grado si confronta
+ * l'intero polinomio, senza troncamenti. Se il confronto non riesce,
+ * nessun valore del tentativo entra nel cammino. */
+static int phy_dl_curve(const PhyDl *m, const Frac *point, QpPoly *curve) {
+    QpPoly velocity[QP_VARS], highest = qp_constant(frac_int(1));
+    for (int i = 0; i < m->n; i++) {
+        curve[i] = qp_constant(point[i]);
+        velocity[i] = qp_zero();
+    }
+    for (int d = 0; d <= 4 && !qp_exhausted && !failure; d++) {
+        int exact = 1;
+        QpPoly next[QP_VARS], power = qp_mul(highest, qp_variable(0));
+        for (int i = 0; i < m->n; i++) {
+            QpPoly r = phy_dl_image(m->rate[i], curve, m->n);
+            if (!qp_equal(velocity[i], r)) exact = 0;
+            Frac c = phy_dl_coef(r, d);
+            velocity[i] = qp_add_scaled(velocity[i], highest, c);
+            next[i] = qp_add_scaled(curve[i], power, frac_div(c, frac_int(d + 1)));
+        }
+        if (exact) return d;
+        memcpy(curve, next, sizeof *next * (size_t)m->n);
+        highest = power;
+    }
+    return 0;
+}
+
+/* Verifica il dominio su tutto [0,h]. Ogni potenza s^j, j>0, sta fra
+ * zero e h^j. Una stima inconcludente scarta il cammino. */
+static int phy_dl_span(PhyDlRegion r, Frac h) {
+    Frac low = phy_dl_coef(r.p, 0), high = low;
+    for (int i = 0; i < r.p.count && !failure; i++) {
+        int k = r.p.t[i].e[0];
+        if (!k) continue;
+        Frac v = frac_mul(r.p.t[i].c, frac_integer_power(h, frac_int(k)));
+        if (frac_sign(v) < 0) low = frac_add(low, v);
+        else high = frac_add(high, v);
+    }
+    PhySign signs = phy_sign_frac(low) | phy_sign_frac(high);
+    if (frac_sign(low) < 0 && frac_sign(high) > 0) signs |= PHY_ZERO;
+    return !(signs & ~r.signs);
+}
+
+/* Ricerca per profondità crescente nel numero di tratti continui. Un
+ * cammino alterna blocchi di salti e tratti di flusso. Il primo e l'ultimo
+ * blocco possono essere vuoti. Due tratti adiacenti si possono fondere. */
+enum { PHY_DL_MOVES = 3, PHY_DL_JUMPS = 8, PHY_DL_TRIALS = 1536 };
+typedef struct {
+    int jumps, degree;
+    Frac duration;
+    QpPoly axis[QP_VARS];
+} PhyDlLeg;
+
+/* Salto sotto guardia. Un salto che lascia fermo lo stato, orologio
+ * incluso, si può omettere per la raggiungibilità. */
+static int phy_dl_jump(const PhyFlow *f, const PhyDl *m, Frac *point) {
+    if (!f->resets || !phy_dl_holds(m->guard, f->guards, point)) return 0;
+    Frac next[QP_VARS];
+    int changed = 0;
+    for (int i = 0; i < m->n; i++) {
+        next[i] = qp_eval(m->jump[i], point);
+        if (!frac_same(point[i], next[i])) changed = 1;
+    }
+    memcpy(point, next, sizeof *next * (size_t)m->n);
+    return changed && !failure;
+}
+
+/* Zeri razionali fra le durate candidate. Ogni confronto ne fornisce
+ * al più due. Si eliminano i doppioni e i valori non positivi. */
+static void phy_dl_duration(Frac *list, int *count, Frac t) {
+    if (frac_sign(t) <= 0) return;
+    for (int i = 0; i < *count; i++) if (frac_same(list[i], t)) return;
+    list[(*count)++] = t;
+}
+
+/* Intersezioni affini e quadratiche di un tratto con le frontiere delle
+ * guardie e degli obiettivi. Se la radice non è disponibile esattamente
+ * si rinuncia a quella proposta. Restano i campioni diadici. */
+static int phy_dl_durations(const PhyFlow *f, const PhyDl *m, const QpPoly *curve, Frac *list) {
+    int count = 0;
+    for (int i = 0; i < f->guards + f->goals && !failure && !qp_exhausted; i++) {
+        QpPoly p = i < f->guards ? m->guard[i].p : m->claim[f->cuts + i - f->guards].p;
+        QpPoly z = phy_dl_image(p, curve, m->n);
+        int d = qp_degree_in(z, 0);
+        if (d != 1 && d != 2) continue;
+        Frac c = phy_dl_coef(z, 0), b = phy_dl_coef(z, 1);
+        if (d == 1) phy_dl_duration(list, &count, frac_neg(frac_div(c, b)));
+        else {
+            Frac a = phy_dl_coef(z, 2), root;
+            Frac disc = frac_add(frac_mul(b, b), frac_mul(frac_int(-4), frac_mul(a, c)));
+            if (!qp_rational_root(disc, &root)) continue;
+            Frac den = frac_mul(frac_int(2), a);
+            phy_dl_duration(list, &count, frac_div(frac_add(frac_neg(b), frac_neg(root)), den));
+            phy_dl_duration(list, &count, frac_div(frac_add(frac_neg(b), root), den));
+        }
+    }
+    for (int i = 0; i < 17 && !failure; i++)
+        phy_dl_duration(list, &count, frac_integer_power(frac_int(2), frac_int(i % 2 ? -(i + 1) / 2 : i / 2)));
+    return count;
+}
+
+/* Si cercano esattamente moves tratti. Le sostituzioni di ogni tratto
+ * ripartono dalla fine di quello precedente, dopo i salti intermedi.
+ * L'ultimo test riguarda la sola tesi, mai un taglio facoltativo. */
+static int phy_dl_path(const PhyFlow *f, const PhyDl *m, const Frac *start,
+                       PhyDlLeg *leg, int moves, int first, int *left) {
+    Frac point[QP_VARS];
+    memcpy(point, start, sizeof *point * (size_t)m->n);
+    for (int j = 0; j <= PHY_DL_JUMPS && qa_work(1) && !failure && !qp_exhausted; j++) {
+        if (j && !phy_dl_jump(f, m, point)) break;
+        leg->jumps = j;
+        if (!moves) {
+            if (phy_dl_holds(m->claim + f->cuts, f->goals, point) == f->reachable) return 1;
+            continue;
+        }
+        if (!j && !first) continue;
+        if (!*left) return 0;
+        leg->degree = phy_dl_curve(m, point, leg->axis);
+        if (!leg->degree || failure || qp_exhausted) continue;
+        PhyDlRegion spans[PHY_CONDITIONS];
+        for (int i = 0; i < f->domains; i++)
+            spans[i] = (PhyDlRegion){phy_dl_image(m->domain[i].p, leg->axis, m->n), m->domain[i].signs};
+        Frac duration[2 * PHY_CONDITIONS + 17];
+        int count = phy_dl_durations(f, m, leg->axis, duration);
+        for (int k = 0; k < count && *left && !failure && !qp_exhausted && qa_work(1); k++) {
+            (*left)--;
+            int inside = 1;
+            for (int i = 0; i < f->domains && inside; i++) inside = phy_dl_span(spans[i], duration[k]);
+            if (!inside) continue;
+            Frac end[QP_VARS], at[QP_VARS] = {duration[k]};
+            for (int i = 0; i < m->n; i++) end[i] = qp_eval(leg->axis[i], at);
+            if (phy_dl_path(f, m, end, leg + 1, moves - 1, 0, left)) {
+                leg->duration = duration[k];
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* Si scrive soltanto il cammino riuscito. Il verificatore riceve durate
+ * e coefficienti: non ripete la ricerca né le sue scelte di profondità. */
+static int phy_dl_trace(const PhyFlow *f, const PhyDl *m, PhyText *s) {
+    PhyDlLeg path[PHY_DL_MOVES + 1];
+    int bound = f->resets ? PHY_DL_MOVES : 1;
+    for (int moves = 0; moves <= bound && !failure && !qp_exhausted && !qa_stopped; moves++) {
+        int left = PHY_DL_TRIALS;
+        if (!phy_dl_path(f, m, m->initial, path, moves, 1, &left)) continue;
+        phy_put(s, "trace\n");
+        for (int k = 0; k <= moves && !failure; k++) {
+            const PhyDlLeg *leg = path + k;
+            for (int i = 0; i < leg->jumps; i++) phy_put(s, "jump\n");
+            if (k == moves) break;
+            phy_put(s, "move %d", leg->degree);
+            phy_dl_fraction(s, leg->duration);
+            phy_put(s, "\n");
+            for (int i = 0; i < m->n; i++) {
+                phy_put(s, "axis");
+                for (int d = 1; d <= leg->degree; d++) phy_dl_fraction(s, phy_dl_coef(leg->axis[i], d));
+                phy_put(s, "\n");
+            }
+        }
+        phy_put(s, "done\n");
+        return !failure && !qp_exhausted && !qa_stopped;
+    }
+    return 0;
+}
+
+/* P19d. Una tesi aperta e una smentita sono risposte diverse. La verifica
+ * della stella non richiede che ogni soluzione esista per sempre. */
+static Verdict phy_flow_dl(const PhyFlow *f) {
+    PhyDl m;
+    PhyText s = {0};
+    qp_order_reset();
+    qp_work = 0;
+    qp_work_limit = QP_WORK;
+    qp_exhausted = 0;
+    if (!phy_dl_model(f, &m))
+        return (Verdict){.outcome = NOT_PROVED, .reason = failure ? failure : "expected explicit polynomial dynamics, a point start and an unambiguous jump"};
+    if (!f->reachable && phy_dl_loop(f, &m, &s) && !qa_stopped)
+        return phy_flow_checked(f, PROVED, "by hybrid loop induction", "true", s.text);
+    s = (PhyText){0};
+    if (!failure && !qp_exhausted && !qa_stopped && phy_dl_trace(f, &m, &s))
+        return phy_flow_checked(f, f->reachable ? PROVED : REFUTED, "by an exact hybrid execution", f->reachable ? "true" : "false", s.text);
+    return (Verdict){.outcome = NOT_PROVED, .reason = failure ? failure : qp_exhausted || qa_stopped ?
+                     "hybrid verification work exhausted" : "no checked induction or exact hybrid witness"};
+}
+
+/* Sceglie il contratto dopo aver letto tutta la voce. Un tentativo a
+ * budget esaurito non lascia un risultato utilizzabile. */
+static Verdict phy_flow_decide(const char *source) {
+    PhyFlow f;
+    phy_found.flow = 1;
+    phy_found.kind = -1;
+    if (!phy_flow_read(&f, source) || failure || qa_stopped)
+        return (Verdict){.outcome = failure || qa_stopped ? NOT_PROVED : UNSUPPORTED,
+                         .reason = failure ? failure : syntax_error ? syntax_error : "physical flow reading stopped"};
+    phy_found.kind = f.kind;
+    phy_found.equilibrium = f.equilibrium;
+    phy_found.reachable = f.reachable;
+    Verdict v;
+    switch (f.kind) {
+    case PHY_SIMULATE: v = phy_flow_rk(&f); break;
+    case PHY_TANGENT: v = phy_flow_dae(&f); break;
+    case PHY_ENCLOSE: v = phy_flow_box(&f); break;
+    case PHY_HYBRID: v = phy_flow_dl(&f); break;
+    default: return (Verdict){.outcome = UNSUPPORTED, .reason = "unknown physical flow question"};
+    }
+    if (failure || qa_stopped)
+        return (Verdict){.outcome = NOT_PROVED, .reason = failure ? failure : "physical flow work budget exhausted"};
+    return v;
+}
+
 /* Il verdetto su un sistema: risolto solo se checker.c, che ha il suo lettore
  * e la sua copia del catalogo, accetta il certificato per questa domanda e
  * per questa risposta. */
 static Verdict phy_system(const char *source) {
     const char *answer = NULL, *certificate = NULL;
-    memset(&phy_found, 0, sizeof phy_found);
-    memset(&phy_events, 0, sizeof phy_events);
-    memset(&phy_phases, 0, sizeof phy_phases);
-    int read = phy_read(phy_catalogue, source);
+    int read = phy_read_model(phy_catalogue, source);
+    if (read && (failure || syntax_error)) read = 0;
+    if (read) {
+        if (!phy_is_word(PHY_T_KEYWORD, "find") && !phy_is_word(PHY_T_KEYWORD, "prove"))
+            return phy_flow_decide(source);
+        read = phy_read_goal() && !failure && !syntax_error;
+    }
     if (!read && !failure) return (Verdict){.outcome = UNSUPPORTED, .reason = syntax_error};
-    if (!read || !phy_answer_find(source, &answer, &certificate))
+    if (!read || !phy_answer_find(source, &answer, &certificate) || failure || qa_stopped)
         return (Verdict){.outcome = phy_events.unsupported ? UNSUPPORTED : NOT_PROVED,
                          .reason = failure ? failure : syntax_error ? syntax_error : "physics work budget exhausted"};
     const char *at = certificate, *why = NULL;
     CkExpected expected = {source, answer};
     if (ck_check_request(&at, &why, checker_steps(), &expected) != CK_ACCEPTED || *at)
         return (Verdict){.outcome = NOT_PROVED, .reason = why && *why ? why : "the check of the physical system failed"};
+    if (phy.claims) {
+        int holds = !strcmp(answer, "true");
+        return (Verdict){.outcome = holds ? PROVED : REFUTED, .method = "by substitution in the reference model",
+                         .detail = holds ? NULL : "at t = 0 in the reference model", .certificate = certificate};
+    }
     return (Verdict){.outcome = SOLVED, .method = "from the laws of the components", .detail = answer,
                      .note = phy_model_text(), .certificate = certificate};
 }
@@ -486237,6 +487976,9 @@ static void phy_doc_read(PhyText *t) {
     }
     phy_put(t, "\\textbf{Asked.} ");
     for (int i = 0; i < phy.goals; i++) phy_put(t, "%s$%s$", i ? ", " : "", phy_source(phy.goal[i]));
+    for (int i = 0; i < phy.claims; i++)
+        phy_put(t, "%s$%s %s %s$", i ? ", " : "", phy_source(phy.claim[i].left),
+                relation[phy.claim[i].relation], phy_source(phy.claim[i].right));
     int finite = phy_horizon(&h);
     phy_put(t, "; the questions read the system for $%s$.\n\n", phy_horizon_text(finite, h));
     if (phy.tolerance) phy_doc_tolerance(t);
@@ -486642,11 +488384,77 @@ static void phy_doc_discards(PhyText *t) {
  * La voce
  */
 
+/* P15-P19. Rende i passi del solo certificato già accettato. I numeri
+ * delle righe partono da uno e si riferiscono alle equazioni nell'ordine
+ * della voce. Le durate sono razionali di lunghezza arbitraria: si copiano
+ * le cifre, non si convertono in numeri di macchina. */
+static void phy_doc_flow(PhyText *t) {
+    phy_put(t, "\\textbf{Verified steps.} ");
+    const char *line = phy_found.proof, *end;
+    while (*line && !failure && (end = strchr(line, '\n'))) {
+        int i, j;
+        char action[12], rule[12];
+        if (sscanf(line, "pivot %d %d", &i, &j) == 2)
+            phy_put(t, "Use row %d to eliminate $\\dot{%s}$ from the remaining rows. ", i,
+                    phy_name_text[phy.system.variable[j-1].name]);
+        else if (sscanf(line, "derive %d", &i) == 1)
+            phy_put(t, "Differentiate the constraint in reduced row %d along the flow. ", i);
+        else if (sscanf(line, "inconsistent %d", &i) == 1)
+            phy_put(t, "Reduced row %d has a nonzero residual at the initial point. ", i);
+        else if (sscanf(line, "preserve %d", &i) == 1 || sscanf(line, "cycle %d", &i) == 1)
+            phy_put(t, "The constraints generated from row %d start at zero and satisfy a homogeneous linear system. ", i);
+        else if (sscanf(line, "taylor %d", &i) == 1) {
+            phy_put(t, "Divide the time interval into %d equal steps. On each step a strict inclusion bounds the trajectory. "
+                       "The Taylor remainder on that tube bounds the error in the next box. ", i);
+            break;
+        } else if (sscanf(line, "newton %d %d", &i, &j) == 2)
+            phy_put(t, "Endpoint signs bracket a root. The derivative is %s throughout the search interval "
+                       "as verified on %d subintervals. Interval Newton contracts the bracket. ", i > 0 ? "positive" : "negative", j);
+        else if (!strncmp(line, "trace\n", 6)) phy_put(t, "Start at the prescribed point. ");
+        else if (!strncmp(line, "jump\n", 5)) phy_put(t, "Check the guard and apply the simultaneous reset. ");
+        else if (sscanf(line, "move %d", &i) == 1) {
+            const char *a = strchr(line + 5, ' ') + 1, *b = strchr(a, ' ');
+            phy_put(t, "Follow the polynomial solution of degree at most %d for $\\frac{%.*s}{%.*s}$ seconds. ",
+                    i, (int)(b-a), a, (int)(end-b-1), b+1);
+        } else if ((!strncmp(line, "cut ", 4) || !strncmp(line, "goal ", 5)) &&
+                   sscanf(line, "%11s %d %11s", action, &i, rule) == 3)
+            phy_put(t, "For %s %d use %s. ", action, i, !strcmp(rule, "ghost") ? "a positive differential ghost" :
+                    !strcmp(rule, "induct") ? "differential induction" : "differential weakening");
+        line = end + 1;
+    }
+    phy_put(t, "\n\n");
+}
+
 /* Il livello di garanzia del verdetto v (mandato, sezione 8) e la riga del
  * resoconto. */
 static void phy_doc_guarantee(PhyText *t, const Verdict *v) {
     phy_put(t, "\\textbf{Guarantee.} ");
-    if (v->outcome == SOLVED && phy.tolerance && phy_found.solved[1])
+    if (phy_found.flow) {
+        if (phy_found.kind == PHY_SIMULATE)
+            phy_put(t, "Numerical estimates only. The local error indicator gives no certified global error bound. "
+                       "A sampled crossing does not establish that the event occurs or that it is the first.");
+        else if (!v->certificate)
+            phy_put(t, "No conclusion about this flow has been verified.");
+        else if (phy_found.kind == PHY_TANGENT)
+            phy_put(t, "The checker verified the local consistency decision and any reported initial rates at the given point. "
+                       "This gives no bound on the time of existence.");
+        else if (phy_found.kind == PHY_ENCLOSE && phy_found.equilibrium)
+            phy_put(t, "The checker verified existence and uniqueness in the search interval and the enclosure of that equilibrium.");
+        else if (phy_found.kind == PHY_ENCLOSE)
+            phy_put(t, "The checker validated a tube on every step for all the initial data. "
+                       "The reported box bounds the values at the final time.");
+        else if (phy_found.reachable)
+            phy_put(t, "The checker verified an exact finite execution reaching the target, including the evolution domain and any jumps.");
+        else if (v->outcome == REFUTED)
+            phy_put(t, "The checker verified an exact finite execution violating the proposed invariant.");
+        else
+            phy_put(t, "The checker verified the invariant initially and its preservation under continuous evolution and every enabled jump. "
+                       "It holds after every finite execution.");
+    } else if (phy.claims && v->certificate)
+        phy_put(t, "The independent checker reconstructed the reference model and substituted its solutions into the claims. "
+                   "An equality requires identical values. An order requires a bound valid for the entire evolution. "
+                   "A refutation evaluates the claim at time zero with explicit sample times unchanged.");
+    else if (v->outcome == SOLVED && phy.tolerance && phy_found.solved[1])
         phy_put(t, "Level 4 of 6, a value with a verified bound: for every value of the letters that satisfies the conditions, the reference "
                    "model and the answer differ by at most $\\varepsilon$ on the horizon. \\texttt{checker.c}, with its own reader and its own "
                    "copy of the catalogue, rebuilt the equations of both models from the source, accepted the certificate and recomputed every "
@@ -486721,8 +488529,9 @@ static void phy_document_item(Document *d, const char *formula, const Verdict *v
     phy_put(&t, "\\item ");
     phy_doc_source(&t, formula);
     if (phy_found.built) phy_doc_read(&t);
+    if (v->certificate && phy_found.proof) phy_doc_flow(&t);
     if (v->outcome == SOLVED && phy_phases.phase) phy_doc_phases(&t);
-    if (v->outcome == SOLVED && phy_found.solved[0]) {
+    if (v->certificate && phy_found.solved[0]) {
         PhySolution *reference = phy_found.solved[0];
         phy_doc_reference(&t, phy_aspect, phy_aspects);
         phy_put(&t, "\\textbf{Equations of the reference model} (numbers in coherent SI units):\n");
@@ -486733,6 +488542,8 @@ static void phy_document_item(Document *d, const char *formula, const Verdict *v
         for (int i = 0; i < phy.goals; i++)
             phy_put(&t, "\\[%s = %s\\]%s", phy_source(phy.goal[i]), phy_answer_text(i, &reference->answer[i]), i + 1 < phy.goals ? "," : ".");
         phy_put(&t, "\n");
+        for (int i = 0; i < 2 * phy.claims; i++)
+            phy_put(&t, "\\[%s = %s\\]", phy_source(phy_question(i)), phy_answer_text(i, &reference->answer[i]));
         if (phy_found.solved[1]) phy_doc_simpler(&t, phy_found.solved[1]);
         phy_doc_rejected(&t);
         if (phy.tolerance) phy_doc_discards(&t);
@@ -486811,12 +488622,17 @@ static int phy_scalar_statement(const char *source,Verdict *answer) {
 }
 
 /* Il verdetto su una voce, con il suo certificato. La descrizione di un
- * sistema va ai capitoli P2-P13. Una formula già scritta va prima ai metodi
+ * sistema va ai capitoli P2-P19. Una formula già scritta va prima ai metodi
  * di Quaerens Math che sanno leggerla, poi al calcolo di P1. I testi valgono
  * fino alla voce successiva. */
 static Verdict phy_decide(const char *source) {
     static char answer[ANSWER_BYTES];
     Verdict refused;
+    /* Anche il rifiuto prima di P4 ha un documento. Non vi devono
+     * comparire i dati e il livello di garanzia della voce precedente. */
+    memset(&phy_found, 0, sizeof phy_found);
+    memset(&phy_events, 0, sizeof phy_events);
+    memset(&phy_phases, 0, sizeof phy_phases);
     if (written_form_refused(source, &refused)) return refused;
     failure = NULL;
     arena_used = arena_keep;
@@ -486978,7 +488794,7 @@ int main(int argc, char **argv) {
         puts("  --cs --derive [--budget N] [--rounds N] [--checker-work N] [--certificates FILE]  derive exact alternatives from stdin");
         puts("Usage: quaerens [options] input.tex [more.tex ...]");
         puts("Without arguments: read one statement from standard input.");
-        puts("  --physics [--certificates F] [input.tex]    exact SI quantities, affine equations and physical systems");
+        puts("  --physics [--certificates F] [input.tex]    SI quantities, physical systems, numerical and certified dynamics");
         puts("  --search-work N       common work budget per statement (positive integer)");
         puts("  --memory-budget N     byte allowance for the term arena and each algebra workspace");
         puts("  --checker-work N      independent certificate verification allowance");

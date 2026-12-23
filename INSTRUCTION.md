@@ -22269,6 +22269,8 @@ section := \mathbf{ports}\ p, n \colon \operatorname{Pin}
 phenomenon := \mathbf{phenomenon}\ \mathit{name}\ [\mathbf{optional}]
               \mathbf{fragment}\ \mathit{name}\ [\mathbf{approximates}\ \mathit{name}]\ [\mathbf{needs}\ \mathit{name}] \colon sections; ...
 question := \mathbf{find}\ c.v(t), c.v(6\,\mathrm{s}), c.v(\infty), r.i [\mathbf{for}\ horizon] [\mathbf{within}\ \varepsilon]
+          | \mathbf{prove}\ comparisons
+          | flowQuestion
 horizon  := t \ge t_a | t_a \le t \le t_b
 pieces   := \begin{cases} v_0 & 0 \le t < a \\ v_1 & a \le t < b \\ ... \\ v_n & t \ge c \end{cases}
 ```
@@ -22332,8 +22334,101 @@ pieces   := \begin{cases} v_0 & 0 \le t < a \\ v_1 & a \le t < b \\ ... \\ v_n &
 - A flow is positive when it goes into the component. A force is the
   force applied to the component. A source that delivers 2 A has
   `i = -2\,\mathrm{A}`.
-- `\mathbf{prove}` is read but not answered yet. `\mathbf{within}` and
-  `\mathbf{for}` are described in *Tolerances and horizons* below.
+- `\mathbf{prove}` asks for a conjunction on the reference solution.
+  `\mathbf{within}` and `\mathbf{for}` belong to `\mathbf{find}`.
+  See *Tolerances and horizons* below.
+
+### Claims on a reference model
+
+Use `\mathbf{prove}` after the declarations of a system, including a system
+built from components. Commas and chained comparisons express conjunction.
+Here the first comparison uses the entire trajectory. The second uses a
+specified instant.
+
+```tex
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x(t)\ge 1,x(2\,\mathrm{s})=3$
+\end{enumerate}
+```
+
+An accepted `physical-system` version 3 certificate contains the complete
+source, the answer `true` or `false` and only the reference model.
+The checker reconstructs both sides of each claim from that model.
+An identity follows by exact cancellation. An order can follow by a
+uniform sign bound on the difference for all nonnegative times.
+A refutation requires an unconditional violation at outer time zero.
+Every explicitly sampled observation retains its own time. Missing a
+bound gives no counterexample. Claims across switching phases, tolerances
+and claims requiring unsupported forms of the exact solution remain open.
+
+### Evolution from a specified state
+
+Use `--physics` with the same document syntax. A flow item begins with
+`\mathbf{system}` and uses only `\mathbf{variables}`, `\mathbf{laws}` and
+optional `\mathbf{initially}` sections before the following question.
+Each declaration section ends with a semicolon. Components, free
+parameter declarations and model choices belong to the reference-model
+language above. Declare between 1 and 32 real coordinates. For each
+coordinate supply exactly one initial value or closed interval, in any
+order. Intervals are available only for enclosure and equilibrium.
+Give constants as rational expressions in compatible units. A bare zero
+can stand for zero of any dimension. Write state-dependent coefficients,
+inputs and masses in the laws. A parameter with known or uncertain
+initial value can also have its own rate equation, including a zero rate.
+
+```text
+flowQuestion := \mathbf{simulate}\ span \mathbf{accuracy}\ eps [\mathbf{until}\ L=R]
+              | \mathbf{tangent}\ t=a
+              | [box] \mathbf{enclose}\ span [\mathbf{steps}\ N]
+              | [box] \mathbf{equilibrium}
+              | [\mathbf{domain}\ comparisons;] [\mathbf{guard}\ comparisons;]
+                [\mathbf{reset}\ assignments;] [\mathbf{cut}\ comparisons;]
+                (\mathbf{invariant}\ comparisons | \mathbf{reachable}\ comparisons)
+box          := \mathbf{box}\ x\in [l,u], ...;
+span         := a \le t \le b
+comparisons  := L op R, ...
+op           := = | \ne | < | \le | > | \ge
+assignments  := x=R, ...
+```
+
+Use first derivatives in the laws. Introduce extra state coordinates for
+higher derivatives. Conditions and reset expressions use time and bare
+coordinates without derivatives or sample times. Write `x\cdot(y+1)`
+for a product in a condition. A form such as `x(0)` is refused there.
+A span requires finite time bounds with `a<b`. Initial data refer to `a`
+for a span or tangent query and to zero for a hybrid program. Numerical
+values in the answer use coherent SI units in declaration order.
+
+```tex
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}$
+\end{enumerate}
+```
+
+For the example the endpoint box is `x \in [5,5], v \in [2,2]`.
+Changing the question changes what the result establishes.
+
+| Question | Meaning and scope |
+| --- | --- |
+| [simulate](docs/PHYSICS_RK.md) | Dormand–Prince 5(4) for regular nonstiff systems affine in the first derivatives. The positive dimensionless `eps` controls a scaled local estimate. One optional equality requests a numerical event search. The output remains `NOT PROVED`, including at a detected event. |
+| [tangent](docs/PHYSICS_DAE.md) | Exact local consistency at the prescribed point for rational implicit laws affine in the first derivatives, up to 15 coordinates. A `SOLVED` answer gives incompatibility, unique initial rates, or the number of free rates. An unresolved singularity stays open. |
+| [enclose](docs/PHYSICS_BOX.md) | For explicit smooth fields, a checked tube on each step and an enclosure of all final states from the initial box. `N` is a minimum partition count from 1 to 4096. The default is 8. The search may refine by doubling. |
+| [equilibrium](docs/PHYSICS_BOX.md) | A scalar autonomous field or algebraic residual with a verified strict derivative sign. A checked bracket contains the unique zero in the specified search interval. |
+| [invariant and reachable](docs/PHYSICS_DL.md) | Polynomial fields on at most 31 coordinates and a clock. A program may repeatedly choose a continuous evolution inside the domain or a guarded simultaneous reset. The empty execution is included. Invariants quantify over every finite execution. Reachability needs one exact witness. |
+
+A reset may omit its guard. A guard needs a reset. All assignments read
+the pre-jump state and leave unassigned coordinates and the clock unchanged.
+A cut on an invariant must be proved. It adds no assumption to the input.
+A failed search for a finite execution cannot establish unreachability.
+
+`--certificates` writes `physical-flow` version 1 for verified flow results.
+The source selects the proof language. The envelope contains the original
+source and the exact printed answer (or `true` or `false`), each with its
+byte count and hexadecimal encoding, followed by proof steps and `end`.
+The checker independently reads the declarations, units, initial data and
+the entire question. It checks row operations, interval inclusions, loop
+proofs or exact traces as appropriate. Simulation has no certificate rule.
+Use `--proofs` to see the verified steps and scope of each conclusion.
 
 ### Catalogue
 
@@ -22671,7 +22766,7 @@ pieces is read back piece by piece, like every answer.
 
 ### Certificate and checker
 
-Each solved system has a `physical-system` certificate. It contains the
+Each solved `\mathbf{find}` system has a `physical-system` certificate. It contains the
 item, the answer and, for the reference model and for the simpler one, the
 fragments, the states, the derivation of every other quantity as a
 combination of the equations, the initial values and the closed forms.
@@ -22692,8 +22787,9 @@ is simpler, has a solution and gives the values of the answer: without
 they differ from them by at most ε on the horizon. It does not prove that
 the model describes an experiment, that the hypotheses can hold together,
 anything outside the horizon, that ε is the smallest tolerance the simpler
-model meets, or that it is the simplest model within ε. Items with
-`\mathbf{prove}`, `\tan`, `\ln`, or a divisor that contains a quantity of
+model meets, or that it is the simplest model within ε. For the scope of
+version 3 see *Claims on a reference model*. Items with
+`\tan`, `\ln`, or a divisor that contains a quantity of
 the model are outside the certificate, and the checker answers that it
 cannot check them. A certificate whose Taylor degree is above 40, or whose
 bounds need more work than the budget allows, cannot be checked either.

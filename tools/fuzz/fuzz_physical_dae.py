@@ -1,0 +1,158 @@
+r"""Confronta le derivate iniziali con famiglie di soluzioni note.
+
+Uso: python3 -I tools/fuzz/fuzz_physical_dae.py PROGRAM CHECKER COUNT SEED FOLDER [--cycles]
+
+Ogni prova ha un dato compatibile e uno incompatibile, a equazioni invariate.
+L'oracolo usa frazioni e identità esplicite delle famiglie generate, senza
+costruire l'anello polinomiale o il triangolo dei due programmi in C. Dopo
+il confronto conserva il certificato e scambia prima la risposta e poi la
+sorgente, pretendendo il rifiuto in entrambi i casi.
+"""
+from fractions import Fraction as Q
+from pathlib import Path
+import random
+import re
+import subprocess
+import sys
+
+
+def coupled(rng):
+    # y è il grafico di un polinomio di x e t. Il primo residuo determina
+    # la velocità sul grafico perché il coefficiente risultante è positivo.
+    # Due combinazioni indipendenti nascondono il vincolo algebrico.
+    t, x, a, b, c, d, h = (rng.randint(1, 7) for _ in range(7))
+    k = rng.randint(1, 4)
+    y = a*x**k + b*t + c
+    slope = a*k*x**(k-1)
+    dx = Q(h-d*b, 1+x*x+t*t+d*slope)
+    u = rf"(1+x^{{2}}+(t\,\mathrm{{Hz}})^{{2}})\dot{{x}}\,\mathrm{{s}}+{d}\dot{{y}}\,\mathrm{{s}}-{h}"
+    v = rf"y-{a} x^{{{k}}}-{b} t\,\mathrm{{Hz}}-{c}"
+    laws = [f"{u}+{p}({v})=0" for p in rng.sample(range(1, 9), 2)]
+    return t, laws, dict(x=x, y=y), "y", dict(x=dx, y=slope*dx+b)
+
+
+def chain(rng):
+    # La curva assegnata è un monomio traslato. I coefficienti dello
+    # sviluppo in t forniscono x, v, z e l'ultimo tasso cercato.
+    t, a, c, k = rng.randint(0, 3), rng.randint(1, 5), rng.randint(1, 6), rng.randint(3, 6)
+    x, v = a*t**k+c, a*k*t**(k-1)
+    z, dz = a*k*(k-1)*t**(k-2), a*k*(k-1)*(k-2)*t**(k-3)
+    laws = [r"\dot{x}=v\,\mathrm{Hz}", r"\dot{v}=z\,\mathrm{Hz}",
+            rf"x={a}(t\,\mathrm{{Hz}})^{{{k}}}+{c}"]
+    return t, laws, dict(x=x, v=v, z=z), rng.choice("xvz"), dict(x=v, v=z, z=dz)
+
+
+def constrained(rng):
+    # Moto su una circonferenza. La componente normale dell'accelerazione
+    # vale -|v|²/r e identifica il moltiplicatore. La derivata della sua
+    # formula esplicita vale 3 v·a/r² per la tangenza della velocità.
+    x, y = rng.randint(1, 5), rng.randint(1, 5)
+    a, b = rng.randint(-7, 7), rng.randint(-7, 7)
+    k = rng.randint(-5, 5)
+    u, v, rr = -k*y, k*x, x*x+y*y
+    lam = Q(u*u+v*v+x*a+y*b, rr)
+    dl = Q(3*(u*a+v*b), rr)
+    laws = [r"\dot{x}=u\,\mathrm{Hz}", r"\dot{y}=v\,\mathrm{Hz}",
+            rf"\dot{{u}}=({a}-l x)\,\mathrm{{Hz}}", rf"\dot{{v}}=({b}-l y)\,\mathrm{{Hz}}",
+            rf"x^{{2}}+y^{{2}}={rr}"]
+    return 0, laws, dict(x=x, y=y, u=u, v=v, l=lam), rng.choice("xyuvl"), dict(x=u, y=v, u=a-lam*x, v=b-lam*y, l=dl)
+
+
+def cycles(rng):
+    # La prima coordinata coincide con t. Le leggi successive impongono
+    # allora lo zero a tutte le altre. L'ultima derivata è una combinazione
+    # polinomiale di questi vincoli e si annulla lungo la curva assegnata.
+    t = rng.randint(0, 7)
+    names = "xyzuvw"[:rng.randint(2, 6)]
+    laws = [r"x=t\,\mathrm{Hz}", r"\dot{x}=(y+1)\,\mathrm{Hz}"]
+    for a, b in zip(names[1:], names[2:]):
+        laws.append(rf"\dot{{{a}}}={b}\,\mathrm{{Hz}}")
+    total = rf"{rng.randint(1, 7)} (x-t\,\mathrm{{Hz}})"
+    for a in names[1:]:
+        total += rf"+{rng.randint(1, 7)} {a}^{{{rng.randint(1, 3)}}}"
+    laws.append(rf"\dot{{{names[-1]}}}=({total})\,\mathrm{{Hz}}")
+    initial = dict.fromkeys(names, 0)
+    initial["x"] = t
+    rates = dict.fromkeys(names, 0)
+    rates["x"] = 1
+    return t, laws, initial, rng.choice(names), rates
+
+
+def scalar(q):
+    return str(q) if q.denominator == 1 else rf"\frac{{{q.numerator}}}{{{q.denominator}}}"
+
+
+def case(rng, index, suite):
+    time, laws, initial, changed, rates = suite[index % len(suite)](rng)
+    names = list(initial)
+    rng.shuffle(names)
+    rng.shuffle(laws)
+    laws = [law if rng.randrange(2) else "=".join(reversed(law.split("="))) for law in laws]
+    prefix = (r"\displaystyle \mathbf{system}\ \mathbf{variables}\ " + ",".join(names) +
+              r" \colon 1;\ \mathbf{laws}\ " + ", ".join(laws) + r";\ \mathbf{initially}\ ")
+    suffix = rf";\ \mathbf{{tangent}}\ t={time}\,\mathrm{{s}}"
+    delta = rng.choice([-1, 1])
+
+    def source(bad):
+        return prefix + ",".join(f"{key}={scalar(v+delta if bad and key == changed else v)}"
+                                 for key, v in initial.items()) + suffix
+
+    def rates_text(offset):
+        return "locally consistent, initial rates in SI = (" + ", ".join(
+            str(rates[k]+(offset if k == names[0] else 0)) for k in names) + ")"
+
+    if rng.randrange(2):
+        return source(False), rates_text(0), source(True), rates_text(1)
+    return source(True), "inconsistent initial data", source(False), rates_text(0)
+
+
+def field(name, value):
+    data = value.encode("ascii")
+    return f"{name} {len(data)} {data.hex()}"
+
+
+def main(program, checker, count, seed, folder, suite):
+    if count < 1:
+        raise SystemExit("positive count required")
+    folder.mkdir(exist_ok=True, parents=True)
+    rng = random.Random(seed)
+    cases = [case(rng, i, suite) for i in range(count)]
+    doc, proof = folder / "items.tex", folder / "good.cert"
+    doc.write_text("\\begin{enumerate}\n" + "".join("\\item $" + c[0] + "$\n" for c in cases) + "\\end{enumerate}\n")
+    run = subprocess.run([program, "--physics", "--certificates", proof, doc], capture_output=True, text=True)
+    (folder / "engine.log").write_text(run.stdout + run.stderr)
+    results = re.findall(r"^\s*\d+\. (.*)$", run.stdout, re.M)
+    bad = []
+    for i, (result, c) in enumerate(zip(results, cases), 1):
+        if result != "SOLVED by exact local DAE reduction, certificate checked: " + c[1]:
+            bad.append(f"{i}. {c[0]}\nExpected {c[1]}\nObserved {result}")
+    (folder / "findings.txt").write_text("\n".join(bad))
+    if bad or run.returncode or len(results) != count:
+        raise SystemExit(f"BUG {len(bad)} differing answers, received {len(results)} of {count}\n" +
+                         (bad[0] if bad else run.stderr))
+    certs = proof.read_text().split("end\n")
+    if len(certs) != count+1 or certs[-1]:
+        raise SystemExit("BUG unexpected certificate count")
+    for kind, expected in (("good", count), ("source", 0), ("answer", 0)):
+        dest = folder / (kind+".cert")
+        if kind != "good":
+            offset = int(kind == "answer")
+            with dest.open("w") as out:
+                for i, (cert, data) in enumerate(zip(certs, cases), 1):
+                    before, after = field(kind, data[offset]), field(kind, data[offset+2])
+                    if cert.count(before+"\n") != 1:
+                        raise SystemExit(f"BUG {kind} differs at item {i}")
+                    out.write(cert.replace(before+"\n", after+"\n") + "end\n")
+        replay = subprocess.run([checker, dest], capture_output=True, text=True)
+        (folder / (kind+".log")).write_text(replay.stdout + replay.stderr)
+        summary = f"Summary: {expected} certificates accepted, {count-expected} not."
+        if summary not in replay.stdout or replay.stdout.count("REJECTED") != count-expected:
+            raise SystemExit(f"BUG replay {kind} expected {summary}")
+    print(f"PASS seed {seed}, {count} exact comparisons and replays, {2*count} rejected mutations")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 6 and sys.argv[6:] != ["--cycles"]:
+        raise SystemExit("Usage: python3 -I tools/fuzz/fuzz_physical_dae.py PROGRAM CHECKER COUNT SEED FOLDER [--cycles]")
+    selected = (cycles,) if len(sys.argv) == 7 else (coupled, chain, constrained)
+    main(*sys.argv[1:3], int(sys.argv[3]), int(sys.argv[4]), Path(sys.argv[5]), selected)

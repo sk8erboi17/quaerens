@@ -107603,6 +107603,79 @@ displayed result and checks every certificate against the original item.
 \item $\displaystyle \mathrm{s}^{2147483647}\mathrm{s}$
 \end{enumerate}
 
+% FILE: flow_rk
+\subsection{Numerical flow estimates and moving event surfaces}
+These requests use the same physical laws as the declarative solver.
+Independent references are the logistic curve, a rotation, the primitive
+of a velocity-dependent mass, polynomial paths and trigonometric integrals.
+A request can give an estimate or a refusal. None can give a certificate.
+
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=x(1-x)\,\mathrm{Hz};\ \mathbf{initially}\ x=0.5;\ \mathbf{simulate}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, \dot{y}=-x\,\mathrm{Hz};\ \mathbf{initially}\ y=0,x=1;\ \mathbf{simulate}\ 2.5\,\mathrm{s}\le t \le 3.5\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ v\colon \mathrm{m/s};\ \mathbf{laws}\ (1+\frac{v}{1\,\mathrm{m/s}})\,\mathrm{kg}\,\dot{v}=t\,\mathrm{Hz}\,\mathrm{N};\ \mathbf{initially}\ v=0;\ \mathbf{simulate}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}+\dot{y}=t\,\mathrm{Hz}^{2}, \dot{x}-\dot{y}=2\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{simulate}\ 0 \le t \le 2\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=\cos(t\,\mathrm{Hz})\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0 \le t \le 2\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ x=0.5$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=-x\,\mathrm{Hz};\ \mathbf{initially}\ x=4;\ \mathbf{simulate}\ 5\,\mathrm{s}\le t \le 8\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-8}\ \mathbf{until}\ x=4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=-x\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{simulate}\ 0\le t \le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-8}\ \mathbf{until}\ x=-1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ (\dot{x})^2=\mathrm{Hz}^2;\ \mathbf{initially}\ x=1;\ \mathbf{simulate}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-6}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}-\dot{y}=x\,\mathrm{Hz},2\dot{y}=2\dot{x};\ \mathbf{initially}\ x=1,y=0;\ \mathbf{simulate}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-6}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=\frac{1\,\mathrm{Hz}}{x};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-6}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=\sqrt{x}\,\mathrm{Hz};\ \mathbf{initially}\ x=-1;\ \mathbf{simulate}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-6}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=x\,\mathrm{Hz};\ \mathbf{simulate}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-6}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=x\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{simulate}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-16}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=x\,\mathrm{N};\ \mathbf{initially}\ x=1;\ \mathbf{simulate}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-6}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ (1+t\,\mathrm{Hz})\dot{x}=\mathrm{Hz};\ \mathbf{initially}\ x=2;\ \mathbf{simulate}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=-\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{simulate}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ x=2t\,\mathrm{Hz}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=x\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{simulate}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-4}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=x\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{simulate}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-11}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ \frac{1}{3x-1}=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ (3t\,\mathrm{Hz}-1)\dot{x}=0;\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}$
+\end{enumerate}
+
+% FILE: flow_box
+\subsection{Interval propagation and certified equilibrium brackets}
+The first cases exercise the enclosure of a known trajectory, uncertain
+data and coefficients, nonlinear couplings, explicit time dependence,
+nonpolynomial functions, and monotonicity on a search interval. Later
+items deliberately violate regularity, uniqueness or the input contract.
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=2\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=-2\,\mathrm{Hz};\ \mathbf{box}\ x \in [-1,1];\ \mathbf{enclose}\ 1\,\mathrm{s} \le t \le 2\,\mathrm{s}\ \mathbf{steps}\ 2$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon \mathrm{m}, v \colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,v=\dot{x};\ \mathbf{initially}\ x=100\,\mathrm{cm};\ \mathbf{box}\ v \in [-2\,\mathrm{m/s},3\,\mathrm{m/s}];\ \mathbf{enclose}\ 0 \le t \le 2\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, \dot{y}=-x\,\mathrm{Hz};\ \mathbf{initially}\ y=0,x=1;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=x^{2}\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{enclose}\ 0 \le t \le 0.5\,\mathrm{s}\ \mathbf{steps}\ 16$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=t\,\mathrm{Hz}^{2};\ \mathbf{initially}\ x=0;\ \mathbf{enclose}\ 1\,\mathrm{s} \le t \le 3\,\mathrm{s}\ \mathbf{steps}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ y \colon 1;\ \mathbf{laws}\ \dot{y}=\sin(t\,\mathrm{Hz})\,\mathrm{Hz};\ \mathbf{initially}\ y=0;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ y \colon 1;\ \mathbf{laws}\ \dot{y}=\frac{1}{y}\,\mathrm{Hz};\ \mathbf{initially}\ y=1;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{2}=2;\ \mathbf{box}\ x \in [1,2];\ \mathbf{equilibrium}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=(3-x)\,\mathrm{Hz};\ \mathbf{box}\ x \in [3,5];\ \mathbf{equilibrium}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \ln x=0;\ \mathbf{box}\ x \in [0.5,2];\ \mathbf{equilibrium}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{2}=2;\ \mathbf{box}\ x \in [-2,2];\ \mathbf{equilibrium}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{2}=2;\ \mathbf{box}\ x \in [2,3];\ \mathbf{equilibrium}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x=t\,\mathrm{Hz};\ \mathbf{box}\ x \in [-2,2];\ \mathbf{equilibrium}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ y \colon 1;\ \mathbf{laws}\ \dot{y}=\frac{1}{y}\,\mathrm{Hz};\ \mathbf{box}\ y \in [0,1];\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ y \colon 1;\ \mathbf{laws}\ \dot{y}=\sqrt{y}\,\mathrm{Hz};\ \mathbf{initially}\ y=0;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ y \colon 1;\ \mathbf{laws}\ \dot{y}=y^0\,\mathrm{Hz};\ \mathbf{initially}\ y=0;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ y \colon 1;\ \mathbf{laws}\ \dot{y}=y^2\,\mathrm{Hz};\ \mathbf{initially}\ y=1;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{steps}\ 16$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ y \colon 1;\ \mathbf{laws}\ \dot{y}=\dot{y};\ \mathbf{initially}\ y=1;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ y \colon 1;\ \mathbf{laws}\ \dot{y}=0;\ \mathbf{box}\ y \in [2,1];\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ y \colon 1;\ \mathbf{laws}\ \dot{y}=0;\ \mathbf{box}\ y \in [1,2];\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{steps}\ 0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=e^{t\,\mathrm{Hz}}\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ y \colon 1;\ \mathbf{laws}\ \dot{y}=\sqrt{y}\,\mathrm{Hz};\ \mathbf{initially}\ y=1;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \tan x=0;\ \mathbf{box}\ x \in [-1,1];\ \mathbf{equilibrium}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^2=2;\ \mathbf{box}\ x \in [-2,-1];\ \mathbf{equilibrium}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=x^{-1}\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ \theta_1 \colon 1;\ \mathbf{laws}\ \dot{\theta_1}=\pi\,\mathrm{Hz};\ \mathbf{initially}\ \theta_1=0;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=\cos(t\,\mathrm{Hz})\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=\ln(t\,\mathrm{Hz})\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{enclose}\ 1\,\mathrm{s} \le t \le 2\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=\frac{1}{3};\ \mathbf{enclose}\ 0 \le t \le 2\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=\frac{1}{x-1}\,\mathrm{Hz};\ \mathbf{box}\ x \in [0,2];\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=\tan(t\,\mathrm{Hz})\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{enclose}\ 0 \le t \le 2\,\mathrm{s}\ \mathbf{steps}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=4z^2\,\mathrm{Hz};\ \mathbf{box}\ z\in[10,16];\ \mathbf{enclose}\ 0\le t\le \frac{1}{256}\,\mathrm{s}\ \mathbf{steps}\ 1$
+\end{enumerate}
+
 % FILE: physical_systems
 \subsection{Physical systems described by their components}
 Each item describes a system by its components, their parameters, the
@@ -107960,8 +108033,8 @@ prints one line, PASS or FAIL.
 % a rate in rad/s next to an angular velocity
 % EXPECT: SOLVED from the laws of the components, certificate checked: j.\omega(t) = 3\,\mathrm{rad/s}\, e^{-2\,\mathrm{s^{-1}}\, t} (rejected simplifications of this model: j.\mathit{inertia} with \mathit{static}, j.\omega(t) would be 0)
 \item $\displaystyle \mathbf{system}\ \operatorname{FixedShaft}\ w; \operatorname{Inertia}\ j(I = 2\,\mathrm{kg \cdot m^2}); \operatorname{RotationalDamper}\ d(c = 4\,\mathrm{N \cdot m \cdot s}); \mathbf{connect}\ w.p, d.a; \mathbf{connect}\ d.b, j.p; \mathbf{initially}\ j.\omega = 3\,\mathrm{rad/s}, j.\theta = 0; \mathbf{find}\ j.\omega(t)$
-% a claim to prove: read, but not decided yet
-% EXPECT: NOT PROVED: \mathbf{prove} is read but not decided yet
+% The reference model fixes the current even with a free potential.
+% EXPECT: PROVED by substitution in the reference model; certificate checked
 \item $\displaystyle \mathbf{system}\ \operatorname{Battery}\ s(E = 12\,\mathrm{V}); \operatorname{Resistor}\ r(R = 4\,\mathrm{\Omega}); \mathbf{connect}\ s.p, r.p; \mathbf{connect}\ r.n, s.n; \mathbf{prove}\ r.i = 3\,\mathrm{A}$
 % a tolerance on the answer: no simpler model, the exact value is within it (tolerance.txt has the others)
 % EXPECT: SOLVED from the laws of the components, certificate checked: r.i = 3\,\mathrm{A}\ \mathbf{within}\ 1\,\mathrm{mA} (laws not used for lack of data: s.\mathit{resistance}.\mathit{internal} (the parameter s.r has no value))
@@ -109187,6 +109260,202 @@ prints one line, PASS or FAIL.
 % F1h a nonlinear law with the unknown inside keeps its reason | NOT PROVED: the law of u is not linear
 % EXPECT: NOT PROVED: the law of u is not linear
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ u \colon 1;\ \mathbf{laws}\ \dot{u} = -1\,\mathrm{s^{-1}} \sin(u);\ \mathbf{initially}\ u = 1;\ \mathbf{find}\ u$
+\end{enumerate}
+
+% FILE: flow_contracts
+\subsection{Changing the question on the same initial value problem}
+The first seven items use one pair of laws, with the position supplied
+in centimetres. The remaining items test scope, dimensions, completeness
+of the state and the limits of the step count.
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{simulate}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-7}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{tangent}\ t=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{cut}\ v>0;\ \mathbf{invariant}\ x>0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{reachable}\ x=5\,\mathrm{m}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{invariant}\ x<3\,\mathrm{m}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{prove}\ x(2\,\mathrm{s})=5\,\mathrm{m}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=2\frac{1}{2}\,\mathrm{cm};\ \mathbf{simulate}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-7}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{invariant}\ x(0)=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{invariant}\ x=0\ \mathbf{reachable}\ x=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{box}\ x\in [0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{enclose}\ 0\le t\le 5\,\mathrm{m}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{tangent}\ t=0\,\mathrm{m}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{simulate}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{accuracy}\ 1\,\mathrm{m}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s};\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s};\ \mathbf{box}\ x\in [0,1\,\mathrm{m}];\ \mathbf{invariant}\ x\ge 0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{guard}\ x=2\,\mathrm{m};\ \mathbf{reset}\ v=x;\ \mathbf{invariant}\ x>0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 1.5$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 4097$
+\end{enumerate}
+
+% FILE: physical_claims
+\subsection{Claims on the reference solution}
+The same laws are tested with a correct claim, a changed constant, a
+conjunction, a fixed instant, an unresolved strict bound, a broken chain
+and a dimensional mismatch. Later observations must use their own times.
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \operatorname{Battery}\ s(E = 12\,\mathrm{V}); \operatorname{Resistor}\ r(R = 4\,\mathrm{\Omega}); \mathbf{connect}\ s.p, r.p; \mathbf{connect}\ r.n, s.n; \mathbf{prove}\ r.i = 3\,\mathrm{A}$
+\item $\displaystyle \mathbf{system}\ \operatorname{Battery}\ s(E = 12\,\mathrm{V}); \operatorname{Resistor}\ r(R = 4\,\mathrm{\Omega}); \mathbf{connect}\ s.p, r.p; \mathbf{connect}\ r.n, s.n; \mathbf{prove}\ r.i = 4\,\mathrm{A}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x(t)=1+t\,\mathrm{Hz}, x\ge 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x(0)=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x(t)<2$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ 0<x(t)\le 2,x=3$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x(2\,\mathrm{s})=3$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x(t)=2\,\mathrm{m}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ 0<z(t)\le 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ 0<z(t)<1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(0)=z(t)$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x(0)=1 \lor 0=1$
+\end{enumerate}
+
+% FILE: flow_dae
+\subsection{Local consistency of implicit differential systems}
+The query asks for derivatives in coherent SI units, in declaration order.
+The cases distinguish regular local solutions, free rates, inconsistent data,
+a singular reduction, undefined expressions and unsupported syntax.
+The geometry examples change only the initial velocity or multiplier.
+The test compares every outcome and replays every certificate.
+\begin{enumerate}
+% EXPECT: locally consistent, initial rates in SI = (3, 6)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, y=2x+1;\ \mathbf{initially}\ x=1,y=3;\ \mathbf{tangent}\ t=0$
+% EXPECT: locally consistent, initial rates in SI = (9, -27/2)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y^{2}\,\mathrm{Hz}, x y=6;\ \mathbf{initially}\ y=3,x=2;\ \mathbf{tangent}\ t=0$
+% EXPECT: locally consistent, initial rates in SI = (16/5, -12/5)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ 2\dot{x}+\dot{y}=y\,\mathrm{Hz}, x^{2}+y^{2}=25;\ \mathbf{initially}\ x=3,y=4;\ \mathbf{tangent}\ t=0$
+% EXPECT: locally consistent, initial rates in SI = (0, 2, 0)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v,z \colon 1;\ \mathbf{laws}\ \dot{x}=v\,\mathrm{Hz}, \dot{v}=z\,\mathrm{Hz}, x=(t\,\mathrm{Hz})^{2};\ \mathbf{initially}\ x=0,v=0,z=2;\ \mathbf{tangent}\ t=0$
+% EXPECT: inconsistent initial data
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v,z \colon 1;\ \mathbf{laws}\ \dot{x}=v\,\mathrm{Hz}, \dot{v}=z\,\mathrm{Hz}, x=(t\,\mathrm{Hz})^{2};\ \mathbf{initially}\ x=1,v=0,z=2;\ \mathbf{tangent}\ t=0$
+% EXPECT: inconsistent initial data
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v,z \colon 1;\ \mathbf{laws}\ \dot{x}=v\,\mathrm{Hz}, \dot{v}=z\,\mathrm{Hz}, x=(t\,\mathrm{Hz})^{2};\ \mathbf{initially}\ x=0,v=1,z=2;\ \mathbf{tangent}\ t=0$
+% EXPECT: inconsistent initial data
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v,z \colon 1;\ \mathbf{laws}\ \dot{x}=v\,\mathrm{Hz}, \dot{v}=z\,\mathrm{Hz}, x=(t\,\mathrm{Hz})^{2};\ \mathbf{initially}\ x=0,v=0,z=3;\ \mathbf{tangent}\ t=0$
+% EXPECT: locally consistent, initial rates in SI = (5/3, 10/3)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}+\dot{y}=5\,\mathrm{Hz}, 2\dot{x}+2\dot{y}=(10+y-x^{2})\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=1;\ \mathbf{tangent}\ t=0$
+% EXPECT: locally consistent, free rates = 1
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=3;\ \mathbf{tangent}\ t=0$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (x-1)\dot{x}=0;\ \mathbf{initially}\ x=1;\ \mathbf{tangent}\ t=0$
+% EXPECT: locally consistent, initial rates in SI = (3, 4/3)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon \mathrm{m}, v \colon \mathrm{m/s};\ \mathbf{laws}\ \dot{x}=v, v^{2}=1\,\mathrm{m^2/s^2}+8 t\,\mathrm{m^2/s^3};\ \mathbf{initially}\ x=0,v=3\,\mathrm{m/s};\ \mathbf{tangent}\ t=1000\,\mathrm{ms}$
+% EXPECT: inconsistent initial data
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x \dot{x} = 1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x} = \frac{x}{x}\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}^{2} = 1\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: locally consistent, initial rates in SI = (0, 1, -1, -1, -3)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,u,v,l \colon 1;\ \mathbf{laws}\ \dot{x}=u\,\mathrm{Hz}, \dot{y}=v\,\mathrm{Hz}, \dot{u}=-l x\,\mathrm{Hz}, \dot{v}=(-1-l y)\,\mathrm{Hz}, x^{2}+y^{2}=1;\ \mathbf{initially}\ x=1,y=0,u=0,v=1,l=1;\ \mathbf{tangent}\ t=0$
+% EXPECT: inconsistent initial data
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,u,v,l \colon 1;\ \mathbf{laws}\ \dot{x}=u\,\mathrm{Hz}, \dot{y}=v\,\mathrm{Hz}, \dot{u}=-l x\,\mathrm{Hz}, \dot{v}=(-1-l y)\,\mathrm{Hz}, x^{2}+y^{2}=1;\ \mathbf{initially}\ x=1,y=0,u=1,v=1,l=1;\ \mathbf{tangent}\ t=0$
+% EXPECT: inconsistent initial data
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,u,v,l \colon 1;\ \mathbf{laws}\ \dot{x}=u\,\mathrm{Hz}, \dot{y}=v\,\mathrm{Hz}, \dot{u}=-l x\,\mathrm{Hz}, \dot{v}=(-1-l y)\,\mathrm{Hz}, x^{2}+y^{2}=1;\ \mathbf{initially}\ x=1,y=0,u=0,v=1,l=2;\ \mathbf{tangent}\ t=0$
+% EXPECT: locally consistent, initial rates in SI = (1/3, -1/12)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ (1+x)\dot{x}=2 y\,\mathrm{Hz}, y=x^{-1};\ \mathbf{initially}\ x=2,y=0.5;\ \mathbf{tangent}\ t=0$
+% EXPECT: locally consistent, initial rates in SI = (0)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0, x=1, 2 x=2;\ \mathbf{initially}\ x=1;\ \mathbf{tangent}\ t=0$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=0;\ \mathbf{tangent}\ t=1\,\mathrm{m}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=0,x=1;\ \mathbf{tangent}\ t=0$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=0;\ \mathbf{tangent}\ t=0, x=1$
+% EXPECT: locally consistent, initial rates in SI = (-3/4)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ q \colon 1;\ \mathbf{laws}\ q=\frac{3}{1+t\,\mathrm{Hz}};\ \mathbf{initially}\ q=1.5;\ \mathbf{tangent}\ t=1\,\mathrm{s}$
+% EXPECT: locally consistent, free rates = 2
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ a,b,c \colon 1;\ \mathbf{laws}\ a \dot{b}-b \dot{c}=a\,\mathrm{Hz}, 2a \dot{b}-2b \dot{c}=2a\,\mathrm{Hz};\ \mathbf{initially}\ a=1,b=2,c=3;\ \mathbf{tangent}\ t=0$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{2}=0;\ \mathbf{initially}\ x=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: inconsistent initial data
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0, t^{2}=0;\ \mathbf{initially}\ x=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\frac{1}{x})^{0}=1;\ \mathbf{initially}\ x=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: locally consistent, initial rates in SI = (9)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x=(1+t\,\mathrm{Hz})^{2}+t\,\mathrm{Hz};\ \mathbf{initially}\ x=19;\ \mathbf{tangent}\ t=3\,\mathrm{s}$
+% EXPECT: locally consistent, initial rates in SI = (0)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=x\,\mathrm{Hz}, x=0;\ \mathbf{initially}\ x=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: inconsistent initial data
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=(x+1)\,\mathrm{Hz}, x=0;\ \mathbf{initially}\ x=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: locally consistent, initial rates in SI = (0, 0)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=x(x+y)\,\mathrm{Hz}, \dot{y}=y(x+y)\,\mathrm{Hz}, x+y=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: locally consistent, initial rates in SI = (0, 0)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, \dot{y}=(-2 x+3 y)\,\mathrm{Hz}, x=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: inconsistent initial data
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, \dot{y}=(-2 x+3 y+1)\,\mathrm{Hz}, x=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: inconsistent initial data
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, \dot{y}=(-2 x+3 y)\,\mathrm{Hz}, x=0;\ \mathbf{initially}\ x=0,y=1;\ \mathbf{tangent}\ t=0$
+% EXPECT: locally consistent, initial rates in SI = (0, 0, 0)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, \dot{y}=z\,\mathrm{Hz}, \dot{z}=(x t\,\mathrm{Hz}+y^{2}+z)\,\mathrm{Hz}, x=0;\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: locally consistent, initial rates in SI = (1, 0)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=(y+1)\,\mathrm{Hz}, \dot{y}=((x-t\,\mathrm{Hz})+2 y)\,\mathrm{Hz}, x=t\,\mathrm{Hz};\ \mathbf{initially}\ x=3,y=0;\ \mathbf{tangent}\ t=3\,\mathrm{s}$
+\end{enumerate}
+
+% FILE: physical_hybrid
+\subsection{Polynomial flows and guarded jumps}
+Each question concerns finite executions. Safety includes the initial point.
+The cases distinguish weakening from induction, check that a cut survives
+a reset, and force a witness to respect the domain between its endpoints.
+The group checks the verdict and replays every certificate with the original
+source and the required answer. It prints one line, PASS or FAIL.
+
+\begin{enumerate}
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, \dot{y}=-x\,\mathrm{Hz};\ \mathbf{initially}\ y=0,x=1;\ \mathbf{invariant}\ x^{2}+y^{2}=1$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=-x^{3}\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{invariant}\ x>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{y}=x\,\mathrm{Hz},\dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{cut}\ x \ge 0;\ \mathbf{invariant}\ y \ge 0$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{y}=x\,\mathrm{Hz},\dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{cut}\ x>0;\ \mathbf{invariant}\ y \ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=2\,\mathrm{m/s};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x \le 3\,\mathrm{m};\ \mathbf{guard}\ x=3\,\mathrm{m};\ \mathbf{reset}\ x=0;\ \mathbf{invariant}\ 0 \le x \le 3\,\mathrm{m}$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=2\,\mathrm{m/s};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x \le 3\,\mathrm{m};\ \mathbf{guard}\ x=3\,\mathrm{m};\ \mathbf{reset}\ x=-1\,\mathrm{m};\ \mathbf{invariant}\ 0 \le x \le 3\,\mathrm{m}$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0;\ \mathbf{initially}\ y=4,x=2;\ \mathbf{guard}\ x<y;\ \mathbf{reset}\ x=y,y=x;\ \mathbf{reachable}\ x=4,y=2$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0;\ \mathbf{initially}\ y=4,x=2;\ \mathbf{reset}\ x=y,y=x;\ \mathbf{invariant}\ x+y=6$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=2;\ \mathbf{guard}\ x \le 3;\ \mathbf{reset}\ x=1+x;\ \mathbf{invariant}\ x \le 4$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=2;\ \mathbf{guard}\ x \le 3;\ \mathbf{reset}\ x=1+x;\ \mathbf{invariant}\ x \le 3$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon \mathrm{m},v \colon \mathrm{m/s};\ \mathbf{laws}\ \dot{x}=v,\dot{v}=2\,\mathrm{m/s^{2}};\ \mathbf{initially}\ x=0,v=0;\ \mathbf{reachable}\ x=9\,\mathrm{m},v=6\,\mathrm{m/s}$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{invariant}\ x \le 0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=x\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{domain}\ x<0;\ \mathbf{invariant}\ x<0$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=x\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{invariant}\ x<2$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=-1;\ \mathbf{domain}\ x^{2} \ge 1;\ \mathbf{reachable}\ x=1$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=\frac{t}{1\,\mathrm{s^{2}}};\ \mathbf{initially}\ x=0;\ \mathbf{invariant}\ 2x=\frac{t^{2}}{1\,\mathrm{s^{2}}}$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ v \colon 1;\ \mathbf{laws}\ \dot{v}=(v^{2}-4)\,\mathrm{Hz};\ \mathbf{initially}\ v=0;\ \mathbf{invariant}\ v>-2$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=\frac{1\,\mathrm{Hz}}{x};\ \mathbf{initially}\ x=1;\ \mathbf{invariant}\ x>0$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=0;\ \mathbf{reset}\ x=0,x=1;\ \mathbf{invariant}\ x=0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=x\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{reset}\ x=-1;\ \mathbf{cut}\ x \ge 0;\ \mathbf{invariant}\ y \ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=-x\,\mathrm{Hz};\ \mathbf{initially}\ x=2;\ \mathbf{reachable}\ x=2$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=-x\,\mathrm{Hz};\ \mathbf{initially}\ x=2;\ \mathbf{invariant}\ x\ne 0$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=0;\ \mathbf{guard}\ x>0;\ \mathbf{reset}\ x=5;\ \mathbf{reachable}\ x=5$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1,v \colon \mathrm{Hz};\ \mathbf{laws}\ \dot{x}=v,\dot{v}=2\,\mathrm{Hz^{2}};\ \mathbf{initially}\ x=0,v=0;\ \mathbf{reachable}\ x=9$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=2\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{domain}\ x \le 3;\ \mathbf{guard}\ x=3;\ \mathbf{reset}\ x=0,y=y+1;\ \mathbf{reachable}\ x=1,y=2,t=\frac{7}{2}\,\mathrm{s}$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=2\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{domain}\ x \le 3;\ \mathbf{guard}\ x=3;\ \mathbf{reset}\ x=0,y=y+1;\ \mathbf{reachable}\ x=1,y=2,t=2\,\mathrm{s}$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{domain}\ x \le 1;\ \mathbf{guard}\ x=1;\ \mathbf{reset}\ x=0,y=y+1;\ \mathbf{invariant}\ y<2$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ v \colon 1;\ \mathbf{laws}\ \dot{v}=\frac{2t}{1\,\mathrm{s^{2}}}-5\,\mathrm{Hz};\ \mathbf{initially}\ v=6;\ \mathbf{reachable}\ v=0,t>2\,\mathrm{s}$
 \end{enumerate}
 
 % FILE: physical_system_document
@@ -1142157,6 +1142426,136 @@ end
 end
 
 % FILE: physical_system_certificates
+case accepted claim-chain
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ 0<x(t),x\ge 1
+answer-text true
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 1
+solution x 1 + t
+end
+case accepted claim-false
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x(0)>1
+answer-text false
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 1
+solution x 1 + t
+end
+case rejected claim-at-zero
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x(0)=0
+answer-text true
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 1
+solution x 1 + t
+end
+case rejected claim-at-2
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x(2\,\mathrm{s})=1
+answer-text true
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 1
+solution x 1 + t
+end
+case rejected claim-tail
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x\ge 1,x=2
+answer-text true
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 1
+solution x 1 + t
+end
+case rejected claim-strict
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x>1
+answer-text true
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 1
+solution x 1 + t
+end
+case rejected claim-wrong-truth
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x>0
+answer-text false
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 1
+solution x 1 + t
+end
+case rejected claim-changed-solution
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x>0
+answer-text true
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 1
+solution x 1 - t
+end
+case rejected claim-changed-question
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{find}\ x
+answer-text true
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 1
+solution x 1 + t
+end
+case rejected claim-truncated
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x\ge 1 \lor 0=0
+answer-text true
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 1
+solution x 1 + t
+end
 case accepted other-state
 version 1
 source-text \mathbf{system}\ \operatorname{VoltageSource}\ s(V = 12\,\mathrm{V});\ \operatorname{Resistor}\ r(R = 2\,\mathrm{\Omega});\ \operatorname{Capacitor}\ c(C = 3\,\mathrm{F});\ \mathbf{connect}\ s.p, r.p;\ \mathbf{connect}\ r.n, c.p;\ \mathbf{connect}\ c.n, s.n;\ \mathbf{initially}\ c.v = 0;\ \mathbf{find}\ c.v(t), c.v(\infty)

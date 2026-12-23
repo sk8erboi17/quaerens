@@ -32,7 +32,19 @@
  * [0, H] della riga horizon; nella versione 1 un modello che ne ha una non si
  * sa controllare. Che le leggi descrivano il mondo e che l'errore di
  * un'approssimazione sia piccolo non è dimostrato, né che una condizione
- * valid valga dopo H.
+ * valid valga dopo H. Nella versione 3 si certifica per il riferimento
+ * la congiunzione delle tesi per ogni t >= 0, oppure una violazione
+ * a t = 0 conservando gli istanti espliciti delle osservazioni.
+ *
+ * Per physical-flow (870) si assumono le leggi scritte e le coordinate
+ * reali in unità coerenti. La tangente certifica la compatibilità locale
+ * dei dati per soluzioni C1 e gli eventuali tassi, oppure l'incompatibilità.
+ * Una inclusione copre al tempo finale tutti i dati della scatola iniziale;
+ * per l'equilibrio scalare si provano esistenza, unicità e localizzazione
+ * nella scatola. La sicurezza riguarda tutte le esecuzioni finite del
+ * programma ibrido. La raggiungibilità o la violazione di un invariante
+ * si dimostrano con una singola esecuzione esatta. Nessuna di queste
+ * conclusioni deriva da una simulazione numerica.
  *
  * mathresearcher (main.c) cerca le dimostrazioni. Quando ne trova una per
  * induzione scrive un certificato: l'enunciato e un solo dato in più, che
@@ -2610,6 +2622,10 @@
  *  851. Sistemi fisici: collegamenti, segnali, modelli, equazioni.
  *  852. Sistemi fisici: il certificato, i valori di regime, l'orizzonte, le
  *       condizioni valid, le tolleranze, gli eventi.
+ *  870. Dinamica in coordinate: sorgente, dati e tipo della domanda.
+ *  871. Equazioni differenziali e algebriche, coerenza locale.
+ *  872. Inclusioni e contrazione intervallare.
+ *  873. Programmi ibridi e invarianti differenziali.
  *   16. main
  */
 
@@ -243141,8 +243157,9 @@ done:
  *     certificate physical-system
  *     version 1                          o 2, che ha anche le righe positive, horizon,
  *                                        steady, conserved, lyapunov, bound, phase e jump
+ *                                        o 3, solo modello di riferimento e tesi (852f-1)
  *     source N <esadecimale>             la voce
- *     answer N <esadecimale>             la risposta
+ *     answer N <esadecimale>             la risposta, nella 3 true o false
  *     root X                             una lettera nuova: la radice di X > 0
  *     positive C N P ; C_1 ; G_1 ...     tra le righe root: P > 0 per la regola S5 (848)
  *     radical X \to V                    la radice di X è V: V^2 = X, V >= 0
@@ -243629,7 +243646,9 @@ typedef int (*CkNetRule)(CkNet *q, int atom, CkNetValue *value);
 /* Il controllo di un certificato. I vettori segnati "heap" si liberano alla
  * fine; gli altri stanno nell'arena. */
 struct CkNet {
-    int version;                    /* 1 o 2 (843) */
+    int version;                    /* 1 o 2 per i valori, 3 per le tesi (843) */
+    int claims, refute;             /* confronti in congiunzione, negazione richiesta */
+    CkNetLaw *claim;                /* i due membri sono le domande 2i e 2i+1 */
 
     /* La lettura: il testo, il punto a cui si è arrivati, il gettone corrente,
      * dove finisce e di che specie è quello prima. */
@@ -245507,6 +245526,31 @@ static void ck_net_read_system(CkNet *q) {
     ck_net_check_class(q, c, (CkNetInherited){0});
     for (int k = 0; k < q->choices && ck_net_fine(); k++) if (q->choice[k].pieces) ck_net_measure_edges(q, &still, q->choice[k].pieces);
     for (int i = 0; i < q->starts && ck_net_fine(); i++) ck_net_measure_law(q, &body, &q->start[i]);
+    if (q->version == 3) {
+        /* Una tesi chiede i valori dei due membri nelle medesime soluzioni.
+         * Una catena condivide il membro tra due confronti consecutivi. */
+        ck_net_expect(q, "\\mathbf{prove}");
+        if (!ck_net_fine()) return;
+        q->asking = 1;
+        do {
+            CkNetNode *left = NULL;
+            do {
+                CkNetLaw law = ck_net_comparison(q, 0, left);
+                if (!ck_net_fine()) return;
+                ck_net_measure_law(q, &body, &law);
+                if (!ck_net_fine()) return;
+                *(CkNetLaw *)ck_net_push(&q->claim, &q->claims, sizeof law) = law;
+                for (int j = 0; j < 2 && ck_net_fine(); j++) {
+                    CkNetGoal goal = {.node = j ? law.right : law.left, .from = law.from, .to = law.to, .phase = -1};
+                    *(CkNetGoal *)ck_net_push(&q->goal, &q->goals, sizeof goal) = goal;
+                }
+                left = law.right;
+            } while (ck_net_relation(q));
+        } while (ck_net_take(q, ","));
+        q->asking = 0;
+        ck_net_finished(q);
+        return;
+    }
     if (ck_net_is(q, "\\mathbf{prove}")) ck_unsupported("a physical system with \\mathbf{prove} is outside version 1");
     ck_net_expect(q, "\\mathbf{find}");
     q->asking = 1;
@@ -248206,6 +248250,41 @@ static int ck_net_here(const CkNet *q, int g) {
     return q->goal[g].phase < 0 || q->goal[g].phase == q->phase;
 }
 
+/* 852f-1. Versione 3: ogni confronto vale dopo la sostituzione delle
+ * soluzioni. Zero formale per l'identità; per ciascun verso ammesso
+ * la regola V deve provare il segno su tutta la semiretta. L'orizzonte
+ * delle condizioni di validità non accorcia quello della tesi.
+ * Una smentita esibisce un confronto violato nell'istante 0, senza
+ * lettere libere, dopo gli stessi controlli di esistenza del modello. */
+static void ck_net_check_claims(CkNet *q, const CkNetValue *value) {
+    int horizon = q->horizon, refuted = 0;
+    q->horizon = 1;
+    for (int i = 0; i < q->claims && ck_net_fine(); i++) {
+        int signs = q->claim[i].relation, strict = !(signs & CK_NET_ZERO);
+        CkNetValue d = {0, NULL};
+        ck_net_add(q, &d, value[2*i], ck_net_number(ck_num_int(1)));
+        ck_net_add(q, &d, value[2*i+1], ck_net_number(ck_num_int(-1)));
+        d = ck_net_collect(q, d);
+        if (q->refute) {
+            CkNetK k;
+            CkNetValue initial = ck_net_at_time(q, d, ck_net_number(ck_num_int(0)));
+            if (ck_net_element(initial, &k) && !(ck_net_sign(q, k) & signs)) refuted = 1;
+            continue;
+        }
+        if (!d.count && !strict) continue;
+        if ((signs & CK_NET_POSITIVE) && ck_net_rule_v(q, d, strict)) continue;
+        if (signs & CK_NET_NEGATIVE) {
+            CkNetValue opposite = {0, NULL};
+            ck_net_add(q, &opposite, d, ck_net_number(ck_num_int(-1)));
+            if (ck_net_rule_v(q, opposite, strict)) continue;
+        }
+        ck_net_reject(q, "claim %d does not follow from the verified values", i + 1);
+    }
+    q->horizon = horizon;
+    if (q->refute && (!refuted || q->own || q->system->conditions))
+        ck_net_reject(q, "no unconditional counterexample at the initial time");
+}
+
 /* Controlla che ogni quantità chiesta abbia nel modello il valore della
  * risposta, o lo tiene secondo role, e che le condizioni valid valgano
  * sull'orizzonte (852f). Con gli eventi, le soluzioni partono da tau_k (C6)
@@ -248269,6 +248348,10 @@ static void ck_net_check_answers(CkNet *q, int role) {
     for (int g = 0; g < q->goals && ck_net_fine(); g++) {
         if (!ck_net_here(q, g)) continue;
         CkNetValue v = ck_net_replace(q, asked[g], ck_net_read_limit), d = {0, NULL};
+        if (q->claims) {
+            asked[g] = v;
+            continue;
+        }
         if (role == CK_NET_KEEP) {
             q->gap[g] = ck_net_keep_value(q, v);
             continue;
@@ -248285,6 +248368,7 @@ static void ck_net_check_answers(CkNet *q, int role) {
         q->gap[g] = ck_net_keep_value(q, ck_net_collect(q, d));
     }
 
+    if (q->claims && ck_net_fine()) ck_net_check_claims(q, asked);
     /* Le condizioni valid: con H = 0 gli stati hanno i valori iniziali. */
     for (int k = 0; k < guards && ck_net_fine(); k++) {
         const CkNetGuard *g = &guard[k];
@@ -248997,7 +249081,8 @@ static void ck_net_find_events(CkNet *q) {
     }
     if (q->events && q->version == 1) ck_net_reject(q, "an item with events needs a certificate of version 2");
     if (q->events && q->within) ck_unsupported("\\mathbf{within} is not checked for an item with events");
-    ck_net_check_said(q);
+    if (q->claims && q->events) ck_unsupported("claims across switching phases are outside version 3");
+    else if (!q->claims) ck_net_check_said(q);
 }
 
 /* Calcola i parametri e i valori scritti delle domande nella fase q->phase.
@@ -249012,7 +249097,7 @@ static void ck_net_parameters(CkNet *q) {
     q->mode = CK_NET_CLOSED;
     for (int i = 1; i < q->instances && ck_net_fine(); i++)
         for (int p = 0; p < q->instance[i].class->parameters; p++) ck_net_parameter(q, i, p, &v);
-    for (int g = 0; g < q->goals && ck_net_fine(); g++) q->answer[g] = ck_net_value(q, 0, q->said[g]);
+    for (int g = 0; !q->claims && g < q->goals && ck_net_fine(); g++) q->answer[g] = ck_net_value(q, 0, q->said[g]);
 }
 
 /* Scambia gli array del blocco della fase con quelli della fase prima: con
@@ -249277,8 +249362,8 @@ static CkAnswer ck_physical_system(const char **text, const char **why, long lon
     /* La versione si sa prima della voce: nella 2 una condizione valid è una
      * disuguaglianza già quando si legge (852f). */
     if (!ck_word("certificate") || !ck_word("physical-system") || !ck_tr_line() || !ck_word("version") ||
-        !(q && (q->version = ck_word("1") ? 1 : ck_word("2") ? 2 : 0)) || !ck_tr_line())
-        ck_reject("expected certificate physical-system, version 1 or 2");
+        !(q && (q->version = ck_word("1") ? 1 : ck_word("2") ? 2 : ck_word("3") ? 3 : 0)) || !ck_tr_line())
+        ck_reject("expected certificate physical-system, version 1, 2 or 3");
     if (ck_net_fine()) source = ck_ls_named_text(&work, "source", 0);
     if (ck_net_fine()) answer = ck_ls_named_text(&work, "answer", 0);
     if (ck_net_fine()) {
@@ -249297,7 +249382,11 @@ static CkAnswer ck_physical_system(const char **text, const char **why, long lon
         q->assumed = ck_net_array((size_t)q->system->conditions, 1);
         q->answer = ck_net_array((size_t)q->goals, sizeof *q->answer);
         q->gap = ck_net_array((size_t)q->goals, sizeof *q->gap);
-        ck_net_read_answer(q, answer, value);
+        if (q->version == 3) {
+            q->refute = !strcmp(answer, "false");
+            if (!q->claims || q->goals != 2 * q->claims || (!q->refute && strcmp(answer, "true")))
+                ck_reject("expected a truth value for the claims");
+        } else ck_net_read_answer(q, answer, value);
 
         /* Le righe contano da qui: le prime quattro sono già lette. */
         q->place = NULL;
@@ -249324,7 +249413,8 @@ static CkAnswer ck_physical_system(const char **text, const char **why, long lon
         else if (q->events) ck_net_read_phases(q);
         else ck_net_read_model(q, 0);
         if (ck_net_line_ends(q, "model simpler")) {
-            if (q->events) ck_net_reject(q, "a simpler model is not defined for an item with events");
+            if (q->claims) ck_net_reject(q, "a claim uses only the reference model");
+            else if (q->events) ck_net_reject(q, "a simpler model is not defined for an item with events");
             else ck_net_read_model(q, 1);
         }
         ck_net_read_bounds(q);
@@ -249344,6 +249434,1111 @@ static CkAnswer ck_physical_system(const char **text, const char **why, long lon
         free(q->previous.known);
         free(q->previous.state);
         free(q);
+    }
+    *text = ck_cursor;
+    *why = ck_reason;
+    CkAnswer result = ck_status;
+    ck_finish();
+    return result;
+}
+
+/* =============================================================================
+ * 870. DINAMICA IN COORDINATE FISICHE
+ * ============================================================================
+ *
+ * Il certificato physical-flow, versione 1, contiene source e answer in
+ * esadecimale e una derivazione, poi end. Il teorema dipende dalla domanda
+ * della sorgente: consistenza locale e tangenti (871), inclusione su un
+ * intervallo di tempo o equilibrio nella scatola (872), proprietà di un
+ * programma ibrido (873). Ogni capitolo specifica ipotesi e portata.
+ * Una stima di simulazione non è una derivazione. Non ci sono classi
+ * implicite: il sistema indica tutte le coordinate e tutte le equazioni.
+ */
+
+/* Il problema ricostruito dal lettore 845, con le scale delle unità già
+ * assorbite nei numeri. Le liste puntano all'arena di questa verifica. */
+typedef struct {
+    CkNet *q;                            /* lettore, errori e tabella dei nomi */
+    int n, laws;                         /* da 1 a 32 coordinate, almeno una legge */
+    const CkNetSlot *var;                /* n coordinate, in ordine di dichiarazione */
+    const CkNetLaw *law;                 /* laws uguaglianze del sistema */
+    CkNum lo[32], hi[32], start, end;   /* estremi iniziali SI, tempi in secondi */
+    int steps, equilibrium, reachable;    /* numero di passi o 0, varianti della domanda */
+    int domains, guards, resets, cuts, goals; /* numeri di confronti nelle liste */
+    const CkNetLaw *domain, *guard, *reset, *cut, *goal; /* programma, annotazioni, tesi */
+} CkFlow;
+
+/* I segni e le divisioni appartengono agli archi della somma o del
+ * prodotto: in particolare il segno del primo addendo non va perso. */
+static CkNum ck_flow_scalar(const CkNetNode *node) {
+    CkNum zero = ck_num_int(0);
+    if (!ck_net_work(1)) return zero;
+    if (!node) { ck_reject("missing physical datum"); return zero; }
+    if (node->kind == CK_NET_NUMBER) return node->value.scale;
+    if (node->kind == CK_NET_POWER) {
+        CkNum x = ck_flow_scalar(node->child);
+        if (node->power <= 0 && ck_num_is_zero(x)) { ck_reject("undefined power in physical datum"); return zero; }
+        return ck_num_integer_power(x, ck_num_int(node->power));
+    }
+    if (node->kind != CK_NET_SUM && node->kind != CK_NET_PRODUCT) {
+        ck_reject("expected a rational constant in coherent units");
+        return zero;
+    }
+    int sum = node->kind == CK_NET_SUM;
+    CkNum result = ck_num_int(!sum);
+    for (const CkNetNode *k = node->child; k && ck_net_fine(); k = k->next) {
+        CkNum x = ck_flow_scalar(k);
+        if (sum) result = ck_num_add(result, k->flag ? ck_num_neg(x) : x);
+        else {
+            if (k->flag && ck_num_is_zero(x)) { ck_reject("zero divisor in physical datum"); return zero; }
+            result = ck_num_mul(result, k->flag ? ck_num_inv(x) : x);
+        }
+    }
+    return result;
+}
+
+/* Nel sistema piatto ck_net_measure ha già risolto tutti i nomi. I posti
+ * nella base si controllano prima di usarli come indici nei calcoli. */
+static void ck_flow_names(const CkFlow *f, const CkNetNode *x, int order) {
+    for (; x && ck_net_work(1); x = x->next) {
+        if (x->kind == CK_NET_NAME && (x->power > order || x->path->time || x->path->forever || x->path->parameter || x->path->names != 1 ||
+            x->path->index < 0 || x->path->index >= f->n)) ck_reject("unexpected physical coordinate or derivative");
+        if (x->child && ck_net_fine()) ck_flow_names(f, x->child, order);
+    }
+}
+
+/* Una coordinata riceve esattamente un dato. Verifica le dimensioni con
+ * entrambi gli estremi: un confronto con zero non basta per dedurle. */
+static void ck_flow_given(CkFlow *f, const CkNetScope *body, int *seen, CkNetNode *x, CkNetNode *a, CkNetNode *b) {
+    CkNetLaw law = {.left = x, .right = a};
+    if (!ck_net_fine()) return;
+    ck_net_measure_law(f->q, body, &law);
+    law.right = b;
+    if (a != b) ck_net_measure_law(f->q, body, &law);
+    if (!ck_net_fine()) return;
+    if (x->kind != CK_NET_NAME || x->power || x->path->names != 1) {
+        ck_reject("expected a coordinate as the initial target");
+        return;
+    }
+    int i = x->path->index;
+    if (i < 0 || i >= f->n || seen[i]) { ck_reject("duplicate or unknown initial coordinate"); return; }
+    seen[i] = 1;
+    f->lo[i] = ck_flow_scalar(a);
+    f->hi[i] = a == b ? f->lo[i] : ck_flow_scalar(b);
+    if (ck_net_fine() && ck_num_cmp(f->lo[i], f->hi[i]) > 0) ck_reject("empty initial box");
+}
+
+/* Un gruppo di condizioni: una catena denota la congiunzione degli
+ * anelli. Le assegnazioni di un salto, invece, sono solo uguaglianze. */
+static const CkNetLaw *ck_flow_list(CkFlow *f, int *count, int reset) {
+    CkNet *q = f->q;
+    CkNetScope body = {q->system, -1, 0, 1, 1};
+    CkNetLaw *list = NULL;
+    do {
+        CkNetNode *left = NULL;
+        do {
+            CkNetLaw law = ck_net_comparison(q, reset, left);
+            if (!ck_net_fine()) return NULL;
+            ck_net_measure_law(q, &body, &law);
+            ck_flow_names(f, law.left, 0);
+            ck_flow_names(f, law.right, 0);
+            if (!ck_net_fine()) return NULL;
+            *(CkNetLaw *)ck_net_push(&list, count, sizeof law) = law;
+            left = law.right;
+        } while (!reset && ck_net_relation(q));
+    } while (ck_net_take(q, ","));
+    return list;
+}
+
+/* La domanda si determina dal testo fino all'ultimo gettone. Un salto
+ * non può nascondersi in un problema di evoluzione puramente continua. */
+static int ck_flow_read(CkFlow *f, const char *source) {
+    CkNet *q = f->q;
+    CkNetClass *c = q->system = ck_net_array(1, sizeof *c);
+    CkNetScope body = {c, -1, 0, 1, 1}, still = {c, -1, 0, 0, 0};
+    int seen[32] = {0};
+    if (!c) return 0;
+    c->name = -1;
+    q->item = source;
+    q->marking = 1;
+    ck_net_open(q, "source", source, source, source + strlen(source));
+    ck_net_expect(q, "\\mathbf{system}");
+    while (ck_net_is(q, "\\mathbf{variables}") || ck_net_is(q, "\\mathbf{laws}") || ck_net_is(q, "\\mathbf{initially}")) {
+        if (!ck_net_section(q, c, -1, 0) && !ck_net_system_section(q, c)) return 0;
+        ck_net_expect(q, ";");
+    }
+    if (!ck_net_fine() || !c->slots || c->slots > 32 || !c->laws) return 0;
+    f->n = c->slots;
+    f->var = c->slot;
+    f->laws = c->laws;
+    f->law = c->law;
+    f->start = f->end = ck_num_int(0);
+    ck_net_check_class(q, c, (CkNetInherited){0});
+    for (int i = 0; i < c->laws && ck_net_fine(); i++) {
+        ck_flow_names(f, c->law[i].left, 1);
+        ck_flow_names(f, c->law[i].right, 1);
+    }
+    for (int i = 0; i < q->starts && ck_net_fine(); i++)
+        ck_flow_given(f, &body, seen, q->start[i].left, q->start[i].right, q->start[i].right);
+    if (!ck_net_fine()) return 0;
+    int box = ck_net_take(q, "\\mathbf{box}");
+    if (box) {
+        do {
+            CkNetNode *x = ck_net_sum(q);
+            ck_net_expect(q, "\\in");
+            ck_net_expect(q, "[");
+            CkNetNode *a = ck_net_sum(q);
+            ck_net_expect(q, ",");
+            CkNetNode *b = ck_net_sum(q);
+            ck_net_expect(q, "]");
+            ck_flow_given(f, &body, seen, x, a, b);
+        } while (ck_net_take(q, ","));
+        ck_net_expect(q, ";");
+    }
+    for (int i = 0; i < c->slots; i++) if (!seen[i]) return 0;
+    if (!ck_net_fine()) return 0;
+
+    /* Il capitolo che deve controllare la prova: lo sceglie la domanda. */
+    int rule = 872;
+    if (ck_net_take(q, "\\mathbf{enclose}")) {
+        ck_net_read_span(q, &still);
+        if (q->span != 2 || !ck_net_fine()) return 0;
+        f->start = ck_flow_scalar(q->lo_node);
+        f->end = ck_flow_scalar(q->hi_node);
+        if (!ck_net_fine() || ck_num_cmp(f->start, f->end) >= 0) return 0;
+        if (ck_net_take(q, "\\mathbf{steps}")) {
+            CkNum n = q->now.value.scale;
+            if (q->now.kind != CK_NET_T_NUMBER || !ck_num_is_int(n) || ck_num_sign(n) <= 0 ||
+                ck_num_cmp(n, ck_num_int(4096)) > 0 || n.den128 != 1) return 0;
+            f->steps = (int)n.num128;
+            ck_net_next(q);
+        }
+    } else if (ck_net_take(q, "\\mathbf{equilibrium}")) f->equilibrium = 1;
+    else if (box) return 0;
+    else if (ck_net_take(q, "\\mathbf{tangent}")) {
+        rule = 871;
+        ck_net_expect(q, "t");
+        ck_net_expect(q, "=");
+        if (!ck_net_fine()) return 0;
+        f->start = ck_flow_scalar(ck_net_read_edge(q, &still));
+    } else {
+        rule = 873;
+        q->asking = 1;
+        if (ck_net_take(q, "\\mathbf{domain}")) {
+            f->domain = ck_flow_list(f, &f->domains, 0);
+            ck_net_expect(q, ";");
+        }
+        if (ck_net_take(q, "\\mathbf{guard}")) {
+            f->guard = ck_flow_list(f, &f->guards, 0);
+            ck_net_expect(q, ";");
+        }
+        if (ck_net_take(q, "\\mathbf{reset}")) {
+            f->reset = ck_flow_list(f, &f->resets, 1);
+            ck_net_expect(q, ";");
+        }
+        if (ck_net_take(q, "\\mathbf{cut}")) {
+            f->cut = ck_flow_list(f, &f->cuts, 0);
+            ck_net_expect(q, ";");
+        }
+        f->reachable = ck_net_take(q, "\\mathbf{reachable}");
+        if (!f->reachable && !ck_net_take(q, "\\mathbf{invariant}")) return 0;
+        f->goal = ck_flow_list(f, &f->goals, 0);
+    }
+    ck_net_finished(q);
+    q->place = NULL;
+    q->marking = 0;
+    return ck_net_fine() ? rule : 0;
+}
+
+/* =============================================================================
+ * 871. DATI INIZIALI DI UN SISTEMA DIFFERENZIALE-ALGEBRICO
+ * ============================================================================
+ *
+ * Teorema per la domanda tangent di physical-flow. Alle coordinate iniziali
+ * assegnate, in unità coerenti, un certificato accettato dimostra o che non
+ * esiste alcuna soluzione C¹ locale, o che ne esistono con esattamente k
+ * derivate iniziali libere, o che ne esiste una sola localmente e il vettore
+ * scritto ne dà la derivata. Nessuna garanzia a tempo finito assegnato.
+ *
+ * Giustificazione (adattamento di Kunkel e Mehrmann, seconda ed., §4.2,
+ * teoremi 4.2.9 e 4.2.10). I denominatori sono regolari nel punto e dunque
+ * su un intorno. Sostituire una riga g(t,x) = 0 con g_t + g_x x' = 0 dopo
+ * aver verificato g(t0,x0) = 0 conserva le curve C¹: la funzione composta ha
+ * derivata nulla, dunque è costante. Anche eliminare una velocità con un
+ * coefficiente non nullo nel punto è reversibile su un intorno. Tutti i
+ * passi sono in numero finito, dunque vale un solo intorno per tutti.
+ *
+ * preserve elimina un vincolo g = 0 se, dopo le sostituzioni dei perni,
+ * Dg è un multiplo polinomiale di g. Lungo ogni curva C¹ che soddisfa i
+ * perni vale allora Dg = h g: h è continuo perché i coefficienti per cui
+ * abbiamo moltiplicato Dg sono non nulli localmente. Dunque g(t0) = 0
+ * implica g = 0 su un intorno per unicità dell'equazione scalare lineare.
+ *
+ * Alla fine devono restare soltanto righe triangolari e identità. Per ogni
+ * scelta costante delle velocità libere, la sostituzione a ritroso dà un
+ * campo razionale senza poli vicino al punto: è localmente lipschitziano
+ * negli stati, quindi c'è una soluzione locale unica per quella scelta.
+ * Ogni velocità iniziale ammessa soddisfa il triangolo e ogni scelta delle
+ * componenti libere è raggiunta. Senza velocità libere basta sostituire i
+ * numeri della risposta per verificarli tutti. La via negativa richiede una
+ * riga impossibile per qualunque velocità nel punto, mai il solo calo di
+ * rango. Le righe da derivare e i perni sono dati, qui non si cercano.
+ */
+
+/* Grado nei soli tassi: le colonne 0..n-1 sono gli stati, n..2n-1 i tassi
+ * e 2n il tempo. Anche un coefficiente nullo nel punto può avere grado. */
+static int ck_dae_affine(CkPoly p, int n, int maximum) {
+    for (int i = 0; i < p.count; i++) {
+        int left = maximum;
+        for (int v = n; v < 2*n; v++) if ((left -= p.term[i].e[v]) < 0) return 0;
+    }
+    return 1;
+}
+
+/* Da un albero di 845 a una funzione razionale. Un divisore deve essere
+ * invertibile già prima di semplificare e senza scegliere i tassi. */
+static int ck_dae_read(const CkFlow *f, const CkNetNode *node, const CkNum *point, CkRat *out) {
+    if (!node || !ck_net_work(1)) return 0;
+    const int n = f->n;
+    switch (node->kind) {
+    case CK_NET_NUMBER: *out = ck_rat_poly(ck_poly_number(node->value.scale)); break;
+    case CK_NET_TIME: *out = ck_rat_poly(ck_poly_variable(2*n)); break;
+    case CK_NET_NAME:
+        if (!node->path || node->path->parameter || node->path->names != 1 || node->path->time || node->path->forever ||
+            node->path->index < 0 || node->path->index >= n || node->power < 0 || node->power > 1) return 0;
+        *out = ck_rat_poly(ck_poly_variable(node->path->index + n*node->power));
+        break;
+    case CK_NET_POWER:
+        if (!ck_dae_read(f, node->child, point, out)) return 0;
+        if (node->power <= 0 && (!ck_dae_affine(out->num, n, 0) || ck_num_is_zero(ck_ag_value(out->num, point)))) return 0;
+        *out = ck_rat_power(*out, node->power);
+        break;
+    case CK_NET_SUM: case CK_NET_PRODUCT:
+        *out = ck_rat_int(node->kind == CK_NET_PRODUCT);
+        for (const CkNetNode *a = node->child; a && ck_net_fine(); a = a->next) {
+            CkRat x;
+            if (!ck_dae_read(f, a, point, &x)) return 0;
+            if (node->kind == CK_NET_SUM) *out = ck_rat_add(*out, x, a->flag);
+            else if (!a->flag) *out = ck_rat_mul(*out, x);
+            else {
+                if (!ck_dae_affine(x.num, n, 0) || ck_num_is_zero(ck_ag_value(x.num, point))) return 0;
+                *out = ck_rat_div(*out, x);
+            }
+        }
+        break;
+    default: return 0;
+    }
+    return ck_net_fine();
+}
+
+/* La derivata parziale nella colonna j. Per una velocità restituisce il
+ * suo coefficiente, perché le righe sono affini in tutte le velocità. */
+static CkPoly ck_dae_partial(CkPoly p, int j) {
+    if (!ck_net_work(1 + (unsigned long long)p.count) || !ck_product_fits(p.count, sizeof(CkTerm)))
+        return ck_poly_number(ck_num_int(0));
+    return ck_gcell_partial(p, j);
+}
+
+/* Legge un intero naturale di una componente del vettore di risposta.
+ * Si accettano solo cifre decimali, senza zeri di riempimento. */
+static int ck_dae_natural(const char **at, CkNum *x) {
+    size_t digits = strspn(*at, "0123456789");
+    if (!digits || (digits > 1 && **at == '0') || !ck_net_work(digits) || !ck_decimal_value(*at, digits, x)) return 0;
+    *at += digits;
+    return 1;
+}
+
+/* Legge la tupla dei tassi nell'ordine delle dichiarazioni. Il chiamante
+ * valuta con essa tutte le righe, compresi i termini dipendenti dal tempo. */
+static int ck_dae_rates(const char *answer, int n, CkNum *point) {
+    static const char head[] = "locally consistent, initial rates in SI = (";
+    if (strncmp(answer, head, sizeof head-1)) return 0;
+    answer += sizeof head-1;
+    for (int j = n; j < 2*n; j++) {
+        CkNum a, b;
+        int minus = *answer == '-';
+        answer += minus;
+        if (!ck_dae_natural(&answer, &a)) return 0;
+        if (*answer == '/') {
+            answer++;
+            if (!ck_dae_natural(&answer, &b) || !ck_num_sign(b)) return 0;
+            a = ck_num_mul(a, ck_num_inv(b));
+        }
+        point[j] = minus ? ck_num_neg(a) : a;
+        if (j+1 < 2*n) {
+            if (strncmp(answer, ", ", 2)) return 0;
+            answer += 2;
+        }
+    }
+    return ck_net_fine() && !strcmp(answer, ")");
+}
+
+/* Una catena conserva solo i vincoli di una singola legge, dal più recente.
+ * Fra due di essi, lungo le righe perno, g_{i+1} = a_i Dg_i, con a_i
+ * continuo e localmente non nullo. Infatti le sole modifiche della riga
+ * fra le due derivazioni sono eliminazioni con tali fattori. Se l'ultima
+ * derivata ridotta è somma di multipli dei g_i, l'intero vettore dei g_i
+ * soddisfa un sistema lineare omogeneo con coefficienti continui lungo la
+ * curva. Tutti i suoi valori iniziali sono nulli. Per unicità ogni g_i
+ * resta nullo, perciò l'ultima riga può essere eliminata. */
+typedef struct CkDaeChain {
+    CkPoly constraint;
+    struct CkDaeChain *previous;
+} CkDaeChain;
+
+/* Ogni multiplo dà la distanza dal vincolo corrente, un coefficiente e gli
+ * esponenti degli stati e del tempo. Si ricostruisce la somma senza alcuna
+ * scelta di monomi o ordine di divisione. */
+static int ck_dae_cycle(CkPoly d, const CkDaeChain *head, int n) {
+    if (!head->previous || !d.count || !ck_dae_affine(d, n, 0)) return 0;
+    CkPoly sum = ck_poly_number(ck_num_int(0));
+    for (int i = 0; ck_net_fine() && ck_word("multiple"); i++) {
+        int offset, e;
+        CkNum c;
+        if (i >= 1024 || !ck_tr_int(&offset, 0, 63) || !ck_ag_rational(&c) || !ck_net_work(1+offset)) return 0;
+        const CkDaeChain *p = head;
+        while (p && offset-- > 0) p = p->previous;
+        if (!p || !ck_net_work((unsigned long long)p->constraint.count + sum.count)) return 0;
+        CkPoly term = ck_poly_number(c);
+        for (int j = 0; j <= n; j++) {
+            if (!ck_tr_int(&e, 0, CK_MAX_EXPONENT)) return 0;
+            if (e) term = ck_poly_mul(term, ck_poly_power(ck_poly_variable(j == n ? 2*n : j), e));
+        }
+        if (!ck_tr_line()) return 0;
+        sum = ck_poly_add(sum, ck_poly_mul(term, p->constraint), 0);
+    }
+    return ck_net_fine() && ck_word("closed") && ck_tr_line() && ck_poly_equal(sum, d);
+}
+
+/* Una riga ancora da controllare. reduced conta i perni già sostituiti.
+ * Una volta fissato il perno, col identifica il suo tasso e a è il relativo
+ * coefficiente. Una riga senza perno ha col = 0. */
+typedef struct {
+    CkPoly residual, a;
+    CkDaeChain *chain;
+    int reduced, col;
+} CkDaeLine;
+
+/* Riduce solo la riga nominata nel passo corrente. La riga r diventa
+ * p_v r - r_v p: resta affine e non contiene più v. */
+static int ck_dae_reduce(CkDaeLine *line, CkDaeLine **basis, int rank) {
+    while (line->reduced < rank && ck_net_fine()) {
+        const CkDaeLine *p = basis[line->reduced++];
+        CkPoly b = ck_dae_partial(line->residual, p->col);
+        if (!b.count) continue;
+        if (!ck_net_work((unsigned long long)b.count*p->residual.count +
+                         (unsigned long long)p->a.count*line->residual.count)) return 0;
+        CkPoly left = ck_poly_mul(p->a, line->residual);
+        CkPoly right = ck_poly_mul(b, p->residual);
+        line->residual = ck_poly_add(left, right, 1);
+    }
+    return ck_net_fine();
+}
+
+/* Le righe e le colonne del certificato partono da 1. Un perno non si
+ * riusa. Ogni vincolo derivato deve valere nel punto e non contenere
+ * derivate, anche dopo aver eliminato i perni delle righe precedenti. */
+static int ck_flow_dae(const CkFlow *f, const char *answer) {
+    const int n = f->n, m = f->laws;
+    if (n < 1 || n > (CK_MAX_VARS-1)/2 || m < 1) return 0;
+    CkNum point[CK_MAX_VARS];
+    CkDaeLine *basis[CK_MAX_VARS];
+    int rank = 0;
+    for (int j = 0; j < n; j++) {
+        if (!ck_num_same(f->lo[j], f->hi[j])) return 0;
+        point[j] = f->lo[j];
+        point[n+j] = ck_num_int(0);
+    }
+    point[2*n] = f->start;
+    CkDaeLine *line = ck_net_array((size_t)m, sizeof *line);
+    if (!line) return 0;
+    for (int i = 0; i < m; i++) {
+        CkRat a, b;
+        if (f->law[i].relation != CK_NET_ZERO || !ck_dae_read(f, f->law[i].left, point, &a) ||
+            !ck_dae_read(f, f->law[i].right, point, &b)) return 0;
+        line[i].residual = ck_rat_add(a, b, 1).num;
+        if (!ck_net_fine() || !ck_dae_affine(line[i].residual, n, 1)) return 0;
+    }
+    while (ck_net_work(1)) {
+        if (ck_word("tangent")) {
+            if (!ck_tr_line()) return 0;
+            for (int i = 0; i < m; i++) if (!line[i].col &&
+                (!ck_dae_reduce(&line[i], basis, rank) || line[i].residual.count)) return 0;
+            if (rank < n) {
+                char wanted[80];
+                snprintf(wanted, sizeof wanted, "locally consistent, free rates = %d", n-rank);
+                return !strcmp(wanted, answer);
+            }
+            if (!ck_dae_rates(answer, n, point)) return 0;
+            for (int i = 0; i < rank; i++) if (!ck_num_is_zero(ck_ag_value(basis[i]->residual, point))) return 0;
+            return ck_net_fine();
+        }
+        int row, j, pivot = ck_word("pivot"), derive = !pivot && ck_word("derive");
+        int preserve = !pivot && !derive && ck_word("preserve");
+        int cycle = !pivot && !derive && !preserve && ck_word("cycle");
+        if ((!pivot && !derive && !preserve && !cycle && !ck_word("inconsistent")) || !ck_tr_int(&row, 1, m)) return 0;
+        CkDaeLine *r = &line[row-1];
+        if (r->col || !ck_dae_reduce(r, basis, rank) || !r->residual.count) return 0;
+        if (pivot) {
+            if (rank == n || !ck_tr_int(&j, 1, n) || !ck_tr_line()) return 0;
+            r->col = n+j-1;
+            for (int k = 0; k < rank; k++) if (basis[k]->col == r->col) return 0;
+            r->a = ck_dae_partial(r->residual, r->col);
+            if (ck_num_is_zero(ck_ag_value(r->a, point))) return 0;
+            basis[rank++] = r;
+        } else if (derive || preserve || cycle) {
+            CkPoly g = r->residual;
+            if (!ck_tr_line() || !ck_dae_affine(g, n, 0) || !ck_num_is_zero(ck_ag_value(g, point))) return 0;
+            CkPoly d = ck_dae_partial(g, 2*n);
+            for (int k = 0; k < n && ck_net_fine(); k++) {
+                CkPoly h = ck_dae_partial(g, k);
+                if (h.count) d = ck_poly_add(d, ck_poly_mul(h, ck_poly_variable(n+k)), 0);
+            }
+            r->residual = d;
+            r->reduced = 0;
+            CkDaeChain *link = ck_net_array(1, sizeof *link);
+            if (!link) return 0;
+            *link = (CkDaeChain){g, r->chain};
+            r->chain = link;
+            if (preserve || cycle) {
+                if (!ck_dae_reduce(r, basis, rank)) return 0;
+                if (preserve ? !ck_poly_divides(g, r->residual, NULL) : !ck_dae_cycle(r->residual, link, n)) return 0;
+                r->residual = ck_poly_number(ck_num_int(0));
+            }
+        } else {
+            if (!ck_tr_line() || strcmp(answer, "inconsistent initial data") || ck_num_is_zero(ck_ag_value(r->residual, point))) return 0;
+            for (int k = n; k < 2*n; k++) if (!ck_num_is_zero(ck_ag_value(ck_dae_partial(r->residual, k), point))) return 0;
+            return ck_net_fine();
+        }
+    }
+    return 0;
+}
+
+/* =============================================================================
+ * 872. INVILUPPI DI TRAIETTORIE ED EQUILIBRI SCALARI
+ * ============================================================================
+ *
+ * Teorema per enclose. Per ogni dato iniziale nella scatola scritta esiste
+ * un'unica soluzione su tutto il tratto e il suo valore finale è negli
+ * intervalli della risposta (unità SI). Per equilibrium, l'intervallo
+ * iniziale contiene un unico zero della legge autonoma e lo zero è
+ * nell'intervallo scritto. Non si verifica un errore statistico né una
+ * stima a partire da due simulazioni.
+ *
+ * Si usano soltanto le leggi della voce controllate dimensionalmente da
+ * 870. I getti sono quelli del capitolo 40, con arrotondamento esterno.
+ * Riferimento: Moore, Kearfott e Cloud, §§5.4, 8.1, 9.3, 10.1 e 10.2.
+ */
+enum { CK_BOX_BITS = 144, CK_BOX_ORDER = 5, CK_BOX_DEPTH = 200 };
+
+/* rhs[i] è l'espressione della derivata i, risolta dal testo; minus non è
+ * nullo solo per un residuo algebrico scalare. La pila dei getti e i getti
+ * di stato e sul tratto sono nell'arena del certificato. */
+typedef struct {
+    const CkFlow *flow;
+    const CkNetNode *rhs[32], *minus;
+    CkJt *stack, *y, *tube;
+} CkFlowBox;
+
+/* Per il teorema servono estremi finiti. Si rifiutano anche i diadici
+ * fuori dalla rappresentazione usata nei testimoni di questa famiglia. */
+static int ck_box_bounded(const CkIv *v) {
+    return v->known && !v->lo_inf && !v->hi_inf &&
+           v->lo.e >= -4096 && v->lo.e <= 4096 && v->hi.e >= -4096 && v->hi.e <= 4096 &&
+           ck_dy_cmp(&v->lo, &v->hi) <= 0;
+}
+
+/* Valuta un getto sul campo scritto, sommando tutti i figli di una somma
+ * e dividendo esattamente nei posti indicati da un prodotto. Una funzione
+ * singolare anche solo in una parte della scatola non è un campo regolare.
+ * Con t nullo si richiede autonomia; con n=0 si controlla il solo valore. */
+static int ck_box_term(CkFlowBox *b, const CkNetNode *node, const CkIv *t, const CkJt *x, int n, int depth) {
+    if (depth >= CK_BOX_DEPTH || !ck_net_work((n+1)*(n+1))) return 0;
+    const int bits = CK_BOX_BITS;
+    CkJt *out = b->stack + depth, *a = out + 1, *aux = out + 2;
+    CkIv c;
+    switch (node->kind) {
+    case CK_NET_NUMBER:
+        if (!ck_rd_span(node->value.scale, node->value.scale, bits, &c)) return 0;
+        ck_jt_const(out, &c, n);
+        break;
+    case CK_NET_TIME:
+        if (!t) return 0;
+        ck_jt_const(out, t, n);
+        if (n) ck_iv_int(&out->c[1], 1);
+        break;
+    case CK_NET_PI:
+        if (!ck_iv_pi(&c, bits)) return 0;
+        ck_jt_const(out, &c, n);
+        break;
+    case CK_NET_NAME: {
+        int i = node->path->index;
+        if (node->power || i < 0 || i >= b->flow->n || node->path->parameter || node->path->parts ||
+            node->path->time || node->path->forever) return 0;
+        out->order = n;
+        for (int j = 0; j <= n; j++) ck_iv_copy(&out->c[j], &x[i].c[j]);
+        break;
+    }
+    case CK_NET_SUM: case CK_NET_PRODUCT:
+        ck_iv_int(&c, node->kind == CK_NET_PRODUCT);
+        ck_jt_const(out, &c, n);
+        for (const CkNetNode *p = node->child; p; p = p->next) {
+            if (!ck_box_term(b, p, t, x, n, depth+1)) return 0;
+            if (node->kind == CK_NET_SUM) {
+                if (!ck_jt_add(out, out, a, p->flag, bits)) return 0;
+            } else if (p->flag) {
+                if (!ck_iv_sign(a->c) || !ck_jt_div(out, out, a, bits)) return 0;
+            } else if (!ck_jt_mul(out, out, a, bits)) return 0;
+        }
+        break;
+    default:
+        if (!node->child || !ck_box_term(b, node->child, t, x, n, depth+1)) return 0;
+        switch (node->kind) {
+        case CK_NET_POWER: {
+            int k = node->power;
+            if (k <= 0 && !ck_iv_sign(a->c)) return 0;
+            ck_iv_int(&c, 1);
+            ck_jt_const(out, &c, n);
+            if (!ck_net_work((unsigned)abs(k)*(n+1)*(n+1))) return 0;
+            for (int i = 0; i < abs(k); i++) if (!ck_jt_mul(out, out, a, bits)) return 0;
+            if (k < 0) {
+                ck_jt_const(aux, &c, n);
+                if (!ck_jt_div(out, aux, out, bits)) return 0;
+            }
+            if (!ck_iv_powi(out->c, a->c, k, bits)) return 0;
+            break;
+        }
+        case CK_NET_SIN: case CK_NET_COS: case CK_NET_TAN:
+            if (!ck_jt_sincos(out, aux, a, bits)) return 0;
+            if (node->kind == CK_NET_COS) *out = *aux;
+            if (node->kind == CK_NET_TAN && !ck_jt_div(out, out, aux, bits)) return 0;
+            break;
+        case CK_NET_EXP:
+            if (!ck_jt_exp(out, a, bits)) return 0;
+            break;
+        case CK_NET_ROOT:
+            if (ck_iv_sign(a->c) != 1 || ck_jt_sqrt(out, a, bits) != 1) return 0;
+            break;
+        case CK_NET_OTHER:
+            if (ck_jt_ln(out, a, bits) != 1) return 0;
+            break;
+        default: return 0;
+        }
+    }
+    for (int i = 0; i <= n; i++) if (!ck_box_bounded(out->c+i)) return 0;
+    return ck_net_fine();
+}
+
+/* Un estremo di una scatola testimone è m·2^e, esatto. Le due mantisse
+ * sono firmate. Non si presume che la scatola proposta sia ordinata. */
+static int ck_box_tube(CkIv *v) {
+    long long m, e;
+    for (int i = 0; i < 2; i++) {
+        CkDy *x = i ? &v->hi : &v->lo;
+        if (!ck_tr_ll(&m, -(1LL<<48), (1LL<<48)) || !ck_tr_ll(&e, -4096, 4096)) return 0;
+        ck_dy_set(x, m);
+        x->e = m ? e : 0;
+    }
+    v->known = 1;
+    v->lo_inf = v->hi_inf = 0;
+    return ck_dy_cmp(&v->lo, &v->hi) < 0;
+}
+
+/* Verifica di un passo. Su T×B il campo regolare è localmente lipschitziano
+ * nello stato. Se Y+[0,h]F(T,B) è nell'interno di B, una soluzione che
+ * parte da Y non può uscire da B: al primo contatto col bordo il valore
+ * sarebbe ancora interno per l'equazione integrale (§10.2). Può dunque
+ * continuare fino alla fine del passo: il campo è limitato sul compatto,
+ * quindi esiste un limite interno da cui ripartire se il tempo finisce prima.
+ *
+ * Per ogni ordine r, il getto di f di ordine r-1 diviso per r dà y_r.
+ * Il getto sul tratto dà il resto di Taylor (9.20)-(9.21). L'intersezione
+ * con B conserva il valore finale: entrambe le inclusioni sono provate. */
+static int ck_box_step(CkFlowBox *b, const CkIv *start, const CkIv *dt) {
+    CkIv span, elapsed, last;
+    const int n = b->flow->n, bits = CK_BOX_BITS, order = CK_BOX_ORDER;
+    if (!ck_word("tube") || !ck_iv_add(&last, start, dt, 0, bits)) return 0;
+    ck_iv_hull(&span, start, &last);
+    ck_iv_copy(&elapsed, dt);
+    ck_dy_set(&elapsed.lo, 0);
+    for (int i = 0; i < n; i++) if (!ck_box_tube(b->tube[i].c)) return 0;
+    if (!ck_tr_line()) return 0;
+    for (int i = 0; i < n; i++) {
+        CkIv range;
+        const CkIv *v = b->tube[i].c;
+        if (!ck_box_term(b, b->rhs[i], &span, b->tube, 0, 0) ||
+            !ck_iv_mul(&range, b->stack->c, &elapsed, bits) ||
+            !ck_iv_add(&range, &range, b->y[i].c, 0, bits) || !ck_box_bounded(&range) ||
+            ck_dy_cmp(&v->lo, &range.lo) >= 0 || ck_dy_cmp(&range.hi, &v->hi) >= 0) return 0;
+    }
+    for (int r = 1; r <= order; r++) {
+        CkIv scale;
+        ck_iv_int(&scale, r);
+        for (int i = 0; i < n; i++) {
+            if ((r < order && (!ck_box_term(b, b->rhs[i], start, b->y, r-1, 0) ||
+                               !ck_iv_div(b->y[i].c+r, b->stack->c+r-1, &scale, bits))) ||
+                !ck_box_term(b, b->rhs[i], &span, b->tube, r-1, 0) ||
+                !ck_iv_div(b->tube[i].c+r, b->stack->c+r-1, &scale, bits)) return 0;
+        }
+    }
+    for (int i = 0; i < n; i++) {
+        CkIv result;
+        const CkIv *v = b->tube[i].c;
+        ck_iv_copy(&result, v+order);
+        for (int j = order; j > 0; j--)
+            if (!ck_iv_mul(&result, dt, &result, bits) ||
+                !ck_iv_add(&result, b->y[i].c+j-1, &result, 0, bits)) return 0;
+        if (!ck_box_bounded(&result)) return 0;
+        if (ck_dy_cmp(&v->lo, &result.lo) > 0) ck_dy_copy(&result.lo, &v->lo);
+        if (ck_dy_cmp(&v->hi, &result.hi) < 0) ck_dy_copy(&result.hi, &v->hi);
+        if (ck_dy_cmp(&result.lo, &result.hi) > 0) return 0;
+        ck_iv_copy(b->y[i].c, &result);
+    }
+    return ck_net_fine();
+}
+
+/* Ogni passo deve coprire la sua parte della partizione. L'istante k si
+ * ricalcola da t_0 e k·h; l'ultima estremità è precisamente t_1. */
+static int ck_box_trajectory(CkFlowBox *b) {
+    const CkFlow *f = b->flow;
+    int count;
+    if (!ck_word("taylor") || !ck_tr_int(&count, 1, 4096) || !ck_tr_line() ||
+        ck_num_cmp(f->start, f->end) >= 0) return 0;
+    if (f->steps) {
+        int ratio = count / f->steps;
+        if (count % f->steps || !ratio || (ratio & (ratio-1))) return 0;
+    }
+    CkNum h = ck_num_mul(ck_num_add(f->end, ck_num_neg(f->start)), ck_num_make(1, count));
+    CkIv dt;
+    if (!ck_rd_span(h, h, CK_BOX_BITS, &dt) || ck_iv_sign(&dt) != 1 || !ck_box_bounded(&dt)) return 0;
+    for (int k = 0; k < count; k++) {
+        CkIv t;
+        CkNum at = ck_num_add(f->start, ck_num_mul(ck_num_int(k), h));
+        if (!ck_rd_span(at, at, CK_BOX_BITS, &t) || !ck_box_bounded(&t) || !ck_box_step(b, &t, &dt)) return 0;
+    }
+    return 1;
+}
+
+/* Controlla l'equilibrio senza ripetere la ricerca di Newton: la derivata
+ * ha il segno dichiarato su tutto l'intervallo iniziale. I valori ai bordi
+ * dell'intersezione di tale intervallo con la risposta racchiudono lo zero,
+ * quindi c'è esattamente una radice e si trova nella risposta. */
+static int ck_box_equilibrium(CkFlowBox *b, CkNum low, CkNum high) {
+    const CkFlow *f = b->flow;
+    int sign, parts;
+    if (!ck_word("newton") || !ck_tr_int(&sign, -1, 1) || !sign ||
+        !ck_tr_int(&parts, 1, 32) || !ck_tr_line()) return 0;
+    if (ck_num_cmp(low, f->lo[0]) < 0) low = f->lo[0];
+    if (ck_num_cmp(high, f->hi[0]) > 0) high = f->hi[0];
+    if (ck_num_cmp(low, high) > 0) return 0;
+    CkNum width = ck_num_add(f->hi[0], ck_num_neg(f->lo[0])), a = f->lo[0];
+    ck_iv_int(b->y->c+1, 1);
+
+    /* I primi parts getti controllano la derivata su una partizione
+     * completa dell'intervallo dato. Gli ultimi due controllano i valori
+     * ai bordi dell'intervallo ristretto, senza arrotondare verso l'interno. */
+    for (int k = 0; k < parts+2; k++) {
+        int derivative = k < parts;
+        CkNum r = derivative ? ck_num_add(f->lo[0], ck_num_mul(width, ck_num_make(k+1, parts))) :
+                               k == parts ? low : high;
+        if (!ck_rd_span(derivative ? a : r, r, CK_BOX_BITS, b->y->c) || !ck_box_bounded(b->y->c) ||
+            !ck_box_term(b, b->rhs[0], NULL, b->y, derivative, 0)) return 0;
+        if (b->minus && (!ck_box_term(b, b->minus, NULL, b->y, derivative, 1) ||
+                         !ck_jt_add(b->stack, b->stack, b->stack+1, 1, CK_BOX_BITS))) return 0;
+        const CkIv *v = b->stack->c + derivative;
+        if (!ck_box_bounded(v)) return 0;
+        if (derivative && ck_iv_sign(v) != sign) return 0;
+        if (!derivative && !ck_iv_zero(v) && ck_iv_sign(v) != (k == parts ? -sign : sign)) return 0;
+        a = r;
+    }
+    return ck_net_fine();
+}
+
+/* Legge un estremo decimale esatto, al più 35 cifre per restare nella
+ * forma piccola di 3c. Anche un punto senza parte decimale è un errore. */
+static int ck_box_decimal(const char **p, CkNum *value) {
+    __int128 a = 0, d = 1;
+    const char *s = *p;
+    int negative = *s == '-', count = 0;
+    if (negative) s++;
+    if (!isdigit((unsigned char)*s)) return 0;
+    for (int part = 0; part < 2; part++) {
+        if (part && *s != '.') break;
+        if (part) s++;
+        if (!isdigit((unsigned char)*s)) return 0;
+        while (isdigit((unsigned char)*s)) {
+            if (++count > 35) return 0;
+            a = 10*a + (*s++ - '0');
+            if (part) d *= 10;
+        }
+    }
+    *p = s;
+    *value = ck_num_make(negative ? -a : a, d);
+    return ck_net_fine();
+}
+
+/* Accetta solo una legge esplicita per stato o una legge scalare da
+ * annullare. Legge le coordinate SI nello stesso ordine della dichiarazione,
+ * e confronta gli estremi esatti, mai gli arrotondamenti della risposta. */
+static int ck_flow_box(const CkFlow *f, const char *answer) {
+    if (f->laws != f->n || (f->equilibrium && f->n != 1)) return 0;
+    CkFlowBox b = {.flow = f};
+    for (int i = 0; i < f->n; i++) {
+        const CkNetNode *a = f->law[i].left, *d = f->law[i].right;
+        if (f->law[i].relation != CK_NET_ZERO) return 0;
+        if (a->kind == CK_NET_NAME && a->power == 1) { const CkNetNode *p = a; a = d; d = p; }
+        if (d->kind == CK_NET_NAME && d->power == 1) {
+            int j = d->path->index;
+            if (j < 0 || j >= f->n || b.rhs[j] || d->path->parameter || d->path->parts ||
+                d->path->time || d->path->forever) return 0;
+            b.rhs[j] = a;
+        } else if (f->equilibrium) {
+            b.rhs[0] = a;
+            b.minus = d;
+        } else return 0;
+    }
+    b.stack = ck_net_array(CK_BOX_DEPTH+2, sizeof *b.stack);
+    b.y = ck_net_array(2*(size_t)f->n, sizeof *b.y);
+    if (!b.stack || !b.y) return 0;
+    b.tube = b.y + f->n;
+    for (int i = 0; i < f->n; i++)
+        if (!b.rhs[i] || ck_num_cmp(f->lo[i], f->hi[i]) > 0 ||
+            !ck_rd_span(f->lo[i], f->hi[i], CK_BOX_BITS, b.y[i].c) || !ck_box_bounded(b.y[i].c)) return 0;
+    if (!f->equilibrium && !ck_box_trajectory(&b)) return 0;
+    for (int i = 0; i < f->n; i++) {
+        const char *name = f->q->word[f->var[i].name].text;
+        size_t length = strlen(name);
+        if (i) {
+            if (strncmp(answer, ", ", 2)) return 0;
+            answer += 2;
+        }
+        if (strncmp(answer, name, length) || strncmp(answer+length, " \\in [", 6)) return 0;
+        answer += length+6;
+        CkNum l, u;
+        if (!ck_box_decimal(&answer, &l) || *answer++ != ',' || !ck_box_decimal(&answer, &u) ||
+            *answer++ != ']' || ck_num_cmp(l, u) > 0) return 0;
+        if (f->equilibrium) {
+            if (!ck_box_equilibrium(&b, l, u)) return 0;
+        } else if (ck_num_cmp(l, ck_fz_dyadic(&b.y[i].c->lo)) > 0 ||
+                   ck_num_cmp(u, ck_fz_dyadic(&b.y[i].c->hi)) < 0) return 0;
+    }
+    return !*answer && ck_net_fine();
+}
+
+/* =============================================================================
+ * 873. SISTEMI IBRIDI POLINOMIALI
+ * ============================================================================
+ *
+ * Teorema. Per il sistema di 870 si ripete un numero finito qualsiasi di
+ * volte la scelta tra un tratto di soluzione nel dominio e il salto
+ * simultaneo sotto guardia. Una prova loop accettata garantisce tutti gli
+ * obiettivi in ogni stato così raggiungibile. Una prova trace accettata
+ * esibisce un'esecuzione esatta che li soddisfa tutti (reachable) oppure ne
+ * viola almeno uno (invariant). Nessuna conclusione sull'esistenza globale.
+ * Riferimento: Platzer, Logical Foundations of Cyber-Physical Systems,
+ * definizioni 3.2 e 3.3, lemmi 7.3, 11.3, 11.6 e 12.2.
+ */
+
+/* Lo stato ha n coordinate, l'ultima è l'orologio. Le mappe rate e reset
+ * e il punto start sono polinomi dell'arena del controllo. Le tre liste
+ * di confronti hanno le lunghezze della fonte; inv contiene prima i tagli,
+ * poi le conclusioni, sempre nell'ordine della fonte. */
+typedef struct {
+    int n;
+    CkPoly rate[CK_MAX_VARS], reset[CK_MAX_VARS], start[CK_MAX_VARS];
+    CkNetFact *inv, *domain, *guard;
+} CkDl;
+
+/* Legge un razionale del certificato. Il denominatore è strettamente positivo. */
+static int ck_dl_number(CkNum *v) {
+    CkNum a, b;
+    if (!ck_net_work(1) || !ck_read_number(&a) || !ck_read_number(&b) || ck_num_sign(b) <= 0) return 0;
+    *v = ck_num_mul(a, ck_num_inv(b));
+    return ck_net_fine();
+}
+
+/* Il posto di una coordinata dello stato; non si ammettono riferimenti
+ * a istanti o a parametri. */
+static int ck_dl_slot(const CkFlow *f, const CkNetNode *x, int order) {
+    if (x->kind != CK_NET_NAME || x->power != order) return -1;
+    const CkNetPath *p = x->path;
+    return !p->parts && !p->parameter && !p->time && !p->forever && p->index < f->n ? p->index : -1;
+}
+
+/* Ricostruzione dalla sorgente, prima di ogni sostituzione. Anche una
+ * divisione apparentemente innocua dopo una sostituzione deve avere un
+ * denominatore costante non nullo nello spazio intero. */
+static CkPoly ck_dl_expression(const CkFlow *f, const CkNetNode *x) {
+    if (!ck_net_work(1)) return ck_poly_number(ck_num_int(0));
+    if (x->kind == CK_NET_NUMBER) return ck_poly_number(x->value.scale);
+    if (x->kind == CK_NET_TIME) return ck_poly_variable(f->n);
+    int slot = ck_dl_slot(f, x, 0);
+    if (slot >= 0) return ck_poly_variable(slot);
+    if (x->kind == CK_NET_POWER && x->power > 0) return ck_net_poly_power(ck_dl_expression(f, x->child), x->power);
+    if (x->kind == CK_NET_SUM || x->kind == CK_NET_PRODUCT) {
+        CkPoly a = ck_poly_number(ck_num_int(x->kind == CK_NET_PRODUCT));
+        for (const CkNetNode *k = x->child; k && ck_net_fine(); k = k->next) {
+            CkPoly b = ck_dl_expression(f, k);
+            if (x->kind == CK_NET_SUM) a = ck_poly_add(a, b, k->flag);
+            else {
+                if (k->flag) {
+                    if (!b.count || !ck_poly_is_constant(b)) { ck_reject("nonconstant or zero divisor in hybrid proof"); break; }
+                    b = ck_poly_number(ck_num_inv(b.term[0].coef));
+                }
+                a = ck_net_poly_times(a, b);
+            }
+        }
+        return a;
+    }
+    ck_reject("expected a polynomial over the current state");
+    return ck_poly_number(ck_num_int(0));
+}
+
+/* Le relazioni della fonte sono vincoli di segno. */
+static void ck_dl_facts(const CkFlow *f, CkNetFact *dest, const CkNetLaw *law, int count) {
+    for (int i = 0; i < count && ck_net_fine(); i++) {
+        CkPoly a = ck_dl_expression(f, law[i].left);
+        dest[i].p = ck_poly_add(a, ck_dl_expression(f, law[i].right), 1);
+        dest[i].sign = law[i].relation;
+    }
+}
+
+/* Una derivata per stato e un'immagine per coordinata: quelle non assegnate
+ * restano ferme al salto. Le coordinate simboliche non hanno segno prefissato. */
+static int ck_dl_build(const CkFlow *f, CkDl *d) {
+    int total = f->cuts + f->goals;
+    if (f->n >= CK_MAX_VARS || f->laws != f->n || (f->guards && !f->resets) ||
+        (f->reachable && f->cuts) || !f->goals) return 0;
+    f->q->letters = d->n = f->n + 1;
+    for (int i = 0; i < d->n; i++) {
+        f->q->letter[i] = CK_NET_ANY;
+        if (i < f->n && !ck_num_same(f->lo[i], f->hi[i])) return 0;
+        d->start[i] = ck_poly_number(i < f->n ? f->lo[i] : ck_num_int(0));
+        d->reset[i] = ck_poly_variable(i);
+    }
+    int defined[CK_MAX_VARS] = {0}, changed[CK_MAX_VARS] = {0};
+    for (int i = 0; i < f->laws && ck_net_fine(); i++) {
+        int v = ck_dl_slot(f, f->law[i].left, 1);
+        if (v < 0 || defined[v]++ || f->law[i].relation != CK_NET_ZERO) return 0;
+        d->rate[v] = ck_dl_expression(f, f->law[i].right);
+    }
+    d->rate[f->n] = ck_poly_number(ck_num_int(1));
+    for (int i = 0; i < f->resets && ck_net_fine(); i++) {
+        int v = ck_dl_slot(f, f->reset[i].left, 0);
+        if (v < 0 || changed[v]++ || f->reset[i].relation != CK_NET_ZERO) return 0;
+        d->reset[v] = ck_dl_expression(f, f->reset[i].right);
+    }
+    d->domain = ck_net_array((size_t)f->domains, sizeof *d->domain);
+    d->guard = ck_net_array((size_t)f->guards, sizeof *d->guard);
+    d->inv = ck_net_array((size_t)total, sizeof *d->inv);
+    if (!ck_net_fine()) return 0;
+    ck_dl_facts(f, d->domain, f->domain, f->domains);
+    ck_dl_facts(f, d->guard, f->guard, f->guards);
+    ck_dl_facts(f, d->inv, f->cut, f->cuts);
+    ck_dl_facts(f, d->inv + f->cuts, f->goal, f->goals);
+    return ck_net_fine();
+}
+
+/* Composizione con una mappa, mai assegnazioni in sequenza. */
+static CkPoly ck_dl_at(CkPoly p, const CkPoly *map, int n) {
+    CkPoly result = ck_poly_number(ck_num_int(0));
+    for (int i = 0; i < p.count && ck_net_work(1); i++) {
+        CkPoly term = ck_poly_number(p.term[i].coef);
+        for (int v = 0; v < n && ck_net_fine(); v++)
+            for (int k = 0; k < p.term[i].e[v] && ck_net_fine(); k++) term = ck_net_poly_times(term, map[v]);
+        result = ck_poly_add(result, term, 0);
+    }
+    return result;
+}
+
+/* Un punto del cammino ha coordinate numeriche esatte. */
+static int ck_dl_test(const CkNetFact *conditions, int count, const CkPoly *state, int n) {
+    for (int k = 0; k < count && ck_net_fine(); k++) {
+        CkPoly p = ck_dl_at(conditions[k].p, state, n);
+        if (!ck_poly_is_constant(p)) { ck_reject("a witness state must be constant"); return 0; }
+        if (!(conditions[k].sign & (p.count ? ck_net_sign_of(p.term[0].coef) : CK_NET_ZERO))) return 0;
+    }
+    return ck_net_fine();
+}
+
+/* Parziale nel cap. 4. Sottrarre uno allo stesso esponente dei soli termini
+ * che contengono la variabile ne conserva l'ordine lessicografico. */
+static CkPoly ck_dl_partial(CkPoly p, int j) {
+    CkTerm *t = ck_net_array((size_t)p.count, sizeof *t);
+    int used = 0;
+    for (int i = 0; i < p.count && ck_net_work(1); i++) if (p.term[i].e[j]) {
+        t[used] = p.term[i];
+        t[used].coef = ck_num_mul(t[used].coef, ck_num_int(t[used].e[j]));
+        t[used++].e[j]--;
+    }
+    return (CkPoly){used, t};
+}
+
+/* dG. g dipende solo dalle coordinate originarie e dal tempo. L'ausiliaria
+ * fresca y'=-g y con y(0)=1 esiste per l'intera durata di ogni segmento
+ * perché g è continuo sulla traiettoria compatta. L'esponenziale
+ * exp(-integrale g) è positivo. Se L(p)=p g, la regola del prodotto dà
+ * (p y)'=0 e perciò p non cambia segno, anche partendo da zero. */
+static int ck_dl_ghost(CkPoly p, CkPoly lie, int n) {
+    int size;
+    if (!p.count || !ck_tr_int(&size, 1, CK_MAX_QUOTIENT) || !ck_tr_line()) return 0;
+    CkTerm *g = ck_net_array((size_t)size, sizeof *g);
+    for (int i = 0; i < size && ck_net_work(1); i++) {
+        if (!ck_word("term") || !ck_dl_number(&g[i].coef)) return 0;
+        for (int j = 0; j < n; j++) {
+            int k;
+            if (!ck_tr_int(&k, 0, CK_MAX_EXPONENT)) return 0;
+            g[i].e[j] = (signed char)k;
+        }
+        if (!ck_tr_line()) return 0;
+    }
+    if (!ck_net_fine()) return 0;
+    CkPoly h = ck_poly_build(g, size);
+    return h.count && ck_poly_equal(lie, ck_net_poly_times(p, h)) && ck_net_fine();
+}
+
+/* dW, dI e dG. Per l'uguaglianza e la disuguaglianza stretta di diversità
+ * si impone derivata zero, per gli ordini basta la monotonia non stretta.
+ * Il contesto di dI è il dominio con i soli tagli GIÀ dimostrati. */
+static int ck_dl_step(CkNet *q, const CkDl *d, CkNetFact r) {
+    if (ck_word("weaken")) return ck_tr_line() && !(ck_net_sign_facts(q, r.p) & ~r.sign);
+    CkPoly derivative = ck_poly_number(ck_num_int(0));
+    for (int j = 0; j < d->n && ck_net_fine(); j++) if (ck_poly_uses(r.p, j)) {
+        CkPoly part = ck_dl_partial(r.p, j);
+        derivative = ck_poly_add(derivative, ck_net_poly_times(part, d->rate[j]), 0);
+    }
+    if (ck_word("ghost")) return ck_dl_ghost(r.p, derivative, d->n);
+    if (!ck_word("induct") || !ck_tr_line()) return 0;
+    int sign = ck_net_sign_facts(q, derivative);
+    if (r.sign == CK_NET_ZERO || r.sign == (CK_NET_NEGATIVE | CK_NET_POSITIVE)) return !(sign & ~CK_NET_ZERO);
+    return !(sign & ~(r.sign | CK_NET_ZERO));
+}
+
+/* dC e induzione di ciclo. Si prova la congiunzione all'inizio e sotto
+ * ciascun ramo. Il dominio vincola solo l'ODE e la guardia solo il salto. */
+static int ck_dl_induction(const CkFlow *f, const CkDl *d) {
+    CkNet *q = f->q;
+    int total = f->cuts + f->goals;
+    if (!ck_dl_test(d->inv, total, d->start, d->n)) return 0;
+    q->fact = ck_net_array((size_t)total + f->domains + f->guards, sizeof *q->fact);
+    if (!ck_net_fine()) return 0;
+    q->facts = f->domains;
+    memcpy(q->fact, d->domain, (size_t)q->facts * sizeof *q->fact);
+    for (int i = 0; i < total && ck_net_fine(); i++) {
+        int k = i < f->cuts ? i + 1 : i + 1 - f->cuts, got;
+        if (!ck_word(i < f->cuts ? "cut" : "goal") || !ck_tr_int(&got, k, k) || !ck_dl_step(q, d, d->inv[i])) return 0;
+        q->fact[q->facts++] = d->inv[i];
+    }
+    if (f->resets) {
+        if (!ck_word("reset") || !ck_tr_line()) return 0;
+        q->facts = f->guards + total;
+        memcpy(q->fact, d->guard, (size_t)f->guards * sizeof *q->fact);
+        memcpy(q->fact + f->guards, d->inv, (size_t)total * sizeof *q->fact);
+        for (int i = 0; i < total && ck_net_fine(); i++) {
+            CkPoly after = ck_dl_at(d->inv[i].p, d->reset, d->n);
+            if (ck_net_sign_facts(q, after) & ~d->inv[i].sign) return 0;
+        }
+    }
+    return ck_net_fine();
+}
+
+/* Per 0<=s<=h la quantità c s^j, j positivo, sta fra 0 e c h^j.
+ * Sommando gli estremi si include tutta la curva, non solo i suoi capi. */
+static int ck_dl_inside(CkPoly p, CkNum h, int wanted) {
+    CkNum low = ck_num_int(0), high = low;
+    for (int i = 0; i < p.count && ck_net_work(1); i++) {
+        CkNum c = p.term[i].coef;
+        int k = p.term[i].e[0];
+        if (k) c = ck_num_mul(c, ck_num_integer_power(h, ck_num_int(k)));
+        if (!k || ck_num_sign(c) < 0) low = ck_num_add(low, c);
+        if (!k || ck_num_sign(c) > 0) high = ck_num_add(high, c);
+    }
+    for (int s = ck_num_sign(low); s <= ck_num_sign(high); s++)
+        if (!(wanted & (1 << (s + 1)))) return 0;
+    return ck_net_fine();
+}
+
+/* Un tratto dimostra l'esistenza esibendo le coordinate come polinomi in s,
+ * tempo trascorso. I termini costanti vengono dallo stato precedente. Anche
+ * l'orologio deve avere derivata uno. L'identità delle derivate è completa. */
+static int ck_dl_move(const CkFlow *f, const CkDl *d, CkPoly *state) {
+    int degree;
+    CkNum h;
+    if (!ck_tr_int(&degree, 1, CK_MAX_EXPONENT) || !ck_dl_number(&h) || ck_num_sign(h) <= 0 || !ck_tr_line()) return 0;
+    CkPoly x[CK_MAX_VARS];
+    for (int i = 0; i < d->n && ck_net_fine(); i++) {
+        if (!ck_word("axis")) return 0;
+        x[i] = state[i];
+        for (int k = 1; k <= degree; k++) {
+            CkNum c;
+            if (!ck_dl_number(&c)) return 0;
+            CkPoly term = ck_poly_number(c);
+            term.term[0].e[0] = (signed char)k;
+            x[i] = ck_poly_add(x[i], term, 0);
+        }
+        if (!ck_tr_line()) return 0;
+    }
+    for (int i = 0; i < d->n && ck_net_fine(); i++) {
+        CkPoly slope = ck_dl_partial(x[i], 0);
+        if (!ck_poly_equal(slope, ck_dl_at(d->rate[i], x, d->n))) return 0;
+    }
+    for (int i = 0; i < f->domains && ck_net_fine(); i++)
+        if (!ck_dl_inside(ck_dl_at(d->domain[i].p, x, d->n), h, d->domain[i].sign)) return 0;
+    CkPoly end = ck_poly_number(h);
+    for (int i = 0; i < d->n && ck_net_fine(); i++) state[i] = ck_dl_at(x[i], &end, 1);
+    return ck_net_fine();
+}
+
+/* Composizione dei passi. Un salto verifica prima la guardia e poi calcola
+ * tutte le nuove coordinate nello stesso stato precedente. La traccia vuota
+ * è un'esecuzione della stella. Un taglio non fa parte del bersaglio. */
+static int ck_dl_execution(const CkFlow *f, CkDl *d) {
+    CkPoly *state = d->start;
+    while (ck_net_work(1) && !ck_word("done")) {
+        if (ck_word("jump")) {
+            if (!ck_tr_line() || !f->resets || !ck_dl_test(d->guard, f->guards, state, d->n)) return 0;
+            CkPoly next[CK_MAX_VARS];
+            for (int i = 0; i < d->n; i++) next[i] = ck_dl_at(d->reset[i], state, d->n);
+            memcpy(state, next, sizeof *next * (size_t)d->n);
+        } else if (!ck_word("move") || !ck_dl_move(f, d, state)) return 0;
+    }
+    return ck_tr_line() && ck_dl_test(d->inv + f->cuts, f->goals, state, d->n) == f->reachable && ck_net_fine();
+}
+
+/* Il verso della conclusione è vincolato tanto alla domanda quanto alla prova. */
+static int ck_flow_dl(const CkFlow *f, const char *answer) {
+    CkDl d;
+    if (!ck_dl_build(f, &d)) return 0;
+    if (ck_word("loop")) return !f->reachable && !strcmp(answer, "true") && ck_tr_line() && ck_dl_induction(f, &d);
+    return ck_word("trace") && ck_tr_line() && !strcmp(answer, f->reachable ? "true" : "false") && ck_dl_execution(f, &d);
+}
+
+/* Il verificatore riceve una prova per una sola voce e una sola risposta.
+ * Anche una derivazione ben formata non vale per una domanda differente. */
+static CkAnswer ck_physical_flow(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    ck_begin(*text, steps);
+    CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    char *source = NULL, *answer = NULL;
+    CkFlow f = {.q = calloc(1, sizeof(CkNet))};
+    if (!f.q) ck_unsupported("checker memory exhausted");
+    if (!ck_word("certificate") || !ck_word("physical-flow") || !ck_tr_line() ||
+        !ck_word("version") || !ck_word("1") || !ck_tr_line()) ck_reject("expected physical-flow version 1");
+    if (ck_net_fine()) source = ck_ls_named_text(&work, "source", 0);
+    if (ck_net_fine()) answer = ck_ls_named_text(&work, "answer", 0);
+    ck_expect_theorem(expected, source, answer);
+    if (ck_net_fine() && source && answer && f.q) {
+        int rule = ck_flow_read(&f, source);
+        int valid = rule == 871 ? ck_flow_dae(&f, answer) :
+                    rule == 872 ? ck_flow_box(&f, answer) :
+                    rule == 873 && (!strcmp(answer, "true") || !strcmp(answer, "false")) && ck_flow_dl(&f, answer);
+        if (!valid || !ck_word("end") || !ck_tr_line()) ck_reject("invalid physical flow proof or answer");
+    } else if (ck_net_fine()) ck_reject("incomplete physical flow certificate");
+    free(source);
+    free(answer);
+    if (f.q) {
+        for (CkNetBlock *b = f.q->memory, *next; b; b = next) { next = b->next; free(b); }
+        free(f.q->word);
+        free(f.q);
     }
     *text = ck_cursor;
     *why = ck_reason;
@@ -249414,6 +250609,9 @@ static CkAnswer ck_check_family(const char **text,const char **why,long long ste
     static const char physical[] = "certificate physical-quantity";
     if (!strncmp(start, physical, sizeof physical - 1) && isspace((unsigned char)start[sizeof physical - 1]))
         return ck_physical_quantity(text, why, steps, expected);
+    static const char physical_flow[] = "certificate physical-flow";
+    if (!strncmp(start, physical_flow, sizeof physical_flow - 1) && isspace((unsigned char)start[sizeof physical_flow - 1]))
+        return ck_physical_flow(text, why, steps, expected);
     static const char physical_system[] = "certificate physical-system";
     if (!strncmp(start, physical_system, sizeof physical_system - 1) && isspace((unsigned char)start[sizeof physical_system - 1]))
         return ck_physical_system(text, why, steps, expected);

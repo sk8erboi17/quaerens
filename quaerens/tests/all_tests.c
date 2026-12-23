@@ -1536,6 +1536,13 @@
  *   28. La tabella dei test
  *   29. Il lanciatore
  *   30. Le grandezze fisiche e le equazioni affini, certificati del 25.392
+ *       30.P13 test_physical_claims, tesi sul modello di riferimento
+ *       30.P15 test_flow_contracts, significato delle domande
+ *       30.P16 test_flow_rk, integrazione numerica dei sistemi regolari
+ *       30.P17 test_flow_dae, dati compatibili e derivate iniziali
+ *       30.P18 test_flow_box, inclusioni ed equilibri
+ *       30.P19 test_flow_dl, invarianti e tracce esatte
+ *       25.871-873 prove indipendenti di P17, P18 e P19
  *   30a. test_closure_algebra e test_manetti. Esercizi di fisica e topologia per capitolo e obiettivi facoltativi
  *   30b. test_map_calculus, test_map_countermodels, test_map_domains
  *   30c. test_subgroup_calculus, test_subgroup_domains
@@ -284627,6 +284634,85 @@ static char *ps_comment_before(const char *block, const char *limit, const char 
     return NULL;
 }
 
+/* P15. A parità di equazioni e unità confronta le diverse garanzie sul
+ * percorso pubblico. Anche dopo un successo si deve azzerare il contesto:
+ * una domanda malformata non eredita la prova della domanda precedente. */
+static int test_flow_contracts(void) {
+    engine_init();
+    const struct { Outcome outcome; const char *message; } cases[] = {
+        {NOT_PROVED, "Numerical estimates only"}, {SOLVED, "local consistency"},
+        {SOLVED, "final time"}, {PROVED, "every finite execution"},
+        {PROVED, "reaching the target"}, {REFUTED, "violating the proposed invariant"},
+        {PROVED, "reference model"}
+    };
+    char *data = read_domain_file("flow_contracts");
+    if (!data) return 1;
+    const char *position = data, *start, *end;
+    int before = failures;
+    size_t i = 0;
+    while (next_item(&position, &start, &end)) {
+        Item item;
+        if (read_item(start, end, &item)) break;
+        Verdict v = phy_decide(item.formula);
+        int known = i < sizeof cases / sizeof *cases;
+        int ok = v.outcome == (known ? cases[i].outcome : UNSUPPORTED);
+        if (known) {
+            PhyText t = {0};
+            phy_doc_guarantee(&t, &v);
+            ok = ok && t.text && strstr(t.text, cases[i].message);
+        }
+        if (i > 0 && known) {
+            ok = ok && v.certificate && ps_check_alone(v.certificate) == CK_ACCEPTED;
+            if (phy_found.flow && phy_found.proof) {
+                PhyText t = {0};
+                phy_doc_flow(&t);
+                ok = ok && t.text && strstr(t.text, "Verified steps.");
+            } else ok = ok && !phy_found.flow && !phy_found.proof;
+        } else ok = ok && !v.certificate && !phy_found.proof && !phy_found.built;
+        if (!ok) printf("  flow contract %zu differs from the expected status or proof\n", i+1);
+        check(ok, "the flow question selects both the guarantee and the permitted evidence");
+        i++;
+    }
+    check(i == 19, "all flow contracts and malformed sources were read");
+    free(data);
+    return failures != before;
+}
+
+/* P13-2. Sulla medesima soluzione il tempo di lettura e ciascun segno
+ * contano. Nessuna risposta aperta può avere un certificato di verità. */
+static int test_physical_claims(void) {
+    engine_init();
+    const Outcome expected[] = {PROVED, REFUTED, PROVED, REFUTED, NOT_PROVED, REFUTED, PROVED,
+                                UNSUPPORTED, PROVED, REFUTED, NOT_PROVED, UNSUPPORTED};
+    char *data = read_domain_file("physical_claims");
+    if (!data) return 1;
+    const char *position = data, *start, *end;
+    size_t i = 0, n = sizeof expected / sizeof *expected;
+    int before = failures;
+    while (i < n && next_item(&position, &start, &end)) {
+        Item item;
+        if (read_item(start, end, &item)) break;
+        Verdict v = phy_decide(item.formula);
+        if (v.outcome != expected[i]) { printf("claim %zu: ", i + 1); verdict_print(stdout, &v); puts(""); }
+        check(v.outcome == expected[i], "physical claim has its expected status");
+        if (v.outcome == PROVED || v.outcome == REFUTED) {
+            const char *cursor = v.certificate, *why = NULL;
+            CkExpected bound = {item.formula, v.outcome == PROVED ? "true" : "false"};
+            check(cursor && ck_check_request(&cursor, &why, 0, &bound) == CK_ACCEPTED && !*cursor,
+                  "the claim is certified against its source and truth value");
+            char *line = ps_hex_line("answer", v.outcome == PROVED ? "false" : "true");
+            char *changed = line && v.certificate ? ps_replace_line(v.certificate, "answer ", line) : NULL;
+            check(changed && ps_check_alone(changed) != CK_ACCEPTED, "a changed truth value does not verify");
+            free(changed);
+            free(line);
+        } else check(!v.certificate, "no claim certificate for an open question");
+        i++;
+    }
+    check(i == n && !next_item(&position, &start, &end), "every physical claim was read");
+    free(data);
+    return failures != before;
+}
+
 /* Il test del paragrafo: ogni voce del blocco, i suoi certificati, le loro
  * alterazioni, i gruppi e il documento intero per la via pubblica. */
 static int test_physical_systems(void) {
@@ -284634,7 +284720,7 @@ static int test_physical_systems(void) {
     char *data = read_domain_file("physical_systems");
     if (!data) return 1;
     const char *position = data, *start, *end;
-    int count = 0, correct = 0, solved = 0, before = failures;
+    int count = 0, correct = 0, solved = 0, claims = 0, before = failures;
     char *group = NULL, *group_answer = NULL;
     while (next_item(&position, &start, &end)) {
         count++;
@@ -284656,6 +284742,11 @@ static int test_physical_systems(void) {
             int mutated = accepted && ps_mutations_rejected(item.formula, v.detail, v.certificate);
             if (accepted && !mutated) printf("  physical system %d: an altered certificate was not rejected\n", count);
             ok &= accepted && mutated;
+        }
+
+        if (v.outcome == PROVED || v.outcome == REFUTED) {
+            claims++;
+            ok &= v.certificate && ps_check_alone(v.certificate) == CK_ACCEPTED;
         }
 
         /* Lo stesso sistema scritto in un altro modo: la stessa risposta. */
@@ -284695,8 +284786,289 @@ static int test_physical_systems(void) {
     if (stream) fclose(stream);
     free(data);
     printf("  %d physical systems, %d solved, %d as expected\n", count, solved, correct);
-    return !check_result(run && failures == before && count == 479 && correct == count && items == count && certificates == solved,
+    return !check_result(run && failures == before && count == 479 && correct == count && items == count && claims == 1 && certificates == solved + claims,
                          "physical systems from their components: verdicts, certificates, altered certificates and equivalent descriptions");
+}
+
+/* 30. P16. Una componente della stima si rilegge come decimale esatto.
+ * I confronti sono misure di regressione su traiettorie note. Non attestano
+ * che l'errore effettivo sia limitato dall'indicatore locale. */
+static int rk_test_value(const char *text, const char *name, long long trillionths, long long allowance) {
+    const char *field = strstr(text, name);
+    if (!field) return 0;
+    TpInput in = {.at = field + strlen(name)};
+    Frac value;
+    int negative = *in.at == '-';
+    if (negative) in.at++;
+    if (!dg_read_decimal(&in, &value) || (*in.at != ',' && *in.at != ' ')) return 0;
+    if (negative) value = frac_neg(value);
+    Frac diff = frac_add(frac_mul(value, frac_int(1000000000000LL)), frac_int(-trillionths));
+    return frac_cmp(ln_absolute(diff), frac_int(allowance)) <= 0 && !failure;
+}
+
+/* Teorema II.2.13, p. 153. Per ciascun ordine n generiamo tutti gli
+ * alberi radicati numerati con il padre prima del figlio. Ogni albero
+ * ammette una tale numerazione (per esempio in ampiezza), le ripetizioni
+ * sono innocue. Phi del nodo è il prodotto dei contributi dei figli,
+ * gamma il prodotto delle taglie dei sottoalberi. Confrontiamo esattamente
+ * b Phi e 1/gamma sui coefficienti che il metodo usa davvero. */
+static int rk_test_order(const Frac *b, int stages, int n, int *parent, int used) {
+    if (used < n) {
+        for (int p = 0; p < used; p++) {
+            parent[used] = p;
+            if (!rk_test_order(b, stages, n, parent, used + 1)) return 0;
+        }
+        return 1;
+    }
+    Frac phi[6][7];
+    int size[6], gamma = 1;
+    for (int v = n-1; v >= 0; v--) {
+        size[v] = 1;
+        for (int i = 0; i < stages; i++) phi[v][i] = frac_int(1);
+        for (int u = v+1; u < n; u++) if (parent[u] == v) {
+            size[v] += size[u];
+            for (int i = 0; i < stages; i++) {
+                Frac sum = frac_int(0);
+                for (int j = 0; j < i; j++)
+                    sum = frac_add(sum, frac_mul(phy_rk_weights[i-1][j], phi[u][j]));
+                phi[v][i] = frac_mul(phi[v][i], sum);
+            }
+        }
+        gamma *= size[v];
+    }
+    Frac sum = frac_int(0);
+    for (int i = 0; i < stages; i++) sum = frac_add(sum, frac_mul(b[i], phi[0][i]));
+    return frac_same(sum, frac_make(1, gamma)) && !failure;
+}
+
+/* Per entrambe le formule richiediamo tutte le identità fino all'ordine
+ * dichiarato e almeno un difetto al successivo. */
+static int rk_test_table(void) {
+    int parent[6] = {0};
+    for (int row = 5; row <= 6; row++) {
+        int order = row == 5 ? 5 : 4;
+        for (int n = 1; n <= order+1; n++)
+            if (rk_test_order(phy_rk_weights[row], row+1, n, parent, 1) != (n <= order) || failure) return 0;
+    }
+    return 1;
+}
+
+/* Per x'=x, x(0)=1 la serie di e fino a 20 e una maggiorazione geometrica
+ * della coda fissano le prime quindici cifre dopo la virgola. Dimezzando
+ * h, l'errore globale deve diminuire di un fattore vicino a 2^5. Si misura
+ * il passo vero di P16b con il campo letto da P15, a passi uniformi. */
+static int rk_test_convergence(const char *source) {
+    PhyFlow f;
+    if (!phy_read_model(phy_catalogue, source) || !phy_flow_read(&f, source) || f.n != 1) return 0;
+    Frac prev = frac_int(0);
+    for (int n = 4; n <= 16; n *= 2) {
+        Frac x = f.lo[0], dx;
+        int orientation = 0;
+        if (phy_rk_field(&f, f.start, &x, &dx, &orientation)) return 0;
+        for (int i = 0; i < n; i++) {
+            PhyRkStep step;
+            if (phy_rk_step(&f, frac_make(i, n), &x, &dx, frac_make(1, n), orientation, &step)) return 0;
+            x = step.next[0];
+            dx = step.last[0];
+        }
+        Frac error = ln_absolute(frac_add(x, frac_make(-2718281828459045LL, 1000000000000000LL)));
+        if (n > 4 && (frac_cmp(prev, frac_mul(error, frac_int(18))) < 0 ||
+                      frac_cmp(prev, frac_mul(error, frac_int(45))) > 0)) return 0;
+        prev = error;
+    }
+    return !failure && frac_sign(prev) > 0;
+}
+
+/* Lettura, campionamento, eventi e regola di arresto. Anche una traiettoria
+ * lineare con errore stimato nullo resta una simulazione senza certificato. */
+static int test_flow_rk(void) {
+    engine_init();
+    if (!rk_test_table()) return !check_result(0, "Dormand-Prince order conditions");
+    char *data = read_domain_file("flow_rk");
+    if (!data) return 1;
+    const char *pos = data, *start, *end;
+    int total = 0, correct = 0;
+    while (next_item(&pos, &start, &end)) {
+        total++;
+        Item item;
+        if (read_item(start, end, &item)) continue;
+        Verdict v = phy_decide(item.formula);
+        const char *s = v.reason ? v.reason : "";
+        int ok = !v.certificate && (v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED);
+        if (total < 8 || (total >= 15 && total <= 18)) {
+            ok &= v.outcome == NOT_PROVED && strstr(s, "uncertified Dormand-Prince") &&
+                  strstr(s, "maximum scaled local estimate") && strstr(s, "no global bound");
+            /* Anche un certificato falso, con domanda correttamente
+             * codificata e risposta affermativa, deve essere respinto. */
+            char *line = ps_hex_line("source", item.formula);
+            const char *draft = "certificate physical-flow\nversion 1\nsource 0 -\nanswer 4 74727565\nend\n";
+            char *forged = line ? ps_replace_line(draft, "source ", line) : NULL;
+            ok &= ps_check_alone(forged) == CK_REJECTED;
+            free(line);
+            free(forged);
+        } else ok &= !strstr(s, "estimate at t");
+        switch (total) {
+        case 1: ok &= rk_test_value(s, "x = ", 731058578630LL, 500); break;
+        case 2: ok &= rk_test_value(s, "x = ", 540302305868LL, 500) &&
+                      rk_test_value(s, "y = ", -841470984808LL, 500); break;
+        case 3: ok &= rk_test_value(s, "v = ", 414213562373LL, 500) && strstr(s, " m/s"); break;
+        case 4: ok &= strstr(s, "x = 3, y = -1,") != NULL; break;
+        case 5: ok &= strstr(s, "(event detected)") && rk_test_value(s, "t = ", 523598775598LL, 500) &&
+                      rk_test_value(s, "x = ", 500000000000LL, 5); break;
+        case 6: ok &= strstr(s, "t = 5 s (event detected), x = 4, 0 accepted") != NULL; break;
+        case 7: ok &= strstr(s, "(no event detected)") && rk_test_value(s, "x = ", 367879441171LL, 5000); break;
+        case 8: case 10: case 11: ok &= strstr(s, "a sampled law") != NULL; break;
+        case 9: ok &= strstr(s, "singular") != NULL; break;
+        case 12: ok &= strstr(s, "missing initial") != NULL; break;
+        case 13: ok &= strstr(s, "below the simulation precision") != NULL; break;
+        case 14: ok &= strstr(s, "incompatible physical dimensions") != NULL; break;
+        case 15: ok &= rk_test_value(s, "x = ", 2693147180560LL, 500); break;
+        case 16: ok &= strstr(s, "(event detected)") && rk_test_value(s, "t = ", 333333333333LL, 1); break;
+        case 17: ok &= rk_test_value(s, "x = ", 2718281828459LL, 10000000); break;
+        case 18: ok &= rk_test_value(s, "x = ", 2718281828459LL, 10) && !strstr(s, ", 0 rejected") &&
+                       rk_test_convergence(item.formula); break;
+        case 19: ok &= strstr(s, "possible discontinuity") != NULL; break;
+        case 20: ok &= strstr(s, "mass determinant changes sign") != NULL; break;
+        default: ok = 0;
+        }
+        if (ok) correct++;
+        else printf("  adaptive flow case %d: %s\n", total, s);
+    }
+
+    /* Percorso pubblico: ogni rifiuto lascia vuoto il flusso dei certificati. */
+    FILE *out = tmpfile(), *cert = tmpfile();
+    int empty = out && cert && !phy_run(data, 1, out, cert, NULL) && ftell(cert) == 0;
+    if (out) fclose(out);
+    if (cert) fclose(cert);
+    free(data);
+    return !check_result(total == 20 && correct == total && empty,
+                         "adaptive physical flows: convergence, estimates, events, singularities and no certificates");
+}
+
+/* P17. La risposta locale sul percorso pubblico di Physics. In particolare
+ * la sola equazione delle posizioni non basta: anche le derivate nascoste
+ * decidono se le condizioni iniziali sono compatibili. */
+static int test_flow_dae(void) {
+    engine_init();
+    char *data = read_domain_file("flow_dae");
+    if (!data) return 1;
+    const char *position = data, *start, *end;
+    int count = 0, solved = 0, before = failures;
+    while (next_item(&position, &start, &end)) {
+        Item item;
+        char *wanted = ps_comment_before(data, start, "% EXPECT: ");
+        int ok = wanted && !read_item(start, end, &item);
+        if (ok) {
+            Verdict v = phy_decide(item.formula);
+            if (!strcmp(wanted, "NOT PROVED")) ok = v.outcome == NOT_PROVED && !v.certificate;
+            else if (!strcmp(wanted, "UNSUPPORTED")) ok = v.outcome == UNSUPPORTED && !v.certificate;
+            else {
+                const char *text = v.certificate, *why = NULL;
+                CkExpected expected = {item.formula, wanted};
+                ok = v.outcome == SOLVED && v.detail && !strcmp(v.detail, wanted) && text &&
+                     ck_check_request(&text, &why, 0, &expected) == CK_ACCEPTED && !*text;
+                solved += ok;
+            }
+            if (!ok) printf("  DAE item %d expected %s, got %s\n", count+1, wanted,
+                            v.detail ? v.detail : v.reason ? v.reason : "no result");
+        }
+        check(ok, "the DAE verdict matches the initial conditions and the checked answer");
+        count++;
+        free(wanted);
+    }
+    free(data);
+    check(count == 36 && solved == 28, "all DAE items and all local certificates were read");
+    return failures != before;
+}
+
+/* P18. L'oracolo sui casi chiusi controlla anche la conversione in SI,
+ * il segno negli arrotondamenti e l'intera scatola di dati. Nei casi con
+ * resto non nullo richiediamo la prova e un prefisso di precisione, senza
+ * legare la prova a un particolare algoritmo di ricerca delle scatole. */
+static int test_flow_box(void) {
+    engine_init();
+    const struct { Outcome outcome; const char *part; } cases[] = {
+        {SOLVED, "x \\in [3,3]"}, {SOLVED, "x \\in [-3,-1]"}, {SOLVED, "x \\in [-3,7], v \\in [-2,3]"},
+        {SOLVED, "y \\in [-0.84147"}, {SOLVED, "x \\in [1.99999"}, {SOLVED, "x \\in [4,4]"},
+        {SOLVED, "y \\in [0.45969"}, {SOLVED, "y \\in [1.7320"},
+        {SOLVED, "x \\in [1.414213562373095,1.414213562373096]"},
+        {SOLVED, "x \\in [3,3]"}, {SOLVED, "x \\in [1,1]"},
+        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL},
+        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL},
+        {UNSUPPORTED, NULL}, {UNSUPPORTED, NULL},
+        {SOLVED, "x \\in [2.71828"}, {SOLVED, "y \\in [2.24999"}, {SOLVED, "x \\in [0,0]"},
+        {SOLVED, "x \\in [-1.414213562373096,-1.414213562373095]"},
+        {SOLVED, "x \\in [1.7320"}, {SOLVED, "\\theta_{1} \\in [3.141592653589793,3.141592653589794]"},
+        {SOLVED, "x \\in [0.84147"}, {SOLVED, "x \\in [0.38629"},
+        {SOLVED, "x \\in [0.333333333333333,0.333333333333334]"},
+        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {SOLVED, "z \\in [11.85"}
+    };
+    char *data = read_domain_file("flow_box");
+    if (!data) return 1;
+    const char *position = data, *start, *end;
+    size_t count = 0, n = sizeof cases / sizeof *cases;
+    int before = failures;
+    while (next_item(&position, &start, &end)) {
+        Item item;
+        if (count >= n || read_item(start, end, &item)) { free(data); return 1; }
+        Verdict v = phy_decide(item.formula);
+        int ok = v.outcome == cases[count].outcome;
+        if (ok && v.outcome == SOLVED) {
+            CkExpected expected = {item.formula, v.detail};
+            const char *at = v.certificate, *why = NULL;
+            ok = at && v.detail && strstr(v.detail, cases[count].part) &&
+                 ck_check_request(&at, &why, 0, &expected) == CK_ACCEPTED && !*at;
+            /* Nessun trasferimento della prova a un'altra voce, né a una
+             * risposta diversa. Una quota esaurita non vale come successo. */
+            CkExpected different = {"other", v.detail}, changed = {item.formula, "other"};
+            at = v.certificate;
+            ok = ok && ck_check_request(&at, &why, 0, &different) != CK_ACCEPTED;
+            at = v.certificate;
+            ok = ok && ck_check_request(&at, &why, 0, &changed) != CK_ACCEPTED;
+            at = v.certificate;
+            ok = ok && ck_check_request(&at, &why, 1, NULL) != CK_ACCEPTED;
+            if (count == 23) ok = ok && strstr(v.certificate, "\nnewton 1 2\n");
+            if (count == 33) ok = ok && strstr(v.certificate, "\ntaylor 2\n");
+        } else ok = ok && !v.certificate;
+        if (!ok) printf("  flow box %zu: %s\n", count+1, v.detail ? v.detail : v.reason ? v.reason : "?");
+        check(ok, "interval flow answer, expected source and independent proof replay");
+        count++;
+    }
+    free(data);
+    return !check_result(count == n && failures == before, "validated enclosures and scalar equilibrium brackets");
+}
+
+/* P19. La voce passa dalla stessa via di --physics. Si rileggono tutte le
+ * prove, anche le smentite, contro la sorgente e la risposta richieste. */
+static int test_flow_dl(void) {
+    engine_init();
+    char *data = read_domain_file("physical_hybrid");
+    if (!data) return 1;
+    const char *position = data, *start, *end;
+    int count = 0, before = failures;
+    while (next_item(&position, &start, &end)) {
+        Item item;
+        char *wanted = ps_comment_before(data, start, "% EXPECT: ");
+        count++;
+        if (read_item(start, end, &item) || !wanted) { check(0, "missing hybrid item or expectation"); free(wanted); continue; }
+        Outcome goal = !strcmp(wanted, "proved") ? PROVED : !strcmp(wanted, "false") ? REFUTED : NOT_PROVED;
+        Verdict v = phy_decide(item.formula);
+        int ok = goal == v.outcome && (goal == NOT_PROVED ? !v.certificate : v.certificate != NULL);
+        if (ok && v.certificate) {
+            CkExpected expected = {item.formula, goal == PROVED ? "true" : "false"};
+            const char *at = v.certificate, *why = NULL;
+            ok = ck_check_request(&at, &why, 0, &expected) == CK_ACCEPTED && !*at;
+            expected.result = goal == PROVED ? "false" : "true";
+            at = v.certificate;
+            ok &= ck_check_request(&at, &why, 0, &expected) == CK_REJECTED;
+        }
+        if (!ok) printf("  hybrid item %d expected %s, got %d: %s\n", count, wanted, v.outcome, v.reason ? v.reason : "?");
+        check(ok, "the hybrid verdict and its certificate agree with the source");
+        free(wanted);
+    }
+    free(data);
+    check(count == 28, "all hybrid items were checked");
+    return failures != before;
 }
 
 /* Il documento con i passaggi di un sistema fisico (capitolo P13a di
@@ -301643,6 +302015,127 @@ static int test_physical_certificates(void) {
     return failures != before;
 }
 
+/* 25.871. Il certificato è scritto a mano, senza il motore. Cambiando
+ * soltanto la velocità nascosta, la tesi passa da esistenza a incompatibilità.
+ * Le prove che saltano il controllo iniziale o eliminano una condizione
+ * dividendo per un fattore nullo devono essere respinte. */
+static int test_flow_dae_certificates(void) {
+    int before = failures;
+    const char *regular = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "
+                          "\\dot{x}=y\\,\\mathrm{Hz},x=t\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0,y=1;\\ \\mathbf{tangent}\\ t=0";
+    const char *wrong = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "
+                        "\\dot{x}=y\\,\\mathrm{Hz},x=t\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0,y=2;\\ \\mathbf{tangent}\\ t=0";
+    const char *free = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "
+                       "\\dot{x}=y\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=1,y=1;\\ \\mathbf{tangent}\\ t=0";
+    const char *singular = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
+                           "x \\dot{x}=0;\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{tangent}\\ t=0";
+    const char *fixed = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
+                        "\\dot{x}=x^{2}\\,\\mathrm{Hz},x=0;\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{tangent}\\ t=0";
+    const char *pole = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
+                       "\\dot{x}=0\\,\\mathrm{Hz}\\frac{x}{x};\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{tangent}\\ t=0";
+    const char *cycle = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "
+                        "\\dot{x}=y\\,\\mathrm{Hz}, \\dot{y}=(-2 x+3 y)\\,\\mathrm{Hz}, x=0;\\ "
+                        "\\mathbf{initially}\\ x=0,y=0;\\ \\mathbf{tangent}\\ t=0";
+    const char *pair = "locally consistent, initial rates in SI = (0, 0)";
+    const char *proof = "pivot 1 1\nderive 2\nderive 2\npivot 2 2\ntangent\n";
+    const char *contradiction = "pivot 1 1\nderive 2\ninconsistent 2\n";
+    const char *rates = "locally consistent, initial rates in SI = (1, 0)";
+    const char *zero = "locally consistent, initial rates in SI = (0)";
+    const char *empty = "inconsistent initial data";
+    const char *one = "locally consistent, free rates = 1";
+    CkExpected expected = {regular, rates}, other = {wrong, rates};
+    check(matrix_system_fixture("physical-flow", regular, rates, proof, &expected, 0) == CK_ACCEPTED,
+          "the velocity and its derivative follow from the time constraint");
+    check(matrix_system_fixture("physical-flow", regular, rates, proof, &other, 0) == CK_REJECTED,
+          "the proof must bind the supplied initial point");
+    check(matrix_system_fixture("physical-flow", regular, rates, proof, &expected, 1) == CK_UNSUPPORTED,
+          "an exhausted checker cannot certify the tangent");
+
+    /* Ogni riga è un certificato completo con l'esito che deve dare. */
+    const struct { const char *source, *answer, *steps; CkAnswer result; } cases[] = {
+        {wrong, empty, contradiction, CK_ACCEPTED},
+        {regular, empty, contradiction, CK_REJECTED},
+        {wrong, rates, proof, CK_REJECTED},
+        {free, one, "pivot 1 1\ntangent\n", CK_ACCEPTED},
+        {free, rates, "pivot 1 1\ntangent\n", CK_REJECTED},
+        {singular, one, "tangent\n", CK_REJECTED},
+        {singular, zero, "pivot 1 1\ntangent\n", CK_REJECTED},
+        {singular, empty, "inconsistent 1\n", CK_REJECTED},
+        {cycle, pair, "pivot 1 1\npivot 2 2\nderive 3\ncycle 3\nmultiple 1 -2/1 0 0 0\nmultiple 0 3/1 0 0 0\nclosed\ntangent\n", CK_ACCEPTED},
+        {cycle, pair, "pivot 1 1\npivot 2 2\nderive 3\ncycle 3\nmultiple 1 -2/1 0 0 0\nmultiple 0 2/1 0 0 0\nclosed\ntangent\n", CK_REJECTED},
+        {cycle, pair, "pivot 1 1\npivot 2 2\nderive 3\ncycle 3\nmultiple 2 -2/1 0 0 0\nmultiple 0 3/1 0 0 0\nclosed\ntangent\n", CK_REJECTED},
+        {cycle, pair, "pivot 1 1\npivot 2 2\nderive 3\ncycle 3\nmultiple 1 -2/1 0 0 1\nmultiple 0 3/1 0 0 0\nclosed\ntangent\n", CK_REJECTED},
+        {cycle, pair, "pivot 1 1\npivot 2 2\ncycle 3\nmultiple 0 1/1 0 0 0\nclosed\ntangent\n", CK_REJECTED},
+        {fixed, zero, "pivot 1 1\npreserve 2\ntangent\n", CK_ACCEPTED},
+        {regular, one, "pivot 1 1\npreserve 2\ntangent\n", CK_REJECTED},
+        {pole, zero, "pivot 1 1\ntangent\n", CK_REJECTED},
+        {regular, rates, "pivot 1 1\nderive 2\npivot 2 2\ntangent\n", CK_REJECTED},
+        {regular, one, "pivot 1 1\ntangent\n", CK_REJECTED},
+        {regular, rates, "pivot 1 2\nderive 2\nderive 2\npivot 2 1\ntangent\n", CK_REJECTED},
+        {regular, rates, "derive 1\npivot 1 1\nderive 2\npivot 2 2\ntangent\n", CK_REJECTED},
+        {regular, rates, "pivot 1 1\npivot 1 1\ntangent\n", CK_REJECTED},
+        {regular, rates, "pivot 0 1\ntangent\n", CK_REJECTED},
+        {regular, rates, "pivot 1 3\ntangent\n", CK_REJECTED},
+        {regular, rates, "pivot 1 1\nderive 2\nderive 2\npivot 2 2\ntangent\nextra\n", CK_REJECTED},
+        {regular, "locally consistent, initial rates in SI = (1, 2)", proof, CK_REJECTED},
+        {regular, "locally consistent, initial rates in SI = (1/0, 0)", proof, CK_REJECTED},
+        {regular, "locally consistent, initial rates in SI = (1, 0, 0)", proof, CK_REJECTED},
+        {regular, "locally consistent, initial rates in SI = (1, 0) globally", proof, CK_REJECTED}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++)
+        check(matrix_system_fixture("physical-flow", cases[i].source, cases[i].answer, cases[i].steps, NULL, 0)
+              == cases[i].result, cases[i].steps);
+    return failures != before;
+}
+
+/* 25.873. Certificati scritti a mano. Si cambia un'ipotesi alla volta,
+ * anche dove il cammino passa per due estremi entrambi ammessi. */
+static int test_flow_dl_certificates(void) {
+    int before = failures;
+    const char *ghost = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=-x^{3}\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{invariant}\\ x>0";
+    const char *cut = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz},\\dot{y}=x\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0,y=0;\\ \\mathbf{cut}\\ x\\ge 0;\\ \\mathbf{invariant}\\ y\\ge 0";
+    const char *jump = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ x\\le 2;\\ \\mathbf{guard}\\ x=2;\\ \\mathbf{reset}\\ x=-1;\\ \\mathbf{invariant}\\ x\\ge 0";
+    const char *hole = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=-1;\\ \\mathbf{domain}\\ x^{2}\\ge 1;\\ \\mathbf{reachable}\\ x=1";
+    const char *guard = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{guard}\\ x\\ge 0;\\ \\mathbf{reset}\\ x=2;\\ \\mathbf{invariant}\\ x\\ge 0";
+    const char *false_cut = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=-1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{cut}\\ x\\ge 0;\\ \\mathbf{invariant}\\ x\\ge 0";
+    const char *repeat = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ x\\le 2;\\ \\mathbf{guard}\\ x=2;\\ \\mathbf{reset}\\ x=0;\\ \\mathbf{reachable}\\ x=1,t=3\\,\\mathrm{s}";
+    const char *right = "answer 4 74727565\nloop\ngoal 1 ghost 1\nterm -1 1 2 0\n";
+    const char *family = "physical-flow";
+    CkExpected request = {ghost, "true"};
+    check(source_answer_fixture(family, ghost, right, NULL, &request, 0) == CK_ACCEPTED, "a polynomial cofactor proves a strict inequality");
+    check(source_answer_fixture(family, ghost, right, NULL, &request, 1) == CK_UNSUPPORTED, "exhaustion cannot prove a hybrid claim");
+    request.source = cut;
+    check(source_answer_fixture(family, ghost, right, NULL, &request, 0) == CK_REJECTED, "another source is not interchangeable");
+    const struct { const char *source, *body, *name; int accepted; } cases[] = {
+        {ghost, "answer 4 74727565\nloop\ngoal 1 ghost 1\nterm 1 1 2 0\n", "a changed ghost coefficient", 0},
+        {ghost, "answer 4 74727565\nloop\ngoal 1 ghost 1\nterm -1 1 0 2\n", "another ghost variable", 0},
+        {ghost, "answer 4 74727565\nloop\ngoal 1 ghost 1\nterm -1 0 2 0\n", "a zero denominator", 0},
+        {ghost, "answer 4 74727565\nloop\ngoal 1 induct\n", "monotonicity is not assumed", 0},
+        {cut, "answer 4 74727565\nloop\ncut 1 induct\ngoal 1 induct\n", "a proved cut strengthens the domain", 1},
+        {cut, "answer 4 74727565\nloop\ngoal 1 induct\n", "a missing cut", 0},
+        {false_cut, "answer 4 74727565\nloop\ncut 1 weaken\ngoal 1 weaken\n", "a cut cannot assume itself", 0},
+        {guard, "answer 4 74727565\nloop\ngoal 1 induct\nreset\n", "a guarded assignment preserves the invariant", 1},
+        {guard, "answer 4 74727565\nloop\ngoal 1 weaken\nreset\n", "a guard cannot constrain the flow", 0},
+        {guard, "answer 4 74727565\nloop\ngoal 1 induct\n", "a missing reset obligation", 0},
+        {jump, "answer 4 74727565\nloop\ngoal 1 induct\nreset\n", "the reset breaks the invariant", 0},
+        {jump, "answer 5 66616c7365\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\njump\ndone\n", "an exact flow and a valid jump", 1},
+        {jump, "answer 5 66616c7365\ntrace\nmove 1 1 1\naxis 1 1\naxis 1 1\njump\ndone\n", "a jump before its guard", 0},
+        {jump, "answer 5 66616c7365\ntrace\nmove 1 1 1\naxis 2 1\naxis 1 1\njump\ndone\n", "a changed velocity", 0},
+        {jump, "answer 5 66616c7365\ntrace\nmove 1 2 1\naxis 1 1\naxis 0 1\njump\ndone\n", "a frozen clock", 0},
+        {jump, "answer 5 66616c7365\ntrace\nmove 1 -1 1\naxis 1 1\naxis 1 1\ndone\n", "a negative duration", 0},
+        {jump, "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\njump\ndone\n", "a refutation is not a proof of safety", 0},
+        {repeat, "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\njump\nmove 1 1 1\naxis 1 1\naxis 1 1\ndone\n", "a jump between two solution segments", 1},
+        {repeat, "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\njump\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n", "the second segment has the wrong duration", 0},
+        {hole, "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n", "an inadmissible intermediate point", 0},
+        {hole, "answer 5 66616c7365\ntrace\ndone\n", "failure of one execution cannot refute reachability", 0}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        CkAnswer result = source_answer_fixture(family, cases[i].source, cases[i].body, NULL, NULL, 0);
+        check(result == (cases[i].accepted ? CK_ACCEPTED : CK_REJECTED), cases[i].name);
+    }
+    return failures != before;
+}
+
 /* 25.1101. Certificati di sistemi fisici scritti a mano dal progetto del
  * certificato, senza il motore: 45 giusti, 217 sbagliati in un punto
  * ciascuno (un passaggio, un coefficiente, un modello, un valore iniziale,
@@ -301687,6 +302180,74 @@ static char *pc_unhex(const char *hex, size_t length) {
     }
     if (text) text[length / 2] = 0;
     return text;
+}
+
+/* 25.872. Ogni certificato è costruito a mano: al verificatore non
+ * arrivano né il campo ricavato dal motore né i suoi getti. Le scatole
+ * troppo strette e la restrizione al solo punto medio sono controlli
+ * negativi, come un limite valido ma riferito a un'altra coordinata. */
+static int test_flow_box_certificates(void) {
+    const char *straight = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=2\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=1;"
+        "\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *uncertain = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=2\\,\\mathrm{Hz};\\ \\mathbf{box}\\ x\\in[0,2];"
+        "\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *root = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ x^2=2;\\ \\mathbf{box}\\ x\\in[1,2];\\ \\mathbf{equilibrium}";
+    const char *multiple = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ x^2=2;\\ \\mathbf{box}\\ x\\in[-2,2];\\ \\mathbf{equilibrium}";
+    const char *pole = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=\\frac{1}{x}\\,\\mathrm{Hz};\\ \\mathbf{box}\\ x\\in[0,1];"
+        "\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *line = "taylor 1\ntube 0 0 4 0\n", *point = "x \\in [3,3]";
+    const char *bracket = "x \\in [1.414,1.415]", *newton = "newton 1 1\n";
+    const struct { const char *source, *answer, *proof; int valid; } cases[] = {
+        {straight, point, line, 1},
+        {straight, point, "taylor 2\ntube 0 0 4 0\ntube 0 0 4 0\n", 1},
+        {straight, point, "taylor 2\ntube 0 0 4 0\n", 0},
+        {straight, point, "taylor 1\ntube 0 0 3 0\n", 0},
+        {straight, point, "taylor 1\ntube 1 0 4 0\n", 0},
+        {straight, point, "taylor 1\ntube 4 0 0 0\n", 0},
+        {straight, point, "taylor 0\n", 0},
+        {straight, point, "taylor 1\ntube 0 0 4 0 1\n", 0},
+        {straight, "x \\in [2,2.999999999999999]", line, 0},
+        {straight, "x \\in [3,3] + 1", line, 0},
+        {straight, "x \\in [3.,3]", line, 0},
+        {straight, "y \\in [3,3]", line, 0},
+        {straight, point, newton, 0},
+        {uncertain, "x \\in [2,4]", "taylor 1\ntube -1 0 5 0\n", 1},
+        {uncertain, point, "taylor 1\ntube -1 0 5 0\n", 0},
+        {pole, "x \\in [-5,5]", "taylor 1\ntube -5 0 5 0\n", 0},
+        {root, bracket, newton, 1},
+        {root, bracket, "newton 1 4\n", 1},
+        {root, bracket, "newton -1 1\n", 0},
+        {root, bracket, "newton 1 0\n", 0},
+        {root, "x \\in [1.415,1.416]", newton, 0},
+        {root, "x \\in [1.413,1.414]", newton, 0},
+        {root, "x \\in [2,1]", newton, 0},
+        {root, bracket, line, 0},
+        {multiple, bracket, newton, 0}
+    };
+    int before = failures;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const char *source = cases[i].source, *answer = cases[i].answer;
+        size_t size = 4096;
+        char *cert = malloc(size);
+        if (!cert) return 1;
+        size_t used = (size_t)snprintf(cert, size, "certificate physical-flow\nversion 1\n");
+        if (!pc_add_field(&cert, &used, &size, "source", source, strlen(source), 0) ||
+            !pc_add_field(&cert, &used, &size, "answer", answer, strlen(answer), 0)) { free(cert); return 1; }
+        snprintf(cert + used, size - used, "%send\n", cases[i].proof);
+        const char *cursor = cert, *why = NULL;
+        CkAnswer result = ck_check_request(&cursor, &why, 0, NULL);
+        if (result != (cases[i].valid ? CK_ACCEPTED : CK_REJECTED) || (cases[i].valid && *cursor)) {
+            printf("  flow box certificate %zu: %s\n", i+1, why ? why : "?");
+            check(0, "independent interval verification of tubes, final enclosures and scalar zero brackets");
+        }
+        free(cert);
+    }
+    return failures != before;
 }
 
 /* Il test del paragrafo: legge i casi uno per uno, ricostruisce ciascun
@@ -301760,7 +302321,7 @@ static int test_physical_system_certificates(void) {
         free(answer);
     }
     free(data);
-    check(cases == 529 && counted[0] == 102 && counted[1] == 363 && counted[2] == 64, "every hand-written physical-system certificate was read");
+    check(cases == 539 && counted[0] == 104 && counted[1] == 371 && counted[2] == 64, "every hand-written physical-system certificate was read");
     return failures != before;
 }
 #endif
@@ -302111,8 +302672,17 @@ static const Test tests[] = {
     {"books/halliday_goals", WITH_ENGINE, IN_ENGINE(test_halliday_goals)},
     {"books/manetti_goals", WITH_ENGINE, IN_ENGINE(test_manetti_goals)},
 #endif
+    {"physics/test_flow_contracts", WITH_ENGINE, IN_ENGINE(test_flow_contracts)},
+    {"physics/test_physical_claims", WITH_ENGINE, IN_ENGINE(test_physical_claims)},
+    {"physics/test_flow_rk", WITH_ENGINE, IN_ENGINE(test_flow_rk)},
+    {"physics/test_flow_dae", WITH_ENGINE, IN_ENGINE(test_flow_dae)},
+    {"checker/test_flow_dae_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_dae_certificates)},
     {"physics/test_physical_quantities", WITH_ENGINE, IN_ENGINE(test_physical_quantities)},
+    {"physics/test_flow_box", WITH_ENGINE, IN_ENGINE(test_flow_box)},
+    {"checker/test_flow_box_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_box_certificates)},
     {"physics/test_physical_systems", WITH_ENGINE, IN_ENGINE(test_physical_systems)},
+    {"physics/test_flow_dl", WITH_ENGINE, IN_ENGINE(test_flow_dl)},
+    {"checker/test_flow_dl_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_dl_certificates)},
     {"physics/test_physical_document", WITH_ENGINE, IN_ENGINE(test_physical_document)},
     {"checker/test_physical_certificates", CHECKER_ONLY, IN_CHECKER(test_physical_certificates)},
     {"checker/test_physical_system_certificates", CHECKER_ONLY, IN_CHECKER(test_physical_system_certificates)},

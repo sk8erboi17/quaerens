@@ -1,0 +1,133 @@
+r"""Prove di programmi ibridi da famiglie decidibili con oracoli indipendenti.
+
+Uso:
+  python3 -I tools/fuzz/fuzz_physical_hybrid.py PROGRAM CHECKER COUNT SEED FOLDER
+
+I problemi, le risposte e i certificati generati restano nella cartella
+di lavoro esterna FOLDER. Il programma e il verificatore sono eseguibili
+separati. Il calcolo della risposta non consulta nessuno dei due.
+"""
+
+from collections import Counter
+from pathlib import Path
+import random
+import re
+import subprocess
+import sys
+
+
+def example(rng):
+    """Sceglie prima il problema e poi ne calcola l'esito con una formula
+    chiusa o con una piccola esecuzione esatta del solo programma discreto."""
+    x, y = rng.sample("abcfghijkmnpqrsuvwxyz", 2)
+    a, b, c, k = (rng.randint(1, 25) for _ in range(4))
+    family = rng.randrange(8)
+    point = f"{x}={b}"
+    names = x
+    if family == 0:
+        # x'= -a x^d, x(0)>0. Se d>1 il reciproco di x^(d-1)
+        # cresce linearmente. Per d=1 basta l'esponenziale.
+        d = rng.randint(1, 9)
+        laws = rf"\dot{{{x}}}=-{a} {x}^{{{d}}}\,\mathrm{{Hz}}"
+        query = rf"\mathbf{{invariant}}\ {x}>0"
+        true = True
+    elif family == 1:
+        # Il primo arrivo alla soglia k avviene a k/a. Ogni salto
+        # assegna c, quindi la proprietà equivale a c<=k.
+        point = f"{x}=0"
+        laws = rf"\dot{{{x}}}={a}\,\mathrm{{Hz}}"
+        query = (rf"\mathbf{{domain}}\ {x}\le {k};\ \mathbf{{guard}}\ {x}={k};\ "
+                 rf"\mathbf{{reset}}\ {x}={c};\ \mathbf{{invariant}}\ {x}\le {k}")
+        true = c <= k
+    elif family == 2:
+        # Il cambio di scala (sqrt(b)x,sqrt(a)y) dà una rotazione
+        # di velocità sqrt(ab). Si controlla il quadrato del raggio.
+        names, point = f"{x},{y}", f"{y}={c},{x}={k}"
+        laws = rf"\dot{{{y}}}=-{b} {x}\,\mathrm{{Hz}},\dot{{{x}}}={a} {y}\,\mathrm{{Hz}}"
+        radius = b*k*k + a*c*c
+        declared = radius + rng.choice((-1, 0, 0, 1))
+        query = rf"\mathbf{{invariant}}\ {b} {x}^{{2}}+{a} {y}^{{2}}={declared}"
+        true = radius == declared
+    elif family == 3:
+        # Moto uniformemente accelerato per k secondi.
+        names, point = f"{x},{y}", f"{x}={b},{y}={c}"
+        laws = rf"\dot{{{x}}}={y}\,\mathrm{{Hz}},\dot{{{y}}}={2*a}\,\mathrm{{Hz}}"
+        query = rf"\mathbf{{reachable}}\ {x}={b+c*k+a*k*k},{y}={c+2*a*k}"
+        true = True
+    elif family == 4:
+        # In assenza di moto continuo si enumera esattamente il
+        # grafo finito del contatore fino alla prima guardia falsa.
+        limit = b + a*rng.randrange(7)
+        target = limit + rng.randint(0, 2*a)
+        laws = rf"\dot{{{x}}}=0"
+        query = (rf"\mathbf{{guard}}\ {x}\le {limit};\ \mathbf{{reset}}\ {x}={x}+{a};\ "
+                 rf"\mathbf{{invariant}}\ {x}\le {target}")
+        while b <= limit:
+            b += a
+        true = b <= target
+    elif family == 6:
+        # Con x'=a, una visita alla guardia x=b richiede esattamente
+        # b/a secondi dal reset. Dopo j salti il residuo k richiede k/a.
+        names, point = f"{x},{y}", f"{x}=0,{y}=0"
+        n, k = rng.randint(1, 2), rng.randint(1, b)
+        laws = rf"\dot{{{x}}}={a}\,\mathrm{{Hz}},\dot{{{y}}}=0"
+        query = (rf"\mathbf{{domain}}\ {x}\le {b};\ \mathbf{{guard}}\ {x}={b};\ "
+                 rf"\mathbf{{reset}}\ {x}=0,{y}={y}+{c};\ "
+                 rf"\mathbf{{reachable}}\ {x}={k},{y}={c*n},t=\frac{{{b*n+k}}}{{{a}}}\,\mathrm{{s}}")
+        true = True
+    elif family == 7:
+        # x=a(t-b)(t-b-c) raggiunge zero a b+c, dopo il primo zero b.
+        point = f"{x}={a*b*(b+c)}"
+        laws = rf"\dot{{{x}}}=\frac{{{2*a}t}}{{1\,\mathrm{{s^{{2}}}}}}-{a*(2*b+c)}\,\mathrm{{Hz}}"
+        query = rf"\mathbf{{reachable}}\ {x}=0,t>{b}\,\mathrm{{s}}"
+        true = True
+    else:
+        # Per ogni t>=0, y=c+kb t+ka t²/2 >= c.
+        names, point = f"{x},{y}", f"{y}={c},{x}={b}"
+        laws = rf"\dot{{{x}}}={a}\,\mathrm{{Hz}},\dot{{{y}}}={k} {x}\,\mathrm{{Hz}}"
+        query = rf"\mathbf{{cut}}\ {x}\ge 0;\ \mathbf{{invariant}}\ {y}\ge {c}"
+        true = True
+    source = (rf"\mathbf{{system}}\ \mathbf{{variables}}\ {names} \colon 1;\ "
+              rf"\mathbf{{laws}}\ {laws};\ \mathbf{{initially}}\ {point};\ {query}")
+    return source, "PROVED" if true else "FALSE", family
+
+
+def run(program, checker, count, seed, folder):
+    """Confronta tutti gli esiti e chiede al checker di leggere anche le
+    prove con la risposta invertita senza cambiare la sorgente."""
+    rng = random.Random(seed)
+    folder.mkdir(parents=True, exist_ok=True)
+    data, cert = folder / "hybrid.tex", folder / "hybrid.cert"
+    cases = [example(rng) for _ in range(count)]
+    data.write_text("".join(r"\item $\displaystyle " + s + "$\n" for s, _, _ in cases))
+    proc = subprocess.run([program, "--physics", "--certificates", cert, data], capture_output=True, text=True)
+    (folder / "hybrid.log").write_text(proc.stdout + proc.stderr)
+    results = re.findall(r"^\s*\d+\. (PROVED|FALSE|NOT PROVED|UNSUPPORTED)", proc.stdout, re.M)
+    if proc.returncode not in (0, 1) or len(results) != count:
+        raise RuntimeError(f"Program exit {proc.returncode}, expected {count} lines and found {len(results)}")
+    errors = 0
+    for i, ((source, goal, _), got) in enumerate(zip(cases, results), 1):
+        if got != goal:
+            tag = "BUG" if got in ("PROVED", "FALSE") else "UNDECIDED"
+            print(f"{tag} {i} expected {goal} and got {got} for {source}")
+            errors += 1
+    print(f"Seed {seed}. Verdicts {dict(Counter(results))}. Families {dict(Counter(c[2] for c in cases))}.")
+    altered = folder / "hybrid-flipped.cert"
+    flip = {"answer 4 74727565": "answer 5 66616c7365", "answer 5 66616c7365": "answer 4 74727565"}
+    altered.write_text(re.sub(r"^answer .+$", lambda m: flip[m[0]], cert.read_text(), flags=re.M))
+    for file, result in [(cert, "ACCEPTED"), (altered, "REJECTED")]:
+        proc = subprocess.run([checker, file], capture_output=True, text=True)
+        (folder / (file.stem + "-check.log")).write_text(proc.stdout + proc.stderr)
+        checked = re.findall(r"^\s*\d+\. (ACCEPTED|REJECTED|CANNOT CHECK)", proc.stdout, re.M)
+        print(f"{file.name} {dict(Counter(checked))}")
+        if proc.returncode != int(file == altered) or checked != [result] * count:
+            if file == altered and "ACCEPTED" in checked:
+                print("BUG a flipped theorem was accepted")
+            errors += 1
+    return int(errors != 0)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 6 or int(sys.argv[3]) < 1:
+        raise SystemExit(__doc__)
+    sys.exit(run(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), Path(sys.argv[5])))

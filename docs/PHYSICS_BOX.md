@@ -1,0 +1,157 @@
+# Certified interval results for physical systems
+
+Chapter P18 of `main.c` handles two queries. Chapter 872 of the standalone
+checker checks each result from the source formula, the printed answer and
+a short proof. Both use the `physical-flow` certificate format. A `SOLVED`
+answer lists closed intervals in SI units, in variable declaration order.
+Each interval includes the effects of uncertain input, rounding and any
+Taylor remainder. An unsuccessful proof leaves the query `NOT PROVED`.
+Ill-formed input can instead be `UNSUPPORTED`.
+
+## Meaning and input
+
+```tex
+\mathbf{system}\ \mathbf{variables}\ x \colon \mathrm{m}, v \colon \mathrm{m/s};
+\ \mathbf{laws}\ \dot{v}=0,v=\dot{x};
+\ \mathbf{initially}\ x=100\,\mathrm{cm};
+\ \mathbf{box}\ v \in [-2\,\mathrm{m/s},3\,\mathrm{m/s}];
+\ \mathbf{enclose}\ 0 \le t \le 2\,\mathrm{s}\ \mathbf{steps}\ 8
+```
+
+For each exact initial vector in the Cartesian product of the specified
+intervals there is a unique solution throughout the time window. Its
+**final state** belongs to the answer, here
+`x \in [-3,7], v \in [-2,3]`. The individual step boxes in the certificate
+cover the intermediate trajectory. The answer gives no event or safety
+verdict. The radius of any printed component interval bounds the absolute
+error of using its midpoint as an estimate for that component.
+
+Specify one explicit first derivative equation per state. Constant
+uncertain parameters can be additional states with zero derivatives.
+The same field evaluator treats coupled systems, nonlinear coefficients,
+time-dependent inputs and products or quotients of these quantities.
+All input endpoints are dimension-checked rational expressions. The field
+can use integers as powers, square roots, exponential, natural logarithm,
+sine, cosine, tangent and pi. Every denominator must exclude zero on the
+box used for evaluation. This includes cosine in a tangent and the base in
+a nonpositive power. Logarithms and square roots require strictly positive
+arguments. These conservative checks ensure smoothness in a neighborhood
+of each closed box. In particular, the nonunique square-root flow starting
+at zero in Example 10.2 (p. 152) cannot get this certificate.
+
+```tex
+\mathbf{system}\ \mathbf{variables}\ x \colon 1;
+\ \mathbf{laws}\ x^2=2;
+\ \mathbf{box}\ x \in [1,2];
+\ \mathbf{equilibrium}
+```
+
+For a scalar autonomous law the answer encloses the **unique zero in the
+specified interval**. The residual is the field of an explicit derivative
+equation or the difference of the two sides of an algebraic equation.
+In this example the answer is
+`x \in [1.414213562373095,1.414213562373096]`.
+There is no assertion of uniqueness beyond the specified interval or of
+stability. A box containing two roots cannot get this certificate.
+
+## Method and source
+
+Page references are to the printed pages of Moore, Kearfott and Cloud,
+*Introduction to Interval Analysis* (2009).
+
+| Source | Application |
+| --- | --- |
+| §2.3, pp. 10–14, §3.2, Definition 3.1, p. 22, §5.4, (5.24), pp. 45–47 | Interval operations, directed rounding, inclusion for rational expressions |
+| §6.2, pp. 53–56 | Subdivision to sharpen the enclosure of a derivative |
+| §8.1, Theorem 8.1, (8.7)–(8.8), p. 106 | Scalar interval Newton contraction |
+| §9.3, (9.18), (9.20)–(9.21), pp. 135–141 | Scaled derivatives and a finite Taylor expansion with an interval remainder |
+| §§10.1–10.2, Theorem 10.1 and Example 10.3, pp. 149–155 | Integral enclosure on a time interval, Taylor bounds and restarting from an enclosure |
+
+P18 reuses the outward-rounded dyadic intervals and Taylor coefficients
+of Quaerens Math chapter 61. The independent computation uses the
+checker's chapter 40. They use 96 and 144 bits of precision respectively.
+Input bounds are rounded outward from exact rationals. A printed endpoint
+is the floor or ceiling of the computed dyadic bound on a grid of
+$10^{-15}$ SI units. The checker reads decimal endpoints as exact
+rationals and checks the inclusions, including coordinate names and order.
+No floating-point simulation is an input to these proofs.
+
+### Validated time steps
+
+For step length $h>0$, start box $Y$ and time span $T$, the engine
+searches for a box $B$ satisfying
+
+$$Y + [0,h] F(T,B) \subset \operatorname{int}(B).$$
+
+Here $F$ encloses the exact vector field. This strict interior test is an
+adaptation of the integral argument in §10.2. The smooth field gives local
+existence and uniqueness. At any first contact with the boundary the
+integral equation places the state strictly inside the box. Boundedness
+of the field on the compact tube gives a limit at any earlier finite end
+of the solution. That limit is still inside the box, so local existence
+extends the solution. The proof uses smoothness for uniqueness and
+requires no inference of uniqueness from a self-map alone.
+
+For each component, let $y_k$ denote its derivative of order $k$ divided
+by $k!$. The degree $k-1$ coefficient of $f(t,y(t))$ equals $k y_k$.
+The implementation evaluates the field using all the states through
+degree $k-1$ to compute degree $k$. It bounds $y_0$ through $y_4$ at
+the start and $y_5$ over the whole tube. Taylor's formula then gives
+
+$$Y_{\rm next} = B \cap
+   \left(\sum_{k=0}^4 Y_k h^k + Y_5(T,B) h^5\right).$$
+
+Both enclosures contain every endpoint, so their intersection does too.
+The full result becomes the next start box. The step size is the exact
+time span divided by the partition count, enclosed outward. The checker
+recomputes each step's starting time directly from the initial time.
+
+The line `taylor N` precedes exactly $N$ lines beginning with `tube`.
+Each line provides two signed mantissa and exponent pairs per state in
+declaration order. A pair $(m,e)$ encodes $m\,2^e$. The checker validates
+each strict inclusion, then derives the Taylor bounds independently.
+The requested step count is a minimum. The engine starts with that count
+(default 8) and can double it up to five times, with an absolute maximum
+of 4096. The checker validates binary refinement of any explicit count.
+Inflating candidate tubes and selecting a partition are search heuristics.
+
+### Scalar contraction
+
+The engine bounds the derivative of the residual on the entire input
+interval, subdividing uniformly up to 32 pieces if necessary. A strict
+common derivative sign proves monotonicity. Opposite endpoint signs,
+including exact endpoint zeros, establish existence. Up to 24 iterations
+then contract the current interval $X$ using a midpoint $m$ and the
+mean-value inclusion
+
+$$X \gets X \cap (m-F(m)/F'(X)).$$
+
+The proof line `newton sign pieces` gives the derivative sign and the
+partition size. The checker covers the original interval with that many
+pieces and independently verifies the strict sign on each. It intersects
+the printed interval with the search interval and verifies a zero bracket
+there. This checks the actual answer even if the engine's search changes.
+
+## Limits and regression checks
+
+The proof rules cover explicit systems with up to 32 scalar states and
+scalar monotone equilibrium problems. They can fail on regular systems
+due to dependency, wrapping, insufficiently sharp endpoint signs,
+step limits, finite precision, representation limits or the work budget.
+For example, the checker limits tube exponents to $[-4096,4096]$ and
+decimal bounds to 35 digits. No assertion about a singularity follows
+from a failed tube search.
+
+`physics/test_flow_box` covers 34 queries in the `flow_box` block of
+`quaerens/tests/all.tex`, including refinement, SI conversion, uncertain
+data, a finite-time pole, an invalid root domain and dishonest answer
+bindings. `checker/test_flow_box_certificates` tests 25 handcrafted
+certificates including a tube touching the boundary and an omitted step.
+The separate generative check compares exact rational extrema and root
+brackets against the public CLI and changes each accepted certificate
+twice. Run it from the repository root with binaries and a work directory
+outside the source tree.
+
+```sh
+python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 1152 73249 "$WORK"
+```

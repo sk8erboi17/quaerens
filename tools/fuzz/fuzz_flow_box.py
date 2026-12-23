@@ -1,0 +1,159 @@
+r"""Controlli indipendenti di propagazione intervallare, equilibri e testimoni falsi.
+
+Uso: python3 -I tools/fuzz/fuzz_flow_box.py PROGRAM CHECKER COUNT SEED FOLDER
+
+Ogni traiettoria positiva segue da una primitiva o da una formula razionale
+verificabile per derivazione. Gli estremi esatti delle immagini sono calcolati
+con Fraction. Gli zeri positivi delle quadratiche si controllano elevando al
+quadrato gli estremi stampati. I file si scrivono nella cartella di lavoro.
+"""
+import random
+import re
+import subprocess
+import sys
+from fractions import Fraction
+from pathlib import Path
+
+
+def generate(rng):
+    """Genera una famiglia e la sua immagine esatta, oppure un rifiuto necessario."""
+    x, y = rng.sample("abcdhkmnopruvxyz", 2)
+    a = rng.randint(-10, 10)
+    b = a + rng.randint(0, 7)
+    k = rng.choice((-5, -3, -1, 1, 2, 4))
+    t = rng.randrange(5)
+    h = rng.randint(1, 4)
+    name = x
+    box = rf"{x}\in[{a},{b}]"
+    begin = rf"{t}\,\mathrm{{s}}" if t else "0"
+    end = rf"{t+h}\,\mathrm{{s}}"
+    shape = rng.randrange(7)
+    square = None
+    if shape == 0:
+        law = rf"\dot{{{x}}}={k}\,\mathrm{{Hz}}"
+        bounds = [(a+k*h, b+k*h)]
+    elif shape == 1:
+        name += "," + y
+        law = rf"\dot{{{y}}}={k}\,\mathrm{{Hz}}, {y}\,\mathrm{{Hz}}=\dot{{{x}}}"
+        box += rf",{y}\in[-1,2]"
+        area = Fraction(k*h*h, 2)
+        bounds = [(a - h + area, b + 2*h + area), (-1+k*h, 2+k*h)]
+    elif shape == 2:
+        law = rf"\dot{{{x}}}={k} t^2\,\mathrm{{Hz}}^3"
+        area = Fraction(k*((t+h)**3-t**3), 3)
+        bounds = [(a+area, b+area)]
+    elif shape == 3:
+        # x'=kx², per un tempo ben prima di ogni polo.
+        law = rf"\dot{{{x}}}={k}{x}^2\,\mathrm{{Hz}}"
+        begin, end = "0", r"\frac{1}{256}\,\mathrm{s}"
+        bounds = [(Fraction(256*a, 256-k*a), Fraction(256*b, 256-k*b))]
+    elif shape == 4:
+        start = rng.randint(1, 60)
+        square = rng.randint(start**2, (start+1)**2)
+        law = rf"{x}^2={square}"
+        box = rf"{x}\in[{start},{start+1}]"
+        bounds = []
+    elif shape == 5:
+        # Un polo nella scatola iniziale rende impossibile il certificato.
+        law = rf"\dot{{{x}}}=\frac{{1}}{{{x}-({a})}}\,\mathrm{{Hz}}"
+        bounds = None
+    else:
+        # Il campo ha due equilibri distinti nell'intervallo.
+        law = rf"\dot{{{x}}}=({x}^2-{k*k})\,\mathrm{{Hz}}"
+        box = rf"{x}\in[{-abs(k)-1},{abs(k)+1}]"
+        bounds = None
+    query = r"\mathbf{equilibrium}" if shape in (4, 6) else (
+        rf"\mathbf{{enclose}}\ {begin}\le t\le {end}\ \mathbf{{steps}}\ {rng.choice((1, 2, 3, 4))}")
+    source = (rf"\displaystyle \mathbf{{system}}\ \mathbf{{variables}}\ {name}\colon 1;"
+              rf"\ \mathbf{{laws}}\ {law};\ \mathbf{{box}}\ {box};\ {query}")
+    return source, name.split(","), bounds, square
+
+
+def parse_answer(answer, names):
+    """Rilegge gli intervalli finali, compreso l'ordine delle coordinate."""
+    values = []
+    for field in answer.split(", "):
+        match = re.fullmatch(r"([a-z]) \\in \[(-?[0-9.]+),(-?[0-9.]+)\]", field)
+        if not match or match[1] != names[len(values)]:
+            raise ValueError(f"unreadable interval answer {answer}")
+        values.append((Fraction(match[2]), Fraction(match[3])))
+    if len(values) != len(names):
+        raise ValueError(f"missing coordinate in {answer}")
+    return values
+
+
+def alter(cert):
+    """Un intervallo lontano da ogni soluzione e un passo impossibile."""
+    rows = cert.splitlines()
+    answer = bytes.fromhex(rows[3].split()[2]).decode()
+    replacement = re.sub(r"\[[^]]+]", "[1000000,1000000]", answer, count=1).encode()
+    forged = rows.copy()
+    forged[3] = f"answer {len(replacement)} {replacement.hex()}"
+    if rows[4].startswith("newton "):
+        rows[4] = "newton " + str(-int(rows[4].split()[1])) + " " + rows[4].split()[2]
+    else:
+        # Una scatola con il bordo superiore minore di quello inferiore.
+        rows[5] = "tube 1 0 0 0 " + " ".join(rows[5].split()[5:])
+    return "\n".join(forged) + "\n", "\n".join(rows) + "\n"
+
+
+def main(program, checker, count, seed, folder):
+    """Controlla ogni risposta pubblica e ripete i certificati nel processo indipendente."""
+    rng = random.Random(seed)
+    folder.mkdir(parents=True, exist_ok=True)
+    data = [generate(rng) for _ in range(count)]
+    document, certificates = folder / "box.tex", folder / "box.cert"
+    document.write_text("\\begin{enumerate}\n" + "".join(
+        "\\item $" + source + "$\n" for source, *_ in data) + "\\end{enumerate}\n")
+    run = subprocess.run([program, "--physics", "--certificates", certificates, document],
+                         stdout=subprocess.PIPE, text=True)
+    (folder / "engine.log").write_text(run.stdout)
+    rows = run.stdout.splitlines()
+    if run.returncode not in (0, 1) or len(rows) != count:
+        raise RuntimeError(f"engine status {run.returncode}, expected {count} verdicts, got {len(rows)}")
+    errors = refused = solved = 0
+    originals = certificates.read_text().split("end\n")
+    altered = []
+    for index, ((source, names, bounds, square), row) in enumerate(zip(data, rows), 1):
+        if "SOLVED " not in row:
+            if "NOT PROVED" not in row or bounds is not None:
+                print("UNDECIDED", index, row)
+                refused += 1
+            continue
+        cert = originals[solved] + "end\n"
+        solved += 1
+        altered.extend(alter(cert))
+        fields = cert.splitlines()
+        answer = row.split(": ", 1)[1]
+        if bytes.fromhex(fields[2].split()[2]).decode() != source or bytes.fromhex(fields[3].split()[2]).decode() != answer:
+            raise RuntimeError(f"unbound certificate for item {index}")
+        values = parse_answer(answer, names)
+        if square is not None:
+            lo, hi = values[0]
+            valid = 0 <= lo and lo**2 <= square <= hi**2 and lo <= hi
+        else:
+            valid = bounds is not None and all(l <= a <= b <= u for (l, u), (a, b) in zip(values, bounds))
+        if not valid:
+            print("BUG", index, source, answer, bounds, square)
+            errors += 1
+    if len(originals) != solved+1 or originals[-1] or not solved:
+        raise RuntimeError("incorrect number of certificates")
+    forged = folder / "altered.cert"
+    forged.write_text("".join(altered))
+    for path, target in [(certificates, solved), (forged, 0)]:
+        result = subprocess.run([checker, path], text=True, stdout=subprocess.PIPE)
+        path.with_suffix(".log").write_text(result.stdout)
+        expected = solved if target else len(altered)
+        if len(result.stdout.splitlines()) != expected+1 or result.returncode not in (0, 1):
+            raise RuntimeError(f"checker failed for {path.name}")
+        if result.stdout.count(". ACCEPTED") != target or result.stdout.count(". REJECTED") != expected-target:
+            print("BUG unexpected checker verdicts for", path.name)
+            errors += 1
+    print(f"seed={seed} cases={count} certified={solved} refused_as_expected={count-solved-refused} "
+          f"unexpected_refusals={refused} mutations={len(altered)} errors={errors}")
+    return int(bool(errors or refused))
+
+
+if __name__ == "__main__":
+    _, program, checker, count, seed, folder = sys.argv
+    sys.exit(main(program, checker, int(count), int(seed), Path(folder)))
