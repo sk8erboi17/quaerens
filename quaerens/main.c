@@ -486843,6 +486843,14 @@ static const Frac phy_rk_weights[7][7] = {
     {{5179,57600}, {0,1}, {7571,16695}, {393,640}, {-92097,339200}, {187,2100}, {1,40}}
 };
 
+/* Scala mista di II.4 (p. 167) in coordinate SI. La stessa unità
+ * numerica pesa lo scarto fra gli ordini e quello fra due griglie. */
+static Frac phy_rk_scale(Frac a, Frac b) {
+    Frac x = ln_absolute(a), y = ln_absolute(b);
+    if (frac_cmp(x, y) < 0) x = y;
+    return frac_cmp(x, frac_int(1)) < 0 ? frac_int(1) : x;
+}
+
 /* Avanza i sette stadi rispettando la dipendenza triangolare. */
 static const char *phy_rk_step(const PhyFlow *f, Frac t, const Frac *y, const Frac *first, Frac h,
                                int orientation, PhyRkStep *step) {
@@ -486862,10 +486870,7 @@ static const char *phy_rk_step(const PhyFlow *f, Frac t, const Frac *y, const Fr
             if (row < 6) {
                 if (!phy_rk_round(value, &stage[i])) return "a stage is outside the numerical range";
             } else {
-                /* Scala mista di II.4 (p. 167), nelle coordinate SI. */
-                Frac scale = ln_absolute(y[i]), final = ln_absolute(step->next[i]);
-                if (frac_cmp(scale, final) < 0) scale = final;
-                if (frac_cmp(scale, frac_int(1)) < 0) scale = frac_int(1);
+                Frac scale = phy_rk_scale(y[i], step->next[i]);
                 Frac err = frac_div(ln_absolute(frac_add(step->next[i], frac_neg(value))), scale);
                 if (frac_cmp(err, step->error) > 0) step->error = err;
             }
@@ -486881,6 +486886,30 @@ static const char *phy_rk_step(const PhyFlow *f, Frac t, const Frac *y, const Fr
         if (failure || !qa_work(1)) return "the simulation exceeded its arithmetic or work budget";
     }
     return NULL;
+}
+
+/* P16b-1. II.4, pp. 166-167. Se i due ordini concordano tanto da
+ * suggerire il raddoppio, possono aver campionato la stessa fase di
+ * una forzante. Confrontiamo il passo con due mezzi passi, includendo
+ * anche gli errori interni di questi. Si conserva la soluzione sul
+ * passo intero, perciò si usa lo scarto senza il divisore di (4.6).
+ * Anche una seconda griglia può mancare delle oscillazioni. */
+static const char *phy_rk_compare(const PhyFlow *f, Frac t, const Frac *y, const Frac *first,
+                                  Frac h, int orientation, PhyRkStep *step) {
+    PhyRkStep half, end;
+    Frac d = frac_mul(h, frac_make(1, 2));
+    const char *why = phy_rk_step(f, t, y, first, d, orientation, &half);
+    if (why) return why;
+    why = phy_rk_step(f, frac_add(t, d), half.next, half.last, d, orientation, &end);
+    if (why) return why;
+    if (frac_cmp(half.error, step->error) > 0) step->error = half.error;
+    if (frac_cmp(end.error, step->error) > 0) step->error = end.error;
+    for (int i = 0; i < f->n; i++) {
+        Frac delta = ln_absolute(frac_add(step->next[i], frac_neg(end.next[i])));
+        Frac err = frac_div(delta, phy_rk_scale(y[i], step->next[i]));
+        if (frac_cmp(err, step->error) > 0) step->error = err;
+    }
+    return failure;
 }
 
 /* P16c. Il residuo g(t,y) = sinistra - destra è valutato per intero
@@ -486992,18 +487021,34 @@ static const char *phy_rk_run(const PhyFlow *f) {
     Frac cap = frac_div(span, frac_int(f->stop ? 16 : 1));
     Frac h = f->stop ? cap : frac_div(cap, frac_int(4));
 
+    /* II.5, pp. 182-183: la pendenza iniziale informa la scelta del
+     * passo. Qui si dimezza fino a prevedere una variazione di Eulero
+     * entro metà scala per ogni coordinata. Arrestarsi al limite della
+     * griglia lascia al confronto degli ordini la decisione finale. */
+    Frac floor = frac_div(span, frac_int(1LL << 52));
+    for (int i = 0; i < f->n && !failure; i++) {
+        Frac speed = ln_absolute(first[i]), scale = phy_rk_scale(y[i], y[i]);
+        while (frac_cmp(h, floor) > 0 && frac_cmp(frac_mul(frac_mul(h, frac_int(2)), speed), scale) > 0)
+            h = frac_mul(h, frac_make(1, 2));
+    }
+    if (failure) return failure;
+
     /* Tentativi e profondità dei dimezzamenti hanno limiti distinti:
      * il secondo ferma il calcolo anche davanti ad una singolarità. */
     while (!frac_is_zero(residual) && frac_cmp(t, f->end) < 0) {
         if (accepted + rejected >= 20000 || !qa_work(1))
             return "simulation step budget exhausted" RESOURCE_LIMIT(RESOURCE_WORK);
-        if (frac_cmp(frac_mul(h, frac_int(1LL << 52)), span) < 0)
+        if (frac_cmp(h, floor) < 0)
             return "simulation step too small relative to the time horizon";
         Frac left = frac_add(f->end, frac_neg(t));
         if (frac_cmp(h, left) > 0) h = left;
         PhyRkStep step;
         why = phy_rk_step(f, t, y, first, h, orientation, &step);
         if (why) return why;
+        if (frac_cmp(frac_mul(step.error, frac_int(64)), f->accuracy) <= 0) {
+            why = phy_rk_compare(f, t, y, first, h, orientation, &step);
+            if (why) return why;
+        }
         if (frac_cmp(step.error, f->accuracy) > 0) {
             h = frac_mul(h, frac_make(1, 2));
             retry = 1;

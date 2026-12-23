@@ -284992,7 +284992,7 @@ static int test_flow_rk(void) {
         const char *s = v.reason ? v.reason : "";
         int ok = !v.certificate && (v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED);
         if (total < 8 || (total >= 15 && total <= 18) || total == 24 || total == 25 || total == 29 ||
-            total == 30 || (total >= 32 && total <= 34) || total == 36 || (total >= 40 && total <= 44) || total == 46) {
+            total == 30 || (total >= 32 && total <= 34) || total == 36 || (total >= 40 && total <= 44) || (total >= 46 && total <= 48)) {
             ok &= v.outcome == NOT_PROVED && strstr(s, "uncertified Dormand-Prince") &&
                   strstr(s, "maximum scaled local estimate") && strstr(s, "no global bound");
             /* Anche un certificato falso, con domanda correttamente
@@ -285047,6 +285047,10 @@ static int test_flow_rk(void) {
         case 44: ok &= strstr(s, "t = 0 s (event detected), x = 0,") != NULL; break;
         case 45: ok &= strstr(s, "a sampled law") != NULL; break;
         case 46: ok &= rk_test_value(s, "x = ", 698078569672LL, 1); break;
+        /* La prima soluzione vale (1+50t)^(-2)-1. Nella seconda la
+         * media su un numero intero di periodi è esattamente 1/2. */
+        case 47: ok &= rk_test_value(s, "x = ", -999615532488LL, 100000); break;
+        case 48: ok &= rk_test_value(s, "x = ", 500000000000LL, 100000000); break;
         default: ok = 0;
         }
         if (ok) correct++;
@@ -285059,7 +285063,7 @@ static int test_flow_rk(void) {
     if (out) fclose(out);
     if (cert) fclose(cert);
     free(data);
-    return !check_result(total == 46 && correct == total && empty,
+    return !check_result(total == 48 && correct == total && empty,
                          "adaptive physical flows: convergence, estimates, events, singularities and no certificates");
 }
 
