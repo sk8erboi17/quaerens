@@ -14404,6 +14404,13 @@ static int test_values_at_points(void) {
         {23, "x = -1", 'T'}, {23, "x = 0", 'T'},
         {24, "x = -1", 'T'}, {24, "x = 0", 'F'},
         {25, "x = -1", 'T'}, {25, "x = 0", 'F'},
+        /* Le voci 26-29: \sqrt{-1} e \ln(-1) non hanno un valore tra i reali, e in un
+         * enunciato con \mathbb{C} hanno quello principale: lì il conto rispondeva VERO
+         * alle voci 27 e 28, che in -1 sono false, e FALSO alla 29, che è vera. */
+        {26, "x = -1", 'T'},
+        {27, "x = -1", 'U'},
+        {28, "x = -1", 'U'},
+        {29, "x = -1", 'U'},
     };
     engine_init();
 
@@ -14413,11 +14420,11 @@ static int test_values_at_points(void) {
     int count = 0;
     check(text != NULL, "the statements to decide at points can be read");
     while (text && count < 32 && next_item(&position, &item, &end)) items[count] = item, ends[count++] = end;
-    check(count == 25, "the block holds 25 statements");
+    check(count == 29, "the block holds 29 statements");
 
     /* Ogni enunciato in ogni punto: la risposta attesa. */
     int right = 0, total = 0;
-    for (size_t i = 0; i < sizeof cases / sizeof *cases && count == 25; i++) {
+    for (size_t i = 0; i < sizeof cases / sizeof *cases && count == 29; i++) {
         AtPoint point;
         const char *problem = at_read(cases[i].assignment, &point), *why = NULL;
         char what[512];
@@ -16638,7 +16645,8 @@ static int test_notation_hints(void) {
  *      costante di 1300 cifre, che la condizione porta oltre i numeri del
  *      lettore, lo stesso; una fuori dal linguaggio resta NON TRATTATA;
  *   4. il grafo del blocco (--graph-json): l'attributo resource c'è, con il
- *      nome giusto, nei soli verdetti fermati da una risorsa.
+ *      nome giusto, nei soli verdetti fermati da una risorsa; e il grafo di un
+ *      enunciato è lo stesso anche dopo uno che ha finito la pila.
  */
 
 /* Il nome della risorsa attesa per ogni voce del blocco resource_verdicts,
@@ -16849,6 +16857,32 @@ static int test_resource_verdicts(void) {
         check(good, what);
         free(line);
     }
+    free(graph);
+
+    /* Lo stesso enunciato due volte, con in mezzo uno che finisce la pila: il
+     * grafo si legge prima della dimostrazione, e la seconda volta perdeva i
+     * nodi che la lettura non faceva più. */
+    char between[] = "graph_after_depth.tex", depth_path[] = "graph_after_depth.jsonl";
+    FILE *input = fopen(between, "w");
+    if (input) {
+        static const char same[] = "\\item $\\displaystyle \\forall x \\in \\mathbb{R}\\ (x^{2} + 1 > 0)$\n";
+        fprintf(input, "\\begin{enumerate}\n%s\\item $\\displaystyle \\forall x \\in \\mathbb{R}\\ (", same);
+        for (int k = 0; k < 400; k++) fputc('(', input);
+        fputc('x', input);
+        for (int k = 0; k < 400; k++) fputc(')', input);
+        fprintf(input, " = x)$\n%s\\end{enumerate}\n", same);
+        fclose(input);
+    }
+    char *depth_args[] = {program, graph_flag, depth_path, between, NULL};
+    check(input && mathresearcher_main(4, depth_args) == 1, "a document with an exhausted stack in the middle exits with 1");
+    graph = read_text_file(depth_path);
+    char *before = graph ? text_line(graph, 1) : NULL, *deep = graph ? text_line(graph, 2) : NULL, *after = graph ? text_line(graph, 3) : NULL;
+    const char *first = before ? strstr(before, "\"nodes\"") : NULL, *last = after ? strstr(after, "\"nodes\"") : NULL;
+    check(deep && strstr(deep, "\"resource\":\"" RESOURCE_DEPTH "\""), "the statement in the middle ends the stack");
+    check(first && last && !strcmp(first, last), "an exhausted stack leaves whole the graph of the statement that follows");
+    free(before);
+    free(deep);
+    free(after);
     free(graph);
 
     /* Due invocazioni nello stesso processo: una quota insufficiente deve

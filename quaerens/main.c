@@ -430834,7 +430834,9 @@ static AtAnswer at_decide_item(const char *item, const char *end, const AtPoint 
     }
     work_allocation_failed = 0;
     stack_enter();
+    const ComplexReading outer = complex_open(statement.formula);   /* 59l: con \mathbb{C} una radice può avere un valore non reale */
     AtAnswer answer = at_decide(statement.formula, point, why);
+    complex_reading = outer;
     if (work_allocation_failed || stack_exhausted) {   /* 2b: senza memoria, o senza pila, il conto non dice nulla */
         *why = stack_exhausted ? STACK_EXHAUSTED : OUT_OF_MEMORY;
         return AT_UNDECIDED;
@@ -475139,9 +475141,12 @@ static void study_reuse_sign(void) {
  * grafici: tutti appartengono al motore solo fino alla chiamata seguente. */
 static void report_item(const char *item, const char *end, Report *report, FILE *out, Document *document, FILE *certificates) {
     /* Il grafo (capitolo 52): l'enunciato si legge prima della
-     * dimostrazione, che svuota l'arena dove stanno i suoi alberi. */
+     * dimostrazione, che svuota l'arena dove stanno i suoi alberi. Perciò il conto
+     * della pila comincia già qui: era ancora quello dell'enunciato di prima, che
+     * può averla finita. */
     if (graph_file) {
         Item statement;
+        stack_enter();
         if (read_item(item, end, &statement)) graph_begin(item, end, "other");
         else graph_problem(statement.formula);
     }

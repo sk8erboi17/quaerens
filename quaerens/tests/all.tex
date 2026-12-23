@@ -14676,14 +14676,14 @@ rational simplification, including the excluded diagonal.
 \end{enumerate}
 
 % FILE: values_at_points
-\subsection{Statements decided at given values of their letters (25)}
+\subsection{Statements decided at given values of their letters (29)}
 Each statement below begins with universal quantifiers. With the option \texttt{--at}, the engine does not prove it: it gives each quantified letter the value of an assignment, such as $x = 6$ or $x = -\frac{3}{5}, y = 1$, and computes whether the statement holds there. The test gives each statement one or more assignments, with the answer expected for each.
 
 \paragraph{Purpose.} The option feeds the check of a counterexample proposed from outside the engine: a value is a counterexample only if the statement is false there. So the answer \texttt{FALSE AT} must come only where the statement surely fails; a point where it holds, a value outside the set of its letter, a missing, extra or unquantified letter, an inner quantifier and a comparison the engine cannot settle must never give it.
 
 \paragraph{What it exercises.} The reader of statements with quantifiers, the substitution of the values for the quantified letters, the exact computation of each comparison and, where a value is not rational, its sign from intervals with a guaranteed error; divisibility and congruences; three-valued connectives, where an unknown part decides nothing; the convention that a comparison with a side that has no value does not hold, $\ne$ included.
 
-\paragraph{Variety.} A rational equivalence with a pole, a polynomial identity in two letters, a quadratic form, a linear Diophantine $\ne$, a congruence, an inequality with a base case and a factorial, two closed-form sums, an exponential and a logarithmic equivalence, a reciprocal, two groups of quantifiers, a set with a removed point, an inner $\exists$, a free letter, a request for solutions, a negated $\exists$, a trigonometric identity, a linear statement over the rationals and a square root.
+\paragraph{Variety.} A rational equivalence with a pole, a polynomial identity in two letters, a quadratic form, a linear Diophantine $\ne$, a congruence, an inequality with a base case and a factorial, two closed-form sums, an exponential and a logarithmic equivalence, a reciprocal, two groups of quantifiers, a set with a removed point, an inner $\exists$, a free letter, a request for solutions, a negated $\exists$, a trigonometric identity, a linear statement over the rationals, a square root, and a root and a logarithm of a negative number, alone and beside a complex letter: there they have a principal value, which the computation over the reals does not know.
 
 \paragraph{Expected result.} The line \texttt{PASS: every statement gets the expected answer at every given point}, then the lines of the assignments read and refused, and of the command line.
 
@@ -14713,6 +14713,10 @@ Each statement below begins with universal quantifiers. With the option \texttt{
 \item $\displaystyle \forall x \in \mathbb{R}\ (x^{41} = x^{41})$
 \item $\displaystyle \forall x \in \mathbb{R}\ (x^{-41} = -1)$
 \item $\displaystyle \forall x \in \mathbb{R}\ (x^{40} = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x \implies x \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x \implies x \ge 0 \lor \exists z \in \mathbb{C}\ (z \ne z))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\ln x = \ln x \implies x > 0 \lor \exists z \in \mathbb{C}\ (z \ne z))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x \land \forall z \in \mathbb{C}\ (z = z))$
 \end{enumerate}
 
 % FILE: independent_letters

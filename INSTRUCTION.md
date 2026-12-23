@@ -216,6 +216,9 @@ Summary: 3 statements, 1 true, 1 false, 1 undecided at x = 6.
   denominator, an even root of a negative number, the logarithm of a number
   that is not positive) does not hold, `\ne` included, as in section 7: so
   `\forall x \in \mathbb{R}\ (\frac{1}{x} \ne 0)` is `FALSE AT x = 0`.
+  In a statement with `\mathbb{C}` or `\mathrm{i}` a root or a logarithm of such
+  a number has a principal value, which this computation does not know: the
+  comparison is unknown.
 - **Unknown parts.** What cannot be computed (a quantifier inside the
   statement, a sign the intervals cannot separate) is unknown, and the
   connectives follow three-valued logic: "false and unknown" is false,
