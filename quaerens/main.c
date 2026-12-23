@@ -192380,7 +192380,7 @@ static int critical_cells_prepare(const DeclaredFunction *f, Verdict *verdict, i
               "Consider every remaining zero pattern, dropping the terms forced to zero. Write the nontrivial "
               "equations on nonzero coordinates as $x^{E_i}=b_i$, with exponents in declaration order. "
               "Select independent rows for the square matrix $E$. On taking absolute values, "
-              "$E\\log |x|=\\log |b|$ has at most one solution if $\\det E\\ne0$. ");
+              "$E\\ln |x|=\\ln |b|$ has at most one solution if $\\det E\\ne0$. ");
     for (int cell = 0; cell < (1 << q.count); cell++) {
         CriticalRatios r = {0};
         int status = critical_cell_ratios(&q, cell, &r);
@@ -198785,7 +198785,7 @@ static Verdict prove_independent_forms(const char *source) {
     } else if (truth) {
         cert_add("alignment %d\n",sign[shared]);
         proof_add("Discard constant shifts. Write $a_i,b_i$ for the coefficients of the independent forms. "
-                  "For each shared coordinate define $g_i(t)=-\\log|\\varphi_i(t)|$ near zero. "
+                  "For each shared coordinate define $g_i(t)=-\\ln|\\varphi_i(t)|$ near zero. "
                   "These functions are continuous, even, nonnegative and zero at the origin. "
                   "Independence gives $\\sum_i g_i(a_i s+b_i t)=\\sum_i(g_i(a_i s)+g_i(b_i t))$ "
                   "for sufficiently small arguments. Terms with $a_i b_i=0$ cancel. "
@@ -345877,7 +345877,7 @@ static int recurrence_log_prove(const char *source,const QaRecurrence *r,Verdict
     const char *at=certificate_text,*why=NULL;
     if (ck_check_request(&at,&why,checker_steps(),&expected)!=CK_ACCEPTED) return 0;
     proof_reset();
-    if (fixed) proof_add("Put $G(y)=\\log F(e^y)$. The positive update preserves its domain and $G'(y)=e^y F'(e^y)/F(e^y)$ lies strictly between $-1$ and $1$. A sum takes a weighted average of the slopes of its positive summands. Products and quotients add and subtract slopes. The proposed limit $L=%s$ is positive and satisfies $F(L)=L$. The mean value theorem makes the closed interval centered at $\\log L$ with radius $|\\log(%s)-\\log L|$ invariant. The continuous derivative attains a maximum absolute value strictly below one there. The iterates converge to the unique fixed point, hence the original sequence tends to $L$.",r->value,r->initial);
+    if (fixed) proof_add("Put $G(y)=\\ln F(e^y)$. The positive update preserves its domain and $G'(y)=e^y F'(e^y)/F(e^y)$ lies strictly between $-1$ and $1$. A sum takes a weighted average of the slopes of its positive summands. Products and quotients add and subtract slopes. The proposed limit $L=%s$ is positive and satisfies $F(L)=L$. The mean value theorem makes the closed interval centered at $\\ln L$ with radius $|\\ln(%s)-\\ln L|$ invariant. The continuous derivative attains a maximum absolute value strictly below one there. The iterates converge to the unique fixed point, hence the original sequence tends to $L$.",r->value,r->initial);
     else if (negative) proof_add("The initial value and every iterate are strictly positive. A convergent sequence of positive reals has a nonnegative limit, whereas the claimed limit is negative.");
     else proof_add("All iterates are positive and $F$ is continuous at the proposed positive limit $L=%s$. Convergence to $L$ would imply $F(L)=L$, which fails by exact evaluation.",r->value);
     *answer=(Verdict){.outcome=fixed?PROVED:REFUTED,.method="by the logarithmic derivative of the positive recurrence",
@@ -360813,6 +360813,12 @@ static const LtExpr *lt_primary(void) {
             if (is_char('^')) power = lt_exponent();
             LtExpr *e = lt_node(LT_FUNCTION, lt_plain(lt_argument(), "the argument of a function has no free indices"), NULL);
             e->symbol = i;
+            if (i == LT_LOG) {
+                /* Senza base \log è in base 10, come nel lettore comune: \log u = \frac{\ln u}{\ln 10}. */
+                LtExpr *ten = lt_node(LT_FUNCTION, lt_number_node(frac_int(10)), NULL);
+                e->symbol = ten->symbol = LT_LN;
+                e = lt_node(LT_QUOTIENT, e, ten);
+            }
             if (power && !(power->kind == LT_NUMBER && frac_is_int(power->number) && frac_sign(power->number) > 0)) syntax("the exponent of a function is a positive integer");
             return power ? lt_node(LT_POWER, e, power) : e;
         }
@@ -362341,7 +362347,7 @@ static void lt_cos_sin(LtValue w, int hyperbolic, LtValue *cosine, LtValue *sine
 static LtValue lt_function(int name, LtValue v) {
     LtValue c, s;
     if (name == LT_EXP) return lt_exp(v);
-    if (name == LT_LN || name == LT_LOG) return lt_logarithm(v);
+    if (name == LT_LN) return lt_logarithm(v);
     lt_cos_sin(v, name >= LT_SINH, &c, &s);
     switch (name) {
     case LT_SIN: case LT_SINH: return s;
@@ -364690,7 +364696,7 @@ static LtWired lt_wired_body(const LtExpr *e) {
     case LT_FUNCTION: {
         LtWired a = lt_wired(e->a);
         const LtTerm *only = lt_volume_only(&a);
-        if ((e->symbol != LT_LN && e->symbol != LT_LOG) || !only || !lt_graph.volume_sign || !frac_same(only->k, a.below.c[0])) {
+        if (e->symbol != LT_LN || !only || !lt_graph.volume_sign || !frac_same(only->k, a.below.c[0])) {
             if (lt_running()) lt_stop(!lt_graph.volume_sign && e->symbol == LT_LN ? "the logarithm of the determinant of the metric needs its sign: add the condition g > 0" : not_here, 1);
             return zero;
         }
@@ -386076,7 +386082,6 @@ static CvxKind cvx_kind(const Node *n) {
     case N_CALL:
         switch (n->op) {
         case FN_LN: return CVX_LN;
-        case FN_LOG: return n->b ? CVX_OTHER : CVX_LN;
         case FN_ABS: return CVX_ABS;
         case FN_MAX: return CVX_MAX;
         case FN_MIN: return CVX_MIN;
@@ -386572,12 +386577,9 @@ static void cvx_rewrite(Cvx *s, const char *at, const char *to, CvxOut *out) {
         }
         if (isalpha((unsigned char)*at) || (*at == '\\' && cvx_word(&next, name) && cvx_slot(s, name) >= 0)) { cvx_rewrite_name(s, &at, out); continue; }
 
-        /* Un comando si copia intero, il resto un carattere alla volta. Il
-         * logaritmo senza base è quello naturale. */
+        /* Un comando si copia intero, il resto un carattere alla volta. */
         size_t length = 1;
         if (*at == '(') { cvx_put_open(out); at++; continue; }
-        next = at;
-        if (cvx_take(&next, "\\log") && !cvx_at(next, "_")) { cvx_puts(out, "\\ln "); at = next; continue; }
         if (*at == '\\') while (isalpha((unsigned char)at[length])) length++;
         if (*at == '\\' && length == 1) length = 2;
         cvx_put(out, at, length);
@@ -386586,13 +386588,15 @@ static void cvx_rewrite(Cvx *s, const char *at, const char *to, CvxOut *out) {
 }
 
 /* n senza i massimi e i minimi di un termine solo, \max(v, v) con lo stesso nodo,
- * che il lettore delle liste mette intorno a ogni termine. */
+ * che il lettore delle liste mette intorno a ogni termine, e con \log_{b} u scritto
+ * \frac{\ln u}{\ln b}: le regole di questi capitoli conoscono solo \ln. */
 static Node *cvx_unwrap(Node *n) {
     if (!n) return NULL;
     if (n->kind == N_CALL && (n->op == FN_MIN || n->op == FN_MAX) && n->a == n->b) return cvx_unwrap(n->a);
     n->a = cvx_unwrap(n->a);
     n->b = cvx_unwrap(n->b);
     n->c = cvx_unwrap(n->c);
+    if (n->kind == N_CALL && n->op == FN_LOG) return cvx_pair(CVX_DIV, cvx_pair(CVX_LN, n->a, NULL), cvx_pair(CVX_LN, n->b, NULL));
     return n;
 }
 
@@ -406773,6 +406777,8 @@ static CxNode *cx_read_primary(CxText *t) {
             if (!power || power->kind != CXN_NUMBER || !frac_is_int(power->number)) { cx_halt(q, CX_LEAVE, "the power of a function is not a positive integer"); return NULL; }
         }
         CxNode *n = cx_node(q, cx_functions[i].kind, cx_read_argument(t), NULL);
+        /* Senza base \log è in base 10, come nel lettore comune: \log u = \frac{\ln u}{\ln 10}. */
+        if (!strcmp(cx_functions[i].word, "\\log")) n = cx_node(q, CXN_OVER, n, cx_node(q, CXN_LN, cx_number_node(q, frac_int(10)), NULL));
         return power ? cx_node(q, CXN_POWER, n, power) : n;
     }
     const char *start = q->at;
@@ -408001,13 +408007,13 @@ static CxValue cx_contour_integral(Cx *q, const CxNode *n, CxContour *c, CxRoots
  * \le -1 (lemma di Jordan). Così \frac{\sin x}{x}, che ha uno zero nel suo
  * denominatore ma non un polo, non è un caso a parte.
  *
- * 505c. LA SEMIRETTA, CON POTENZE E LOGARITMI. f = \sum R(x)x^{s}(\ln x)^{j}. Sia \log z il
+ * 505c. LA SEMIRETTA, CON POTENZE E LOGARITMI. f = \sum R(x)x^{s}(\ln x)^{j}. Sia \ln z il
  * logaritmo con argomento in (-\varepsilon, 2\pi - \varepsilon), e P un polinomio con
  *     P(\ell) - e^{2\pi is}P(\ell + 2\pi i) = \ell^{j}.
- * La funzione R(z)z^{s}P(\log z) sui due bordi della semiretta di argomento
- * -\varepsilon differisce proprio per R z^{s}(\log z)^{j}: chiudendo con una
+ * La funzione R(z)z^{s}P(\ln z) sui due bordi della semiretta di argomento
+ * -\varepsilon differisce proprio per R z^{s}(\ln z)^{j}: chiudendo con una
  * circonferenza grande e una piccola,
- *     \int_0^\infty R(x)x^{s}(\ln x)^{j}\,dx = 2\pi i\sum_{a\ne0}\operatorname{Res}_{z=a}\bigl(R(z)z^{s}P(\log z)\bigr),
+ *     \int_0^\infty R(x)x^{s}(\ln x)^{j}\,dx = 2\pi i\sum_{a\ne0}\operatorname{Res}_{z=a}\bigl(R(z)z^{s}P(\ln z)\bigr),
  * con 0 \le \arg a < 2\pi. I due archi spariscono se, contando le potenze, R x^{s} è
  * o(1/x) all'infinito e l'integrale converge in 0. Se s è intero P ha grado j + 1 ed
  * è un polinomio di Bernoulli; altrimenti ha grado j, con 1 - e^{2\pi is} \ne 0 al
@@ -408234,7 +408240,7 @@ static CxValue cx_half_line(Cx *q, CxValue f, CxRoots *roots, CxPoles *poles) {
         if (!cx_live(q) || !cx_certain_sign(q, cx_part(q, l, 1), &side)) return zero;
         if (side < 0) l = cx_sum(q, l, cx_product(q, cx_scale(q, cx_atom(q, 0), frac_int(2)), cx_unit(q)), frac_int(1));
         if (!side && !cx_part(q, a, 1).count) front = 1;
-        /* \log(a + w) = \log a + \sum_{k\ge1}\frac{(-1)^{k-1}}{k}\left(\frac{w}{a}\right)^{k}, quanto serve a un polo di ordine m. */
+        /* \ln(a + w) = \ln a + \sum_{k\ge1}\frac{(-1)^{k-1}}{k}\left(\frac{w}{a}\right)^{k}, quanto serve a un polo di ordine m. */
         CxPoly step = cx_product(q, z, cx_reciprocal(q, a)), power = one;
         if (a.count > 1) { CxValue v = cx_make(q, one, a); if (!cx_live(q) || !cx_is_whole(q, v)) { cx_halt(q, CX_LEAVE, "a singularity outside the supported constants"); return zero; } step = cx_product(q, z, v.n); }
         for (int k = 1; k <= m; k++) { power = cx_product(q, power, step); log = cx_sum(q, log, power, frac_make(k % 2 ? 1 : -1, k)); }
@@ -410589,7 +410595,7 @@ static int cx_explain_real(Cx *q, const CxNote *note, int number) {
             if (!cx_write(q, cx_whole(q, note->way.rate), text, sizeof text)) return 0;
             proof_add("%sPut $u=e^{%s x}$, which maps the line onto $(0,\\infty)$. ", half ? "The integrand is even, so the integral is half of the integral on the whole line. " : "", strcmp(text, "1") ? text : "");
         }
-        proof_add("Every term has the form $R(u)u^{s}(\\ln u)^{j}$. Choose polynomials $P$ with $P(\\ell)-e^{2\\pi is}P(\\ell+2\\pi i)=\\ell^{j}$ and integrate $R(z)z^{s}P(\\log z)$, $0\\le\\arg z<2\\pi$, on the two sides of the half-line and on a large and a small circle, whose contributions tend to zero. The integral is $2\\pi i$ times the sum of these residues%s:", half ? ", divided by $2$" : "");
+        proof_add("Every term has the form $R(u)u^{s}(\\ln u)^{j}$. Choose polynomials $P$ with $P(\\ell)-e^{2\\pi is}P(\\ell+2\\pi i)=\\ell^{j}$ and integrate $R(z)z^{s}P(\\ln z)$, $0\\le\\arg z<2\\pi$, on the two sides of the half-line and on a large and a small circle, whose contributions tend to zero. The integral is $2\\pi i$ times the sum of these residues%s:", half ? ", divided by $2$" : "");
     }
     return cx_list_poles(q, &note->poles, note->way.form == CX_FORM_LINE ? "x" : "z");
 }

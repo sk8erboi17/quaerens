@@ -8308,6 +8308,34 @@ each item.
 \item $\displaystyle \forall x,a \in \mathbb{R}\ \frac{\partial}{\partial x}((-2)^{2+a-a} + x) = 1$
 \end{enumerate}
 
+% FILE: complex_common_logarithm
+\subsection{The logarithm without a base, on complex numbers}
+
+As in every other domain $\log u$ has base 10: it is $\frac{\ln u}{\ln 10}$, with the principal value of $\ln$. The first 9 are true.
+The next 6 are false, and each of them holds when $\log$ is read as the natural logarithm; the second of them, under a
+hypothesis on $z$, stays unproved. Then comes a request, and a logarithm with a written base, which is outside the family. The
+test prints one verdict for each item.
+
+\begin{enumerate}
+\item $\displaystyle \operatorname{Re}(\log 100) = 2$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = 100 \implies \operatorname{Re}(\log z) = 2)$
+\item $\displaystyle \log(-100) = 2 + \frac{\pi i}{\ln 10}$
+\item $\displaystyle \log i = \frac{\pi i}{2\ln 10}$
+\item $\displaystyle \int_{0}^{\infty} \frac{\log x}{1+x^{2}}\,dx = 0$
+\item $\displaystyle \int_{0}^{\infty} \frac{\log x}{x^{2}+4}\,dx = \frac{\pi\log 2}{4}$
+\item $\displaystyle \int_{0}^{\infty} \frac{\log^{2} x}{x^{2}+1}\,dx = \frac{\pi^{3}}{8\ln^{2} 10}$
+\item $\displaystyle \forall z \in \mathbb{C}\setminus(-\infty,0]\ \frac{d}{dz}(\log z) = \frac{1}{z\ln 10}$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = -10 \implies \log z = 1 + \frac{\pi i}{\ln 10})$
+\item $\displaystyle \operatorname{Re}(\log 100) = \ln(100)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = 100 \implies \operatorname{Re}(\log z) = \ln(100))$
+\item $\displaystyle \int_{0}^{\infty} \frac{\log x}{1+x^{2}}\,dx = \frac{\ln(100)}{\log 100} - 1$
+\item $\displaystyle \int_{0}^{\infty} \frac{\log x}{x^{2}+4}\,dx = \frac{\pi\ln 2}{4}$
+\item $\displaystyle \log(-1) = \pi i$
+\item $\displaystyle \forall z \in \mathbb{C}\setminus(-\infty,0]\ \frac{d}{dz}(\log z) = \frac{1}{z}$
+\item $\displaystyle \int_{0}^{\infty} \frac{\log x}{x^{2}+4}\,dx$
+\item $\displaystyle \operatorname{Re}(\log_{2} 8) = 3$
+\end{enumerate}
+
 \section{derivatives}
 
 % FILE: book_derivatives
@@ -58892,7 +58920,7 @@ Not decided yet, or decided without a certificate: 3--5, 10, 13, 14, 19, 20, 23.
 \item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (X^{3} = 0 \implies ((I_{n}+X+\frac{1}{2}X^{2})-I_{n})^{3} = 0)$
 \item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (X^{n} = 0 \implies (e^{X}-I_{n})^{n} = 0)$
 \item $\displaystyle \forall n \in \mathbb{N}\ \forall U \in \mathbb{C}^{n \times n}\ ((U-I_{n})^{n} = 0 \implies (\sum_{k=1}^{n-1} \frac{(-1)^{k+1}}{k}(U-I_{n})^{k})^{n} = 0)$
-\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{Bijective}((X \mapsto e^{X}),\{X \in \mathbb{C}^{n \times n} \mid X^{n} = 0\},\{U \in \mathbb{C}^{n \times n} \mid (U-I_{n})^{n} = 0\}) \land \forall X \in \mathbb{C}^{n \times n}\ (X^{n} = 0 \implies \log(e^{X}) = X))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{Bijective}((X \mapsto e^{X}),\{X \in \mathbb{C}^{n \times n} \mid X^{n} = 0\},\{U \in \mathbb{C}^{n \times n} \mid (U-I_{n})^{n} = 0\}) \land \forall X \in \mathbb{C}^{n \times n}\ (X^{n} = 0 \implies \ln(e^{X}) = X))$
 \item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (X^{3} = 0 \implies (X+\frac{1}{2}X^{2})-\frac{1}{2}(X+\frac{1}{2}X^{2})^{2} = X)$
 \item $\displaystyle \forall n \in \mathbb{N}\ \forall U \in \mathbb{C}^{n \times n}\ ((U-I_{n})^{3} = 0 \implies I_{n}+((U-I_{n})-\frac{1}{2}(U-I_{n})^{2})+\frac{1}{2}((U-I_{n})-\frac{1}{2}(U-I_{n})^{2})^{2} = U)$
 \item $\displaystyle \forall n \in \mathbb{N}\ \forall X \in \mathbb{C}^{n \times n}\ (X^{4} = 0 \implies (X+\frac{1}{2}X^{2}+\frac{1}{6}X^{3})-\frac{1}{2}(X+\frac{1}{2}X^{2}+\frac{1}{6}X^{3})^{2}+\frac{1}{3}(X+\frac{1}{2}X^{2}+\frac{1}{6}X^{3})^{3} = X)$
@@ -70846,6 +70874,24 @@ Statements that look like tensor calculus and must not be read as something else
 \item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + x^{2} dy^{2} \land x > 0 \land T^{i}{}_{jk} = T^{i}{}_{kj} \land T_{ijk} = T_{jik} \implies T^{x}{}_{yk} = T^{y}{}_{xk})$
 \item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + x^{2} dy^{2} \land x > 0 \land T^{i}{}_{j} = T^{j}{}_{i} \implies T^{x}{}_{y} = T^{y}{}_{x})$
 \item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + x^{2} dy^{2} \land x > 0 \land T_{ij} = T_{ji} \implies T^{i}{}_{j} = T^{j}{}_{i})$
+\end{enumerate}
+
+% FILE: coordinate_common_logarithm
+\subsection{Tensors: the logarithm without a base (9)}
+As in every other domain $\log u$ has base 10: it is $\frac{\ln u}{\ln 10}$. The first 5 are true and the next 3 false; items 6, 7
+and 9 hold when $\log$ is read as the natural logarithm. The calculus for every dimension has no place for the number
+$\ln 10$, so it leaves the last item undecided.
+
+\begin{enumerate}
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land x > 0 \implies \partial_{x}(\log x) = \frac{1}{x \ln 10})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land x > 0 \implies \log x = \frac{\ln x}{\ln 10})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land x > 0 \implies \partial_{x}(\log^{2} x) = \frac{2 \log x}{x \ln 10})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land x > 0 \implies 10^{\log x} = x)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land g > 0 \implies \Gamma^{i}{}_{ij} = \partial_{j} (\ln(\sqrt{g})))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land x > 0 \implies \partial_{x}(\log x) = \frac{1}{x})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land x > 0 \implies \log x = \ln x)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (ds^{2} = dx^{2} + dy^{2} \land x > 0 \implies 10^{\ln x} = x)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x^{i} = (x^{1}, \dots, x^{n}) \land g > 0 \implies \Gamma^{i}{}_{ij} = \partial_{j} (\log(\sqrt{g})))$
 \end{enumerate}
 
 % FILE: coordinate_tensors_open
@@ -106080,6 +106126,26 @@ Items 60 to 71 are false. The last 5 stay without an answer: the search does not
 \item $\displaystyle \max_{(x,y,z) \in \{(x,y,z) \in (\mathbb{R}^{+})^{3} \mid x+y+z = 3\}}(xyz) = 1$
 \item $\displaystyle \forall y \in \mathbb{R}\ (|y| > 1 \implies \sup_{x \in \mathbb{R}}(yx-|x|) = +\infty)$
 \item $\displaystyle \forall y \in \mathbb{R}\ (|y| < 1 \implies \max_{x \in \mathbb{R}}(yx-\sqrt{1+x^{2}}) = -\sqrt{1-y^{2}})$
+\end{enumerate}
+
+% FILE: curvature_common_logarithm
+\subsection{Logarithms with a base other than $e$}
+A logarithm without a base has base 10, and $\log_{b} u = \frac{\ln u}{\ln b}$. Items 1 to 7 are true, the last four
+false: with a base smaller than 1 the logarithm is convex, and the other three hold when $\log$ is read as the natural
+logarithm.
+
+\begin{enumerate}
+\item $\displaystyle (x \mapsto \log x) \in \operatorname{Concave}(\mathbb{R}^{+})$
+\item $\displaystyle (x \mapsto (\log 100 - 3)x^{2}) \in \operatorname{Concave}(\mathbb{R})$
+\item $\displaystyle (x \mapsto \log_{2} x) \in \operatorname{StrictlyConcave}(\mathbb{R}^{+})$
+\item $\displaystyle (x \mapsto \log_{\frac{1}{2}} x) \in \operatorname{Convex}(\mathbb{R}^{+})$
+\item $\displaystyle \operatorname{argmax}_{x \in \mathbb{R}^{+}}(\log x-x) = \frac{1}{\ln 10}$
+\item $\displaystyle \max_{x \in \mathbb{R}^{+}}(\log x-x) = -\log(\ln 10)-\frac{1}{\ln 10}$
+\item $\displaystyle \operatorname{argmin}_{(x,y) \in \mathbb{R}^{+} \times \mathbb{R}^{+}}(x+y-\log x-\ln y) = (\frac{1}{\ln 10},1)$
+\item $\displaystyle (x \mapsto (\log 100 - 3)x^{2}) \in \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle (x \mapsto \log_{\frac{1}{2}} x) \in \operatorname{Concave}(\mathbb{R}^{+})$
+\item $\displaystyle \operatorname{argmax}_{x \in \mathbb{R}^{+}}(\log x-x) = 1$
+\item $\displaystyle \operatorname{argmin}_{(x,y) \in \mathbb{R}^{+} \times \mathbb{R}^{+}}(x+y-\log x-\ln y) = (1,1)$
 \end{enumerate}
 
 \section{Quaerens Physics}

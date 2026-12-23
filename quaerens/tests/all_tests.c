@@ -631,6 +631,7 @@
  *       17cx.7 test_complex_inequalities
  *       17cx.8 test_complex_zeros
  *       17cx.9 test_complex_real_terms
+ *       17cx.10 test_complex_common_logarithm
  *   18. Il documento finale
  *       18.1 test_compact_steps
  *       18.2 test_function_study
@@ -662,6 +663,7 @@
  *       22.1 test_index_identities
  *       22.2 test_tensor_symmetries_and_scopes
  *       22.3 test_tensor_source_binding
+ *       22.8 test_coordinate_common_logarithm_lt
  *   23. Trigonometria
  *       23.1 test_power_preimages
  *       23.2 test_trigonometry
@@ -859,6 +861,7 @@
  *       56.3 test_optimality_book_cv
  *       56.4 test_optimality_rules_cv
  *       56.5 test_optimality_naturals_cv
+ *       56.6 test_curvature_common_logarithm_cv
  *       24f.4 test_fourier_strided_series
  *       24f.5 test_exponential_calculus_fr
  *       24f.6 test_exponential_sums_fr
@@ -48470,6 +48473,21 @@ static int test_complex_real_terms(void) {
                               "PPPPPPPPPPPPPPPPPPPPPPFFFFFNNNNNNNNNNNNNUNUNNNUUNN", parts);
 }
 
+/* -----------------------------------------------------------------------------
+ * 17cx.10 test_complex_common_logarithm
+ * -----------------------------------------------------------------------------
+ *
+ * \log senza base è in base 10 anche fra i numeri complessi. Il lettore lo prendeva
+ * per il logaritmo naturale, e così il checker: \operatorname{Re}(\log 100) = \ln(100)
+ * era dimostrato, con un certificato accettato. I sei enunciati falsi sono tutti veri
+ * con il logaritmo naturale; quello con l'ipotesi z = 100 il metodo non lo smentisce.
+ */
+static int test_complex_common_logarithm(void) {
+    const char *parts[17] = {NULL};
+    parts[15] = "\\ln\\left(5\\right)";
+    return test_checked_block("complex_common_logarithm", "certificate complex-value\n", "PPPPPPPPPFNFFFFSX", parts);
+}
+
 #endif
 
 /* =============================================================================
@@ -51729,6 +51747,14 @@ static int test_dimension_tensors_lt(void) {
     passed = lt_check_open("tests/tensor_calculus/dimension_tensors_open.tex", open, (int)(sizeof open / sizeof *open)) && passed;
     passed = check_result(unjustified_steps == 0, "no certificate was rejected on the way") && passed;
     return passed ? 0 : 1;
+}
+
+/* 22.8. \log senza base è in base 10 anche nei tensori. I lettori del motore e del
+ * checker lo prendevano per il logaritmo naturale, e \partial_{x}(\log x) =
+ * \frac{1}{x} era dimostrato, con un certificato accettato. */
+static int test_coordinate_common_logarithm_lt(void) {
+    static const char *const parts[9] = {0}, *const headers[9] = {[4] = "certificate tensor-identity\n"};
+    return test_checked_block_headers("coordinate_common_logarithm", "certificate tensor-components\n", "PPPPPFFFN", parts, NULL, 0, headers);
 }
 
 #endif
@@ -67449,6 +67475,13 @@ static int test_optimality_naturals_cv(void) {
     static const char outcomes[] = "PPPPPPPPPPPPFFFFFFFFFF";
     static const char *const parts[sizeof outcomes] = {0};
     return test_checked_block("optimality_naturals", "certificate curvature\n", outcomes, parts);
+}
+
+/* 56.6. I logaritmi in base diversa da e. Il lettore scriveva \ln al posto di \log,
+ * che è in base 10, e il checker respingeva i certificati in cui la base conta. */
+static int test_curvature_common_logarithm_cv(void) {
+    static const char *const parts[11] = {0};
+    return test_checked_block("curvature_common_logarithm", "certificate curvature\n", "PPPPPPPFFFF", parts);
 }
 
 #endif
@@ -149266,6 +149299,7 @@ static int test_curvature_certificates_cv(void) {
 #define LETTER "letter A x_{i}\n" RULES
 #define GREEK(e, class, domain) "(\\theta \\mapsto " e ") \\in \\operatorname{" class "}(" domain ")"
 #define THETA "letter A \\theta\n" RULES
+#define COMMON_MAXIMUM "\\operatorname{argmax}_{x \\in \\mathbb{R}^{+}}(\\log x-x) = "
     static const CurvatureCase cases[] = {
         {1, "a square", FN("x^{2}", "Convex", REAL), "true", RULES},
         {1, "a square, strictly", FN("x^{2}", "StrictlyConvex", REAL), "true", RULES},
@@ -149275,6 +149309,10 @@ static int test_curvature_certificates_cv(void) {
         {1, "a cube on the positive half line", FN("x^{3}", "Convex", "[0,+\\infty)"), "true", RULES},
         {0, "an absolute value, strictly", FN("|x|", "StrictlyConvex", REAL), "true", RULES},
         {1, "a logarithm", FN("\\ln x", "StrictlyConcave", POSITIVE), "true", RULES},
+        {1, "a logarithm without a base", FN("(\\log 100 - 3)x^{2}", "Concave", REAL), "true", RULES},
+        {0, "the same coefficient with the other sign", FN("(\\log 100 - 3)x^{2}", "Convex", REAL), "true", RULES},
+        {1, "the maximum of a logarithm without a base", COMMON_MAXIMUM "\\frac{1}{\\ln 10}", "true", "goal 1 bound\nwithin 0\nendgoal\n"},
+        {0, "the maximum of the natural logarithm", COMMON_MAXIMUM "1", "true", "goal 1 bound\nwithin 0\nendgoal\n"},
         {0, "a logarithm at zero", FN("\\ln x", "Concave", "[0,+\\infty)"), "true", RULES},
         {0, "a logarithm of a square", FN("\\ln x^{2}", "Concave", REAL), "true", RULES},
         {1, "an entropy", FN("x\\ln x", "StrictlyConvex", POSITIVE), "true", RULES},
@@ -149343,6 +149381,7 @@ static int test_curvature_certificates_cv(void) {
 #undef LETTER
 #undef GREEK
 #undef THETA
+#undef COMMON_MAXIMUM
     return curvature_answers(cases, sizeof cases / sizeof *cases);
 }
 
@@ -276971,7 +277010,8 @@ static int test_set_integral_certificates(void) {
  * singolarità, i rami e il campo, che controlla. Sono respinti: una singolarità
  * dimenticata, spostata o sul contorno, un periodo sbagliato, un centro mancante
  * con la coniugata, un campo troppo piccolo, un ramo non principale, un punto di
- * prova dove i due membri coincidono, e ogni valore diverso da quello vero.
+ * prova dove i due membri coincidono, \log 100 letto in base e, e ogni valore diverso
+ * da quello vero.
  */
 
 /* Un certificato: body è ciò che segue la riga answer, senza end. */
@@ -277032,6 +277072,12 @@ static int test_complex_value_certificates(void) {
         {1, "an essential singularity", "\\operatorname{ord}_{z=0}\\left(e^{\\frac{1}{z}}\\right)", "-\\infty", "order 4\n"},
         {1, "an infinite limit", "\\lim_{\\mathbb{C}\\ni z\\to 0} \\frac{1}{z}", "\\infty", "order 4\n"},
         {1, "the conjugate of a principal root", "\\overline{(-1)^{\\frac{1}{2}}}\\operatorname{Res}_{z=0}\\left(\\frac{1}{z}\\right)", "-i", "order 4\nbranch 2 -1\nvalue i\n"},
+
+        {1, "a logarithm without a base", "\\operatorname{Re}(\\log 100) = 2", "true", "order 4\n"},
+        {1, "the same logarithm on the negative axis", "\\log(-100) = 2+\\frac{\\pi i}{\\ln 10}", "true", "order 4\nbranch 0 -100\nvalue 2\\ln 2+2\\ln 5+\\pi i\n"},
+        {0, "base ten taken for base e", "\\operatorname{Re}(\\log 100) = \\ln(100)", "true", "order 4\n"},
+        {0, "base ten taken for base e under a hypothesis", "\\forall z \\in \\mathbb{C}\\ (z = 100 \\implies \\operatorname{Re}(\\log z) = \\ln(100))", "true", "order 4\n"},
+        {0, "the value of a logarithm without a base called false", "\\operatorname{Re}(\\log 100) = 2", "false", "order 4\n"},
 
         {0, "another value", CX_SIMPLE, "2\\pi e^{2}", "order 4\ncontour 1\nroot 2\n"},
         {0, "a moved pole", CX_SIMPLE, "2\\pi i e^{2}", "order 4\ncontour 1\nroot 1\n"},
@@ -277108,6 +277154,9 @@ static int test_complex_real_certificates(void) {
 #define CX_PI "\\int_{-\\infty}^{\\infty} \\frac{1}{x^{2}+1}\\,dx"
 #define CX_POLES "real 2 1 2\nroot i\nroot -i\n"
 #define CX_LOG_BRANCH "order 4\nbranch 0 -1\nvalue \\pi i\n"
+/* Un integrale con il logaritmo in base 10, e i rami di quello naturale nei suoi poli. */
+#define CX_COMMON "\\int_{0}^{\\infty} \\frac{\\log x}{x^{2}+4}\\,dx = "
+#define CX_COMMON_POLES "order 4\nbranch 0 2i\nvalue \\ln 2+\\frac{\\pi}{2}i\nbranch 0 -2i\nvalue \\ln 2-\\frac{\\pi}{2}i\nreal 3 1 2\nroot 2i\nroot -2i\n"
     static const ComplexValueCase cases[] = {
         {1, "a period", "\\int_{0}^{2\\pi} e^{\\cos t}\\cos(\\sin t)\\,dt", "2\\pi", "order 4\nreal 1 1 1\nroot 0\n"},
         {1, "half of a period", "\\int_{0}^{\\pi} \\frac{1}{5+3\\cos t}\\,dt", "\\frac{\\pi}{4}", "order 4\nreal 1 2 3\nroot -3\nroot -\\frac{1}{3}\nroot 0\n"},
@@ -277124,6 +277173,10 @@ static int test_complex_real_certificates(void) {
         {1, "a counterexample that satisfies the hypotheses", "\\forall a,b \\in \\mathbb{R}^{+}\\ (a \\ne b \\implies \\int_{0}^{\\infty} \\frac{1}{(x^{2}+a^{2})(x^{2}+b^{2})}\\,dx = \\frac{\\pi}{3})", "false", "order 4\nreal 2 2 4\nroot ai\nroot -ai\nroot bi\nroot -bi\nsample 1 1\nsample 2 1\n"},
         {1, "an empty domain", "\\forall a \\in (1,0)\\ \\int_{0}^{\\infty} \\frac{1}{x^{2}+1}\\,dx = a", "true", "order 4\nvoid\n"},
         {1, "a case outside the domain", "\\forall r \\in [0,1)\\ \\int_{0}^{2\\pi} \\frac{1-r^{2}}{1-2r\\cos t+r^{2}}\\,dt = 2\\pi", "true", "split 1\norder 4\nvoid\norder 4\nreal 1 1 1\nroot 0\norder 4\nreal 1 1 3\nroot \\frac{1}{r}\nroot r\nroot 0\n"},
+
+        {1, "a logarithm without a base under the integral", CX_COMMON "\\frac{\\pi\\log 2}{4}", "true", CX_COMMON_POLES},
+        {0, "the value of the integral with base e", CX_COMMON "\\frac{\\pi\\ln 2}{4}", "true", CX_COMMON_POLES},
+        {0, "two readings of one logarithm", "\\int_{0}^{\\infty} \\frac{\\log x}{x^{2}+1}\\,dx = \\frac{\\ln(100)}{\\log 100}-1", "true", "order 4\nbranch 0 i\nvalue \\frac{\\pi}{2}i\nbranch 0 -i\nvalue -\\frac{\\pi}{2}i\nreal 3 1 2\nroot i\nroot -i\n"},
 
         {0, "half of the value", "\\int_{0}^{2\\pi} e^{\\cos t}\\cos(\\sin t)\\,dt", "\\pi", "order 4\nreal 1 1 1\nroot 0\n"},
         {0, "a missing pole in the disc", "\\int_{0}^{\\pi} \\frac{1}{5+3\\cos t}\\,dt", "0", "order 4\nreal 1 2 2\nroot -3\nroot 0\n"},
@@ -277206,6 +277259,8 @@ static int test_complex_real_certificates(void) {
 #undef CX_PI
 #undef CX_POLES
 #undef CX_LOG_BRANCH
+#undef CX_COMMON
+#undef CX_COMMON_POLES
     return complex_value_cases(cases, sizeof cases / sizeof *cases);
 }
 
@@ -298862,6 +298917,11 @@ static int test_lt_tensor_certificates(void) {
         {"the root of a square without the sign", CK_REJECTED, "", LT_PLANE "x > -1 \\implies \\sqrt{x^{2}} = x)", "true", LT_BARE},
         {"the root of a square with the sign", CK_ACCEPTED, "", LT_PLANE "x > 0 \\implies \\sqrt{x^{2}} = x)", "true", LT_BARE},
         {"more derivatives than declared", CK_UNSUPPORTED, "", "\\forall x, y \\in \\mathbb{R}\\ \\forall f \\in C^{1}(\\mathbb{R}^{2})\\ (ds^{2} = dx^{2} + dy^{2} \\implies \\partial_{x} \\partial_{y} f(x, y) = \\partial_{y} \\partial_{x} f(x, y))", "true", LT_BARE},
+        {"the derivative of a logarithm without a base", CK_ACCEPTED, "", LT_PLANE "x > 0 \\implies \\partial_{x} (\\log x) = \\frac{1}{x \\ln 10})", "true", LT_BARE},
+        {"the same derivative with base e", CK_REJECTED, "", LT_PLANE "x > 0 \\implies \\partial_{x} (\\log x) = \\frac{1}{x})", "true", LT_BARE},
+        {"the derivative with base e refuted at a point", CK_ACCEPTED, "", LT_PLANE "x > 0 \\implies \\partial_{x} (\\log x) = \\frac{1}{x})", "false", LT_X_ONE "component 1\n"},
+        {"the right derivative claimed false", CK_REJECTED, "", LT_PLANE "x > 0 \\implies \\partial_{x} (\\log x) = \\frac{1}{x \\ln 10})", "false", LT_X_ONE "component 1\n"},
+        {"two different logarithms said to be equal", CK_REJECTED, "", LT_PLANE "x > 0 \\implies \\log x = \\ln x)", "true", LT_BARE},
         {"an arbitrary tensor without its value", CK_REJECTED, "", LT_PLANE "x > 0 \\implies \\nabla_{i} V_{j} = 0)", "false", LT_X_ONE "component 1 1 1\n"},
         {"an arbitrary tensor with its value", CK_ACCEPTED, "", LT_PLANE "x > 0 \\implies \\nabla_{i} V_{j} = 0)", "false", LT_BARE "point 2\n@name x\n@value 1\n@name \\partial_{x} V_{x}\n@value 1\ncomponent 1 1 1\n"},
         {"symbols of the first kind where the metric may be degenerate", CK_ACCEPTED, "", "\\forall x, y \\in \\mathbb{R}\\ (x^{i} = (x, y) \\land g_{ij} = \\operatorname{diag}(1, x) \\implies [22, 1] = -\\frac{1}{2})", "true", LT_BARE},
@@ -298901,8 +298961,8 @@ static int test_lt_function_arguments(void) {
         {CK_REJECTED, "not proved to be different", "\\displaystyle \\forall x, y \\in \\mathbb{R}\\ (x^{i} = (x, y) \\land \\bar{x}^{i} = (x y, y^{2}) \\land y > 0 \\implies \\det(\\frac{\\partial \\bar{x}^{i}}{\\partial x^{j}}) = 2 y^{2} + \\ln y^{2} - 2 \\ln y)", "false",
          LT_BARE "point 2\n@name y\n@value 2\n@name x\n@value \\frac{1}{2}\ncomponent 1\n"},
         {CK_REJECTED, "different components", LT_SQUARE("\\sin y^{2} - (\\sin y)^{2}"), "true", "roots 0\nunits 1\n@unit \\cos y\nfactors 1\n@factor 1 - \\cos^{2} y\n"},
-        {CK_UNSUPPORTED, "not readable", LT_SQUARE("\\log y - \\ln y"), "true", LT_BARE},
-        {CK_UNSUPPORTED, "not readable", LT_CLAIM("\\log(y) = \\ln y")},
+        {CK_REJECTED, "different components", LT_SQUARE("\\log y - \\ln y"), "true", LT_BARE},
+        {CK_REJECTED, "different components", LT_CLAIM("\\log(y) = \\ln y")},
         /* Un fattore con la sua potenza. */
         {CK_ACCEPTED, "", LT_CLAIM("\\ln y^{2} = \\ln(y^{2})")},
         {CK_ACCEPTED, "", LT_CLAIM("\\sin y^{2} = \\sin(y^{2})")},
@@ -300998,6 +301058,7 @@ static const Test tests[] = {
     {"convex_optimization/test_optimality_book_cv", WITH_ENGINE, IN_ENGINE(test_optimality_book_cv)},
     {"convex_optimization/test_optimality_rules_cv", WITH_ENGINE, IN_ENGINE(test_optimality_rules_cv)},
     {"convex_optimization/test_optimality_naturals_cv", WITH_ENGINE, IN_ENGINE(test_optimality_naturals_cv)},
+    {"convex_optimization/test_curvature_common_logarithm_cv", WITH_ENGINE, IN_ENGINE(test_curvature_common_logarithm_cv)},
     {"mathematical_statistics/test_mean_inequalities", WITH_ENGINE, IN_ENGINE(test_mean_inequalities)},
     {"mathematical_statistics/test_moment_hypotheses", WITH_ENGINE, IN_ENGINE(test_moment_hypotheses)},
     {"mathematical_statistics/test_claim_conjunctions", WITH_ENGINE, IN_ENGINE(test_claim_conjunctions)},
@@ -301119,6 +301180,7 @@ static const Test tests[] = {
     {"complex_analysis/test_complex_inequalities", WITH_ENGINE, IN_ENGINE(test_complex_inequalities)},
     {"complex_analysis/test_complex_zeros", WITH_ENGINE, IN_ENGINE(test_complex_zeros)},
     {"complex_analysis/test_complex_real_terms", WITH_ENGINE, IN_ENGINE(test_complex_real_terms)},
+    {"complex_analysis/test_complex_common_logarithm", WITH_ENGINE, IN_ENGINE(test_complex_common_logarithm)},
     {"output/test_compact_steps", WITH_ENGINE, IN_ENGINE(test_compact_steps)},
     {"output/test_function_study", WITH_ENGINE, IN_ENGINE(test_function_study)},
     {"output/test_graph_export", WITH_ENGINE, IN_ENGINE(test_graph_export)},
@@ -301273,6 +301335,7 @@ static const Test tests[] = {
     {"tensor_calculus/test_coordinate_curves_lt", WITH_ENGINE, IN_ENGINE(test_coordinate_curves_lt)},
     {"tensor_calculus/test_coordinate_changes_lt", WITH_ENGINE, IN_ENGINE(test_coordinate_changes_lt)},
     {"tensor_calculus/test_dimension_tensors_lt", WITH_ENGINE, IN_ENGINE(test_dimension_tensors_lt)},
+    {"tensor_calculus/test_coordinate_common_logarithm_lt", WITH_ENGINE, IN_ENGINE(test_coordinate_common_logarithm_lt)},
     {"tensor_calculus/test_tensor_symmetries_and_scopes", WITH_ENGINE, IN_ENGINE(test_tensor_symmetries_and_scopes)},
     {"tensor_calculus/test_tensor_source_binding", WITH_ENGINE, IN_ENGINE(test_tensor_source_binding)},
     {"trigonometry/test_power_preimages", WITH_ENGINE, IN_ENGINE(test_power_preimages)},

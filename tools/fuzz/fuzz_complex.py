@@ -31,7 +31,7 @@ GREEK = ["alpha", "beta", "gamma", "delta", "varepsilon", "epsilon", "zeta", "et
 FUNCTIONS = {
     "sinh": cmath.sinh, "cosh": cmath.cosh, "tanh": cmath.tanh, "coth": lambda z: 1 / cmath.tanh(z), "sin": cmath.sin, "cos": cmath.cos,
     "tan": cmath.tan, "cot": lambda z: 1 / cmath.tan(z), "sec": lambda z: 1 / cmath.cos(z), "csc": lambda z: 1 / cmath.sin(z),
-    "ln": cmath.log, "log": cmath.log, "exp": cmath.exp, "arctan": cmath.atan, "Re": lambda z: complex(z.real), "Im": lambda z: complex(z.imag),
+    "ln": cmath.log, "log": cmath.log10, "exp": cmath.exp, "arctan": cmath.atan, "Re": lambda z: complex(z.real), "Im": lambda z: complex(z.imag),
     "sech": lambda z: 1 / cmath.cosh(z), "csch": lambda z: 1 / cmath.sinh(z)}
 INFINITE = "infinite"
 

@@ -125,7 +125,7 @@ class Reader:
                 self.take(']')
             value = self.group()
             return math.copysign(abs(value) ** (1 / index), value)
-        functions = {'\\ln': math.log, '\\log': math.log, '\\arctan': math.atan, '\\sin': math.sin, '\\cos': math.cos,
+        functions = {'\\ln': math.log, '\\log': math.log10, '\\arctan': math.atan, '\\sin': math.sin, '\\cos': math.cos,
                      '\\tan': math.tan, '\\arcsin': math.asin, '\\arccos': math.acos}
         if tok in functions:
             power = None

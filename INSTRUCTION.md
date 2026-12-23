@@ -4232,7 +4232,8 @@ PROVED, with the condition to add. The Lie derivative is written in the old
 system only.
 
 **Functions.** Rational powers, `\sin`, `\cos`, `\tan`, `\cot`, `\sinh`,
-`\cosh`, `\tanh`, `e^{\dots}`, `\ln` and `\sqrt{\dots}` of the coordinates and
+`\cosh`, `\tanh`, `e^{\dots}`, `\ln`, `\log` (base 10, as everywhere) and
+`\sqrt{\dots}` of the coordinates and
 parameters, also of arbitrary functions, as in `\ln f(x, y)`; `a'(t)`,
 `a''(t)`, `\partial_{x} f(x, y)` and
 `\frac{\partial^{2} f(x, y)}{\partial x^{2}}` for arbitrary functions. Sines and
@@ -4257,7 +4258,10 @@ on $\mathbb{R}^n$:
 - the conclusion is one or more equalities, or an expression whose expansion is
   asked for;
 - tables, indices with a value, curves and changes of coordinates need a given
-  dimension.
+  dimension;
+- `\ln` applies to powers of the determinant, as in `\ln(\sqrt{g})`. The number
+  `\ln 10` is not one of the coefficients, so a statement with `\log` stays
+  NOT PROVED.
 
 PROVED means that the two sides have the same expansion in the partial
 derivatives of the metric and of the other data, or that their difference is a
@@ -15482,7 +15486,8 @@ domain, and the class is a set of functions:
   then hypotheses `\implies` the thesis, or hypotheses `\iff` the thesis. The
   hypotheses are comparisons joined by `\land`, `\lor` and `\lnot`.
 - **Expressions.** The four operations, powers with any exponent free of the
-  variables, `\sqrt{}`, `\sqrt[k]{}`, `e^{u}`, `\ln`, `|u|`, `\max(u,v,...)`,
+  variables, `\sqrt{}`, `\sqrt[k]{}`, `e^{u}`, `\ln`, `\log` (base 10) and
+  `\log_{b}`, `|u|`, `\max(u,v,...)`,
   `\min(...)`, sums and products over an index.
 
 How a membership is proved. The curvature is read from the form of `f` by rules
@@ -23138,7 +23143,7 @@ The first two give `PROVED by expansions and residues; certificate checked`, the
 - **Constants and letters.** `i` (or `\mathrm{i}`) and `e` are reserved. The other letters are quantified in front of the formula, over `\mathbb{R}`, `\mathbb{R}^{+}` or an interval such as `(-1,1)` or `[0,\pi)`, whose ends may contain the letters before. Hypotheses stand in parentheses, `\forall a,b \in \mathbb{R}\ (a > b \land b > 0 \implies \ldots)`: comparisons, also chained, `|b| < a` and `a \ne b`. When the computation depends on the sign of a letter, it is repeated for the letter negative, zero and positive. Rational numbers, `\pi`, roots, logarithms and roots of unity `e^{\frac{2\pi i}{n}}` combine freely.
 - **Complex letters.** A letter in `\mathbb{C}`, or in `\mathbb{C}\setminus\{i,-i\}`, is a complex number. Every denominator must be known not to vanish, from the domain, from a hypothesis such as `w \ne 0`, or by itself: otherwise the verdict is `NOT PROVED: a denominator is not known to be different from zero`. Hypotheses may also be equalities, `|z| = 1` or `z^{2}+z+1 = 0`, and bounds on a modulus, `|z| < 1`. They are used to rewrite powers, in a denominator too, and a product that is zero passes the zero to its only factor that can vanish. A conclusion that needs more algebra than that stays `NOT PROVED`. `|u|` of an expression with letters is a number of its own, whose square is `u\overline{u}`; its factors are separated, `|z^{2}+zw| = |z||z+w|`. A root or a logarithm of an expression with a complex letter has several branches and is not computed.
 - **Parentheses.** Without parentheses a quantifier binds only the first relation (4.2). `\forall z \in \mathbb{C}\ A \land B` still says the same as `\forall z \in \mathbb{C}\ (A \land B)`, because a free letter stands for every number, and it is read. After a smaller domain, such as `\mathbb{C}\setminus\{0\}` or an interval, and with `\iff`, the two differ, and the answer without parentheses is `UNSUPPORTED`.
-- **Functions.** `e^{u}`, `\exp`, `\sin`, `\cos`, `\tan`, `\cot`, `\sec`, `\csc`, the hyperbolic ones, integer powers, `\arctan` of a real number, the factorial `n!` of an integer or of the index of a series, and on constants also `\sqrt{u}`, `\sqrt[n]{u}`, `\ln`. `\overline{u}`, `|u|`, `\operatorname{Re}(u)` and `\operatorname{Im}(u)` may contain the variable inside an integral. An argument without parentheses follows the rule of the real functions: one factor with its power, and a number takes the letters and the `\pi` after it. A letter next to an argument that does not begin with a number, `\sin tz`, is refused: write `\sin(tz)` or `z\sin t`.
+- **Functions.** `e^{u}`, `\exp`, `\sin`, `\cos`, `\tan`, `\cot`, `\sec`, `\csc`, the hyperbolic ones, integer powers, `\arctan` of a real number, the factorial `n!` of an integer or of the index of a series, and on constants also `\sqrt{u}`, `\sqrt[n]{u}`, `\ln` and `\log`. A logarithm without a base has base 10 here too: `\log u` is `\frac{\ln u}{\ln 10}`, so `\log(-100) = 2 + \frac{\pi i}{\ln 10}` in a statement with complex notation; a written base, `\log_{2} u`, is not read. `\overline{u}`, `|u|`, `\operatorname{Re}(u)` and `\operatorname{Im}(u)` may contain the variable inside an integral. An argument without parentheses follows the rule of the real functions: one factor with its power, and a number takes the letters and the `\pi` after it. A letter next to an argument that does not begin with a number, `\sin tz`, is refused: write `\sin(tz)` or `z\sin t`.
 - **Scope.** One sign of complex notation, anywhere in it, makes a statement
   complex: `i` or `\mathrm{i}`, `\mathbb{C}`, `\overline{u}` or `\bar{u}`,
   `\operatorname{Re}`, `\operatorname{Im}`, an integral on a path, a residue, an

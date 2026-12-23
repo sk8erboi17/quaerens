@@ -109,7 +109,7 @@ class Reader:
             return a / self.group()
         if tok == '\\sqrt':
             return math.sqrt(self.group())
-        functions = {'\\ln': math.log, '\\log': math.log, '\\arctan': math.atan, '\\arcsin': math.asin, '\\sin': math.sin, '\\cos': math.cos}
+        functions = {'\\ln': math.log, '\\log': math.log10, '\\arctan': math.atan, '\\arcsin': math.asin, '\\sin': math.sin, '\\cos': math.cos}
         if tok in functions:
             return functions[tok](self.factor())
         raise ValueError('unknown token %s' % tok)

@@ -231049,12 +231049,14 @@ static CkCxNode *ck_cx_argument(CkCx *q) {
     }
     return n;
 }
-/* Un fattore senza la sua potenza. */
+/* Un fattore senza la sua potenza. Una funzione è il quoziente dei due segni della sua
+ * riga, e T è \ln 10: senza base \log u è in base 10 (INSTRUCTION.md, 4.4), cioè
+ * \frac{\ln u}{\ln 10}, anche fra i numeri complessi. */
 static CkCxNode *ck_cx_primary(CkCx *q) {
     static const struct { const char *word; char top, bottom; } function[] = {
         {"\\sinh", 'S', 0}, {"\\cosh", 'C', 0}, {"\\tanh", 'S', 'C'}, {"\\coth", 'C', 'S'}, {"\\operatorname{sech}", '1', 'C'}, {"\\operatorname{csch}", '1', 'S'},
         {"\\sin", 's', 0}, {"\\cos", 'c', 0}, {"\\tan", 's', 'c'}, {"\\cot", 'c', 's'}, {"\\sec", '1', 'c'}, {"\\csc", '1', 's'},
-        {"\\ln", 'L', 0}, {"\\log", 'L', 0}, {"\\arctan", 'A', 0}, {"\\Re", 'R', 0}, {"\\Im", 'I', 0}, {"\\operatorname{Re}", 'R', 0}, {"\\operatorname{Im}", 'I', 0}, {"\\exp", 'E', 0}};
+        {"\\ln", 'L', 0}, {"\\log", 'L', 'T'}, {"\\arctan", 'A', 0}, {"\\Re", 'R', 0}, {"\\Im", 'I', 0}, {"\\operatorname{Re}", 'R', 0}, {"\\operatorname{Im}", 'I', 0}, {"\\exp", 'E', 0}};
     /* I segni che rendono complesso l'enunciato. Gli altri sono i cammini, \mathbb{C}, la derivata
      * complessa in un punto e la lettera i, in fondo: se è legata è una lettera come le altre. */
     static const char *const mark[] = {"\\Re", "\\Im", "\\operatorname{Re}", "\\operatorname{Im}", "\\overline", "\\bar", "\\mathrm{i}", "\\operatorname{Res}",
@@ -231121,6 +231123,7 @@ static CkCxNode *ck_cx_primary(CkCx *q) {
             char f = k ? function[i].bottom : function[i].top;
             if (f == '1') part[k] = ck_cx_literal(ck_num_int(1));
             else if (f == 'L' || f == 'E' || f == 'A') part[k] = ck_cx_node(f, u, NULL);
+            else if (f == 'T') part[k] = ck_cx_node('L', ck_cx_literal(ck_num_int(10)), NULL);
             else if (f == 'R') part[k] = ck_cx_node('*', ck_cx_literal(ck_num_make(1, 2)), ck_cx_node('+', u, ck_cx_mirror(u)));
             else if (f == 'I') part[k] = ck_cx_node('*', ck_cx_negative(ck_cx_node('*', ck_cx_node('i', NULL, NULL), ck_cx_literal(ck_num_make(1, 2)))), ck_cx_node('-', u, ck_cx_mirror(u)));
             else if (f) part[k] = ck_cx_wave_node(u, f == 's' || f == 'S', isupper((unsigned char)f) != 0);
@@ -232425,7 +232428,7 @@ static CkCxValue ck_cx_contour(CkCx *q, const CkCxNode *c) {
  *     parte dove tende a zero (lemma di Jordan, grado \le -1 se \omega \ne 0, \le -2 se
  *     \omega = 0). I poli reali dei singoli termini stanno sopra la retta spostata.
  *   forma 3, la semiretta. F = \sum R(x)x^{s}(\ln x)^{j}. Con 0 \le \arg z < 2\pi e P tale che
- *     P(\ell) - e^{2\pi is}P(\ell + 2\pi i) = \ell^{j}, la differenza di R z^{s}P(\log z) fra i due
+ *     P(\ell) - e^{2\pi is}P(\ell + 2\pi i) = \ell^{j}, la differenza di R z^{s}P(\ln z) fra i due
  *     lati del taglio è il termine di F: l'integrale è 2\pi i volte la somma dei residui
  *     in tutti gli a \ne 0, se in 0 e all'infinito gli archi spariscono.
  *   forma 4, x = \frac{\ln u}{\kappa} con \kappa > 0 porta la retta sulla forma 3.
@@ -232647,7 +232650,7 @@ static CkCxValue ck_cx_over_ray(CkCx *q, CkCxValue f) {
             log = ck_cx_branch(q, a, 0, NULL);
             int side = ck_cx_must(q, ck_cx_part(q, log, 1));
             if (side < 0) log = ck_cx_plus(q, log, ck_cx_round(q), ck_num_int(1));
-            /* \log(a + w) fino al termine w^{m}: il residuo usa le potenze fino a w^{m-1}. */
+            /* \ln(a + w) fino al termine w^{m}: il residuo usa le potenze fino a w^{m-1}. */
             over = ck_cx_times(q, w, ck_cx_flat(q, ck_cx_over(q, one, a)));
             for (int n = 1; n <= m; n++) { power = ck_cx_times(q, power, over); log = ck_cx_plus(q, log, power, ck_num_make(n % 2 ? 1 : -1, n)); }
             if (!side && !k) {
@@ -234861,11 +234864,11 @@ static const CkLtNode *ck_lt_total_quotient(CkLt *q) {
     return a;
 }
 
-/* I nomi delle funzioni; quelle iperboliche vengono dopo CK_LT_SINH. Manca
- * \log: è il logaritmo in base 10 (INSTRUCTION.md, 4.4), che nella notazione
- * dei tensori non c'è, e non un altro nome di \ln. */
-enum { CK_LT_SIN, CK_LT_COS, CK_LT_TAN, CK_LT_COT, CK_LT_SEC, CK_LT_CSC, CK_LT_SINH, CK_LT_COSH, CK_LT_TANH, CK_LT_COTH, CK_LT_LN, CK_LT_EXP, CK_LT_SQRT, CK_LT_FUNCTIONS };
-static const char *const ck_lt_function[] = {"\\sin", "\\cos", "\\tan", "\\cot", "\\sec", "\\csc", "\\sinh", "\\cosh", "\\tanh", "\\coth", "\\ln", "\\exp", "\\sqrt"};
+/* I nomi delle funzioni; quelle iperboliche vengono dopo CK_LT_SINH. \log non è
+ * un altro nome di \ln: è il logaritmo in base 10 (INSTRUCTION.md, 4.4), e
+ * ck_lt_atom() lo legge \frac{\ln u}{\ln 10}. */
+enum { CK_LT_SIN, CK_LT_COS, CK_LT_TAN, CK_LT_COT, CK_LT_SEC, CK_LT_CSC, CK_LT_SINH, CK_LT_COSH, CK_LT_TANH, CK_LT_COTH, CK_LT_LN, CK_LT_LOG, CK_LT_EXP, CK_LT_SQRT, CK_LT_FUNCTIONS };
+static const char *const ck_lt_function[] = {"\\sin", "\\cos", "\\tan", "\\cot", "\\sec", "\\csc", "\\sinh", "\\cosh", "\\tanh", "\\coth", "\\ln", "\\log", "\\exp", "\\sqrt"};
 static const CkLtNode *ck_lt_apply(int id, const CkLtNode *a) { CkLtNode *n = ck_lt_node(CK_LT_ELEMENTARY, ck_lt_bare(a), NULL); n->id = id; n->risky = 1; return n; }
 
 /* f(x, y), f'(x). */
@@ -234996,7 +234999,8 @@ static const CkLtNode *ck_lt_atom(CkLt *q) {
     }
     for (int i = 0; i < CK_LT_FUNCTIONS; i++) if (ck_la_take(s, ck_lt_function[i])) {
         if (i == CK_LT_SQRT) return ck_lt_apply(i, ck_lt_braces(q));
-        const CkLtNode *power = ck_la_take(s, "^") ? ck_lt_digit(q) : NULL, *n = ck_lt_apply(i, ck_lt_argument(q));
+        const CkLtNode *power = ck_la_take(s, "^") ? ck_lt_digit(q) : NULL, *n = ck_lt_apply(i == CK_LT_LOG ? CK_LT_LN : i, ck_lt_argument(q));
+        if (i == CK_LT_LOG) n = ck_lt_node(CK_LT_OVER, n, ck_lt_apply(CK_LT_LN, ck_lt_number(ck_num_int(10))));
         if (power && (power->op != CK_LT_NUMBER || !ck_num_is_int(power->number) || ck_num_sign(power->number) <= 0)) ck_lt_stop("the exponent of a function is not a positive integer");
         return power ? ck_lt_raised(q, ck_lt_power(n, power)) : n;
     }
