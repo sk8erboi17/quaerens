@@ -242331,6 +242331,10 @@ done:
  *      quelli dell'istanza: il punto che confuta l'istanza confuta la voce. Un fatto segue da
  *      uno uguale, o da un estremo razionale più stretto sulla stessa lettera.
  *
+ * Due testi che si corrispondono solo con le regole 5 e 6, e non sono trasparenti, forse dicono
+ * la stessa cosa: hanno un segno che qui non si conosce. La risposta allora non è "respinto", è
+ * che non si sa controllare.
+ *
  * E tra due termini trasparenti che sono numeri:
  *
  *   7. a - b = 0 è a = b, e lo stesso per le altre relazioni. Un confronto vale solo se i due
@@ -242925,10 +242929,9 @@ static int ck_rw_follows(CkRw *a, const CkRwFact *f, CkRw *b, int clear) {
     }
     return 0;
 }
-/* Ritorna NULL se la verità claim dell'istanza b è anche quella della voce a (640b),
- * altrimenti che cosa non corrisponde. */
-static const char *ck_rw_differ(CkRw *a, CkRw *b, int claim) {
-    const int clear = a->clear && b->clear;
+/* Ritorna NULL se la verità claim dell'istanza b è anche quella della voce a (640b), con le
+ * regole dei testi trasparenti se clear vale 1; altrimenti che cosa non corrisponde. */
+static const char *ck_rw_apart(CkRw *a, CkRw *b, int claim, int clear) {
     /* Un'ipotesi che si toglie può essere l'unica a parlare di numeri complessi, e \sqrt{-4}
      * ha un valore solo tra quelli. */
     if (a->complex != b->complex) return "only one of the two texts speaks of complex numbers";
@@ -242946,6 +242949,13 @@ static const char *ck_rw_differ(CkRw *a, CkRw *b, int claim) {
             if ((!clear || way != claim) && !ck_rw_follows(p, &p->fact[i], q, clear)) return "the instance has other domains or hypotheses";
     }
     return ck_rw_same_formula(a, a->thesis, b, b->thesis) ? NULL : "the instance has another conclusion";
+}
+/* Come ck_rw_apart(), con la trasparenza che i due testi hanno. */
+static const char *ck_rw_differ(CkRw *a, CkRw *b, int claim) {
+    const int clear = a->clear && b->clear;
+    const char *why = ck_rw_apart(a, b, claim, clear);
+    if (why && !clear && !ck_rw_apart(a, b, claim, 1)) ck_unsupported(why = "the two texts agree only if a sign that is not known depends on the values of the letters alone");
+    return why;
 }
 
 /* 640d. IL CERTIFICATO (vedi in testa). La versione 1 è del capitolo 207. */

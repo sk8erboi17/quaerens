@@ -171530,6 +171530,12 @@ static int test_statement_forms_certificates(void) {
         {CK_REJECTED, "\\forall x \\in \\mathbb{Z}\\ (x = 1 \\implies x + 1 = 3)", "\\forall x \\in \\mathbb{Z}\\ (x = 1 \\implies x + 1 = 3)", "true", NULL, NULL, version_1},
         {CK_UNSUPPORTED, "3 = \\left|2\\left|1\\right| - 5\\right|", "\\left|2\\left|1\\right| - 5\\right| = 3", "true", NULL, NULL, INDUCTION},
         {CK_UNSUPPORTED, "\\forall x \\in \\mathbb{Z}\\ (1 = x \\implies x + 1 = 2)", INTEGER, "true", NULL, NULL, version_2},
+        /* Un dominio che diventa un'ipotesi accanto a un segno che non si conosce: non si sa, e non
+         * è un errore. Lo è un'ipotesi in più. */
+        {CK_UNSUPPORTED, "\\forall x \\in (0, 1)\\ (\\sup x^{2} = 1)", "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < 1 \\implies \\sup x^{2} = 1)", "true", "integer-factors", NULL, "factors\nend\n"},
+        {CK_UNSUPPORTED, "\\forall x \\in (0, 1)\\ (\\sup x^{2} = 1)", "\\forall x \\in \\mathbb{R}\\ (\\sup x^{2} = 1)", "true", "integer-factors", NULL, "factors\nend\n"},
+        {CK_REJECTED, "\\forall x \\in (0, 1)\\ (\\sup x^{2} = 1)", "\\forall x \\in \\mathbb{R}\\ (\\sup x^{2} = 1)", "false", "integer-factors", NULL, "factors\nend\n"},
+        {CK_REJECTED, "\\forall x \\in (0, 1)\\ (\\sup x^{2} = 1)", "\\forall x \\in \\mathbb{R}\\ (0 < x \\land x < \\frac{1}{2} \\implies \\sup x^{2} = 1)", "true", "integer-factors", NULL, "factors\nend\n"},
         /* Una lettera dichiarata due volte, le sbarre, la forma del testo. */
         {CK_UNSUPPORTED, "\\forall c \\in \\mathbb{N}\\ (\\forall c \\in \\mathbb{N}\\ (c \\mid 1 \\implies c = 1))", "\\forall c \\in \\mathbb{N}\\ (\\forall c \\in \\mathbb{N}\\ (c \\mid 1 \\implies c = 1))", "true", "integer-factors", NULL, "factors\nend\n"},
         {CK_REJECTED, "\\forall n \\in \\mathbb{N}\\ (\\frac{n(3n+5)}{2} = \\sum_{k=1}^{n} \\left|3|k| + 2\\right|)", BARS, "true", "exponential-calculus", NULL, "result true\nleaf\nend\n"},
