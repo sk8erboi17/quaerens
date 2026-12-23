@@ -1,0 +1,161 @@
+# Physical dynamics and proof boundaries
+
+Use `--physics` with a [formal system](../INSTRUCTION.md#evolution-from-a-specified-state).
+The question determines what the engine must establish. It also determines
+what evidence the independent checker will accept.
+
+## One model, different questions
+
+Consider a position with a constant rate of two metres per second. The
+initial position is supplied in centimetres. The order of the equations
+and initial values deliberately differs from the declaration order.
+
+~~~tex
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{v}=0,\dot{x}=v;\ \mathbf{initially}\ v=2\,\mathrm{m/s},x=100\,\mathrm{cm};\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}$
+\end{enumerate}
+~~~
+
+Save the input in `state.tex` and run the two commands below from the
+repository root after [building Quaerens](../README.md#build-and-run).
+
+~~~sh
+./mathresearcher --physics --certificates state.cert --proofs steps.tex state.tex
+./checker state.cert
+~~~
+
+Change only the last question in the input to compare the results.
+
+| Question | Result | Evidence |
+| --- | --- | --- |
+| `\mathbf{simulate}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-7}` | `NOT PROVED`, estimate $(5,2)$ | Local numerical indicator only |
+| `\mathbf{tangent}\ t=0` | `SOLVED`, initial rates $(2,0)$ | Local consistency and two regular pivots |
+| `\mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}` | `SOLVED`, $[5,5]\times[2,2]$ | Existence throughout the interval, endpoint inclusion |
+| `\mathbf{cut}\ v>0;\ \mathbf{invariant}\ x>0` | `PROVED` | Preservation of the cut and then the goal |
+| `\mathbf{reachable}\ x=5\,\mathrm{m}` | `PROVED` | One polynomial trajectory of duration two seconds |
+| `\mathbf{invariant}\ x<3\,\mathrm{m}` | `FALSE` | One polynomial trajectory of duration one second |
+| `\mathbf{prove}\ x(2\,\mathrm{s})=5\,\mathrm{m}` | `PROVED` | Exact observation in the reference solution |
+
+The simulation agrees numerically with the certified result in this example.
+That agreement supplies no premise to any other answer.
+A document containing a numerical estimate, an open question or a
+refutation returns exit status 1. Its certificate file still contains
+every independently checked answer. A checker invocation on that file
+checks the records actually present. Use the original verdict list to
+identify requests without certificates.
+
+## An independent check across methods
+
+The [coupling oracle](../tools/fuzz/fuzz_flow_coupling.py) starts from
+two positive coordinates with rates $x'=ktxy$ and $y'=kt y^2$ in
+coherent SI coordinates. The ratio $x/y$ is constant and $(1/y)'=-kt$.
+Starting from $(a,b)$ at time $s$, both coordinates are divided by
+$1-kb(t^2-s^2)/2$ at time $t$. All generated intervals end before the pole.
+The oracle evaluates these expressions with exact fractions.
+
+The simulator and tangent solver see a time and state dependent linear
+combination of the two rate equations. A second system squares the second
+rate equation. Prescribing one of its regular branches should succeed, and
+changing its second initial rate by one should expose an incompatibility.
+The interval query varies the initial value of $y$ over $[b,b+1]$.
+Monotonicity gives two exact endpoint tests covering the entire initial
+box. The hybrid query asks for positivity throughout all finite
+executions from the exact initial point at time zero. It has no time
+horizon. The invariant is consistent with finite escape.
+
+~~~sh
+python3 -I tools/fuzz/fuzz_flow_coupling.py ./mathresearcher ./checker 512 2412715 "$(mktemp -d)"
+~~~
+
+## From input to result
+
+The engine and checker remain two independently compilable C11 sources.
+A structural scan of both entire translation units at `4a62908` covered
+489,883 lines in `main.c` and 251,805 in `checker.c`. The scan indexed
+function definitions and potential call edges by name. It is a navigation
+aid. It cannot establish runtime reachability, completeness or soundness.
+Review concentrated on the following boundaries and their callers.
+
+1. P14 clears the previous item's display and proof state, rejects ambiguous
+   written forms and routes systems to `phy_system`. The existing scalar
+   and dimensional quantity readers still handle the other expressions.
+2. P4 reads names, units, initial conditions and equations into the physical
+   syntax tree. The component route builds the object graph, selects a
+   reference model and derives motion and observables. The existing
+   `find` question uses that route. P13 also evaluates `prove` on this model.
+3. For explicit coordinate declarations P15 keeps the original syntax tree
+   and binds a question to it through `PhyFlow`. A state has declaration
+   order, dimensions and rational initial endpoints. A point has identical
+   endpoints. Bounds, rates, domains and resets are dimension checked.
+   With this interface a time or state dependent mass can appear directly
+   as a coefficient in an equation. A constant uncertain parameter can
+   appear as a state with zero derivative.
+4. Only the requested method runs. A singular mass matrix, an unverified
+   tube or a failed induction cannot switch the requested theorem to a
+   weaker numerical claim. Every proposed exact result passes
+   `ck_check_request` with the original input and expected answer.
+5. The standalone checker re-reads both fields. Its `CkFlow` contains its
+   own syntax, number representation and unit checks. It determines the
+   proof rule from the question. It checks the end of the record and
+   rejects an unknown, omitted or misplaced step. Insufficient resources
+   cannot give acceptance.
+6. P13a prints the submitted question, verified steps and guarantee from
+   the current item. For a simulation it prints the numerical status.
+   Neither the report nor the plots decide a verdict.
+
+## Reused computation and independent checks
+
+| Engine | Quaerens facilities | Independent rule | Method and source |
+| --- | --- | --- | --- |
+| P16 | Exact fractions, `wn_eliminate`, bounded expressions, Math interval arithmetic and the CS binary64 rounding routine | No simulation proof rule | [Adaptive Runge–Kutta](PHYSICS_RK.md#method-and-source) |
+| P17 | Rational expressions, canonical polynomial terms, substitution, division, differentiation, elimination | 871 reconstructs residuals, row transformations, differentiated constraints and rate minors | [DAE consistency and local branches](PHYSICS_DAE.md#source-and-adaptation) |
+| P18 | Directed dyadic intervals, jets, exact grid conversion, matrix operations | 872 recomputes full tubes, Taylor bounds, scalar brackets or a vector contraction | [Interval analysis](PHYSICS_BOX.md#method-and-source) |
+| P19 | Polynomial normal forms and rewriting, sign facts, exact substitution, compositional conditions for continuous and discrete steps | 873 replays every proof obligation or verifies a finite execution | [Differential dynamic logic](PHYSICS_DL.md#rules-and-their-source) |
+
+The hybrid formula uses real coordinates. The integer program verifier
+retains its own semantics. The engines share arithmetic and the conventions
+for proof obligations, work limits and evidence. No external solver or
+learned model participates.
+
+## Reference-model claims
+
+[Claims](../INSTRUCTION.md#claims-on-a-reference-model) use the existing
+component solution machinery. A conjunction needs proof of every member.
+For a refutation, one violated relation suffices. The exact solution
+is substituted first. A failed sign test alone leaves the claim open.
+For polynomial differences, candidate witness times include rational
+linear and quadratic roots and a dyadic grid. The same candidate-time
+routines are used in the hybrid path search. No finite list of samples
+is used to establish a universal comparison.
+
+Version 3 of `physical-system` retains the reference model. Rule 852f-1
+independently evaluates the solution at the supplied witness time, with
+zero as the default. In `x(t)\ne 2` with $x(t)=1+3t$ in SI coordinates,
+`witness 1 3` refutes the disequality. Replacing the denominator with
+4 makes the certificate fail. An observation such as `x(2\,\mathrm{s})`
+always keeps its explicitly specified argument.
+
+## Scope still open
+
+* The new coordinate questions require a flat system. Automatic extraction
+  from an arbitrary component graph, including choices of physical models,
+  contacts and switching events, remains separate. Current component
+  claims use exact solutions without switching or tolerance comparisons.
+* P16 targets regular nonstiff systems. Rapid forcing may vanish at every
+  sampled stage. The interval check on stationary samples and the event probes reduce
+  this risk. A tangential event or a singularity between samples can
+  be missed. Its tolerance does not bound global or event-time error.
+* P17 proves local statements. It does not construct consistent data from
+  incomplete measurements or provide verified integration of a general
+  implicit DAE over a specified horizon. A regularity test can fail on a
+  consistent singular system.
+* P18 can lose precision from dependencies and wrapping. It handles
+  explicit evolution fields and regular equilibrium boxes. Isolation of
+  all roots of an arbitrary nonlinear system remains open.
+* P19 implements a polynomial fragment with one vector field and a finite
+  choice of guarded resets. Witness search has finite bounds. Failed search
+  is inconclusive. An invariant applies to all finite executions and does
+  not assert termination, time divergence or absence of Zeno behavior.
+* The four source notes distinguish results of the books from the proof
+  languages, heuristics and engineering limits introduced here. The
+  separate [mathematics follow-up](UPGRADE_SCOPE.md) uses its own sources.

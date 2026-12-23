@@ -1,5 +1,89 @@
 # Validation evidence
 
+## 24 December 2026, physical dynamics and mathematical scope
+
+The optimized regression suite passed **1,974 of 1,974 groups** in 14 minutes and 28 seconds
+with nine workers on the source revision `4a62908`. It includes **83 Physics**
+groups and **661 groups compiled with the checker alone**. The engine, standalone
+checker and unfiltered driver each built with Apple Clang 21.0.0
+on arm64 using `-std=c11 -O2 -Wall -Wextra -Werror`. SHA-256 digests of the
+four source and test inputs were identical before and after the run. The
+results below are for that source revision. They exclude exploratory runs
+on earlier revisions.
+
+See [physical dynamics](PHYSICS_DYNAMICS.md) for the architecture,
+examples, sources and limits, and [the separate Math changes](UPGRADE_SCOPE.md)
+for the scope of the five follow-up issues. An earlier candidate failed the shared
+diagnostic comparison for three malformed formulas. The revised reader
+lets the common grammar report trailing material after a complete condition.
+A focused rerun passed the original assertions. The earlier records below
+describe earlier revisions.
+
+### Public inputs and proof checks
+
+* Two runs through `--physics --certificates --proofs` on the six new test
+  blocks gave identical verdicts, LaTeX output and certificates byte for byte.
+  Of 221 requests, 65 were `SOLVED`, 27 `PROVED`, 17 `FALSE`, 82 `NOT PROVED`
+  and 30 `UNSUPPORTED`. The standalone checker accepted all 109 certificates.
+  Among 872 changes to source, answer, version and record boundaries,
+  585 were rejected and 287 could not be checked. None was accepted.
+* The seven questions in the [guide](PHYSICS_DYNAMICS.md) reproduced the
+  listed answers and six certificates. A separate eight-item document
+  produced seven checked results and one numerical trajectory, with all
+  three pages of each resulting PDF reviewed. Numerical estimates always
+  retain `NOT PROVED`.
+* In SI coordinates, $x'=\sin^2(k\pi t)$, $x(0)=0$ has $x(1)=1/2$ for
+  any positive integer $k$. With $k=360$ the first embedded pair sampled
+  only zeros. With $k=720$ the half steps did too. Both cases now give
+  a numerical estimate of 0.5 at tolerance $10^{-9}$. The separate
+  validated calculation for $k=720$ gives the wider enclosure
+  $[-0.25,1.25]$. Only the enclosure has a certificate.
+* The old example `\sup_{x\in[0,2]}(x)\cdot(-1)=0` is true under the
+  [current product convention](../INSTRUCTION.md#44-expressions). It means the
+  supremum of $-x$. An extra outer summand or trailing comparison cannot
+  be silently incorporated. The checker rejected four legacy records
+  involving extrema and conditional probability. Two legacy integral
+  certificates still check their normalized expressions. They do not
+  carry the original spelling, which the reader now refuses. Other
+  [previously reported problems](#known-wrong-verdicts) outside the five
+  follow-up issues have no new resolution here.
+
+### Independent oracles
+
+The 15 campaigns below used the standard library scripts in [tools/fuzz](../tools/fuzz/).
+They contributed 31,534 generated cases or questions. This counts one
+base network per case and excludes mutations, repeated runs and the extra
+variants of each network. The scripts use `python3 -I` and separate empty
+output folders outside the repository. The tests and the two executables
+require no Python.
+
+| Seed | Script and mode | Cases or questions | Observations |
+| --- | --- | ---: | --- |
+| 2412701 | `fuzz_flow_rk` | 2,048 | Zero discrepancies, empty certificate stream |
+| 2412702 | `fuzz_flow_rk --domains` | 1,024 | Zero discrepancies, empty certificate stream |
+| 2412703 | `fuzz_physical_dae` | 2,600 | 2,600 exact matches and replays, 5,200 rejected mutations |
+| 2412704 | `fuzz_physical_dae --cycles` | 1,200 | 1,200 exact matches and replays, 2,400 rejected mutations |
+| 2412705 | `fuzz_physical_dae --branches` | 2,400 | 2,400 exact matches and replays, 4,800 rejected mutations |
+| 2412706 | `fuzz_flow_box` | 2,304 | 1,642 certified, 662 expected refusals, 3,284 mutations |
+| 2412707 | `fuzz_flow_box vector` | 2,304 | 1,531 certified, 773 expected refusals, 3,062 mutations |
+| 2412708 | `fuzz_physical_hybrid` | 4,000 | 3,275 proofs, 725 refutations, 4,000 inverted answers rejected |
+| 2412709 | `fuzz_physical_claims` | 2,048 | 1,003 proofs, 1,045 refutations, 4,096 alterations rejected |
+| 2412710 | `fuzz_flow_questions` | 3,584 | 512 systems, 3,072 certificates, no discrepancies, largest sampled absolute error in SI 1e-14 |
+| 2412711 | `fuzz_conditional_probability` | 3,000 | 1,656 proved, 1,344 refuted, 3,000 mutations rejected |
+| 2412712 | `fuzz_optimum` | 600 | 312 of 339 true cases proved, 248 of 261 false cases refuted, 40 open, 1,574 forged certificates tested |
+| 2412713 | `fuzz_physical_systems run` | 750 | 616 correct answers, 62 expected refusals, 72 refusals of solvable systems, no oracle finding |
+| 2412714 | `fuzz_integrals fuzz` | 600 | 185 proved, 182 refuted, 233 solved |
+| 2412715 | `fuzz_flow_coupling` | 3,072 | 512 systems, 2,560 certificates, no discrepancies, largest sampled absolute error in SI 5.57e-11 or less |
+
+Of the 72 open networks, 13 involved a cubic mode polynomial, 11 mixed
+free time with a fixed instant and five needed an unresolved sign. These
+are cases from the component path. The endpoint and simulation oracles
+exercise the separate flat-coordinate interface.
+
+A matching finite sample cannot establish correctness outside that sample.
+A refusal for a solvable case is a coverage gap. No estimate or failed
+search counts as evidence for a theorem.
+
 ## 23 December 2026, second revision: undecided statements asked again, physical systems with tolerances and events
 
 The optimized C11 suite passed **1,965 of 1,965 groups** in 23 minutes and 52 seconds with seven workers, on a machine that was running other work. The engine, standalone checker and test runner compiled with `-std=c11 -O2 -Wall -Wextra -Werror`. The tested source revision is `cf61de0`; it has 23 groups more than `eb4c460`, tested earlier the same day. Its engine and checker are those of `e7b2ea8`, on which the checks below were run: between the two only a test changed.
