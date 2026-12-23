@@ -487398,11 +487398,11 @@ exhausted:
 }
 
 /* =============================================================================
- * P18. PROPAGAZIONE DI UNA SCATOLA E CONTRAZIONE DI UN EQUILIBRIO
+ * P18. PROPAGAZIONE DI UNA SCATOLA E CONTRAZIONE DEGLI EQUILIBRI
  * ============================================================================
  *
  * Moore, Kearfott e Cloud, Introduction to Interval Analysis, §§3.2, 5.4,
- * 8.1, 9.3 e 10.1-2. I due problemi usano lo stesso campo. Se il parametro
+ * 8.1–2, 9.3 e 10.1-2. I due problemi usano lo stesso campo. Se il parametro
  * p è incerto lo si dichiara come stato con p' = 0 e p(0) in un intervallo.
  * La variabile indipendente del getto è il tempo nell'integrazione, la
  * coordinata dello stato nel passo di Newton. Non si campiona il campo:
@@ -487412,34 +487412,36 @@ exhausted:
 enum { PHY_BOX_BITS = 96, PHY_BOX_ORDER = 5, PHY_BOX_SLOTS = 160 };
 
 /* Un campo esplicito, in unità SI. rhs[i] è f_i di x'_i=f_i; per l'equilibrio
- * si può anche chiedere lo zero di una differenza, con sub il sottraendo.
+ * si può anche chiedere lo zero di una differenza, con sub[i] il sottraendo.
  * state e tube contengono i getti alle partenze e sui tratti. temp è la
  * pila dei getti intermedi, riusata dopo ogni valutazione. Le tre aree sono
  * nell'arena. work è la quota per la conversione dei razionali e le visite. */
 typedef struct {
     const PhyFlow *f;
-    const PhyNode *rhs[32], *sub;
+    const PhyNode *rhs[32], *sub[32];
     MbJet *state, *tube, *temp;
     LaWork work;
 } PhyBox;
 
-/* Rifiuta una coordinata senza equazione, con due equazioni o con derivate
- * implicite. Una derivata annidata nel campo è rifiutata da phy_box_eval. */
+/* Per integrare serve una legge per derivata, per l'equilibrio un sistema
+ * quadrato di residui. Una derivata annidata è rifiutata da phy_box_eval. */
 static int phy_box_field(PhyBox *b) {
     const PhyFlow *f = b->f;
-    if (f->laws != f->n || (f->equilibrium && f->n != 1)) return 0;
+    if (f->laws != f->n) return 0;
+    int seen[32] = {0};
     for (int i = 0; i < f->n; i++) {
         const PhyNode *x = f->law[i].left, *y = f->law[i].right;
         if (f->law[i].relation != PHY_EQ) return 0;
         if (y->kind == PHY_N_PATH && y->order == 1) { const PhyNode *a = x; x = y; y = a; }
         if (x->kind != PHY_N_PATH || x->order != 1) {
             if (!f->equilibrium) return 0;
-            b->rhs[0] = x;
-            b->sub = y;
+            b->rhs[i] = x;
+            b->sub[i] = y;
         } else {
             int k = phy_flow_index(f, x);
-            if (k < 0 || b->rhs[k]) return 0;
-            b->rhs[k] = y;
+            if (k < 0 || seen[k]) return 0;
+            seen[k] = 1;
+            b->rhs[f->equilibrium ? i : k] = y;
         }
     }
     return 1;
@@ -487645,7 +487647,7 @@ static int phy_box_residual(PhyBox *b, const Mb *x, Mb *value, Mb *slope) {
     mj_const(b->tube, x, m);
     if (m) mb_set_ll(b->tube->c + 1, 1);
     if (!phy_box_eval(b, b->rhs[0], NULL, b->tube, m, 0)) return 0;
-    if (b->sub && (!phy_box_eval(b, b->sub, NULL, b->tube, m, 1) ||
+    if (b->sub[0] && (!phy_box_eval(b, b->sub[0], NULL, b->tube, m, 1) ||
                    !mj_add(b->temp, b->temp, b->temp+1, -1, PHY_BOX_BITS))) return 0;
     mb_copy(value, b->temp->c);
     if (slope) mb_copy(slope, b->temp->c+1);
@@ -487713,6 +487715,125 @@ static int phy_box_newton(PhyBox *b, PhyText *proof) {
     return !failure;
 }
 
+/* P18b. Krawczyk per sistemi autonomi quadrati, §§7.4 e 8.2.
+ * L'ordine delle righe è quello delle leggi; le colonne seguono gli
+ * stati. Il residuo di una legge con derivata è il campo a derivata nulla.
+ * Per le altre righe è la differenza dei due membri. Una valutazione con
+ * seme unitario nella colonna j dà l'intera colonna j dello jacobiano. */
+static int phy_box_vector(PhyBox *b, int column, Mb *values) {
+    int n = b->f->n, degree = column >= 0;
+    MbJet *point = degree ? b->state : b->tube;
+    if (degree)
+        for (int i = 0; i < n; i++) mb_set_ll(point[i].c+1, i == column);
+    for (int i = 0; i < n; i++) {
+        if (!phy_box_eval(b, b->rhs[i], NULL, point, degree, 0)) return 0;
+        if (b->sub[i] && (!phy_box_eval(b, b->sub[i], NULL, point, degree, 1) ||
+                          !mj_add(b->temp, b->temp, b->temp+1, -1, PHY_BOX_BITS))) return 0;
+        Mb *value = b->temp->c + degree;
+        if (!phy_box_regular(value)) return 0;
+        mb_copy(values + (degree ? i*n+column : i), value);
+    }
+    return 1;
+}
+
+/* Un centro della scatola e un'approssimazione alla matrice inversa
+ * servono soltanto come proposte. L'eliminazione ha pivot di riga.
+ * Il verificatore non rifà la ricerca dell'inversa e accetta solo una
+ * matrice che soddisfa il criterio di contrazione sulla scatola intera. */
+static int phy_box_center(Mb *out, const Mb *v, int bits) {
+    Mf m;
+    if (!mf_add(&m, &v->lo, &v->hi, 1, bits, -1)) return 0;
+    if (m.sign) m.e--;
+    mb_set_mf(out, &m);
+    return phy_box_regular(out);
+}
+
+static int phy_box_inverse(int n, const Mb *jac, Mb *c, PhyText *proof) {
+    Mb *a = arena_alloc((size_t)2*n*n*sizeof *a);
+    if (!a) return 0;
+    int width = 2*n;
+    for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) {
+        if (!phy_box_center(a+i*width+j, jac+i*n+j, PHY_BOX_BITS)) return 0;
+        mb_set_ll(a+i*width+n+j, i == j);
+    }
+    for (int k = 0; k < n; k++) {
+        int row = -1;
+        for (int i = k; i < n; i++) {
+            Mb *v = a+i*width+k;
+            if (mb_sign(v) && (row < 0 || mf_top(&v->lo) > mf_top(&a[row*width+k].lo))) row = i;
+        }
+        if (row < 0) return 0;
+        Mb *pivot = a+k*width, divisor;
+        if (row != k) for (int j = 0; j < width; j++) {
+            mb_copy(&divisor, pivot+j);
+            mb_copy(pivot+j, a+row*width+j);
+            mb_copy(a+row*width+j, &divisor);
+        }
+        mb_copy(&divisor, pivot+k);
+        for (int j = k; j < width; j++)
+            if (!mb_div(pivot+j, pivot+j, &divisor, PHY_BOX_BITS) || !phy_box_regular(pivot+j)) return 0;
+        for (int i = 0; i < n; i++) if (i != k) {
+            Mb *r = a+i*width, factor;
+            mb_copy(&factor, r+k);
+            for (int j = k; j < width; j++) {
+                Mb v;
+                if (!qa_work(1) || !mb_mul(&v, &factor, pivot+j, PHY_BOX_BITS) ||
+                    !mb_add(r+j, r+j, &v, -1, PHY_BOX_BITS) || !phy_box_regular(r+j)) return 0;
+            }
+        }
+    }
+    for (int i = 0; i < n; i++) {
+        phy_put(proof, "matrix");
+        for (int j = 0; j < n; j++) {
+            Mb *v = c+i*n+j;
+            if (!phy_box_center(v, a+i*width+n+j, 48)) return 0;
+            const Mf *m = &v->lo;
+            if (mf_bitlen(m) > 48) return 0;
+            phy_put(proof, " %lld %lld", m->n ? m->sign*(long long)m->d[0] : 0, m->e);
+        }
+        phy_put(proof, "\n");
+    }
+    return !failure;
+}
+
+/* (8.13) e (8.15). Si conserva lo stesso precondizionatore C per tutti
+ * i passi. Il centro m è una scelta interna, lo scarto è X-m. Applichiamo
+ * l'intersezione simultaneamente, dopo aver calcolato tutte le righe. */
+static int phy_box_krawczyk(PhyBox *b, PhyText *proof) {
+    const int n = b->f->n, bits = PHY_BOX_BITS, steps = 8;
+    Mb *jac = arena_alloc((size_t)(2*n*n + 3*n)*sizeof *jac);
+    if (!jac || !phy_box_start(b)) return 0;
+    Mb *c = jac+n*n, *value = c+n*n, *shift = value+n, *image = shift+n;
+    phy_put(proof, "krawczyk %d\n", steps);
+    for (int step = 0; step < steps; step++) {
+        for (int i = 0; i < n; i++) {
+            Mb *x = b->state[i].c, *m = b->tube[i].c;
+            if (!phy_box_center(m, x, bits+1) || !mb_clip(m, &x->lo, &x->hi) ||
+                !mb_add(shift+i, x, m, -1, bits) || !phy_box_vector(b, i, jac)) return 0;
+        }
+        if ((!step && !phy_box_inverse(n, jac, c, proof)) || !phy_box_vector(b, -1, value)) return 0;
+        for (int i = 0; i < n; i++) {
+            Mb *r = image+i, term;
+            mb_copy(r, b->tube[i].c);
+            for (int k = 0; k < n; k++)
+                if (!mb_mul(&term, c+i*n+k, value+k, bits) || !mb_add(r, r, &term, -1, bits)) return 0;
+            for (int j = 0; j < n; j++) {
+                Mb error;
+                mb_set_ll(&error, i == j);
+                for (int k = 0; k < n; k++)
+                    if (!qa_work(1) || !mb_mul(&term, c+i*n+k, jac+k*n+j, bits) ||
+                        !mb_add(&error, &error, &term, -1, bits)) return 0;
+                if (!mb_mul(&term, &error, shift+j, bits) || !mb_add(r, r, &term, 1, bits)) return 0;
+            }
+            const Mb *x = b->state[i].c;
+            if (!phy_box_regular(r) || (!step && (mf_cmp(&r->lo, &x->lo) < 0 || mf_cmp(&r->hi, &x->hi) > 0)) ||
+                !mb_clip(r, &x->lo, &x->hi)) return 0;
+        }
+        for (int i = 0; i < n; i++) mb_copy(b->state[i].c, image+i);
+    }
+    return !failure;
+}
+
 /* Un estremo stampato in unità SI con arrotondamento diretto sulla griglia
  * decimale. Si usa il valore esatto del diadico, senza passare da double.
  * Un esponente troppo grande per la scrittura fa rifiutare la risposta. */
@@ -487744,14 +487865,16 @@ static int phy_box_decimal(PhyBox *b, PhyText *text, const Mf *edge, int upper) 
 static Verdict phy_flow_box(const PhyFlow *f) {
     PhyBox b = {.f = f, .work = la_work()};
     if (!phy_box_field(&b))
-        return (Verdict){.outcome=NOT_PROVED, .reason="an explicit equation per state or one scalar equilibrium is required"};
+        return (Verdict){.outcome=NOT_PROVED, .reason="expected one explicit equation per state or a square equilibrium system"};
     b.temp = arena_alloc(PHY_BOX_SLOTS * sizeof *b.temp);
     b.state = arena_alloc(2 * (size_t)f->n * sizeof *b.state);
     if (!b.temp || !b.state) return (Verdict){.outcome=NOT_PROVED, .reason=OUT_OF_MEMORY};
     b.tube = b.state + f->n;
     PhyText proof = {0}, answer = {0};
     if (f->equilibrium) {
-        if (!phy_box_newton(&b, &proof))
+        if (f->n > 1 && !phy_box_krawczyk(&b, &proof))
+            return (Verdict){.outcome=NOT_PROVED, .reason="no certified Krawczyk enclosure on the given box"};
+        if (f->n == 1 && !phy_box_newton(&b, &proof))
             return (Verdict){.outcome=NOT_PROVED, .reason="no certified simple equilibrium bracket on the given box"};
     } else {
         /* Su un pannello troppo lungo l'inclusione può essere impossibile
@@ -487775,7 +487898,9 @@ static Verdict phy_flow_box(const PhyFlow *f) {
         phy_put(&answer, "]");
     }
     if (failure || qa_stopped) return (Verdict){.outcome=NOT_PROVED, .reason=failure ? failure : "interval work exhausted"};
-    return phy_flow_checked(f, SOLVED, f->equilibrium ? "unique equilibrium in the search interval, in SI" :
+    return phy_flow_checked(f, SOLVED, f->equilibrium ?
+                            (f->n == 1 ? "unique equilibrium in the search interval, in SI" :
+                                         "unique equilibrium in the search box, in SI") :
                             "certified endpoint enclosure in SI by interval Taylor integration", answer.text, proof.text);
 }
 

@@ -1,6 +1,6 @@
 r"""Controlli indipendenti di propagazione intervallare, equilibri e testimoni falsi.
 
-Uso: python3 -I tools/fuzz/fuzz_flow_box.py PROGRAM CHECKER COUNT SEED FOLDER
+Uso: python3 -I tools/fuzz/fuzz_flow_box.py PROGRAM CHECKER COUNT SEED FOLDER [vector]
 
 Ogni traiettoria positiva segue da una primitiva o da una formula razionale
 verificabile per derivazione. Gli estremi esatti delle immagini sono calcolati
@@ -69,6 +69,39 @@ def generate(rng):
     return source, name.split(","), bounds, square
 
 
+def generate_vector(rng):
+    """Sistemi con zero noto, Jacobiano singolare o polo nel dominio dichiarato."""
+    n = rng.randint(2, 4)
+    names = rng.sample("abcdhkmnopruvxyz", n)
+    roots = [rng.randint(-7, 7) for _ in names]
+    shape = rng.randrange(6)
+    boxes, laws = [], []
+    for i, x in enumerate(names):
+        r = roots[i]
+        j = (i+1) % n
+        y = names[j]
+        difference = rf"({y}-({roots[j]}))"
+        # Il massimo scarto D di uno zero dal centro verifica D ≤ D²/16
+        # con D ≤ 1 oppure D ≤ D/4. Quindi D = 0, anche nel caso ciclico.
+        correction = (rf"\frac{{{difference}^2}}{{16}}" if shape < 2 else rf"\frac{{{difference}}}{{4}}")
+        if shape == 4:
+            correction = rf"({roots[j]}-{y})"
+        if shape == 5 and not i:
+            correction = rf"\frac{{1}}{{{difference}}}"
+        row = rf"{x}-({r})+{correction}"
+        if shape in (0, 2):
+            laws.append(rf"\dot{{{x}}}=({row})\,\mathrm{{Hz}}")
+        else:
+            laws.append(rf"{row}=0")
+        boxes.append(rf"{x}\in[{r-1},{r+1}]")
+    # Con scarti uguali il caso 4 ha infiniti zeri. Il caso 5 ha un polo.
+    rng.shuffle(laws)
+    rng.shuffle(boxes)
+    source = (rf"\displaystyle \mathbf{{system}}\ \mathbf{{variables}}\ {','.join(names)}\colon 1;"
+              rf"\ \mathbf{{laws}}\ {','.join(laws)};\ \mathbf{{box}}\ {','.join(boxes)};\ \mathbf{{equilibrium}}")
+    return source, names, [(r, r) for r in roots] if shape < 4 else None, None
+
+
 def parse_answer(answer, names):
     """Rilegge gli intervalli finali, compreso l'ordine delle coordinate."""
     values = []
@@ -91,17 +124,20 @@ def alter(cert):
     forged[3] = f"answer {len(replacement)} {replacement.hex()}"
     if rows[4].startswith("newton "):
         rows[4] = "newton " + str(-int(rows[4].split()[1])) + " " + rows[4].split()[2]
+    elif rows[4].startswith("krawczyk "):
+        # Una riga nulla del precondizionatore rende impossibile la contrazione.
+        rows[5] = "matrix " + " ".join(["0"]*(len(rows[5].split())-1))
     else:
         # Una scatola con il bordo superiore minore di quello inferiore.
         rows[5] = "tube 1 0 0 0 " + " ".join(rows[5].split()[5:])
     return "\n".join(forged) + "\n", "\n".join(rows) + "\n"
 
 
-def main(program, checker, count, seed, folder):
+def main(program, checker, count, seed, folder, factory):
     """Controlla ogni risposta pubblica e ripete i certificati nel processo indipendente."""
     rng = random.Random(seed)
     folder.mkdir(parents=True, exist_ok=True)
-    data = [generate(rng) for _ in range(count)]
+    data = [factory(rng) for _ in range(count)]
     document, certificates = folder / "box.tex", folder / "box.cert"
     document.write_text("\\begin{enumerate}\n" + "".join(
         "\\item $" + source + "$\n" for source, *_ in data) + "\\end{enumerate}\n")
@@ -155,5 +191,7 @@ def main(program, checker, count, seed, folder):
 
 
 if __name__ == "__main__":
-    _, program, checker, count, seed, folder = sys.argv
-    sys.exit(main(program, checker, int(count), int(seed), Path(folder)))
+    _, program, checker, count, seed, folder, *mode = sys.argv
+    if mode and mode != ["vector"]:
+        raise ValueError("the only optional argument is vector")
+    sys.exit(main(program, checker, int(count), int(seed), Path(folder), generate_vector if mode else generate))

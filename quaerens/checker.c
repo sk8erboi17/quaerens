@@ -250100,28 +250100,28 @@ static int ck_flow_dae(const CkFlow *f, const char *answer) {
 }
 
 /* =============================================================================
- * 872. INVILUPPI DI TRAIETTORIE ED EQUILIBRI SCALARI
+ * 872. INVILUPPI DI TRAIETTORIE ED EQUILIBRI
  * ============================================================================
  *
  * Teorema per enclose. Per ogni dato iniziale nella scatola scritta esiste
  * un'unica soluzione su tutto il tratto e il suo valore finale è negli
- * intervalli della risposta (unità SI). Per equilibrium, l'intervallo
- * iniziale contiene un unico zero della legge autonoma e lo zero è
- * nell'intervallo scritto. Non si verifica un errore statistico né una
+ * intervalli della risposta (unità SI). Per equilibrium, la scatola
+ * iniziale contiene un unico zero del sistema autonomo e lo zero è
+ * nella scatola scritta. Non si verifica un errore statistico né una
  * stima a partire da due simulazioni.
  *
  * Si usano soltanto le leggi della voce controllate dimensionalmente da
  * 870. I getti sono quelli del capitolo 40, con arrotondamento esterno.
- * Riferimento: Moore, Kearfott e Cloud, §§5.4, 8.1, 9.3, 10.1 e 10.2.
+ * Riferimento: Moore, Kearfott e Cloud, §§5.4, 8.1–2, 9.3, 10.1 e 10.2.
  */
 enum { CK_BOX_BITS = 144, CK_BOX_ORDER = 5, CK_BOX_DEPTH = 200 };
 
-/* rhs[i] è l'espressione della derivata i, risolta dal testo; minus non è
- * nullo solo per un residuo algebrico scalare. La pila dei getti e i getti
+/* rhs[i] è il campo della derivata i o il termine della legge i;
+ * minus[i] è il sottraendo di un residuo algebrico. La pila dei getti e i getti
  * di stato e sul tratto sono nell'arena del certificato. */
 typedef struct {
     const CkFlow *flow;
-    const CkNetNode *rhs[32], *minus;
+    const CkNetNode *rhs[32], *minus[32];
     CkJt *stack, *y, *tube;
 } CkFlowBox;
 
@@ -250328,13 +250328,107 @@ static int ck_box_equilibrium(CkFlowBox *b, CkNum low, CkNum high) {
                                k == parts ? low : high;
         if (!ck_rd_span(derivative ? a : r, r, CK_BOX_BITS, b->y->c) || !ck_box_bounded(b->y->c) ||
             !ck_box_term(b, b->rhs[0], NULL, b->y, derivative, 0)) return 0;
-        if (b->minus && (!ck_box_term(b, b->minus, NULL, b->y, derivative, 1) ||
+        if (b->minus[0] && (!ck_box_term(b, b->minus[0], NULL, b->y, derivative, 1) ||
                          !ck_jt_add(b->stack, b->stack, b->stack+1, 1, CK_BOX_BITS))) return 0;
         const CkIv *v = b->stack->c + derivative;
         if (!ck_box_bounded(v)) return 0;
         if (derivative && ck_iv_sign(v) != sign) return 0;
         if (!derivative && !ck_iv_zero(v) && ck_iv_sign(v) != (k == parts ? -sign : sign)) return 0;
         a = r;
+    }
+    return ck_net_fine();
+}
+
+/* 872b. Krawczyk (§8.2, teorema 8.2 e formula 8.13) per un sistema
+ * autonomo quadrato. Una colonna di derivate parziali su tutta X, oppure
+ * i valori in un punto m. I getti vengono dalle leggi nella sorgente. */
+static int ck_box_column(CkFlowBox *b, int column, CkIv *result) {
+    int degree = column >= 0;
+    CkJt *x = degree ? b->y : b->tube;
+    if (degree)
+        for (int j = 0; j < b->flow->n; j++) ck_iv_int(x[j].c+1, j == column);
+    for (int i = 0; i < b->flow->n; i++) {
+        if (!ck_box_term(b, b->rhs[i], NULL, x, degree, 0)) return 0;
+        ck_iv_copy(result+i, b->stack->c+degree);
+        if (b->minus[i] && (!ck_box_term(b, b->minus[i], NULL, x, degree, 0) ||
+                            !ck_iv_add(result+i, result+i, b->stack->c+degree, 1, CK_BOX_BITS))) return 0;
+        if (!ck_box_bounded(result+i)) return 0;
+    }
+    return 1;
+}
+
+/* La matrice puntuale C è un testimone, non un'inversa presunta. Per
+ * g(x)=x-C f(x), il teorema del valor medio, una riga per volta, dà
+ * g(X) ⊆ m-C f(m)+(I-C J(X))(X-m). Si verifica che la prima immagine
+ * stia nella scatola razionale iniziale e che ogni somma per riga dei
+ * moduli di I-C J(X) sia strettamente minore di uno (§7.1, 7.2).
+ * Allora g è una contrazione e C è invertibile: se C fosse singolare,
+ * I-C f'(m) avrebbe autovalore uno. Il punto fisso unico è dunque lo
+ * zero unico. Il test vale anche per lati disuguali: non si applica al
+ * rettangolo il criterio (8.14) del cubo. Nei passi successivi basta
+ * conservare lo zero intersecando ciascuna immagine con la scatola. */
+static int ck_box_krawczyk(CkFlowBox *b) {
+    int rounds;
+    const int n = b->flow->n, bits = CK_BOX_BITS;
+    if (!ck_word("krawczyk") || !ck_tr_int(&rounds, 1, 24) || !ck_tr_line()) return 0;
+    CkIv *c = ck_net_array((size_t)n*n, sizeof *c);
+    CkIv *value = ck_net_array(n, sizeof *value), *image = ck_net_array(n, sizeof *image);
+    CkDy *norm = ck_net_array(n, sizeof *norm), one;
+    if (!c || !value || !image || !norm) return 0;
+    ck_dy_set(&one, 1);
+    for (int i = 0; i < n; i++) {
+        if (!ck_word("matrix")) return 0;
+        for (int j = 0; j < n; j++) {
+            long long m, e;
+            if (!ck_tr_ll(&m, -(1LL<<48), (1LL<<48)) || !ck_tr_ll(&e, -4096, 4096)) return 0;
+            CkDy a;
+            ck_dy_set(&a, m);
+            if (m) a.e = e;
+            ck_iv_point(c+i*n+j, &a);
+        }
+        if (!ck_tr_line()) return 0;
+    }
+    for (int step = 0; step < rounds; step++) {
+        for (int i = 0; i < n; i++) {
+            CkIv *x = b->y[i].c;
+            CkDy center;
+            if (!ck_dy_add(&center, &x->lo, &x->hi, 0, bits+1, -1)) return 0;
+            if (center.m.count) center.e--;
+            if (ck_dy_cmp(&center, &x->lo) < 0 || ck_dy_cmp(&center, &x->hi) > 0) return 0;
+            ck_iv_point(b->tube[i].c, &center);
+            ck_iv_point(image+i, &center);
+            ck_dy_set(norm+i, 0);
+        }
+        for (int j = -1; j < n; j++) {
+            CkIv delta;
+            if (!ck_box_column(b, j, value)) return 0;
+            if (j < 0) ck_iv_int(&delta, 1);
+            else if (!ck_iv_add(&delta, b->y[j].c, b->tube[j].c, 1, bits)) return 0;
+            for (int i = 0; i < n; i++) {
+                CkIv a, product;
+                ck_iv_int(&a, i == j);
+                for (int k = 0; k < n; k++)
+                    if (!ck_net_work(1) || !ck_iv_mul(&product, c+i*n+k, value+k, bits) ||
+                        !ck_iv_add(&a, &a, &product, 1, bits)) return 0;
+                if (!ck_box_bounded(&a)) return 0;
+                if (!step && j >= 0) {
+                    CkDy mag;
+                    ck_iv_magnitude(&mag, &a);
+                    if (!ck_dy_add(norm+i, norm+i, &mag, 0, bits, 1) || ck_dy_cmp(norm+i, &one) >= 0) return 0;
+                }
+                if (!ck_iv_mul(&product, &a, &delta, bits) ||
+                    !ck_iv_add(image+i, image+i, &product, 0, bits)) return 0;
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            CkIv *x = b->y[i].c;
+            if (!ck_box_bounded(image+i)) return 0;
+            if (!step && (ck_num_cmp(b->flow->lo[i], ck_fz_dyadic(&image[i].lo)) > 0 ||
+                          ck_num_cmp(b->flow->hi[i], ck_fz_dyadic(&image[i].hi)) < 0)) return 0;
+            if (ck_dy_cmp(&x->lo, &image[i].lo) < 0) ck_dy_copy(&x->lo, &image[i].lo);
+            if (ck_dy_cmp(&x->hi, &image[i].hi) > 0) ck_dy_copy(&x->hi, &image[i].hi);
+            if (!ck_box_bounded(x)) return 0;
+        }
     }
     return ck_net_fine();
 }
@@ -250362,24 +250456,26 @@ static int ck_box_decimal(const char **p, CkNum *value) {
     return ck_net_fine();
 }
 
-/* Accetta solo una legge esplicita per stato o una legge scalare da
+/* Accetta solo una legge esplicita per stato o un sistema quadrato da
  * annullare. Legge le coordinate SI nello stesso ordine della dichiarazione,
  * e confronta gli estremi esatti, mai gli arrotondamenti della risposta. */
 static int ck_flow_box(const CkFlow *f, const char *answer) {
-    if (f->laws != f->n || (f->equilibrium && f->n != 1)) return 0;
+    if (f->laws != f->n) return 0;
     CkFlowBox b = {.flow = f};
+    int seen[32] = {0};
     for (int i = 0; i < f->n; i++) {
         const CkNetNode *a = f->law[i].left, *d = f->law[i].right;
         if (f->law[i].relation != CK_NET_ZERO) return 0;
         if (a->kind == CK_NET_NAME && a->power == 1) { const CkNetNode *p = a; a = d; d = p; }
         if (d->kind == CK_NET_NAME && d->power == 1) {
             int j = d->path->index;
-            if (j < 0 || j >= f->n || b.rhs[j] || d->path->parameter || d->path->parts ||
+            if (j < 0 || j >= f->n || seen[j] || d->path->parameter || d->path->parts ||
                 d->path->time || d->path->forever) return 0;
-            b.rhs[j] = a;
+            seen[j] = 1;
+            b.rhs[f->equilibrium ? i : j] = a;
         } else if (f->equilibrium) {
-            b.rhs[0] = a;
-            b.minus = d;
+            b.rhs[i] = a;
+            b.minus[i] = d;
         } else return 0;
     }
     b.stack = ck_net_array(CK_BOX_DEPTH+2, sizeof *b.stack);
@@ -250390,6 +250486,7 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
         if (!b.rhs[i] || ck_num_cmp(f->lo[i], f->hi[i]) > 0 ||
             !ck_rd_span(f->lo[i], f->hi[i], CK_BOX_BITS, b.y[i].c) || !ck_box_bounded(b.y[i].c)) return 0;
     if (!f->equilibrium && !ck_box_trajectory(&b)) return 0;
+    if (f->equilibrium && f->n > 1 && !ck_box_krawczyk(&b)) return 0;
     for (int i = 0; i < f->n; i++) {
         const char *name = f->q->word[f->var[i].name].text;
         size_t length = strlen(name);
@@ -250402,7 +250499,7 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
         CkNum l, u;
         if (!ck_box_decimal(&answer, &l) || *answer++ != ',' || !ck_box_decimal(&answer, &u) ||
             *answer++ != ']' || ck_num_cmp(l, u) > 0) return 0;
-        if (f->equilibrium) {
+        if (f->equilibrium && f->n == 1) {
             if (!ck_box_equilibrium(&b, l, u)) return 0;
         } else if (ck_num_cmp(l, ck_fz_dyadic(&b.y[i].c->lo)) > 0 ||
                    ck_num_cmp(u, ck_fz_dyadic(&b.y[i].c->hi)) < 0) return 0;

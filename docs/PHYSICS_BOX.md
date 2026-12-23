@@ -54,6 +54,24 @@ In this example the answer is
 There is no assertion of uniqueness beyond the specified interval or of
 stability. A box containing two roots cannot get this certificate.
 
+For two or more variables the same query accepts a square system of
+autonomous equations. Each explicit derivative is set to zero. Purely
+algebraic equations contribute residuals in their original row order.
+These two kinds of equations can be combined. Each derivative target
+can appear at most once. The result encloses the unique joint zero in
+the original search box.
+
+```tex
+\mathbf{system}\ \mathbf{variables}\ x,y\colon 1;
+\ \mathbf{laws}\ x^2+y^2=1,x=y^2;
+\ \mathbf{box}\ x\in[0.5,0.8],y\in[0.6,0.9];
+\ \mathbf{equilibrium}
+```
+
+This is the system and initial box of Example 8.4, pp. 117–118.
+The two variables are coupled. The positive coordinates satisfy
+$x^2+x=1$ and $y^2=x$, which also provide independent checks.
+
 ## Method and source
 
 Page references are to the printed pages of Moore, Kearfott and Cloud,
@@ -64,6 +82,7 @@ Page references are to the printed pages of Moore, Kearfott and Cloud,
 | §2.3, pp. 10–14, §3.2, Definition 3.1, p. 22, §5.4, (5.24), pp. 45–47 | Interval operations, directed rounding, inclusion for rational expressions |
 | §6.2, pp. 53–56 | Subdivision to sharpen the enclosure of a derivative |
 | §8.1, Theorem 8.1, (8.7)–(8.8), p. 106 | Scalar interval Newton contraction |
+| §§7.1, 7.4, pp. 85, 91, §8.2, Theorem 8.2, (8.13)–(8.15), pp. 116–118 | Preconditioned Jacobian, Krawczyk inclusion and contraction on a box |
 | §9.3, (9.18), (9.20)–(9.21), pp. 135–141 | Scaled derivatives and a finite Taylor expansion with an interval remainder |
 | §§10.1–10.2, Theorem 10.1 and Example 10.3, pp. 149–155 | Integral enclosure on a time interval, Taylor bounds and restarting from an enclosure |
 
@@ -132,26 +151,62 @@ pieces and independently verifies the strict sign on each. It intersects
 the printed interval with the search interval and verifies a zero bracket
 there. This checks the actual answer even if the engine's search changes.
 
+### Vector contraction
+
+The engine builds an interval Jacobian one column at a time by seeding a
+first derivative in the selected coordinate. It proposes a real dyadic
+matrix $C$ by pivoted elimination on the midpoint matrix. With $m$ in
+the working box $X$, its interval Jacobian $J(X)$ and residual $f$,
+the Krawczyk enclosure is
+
+$$K(X)=m-Cf(m)+(I-CJ(X))(X-m).$$
+
+The first line `krawczyk N` is followed by one `matrix` line per
+row of $C$, each containing one exact dyadic mantissa and exponent pair
+per column. The checker verifies two conditions on the full starting box.
+
+1. The first Krawczyk image fits in the original rational search box,
+   including when its endpoints required outward dyadic conversion.
+2. Every row sum of upper bounds on absolute values in $I-CJ(X)$ is
+   strictly below one.
+
+By the componentwise mean-value theorem, $K(X)$ contains the image of
+$g(x)=x-Cf(x)$. The first test gives a self-map. The second test makes
+it a contraction in the maximum norm, so its fixed point exists and is
+unique. The norm bound also forces $C$ to be nonsingular, since otherwise
+$I-Cf'(m)$ would have eigenvalue one. Thus the fixed point is exactly
+a zero of $f$. This argument adapts the norm criterion to rectangular
+boxes and does not rely on the cube hypothesis of Theorem 8.3.
+
+The engine uses eight images with the same $C$. The checker accepts
+a count from 1 to 24 and recomputes each image column by column. Each
+intersection with the preceding box preserves the zero. The printed
+intervals must contain the final intersection. A failure to find a
+contractive preconditioner leaves the question open.
+
 ## Limits and regression checks
 
 The proof rules cover explicit systems with up to 32 scalar states and
-scalar monotone equilibrium problems. They can fail on regular systems
+square equilibrium systems that pass the scalar monotonicity or vector
+contraction test. They can fail on regular systems
 due to dependency, wrapping, insufficiently sharp endpoint signs,
 step limits, finite precision, representation limits or the work budget.
 For example, the checker limits tube exponents to $[-4096,4096]$ and
 decimal bounds to 35 digits. No assertion about a singularity follows
 from a failed tube search.
 
-`physics/test_flow_box` covers 34 queries in the `flow_box` block of
+`physics/test_flow_box` covers 45 queries in the `flow_box` block of
 `quaerens/tests/all.tex`, including refinement, SI conversion, uncertain
 data, a finite-time pole, an invalid root domain and dishonest answer
-bindings. `checker/test_flow_box_certificates` tests 25 handcrafted
-certificates including a tube touching the boundary and an omitted step.
+bindings. `checker/test_flow_box_certificates` tests 36 handcrafted
+certificates including a tube touching the boundary and an omitted step,
+a singular preconditioner and an image outside the original box.
 The separate generative check compares exact rational extrema and root
 brackets against the public CLI and changes each accepted certificate
 twice. Run it from the repository root with binaries and a work directory
 outside the source tree.
 
 ```sh
-python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 1152 73249 "$WORK"
+python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 1152 73249 "$WORK/scalar"
+python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 1152 83251 "$WORK/vector" vector
 ```

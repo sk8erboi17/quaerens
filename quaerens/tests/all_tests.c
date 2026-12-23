@@ -285107,7 +285107,13 @@ static int test_flow_box(void) {
         {SOLVED, "x \\in [1.7320"}, {SOLVED, "\\theta_{1} \\in [3.141592653589793,3.141592653589794]"},
         {SOLVED, "x \\in [0.84147"}, {SOLVED, "x \\in [0.38629"},
         {SOLVED, "x \\in [0.333333333333333,0.333333333333334]"},
-        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {SOLVED, "z \\in [11.85"}
+        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {SOLVED, "z \\in [11.85"},
+        {SOLVED, "x \\in [0.618033988"}, {SOLVED, "x \\in [1,1], y \\in [2,2]"},
+        {SOLVED, "x \\in [1,1], y \\in [2,2], z \\in [3,3]"},
+        {SOLVED, "x \\in [0,0], v \\in [0,0]"},
+        {SOLVED, "x \\in [0.666666666666666,0.666666666666667], y \\in [2,2]"},
+        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL},
+        {NOT_PROVED, NULL}, {SOLVED, "x \\in [1,1], y \\in [1,1]"}
     };
     char *data = read_domain_file("flow_box");
     if (!data) return 1;
@@ -285134,6 +285140,7 @@ static int test_flow_box(void) {
             at = v.certificate;
             ok = ok && ck_check_request(&at, &why, 1, NULL) != CK_ACCEPTED;
             if (count == 23) ok = ok && strstr(v.certificate, "\nnewton 1 2\n");
+            if (count >= 34) ok = ok && strstr(v.certificate, "\nkrawczyk 8\nmatrix ");
             if (count == 33) ok = ok && strstr(v.certificate, "\ntaylor 2\n");
         } else ok = ok && !v.certificate;
         if (!ok) printf("  flow box %zu: %s\n", count+1, v.detail ? v.detail : v.reason ? v.reason : "?");
@@ -285141,7 +285148,7 @@ static int test_flow_box(void) {
         count++;
     }
     free(data);
-    return !check_result(count == n && failures == before, "validated enclosures and scalar equilibrium brackets");
+    return !check_result(count == n && failures == before, "validated enclosures and unique equilibria in scalar and vector boxes");
 }
 
 /* P19. La voce passa dalla stessa via di --physics. Si rileggono tutte le
@@ -302340,6 +302347,15 @@ static int test_flow_box_certificates(void) {
     const char *pole = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
         "\\ \\mathbf{laws}\\ \\dot{x}=\\frac{1}{x}\\,\\mathrm{Hz};\\ \\mathbf{box}\\ x\\in[0,1];"
         "\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *pair = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ x+y=3,x-y=-1;\\ \\mathbf{box}\\ x\\in[0,2],y\\in[1,3];\\ \\mathbf{equilibrium}";
+    const char *absent = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ x+y=3,x-y=-1;\\ \\mathbf{box}\\ x\\in[-1,0],y\\in[1,3];\\ \\mathbf{equilibrium}";
+    const char *many = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ x+y=3,x+y=3;\\ \\mathbf{box}\\ x\\in[0,2],y\\in[1,3];\\ \\mathbf{equilibrium}";
+    const char *two = "x \\in [1,1], y \\in [2,2]", *full = "x \\in [0,2], y \\in [1,3]";
+    const char *matrix = "krawczyk 1\nmatrix 1 -1 1 -1\nmatrix 1 -1 -1 -1\n";
+    const char *singular = "krawczyk 1\nmatrix 0 0 0 0\nmatrix 0 0 0 0\n";
     const char *line = "taylor 1\ntube 0 0 4 0\n", *point = "x \\in [3,3]";
     const char *bracket = "x \\in [1.414,1.415]", *newton = "newton 1 1\n";
     const struct { const char *source, *answer, *proof; int valid; } cases[] = {
@@ -302367,7 +302383,18 @@ static int test_flow_box_certificates(void) {
         {root, "x \\in [1.413,1.414]", newton, 0},
         {root, "x \\in [2,1]", newton, 0},
         {root, bracket, line, 0},
-        {multiple, bracket, newton, 0}
+        {multiple, bracket, newton, 0},
+        {pair, two, matrix, 1},
+        {pair, full, matrix, 1},
+        {pair, "x \\in [2,2], y \\in [1,1]", matrix, 0},
+        {pair, "x \\in [1,1], z \\in [2,2]", matrix, 0},
+        {pair, two, newton, 0},
+        {pair, two, "krawczyk 1\nmatrix 1 -1 1 -1\n", 0},
+        {pair, two, "krawczyk 0\nmatrix 1 -1 1 -1\nmatrix 1 -1 -1 -1\n", 0},
+        {pair, full, singular, 0},
+        {many, full, singular, 0},
+        {many, full, matrix, 0},
+        {absent, two, matrix, 0}
     };
     int before = failures;
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
@@ -302383,7 +302410,7 @@ static int test_flow_box_certificates(void) {
         CkAnswer result = ck_check_request(&cursor, &why, 0, NULL);
         if (result != (cases[i].valid ? CK_ACCEPTED : CK_REJECTED) || (cases[i].valid && *cursor)) {
             printf("  flow box certificate %zu: %s\n", i+1, why ? why : "?");
-            check(0, "independent interval verification of tubes, final enclosures and scalar zero brackets");
+            check(0, "independent interval verification of tubes, final enclosures and scalar and vector zero enclosures");
         }
         free(cert);
     }
