@@ -1,6 +1,6 @@
 r"""Controlli indipendenti sulle simulazioni adattive di Quaerens Physics.
 
-Uso: python3 -I tools/fuzz/fuzz_flow_rk.py PROGRAM COUNT SEED FOLDER
+Uso: python3 -I tools/fuzz/fuzz_flow_rk.py PROGRAM COUNT SEED FOLDER [--domains]
 
 Ogni traiettoria ha una soluzione elementare o una condizione esplicita
 di rifiuto. Si confrontano i valori stampati, le decisioni sulle guardie
@@ -79,19 +79,76 @@ def generate(rng, index):
     return formula, expected, kind
 
 
+def generate_domain(rng, index):
+    """Controlla poli e cancellazioni anche con masse e guardie composte."""
+    kind = 8 + index % 8
+    a = rng.choice((2, 3, 5, 6, 7, 8, 10, 11, 12, 13))
+    b, k = rng.randint(1, 8), rng.randint(1, 9)
+    scale = rng.randint(800, 1400)
+    x, y = rng.randint(-4, 4), rng.randint(-4, 4)
+    t0 = rng.randint(-4, 4)
+    t1 = t0 + 1
+    variables = r"x\colon 1"
+    initial = f"x={x}"
+    until = ""
+    law = rf"\dot{{x}}={b}\,\mathrm{{Hz}}"
+    expected = None
+    if kind == 8:
+        # Argomento multiplo dispari di pi/2. Anche la guardia è indefinita.
+        pole = rf"\tan(\frac{{{2*k+1}\pi}}{{2}})"
+        if rng.randrange(2):
+            law = rf"\dot{{x}}={pole}\,\mathrm{{Hz}}"
+        else:
+            until = rf"\ \mathbf{{until}}\ {pole}=x"
+    elif kind == 9:
+        # Denominatori nulli ottenuti per identità diverse.
+        divisor = rng.choice((rf"\sin({k}\pi)", rf"(\sqrt{{{a}}})^2-{a}",
+                              rf"\sqrt{{{a}}}\cdot\sqrt{{{a}}}-{a}", rf"\cos(\frac{{{2*k+1}\pi}}{{2}})"))
+        law = rf"\dot{{x}}=\frac{{{b}\,\mathrm{{Hz}}}}{{{divisor}}}"
+    elif kind in (10, 11):
+        # La prima colonna di massa è proporzionale alla seconda soltanto nel primo caso.
+        variables, initial = r"x,y\colon 1", f"x={x},y={y}"
+        c = a if kind == 10 else a + k
+        law = (rf"\sqrt{{{a}}}\dot{{x}}+\dot{{y}}={b}\,\mathrm{{Hz}},"
+               rf"{c}\dot{{x}}+\sqrt{{{a}}}\dot{{y}}=0")
+        if kind == 11:
+            expected = {"x": x - b*math.sqrt(a)/k, "y": y + b*c/k, "t": t1}
+    elif kind == 12:
+        # La composizione logaritmo-esponenziale conserva un ingresso molto piccolo.
+        law = rf"\dot{{x}}=\ln(\exp(-{scale}))\,\mathrm{{Hz}}"
+        expected = {"x": x-scale, "t": t1}
+    elif kind == 13:
+        # L'esponenziale resta positivo. Non deve causare un arresto immediato.
+        until = rf"\ \mathbf{{until}}\ \exp(-{scale})=0"
+        expected = {"x": x+b, "t": t1}
+    elif kind == 14:
+        # Scalando il residuo per un numero molto piccolo lo zero non si sposta.
+        until = (rf"\ \mathbf{{until}}\ \exp(-{scale})(x-({x}))="
+                 rf"\frac{{{b}\exp(-{scale})}}{{{2*k+1}}}")
+        expected = {"x": x + b/(2*k+1), "t": t0 + 1/(2*k+1)}
+    else:
+        # Il seno di un multiplo intero di pi resta zero nella radice.
+        law = rf"\dot{{x}}=\sqrt{{\sin({k}\pi)}}\,\mathrm{{Hz}}"
+        expected = {"x": x, "t": t1}
+    formula = (rf"\mathbf{{system}}\ \mathbf{{variables}}\ {variables};\ \mathbf{{laws}}\ {law};\ "
+               rf"\mathbf{{initially}}\ {initial};\ \mathbf{{simulate}}\ {t0}\,\mathrm{{s}}\le t\le "
+               rf"{t1}\,\mathrm{{s}}\ \mathbf{{accuracy}}\ 10^{{-9}}{until}")
+    return formula, expected, kind
+
+
 def examine(line, expected, kind):
     """Un rifiuto e una stima sono entrambi esiti senza prova."""
     if not line.startswith("NOT PROVED: "):
         return "unexpected verdict"
     if expected is None:
-        if "estimate at t" in line or ("sampled law" not in line and "singular" not in line):
+        if "estimate at t" in line or not any(x in line for x in ("sampled law", "singular", "event")):
             return "invalid field was simulated or refused for an unexpected reason"
         return None
     if "uncertified" not in line or "no global bound" not in line:
         return "missing estimate or status"
-    if kind == 5 and "(event detected)" not in line:
+    if kind in (5, 14) and "(event detected)" not in line:
         return "missed event"
-    if kind == 6 and "(no event detected)" not in line:
+    if kind in (6, 13) and "(no event detected)" not in line:
         return "unexpected event"
     for variable, reference in expected.items():
         field = re.search(rf"\b{variable} = ([0-9.e+-]+)", line)
@@ -107,6 +164,7 @@ def main():
     parser.add_argument("count", type=int)
     parser.add_argument("seed", type=int)
     parser.add_argument("folder", type=Path)
+    parser.add_argument("--domains", action="store_true")
     args = parser.parse_args()
     if args.count < 1:
         parser.error("count must be positive")
@@ -114,7 +172,8 @@ def main():
     data = args.folder / "flow.tex"
     certificates = args.folder / "flow.cert"
     rng = random.Random(args.seed)
-    cases = [generate(rng, i) for i in range(args.count)]
+    generator = generate_domain if args.domains else generate
+    cases = [generator(rng, i) for i in range(args.count)]
     data.write_text("\\begin{enumerate}\n" + "".join(
         "\\item $\\displaystyle " + formula + "$\n" for formula, _, _ in cases) + "\\end{enumerate}\n")
     result = subprocess.run([args.program.resolve(), "--physics", "--certificates", certificates, data],

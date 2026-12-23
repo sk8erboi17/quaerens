@@ -284979,7 +284979,8 @@ static int test_flow_rk(void) {
         Verdict v = phy_decide(item.formula);
         const char *s = v.reason ? v.reason : "";
         int ok = !v.certificate && (v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED);
-        if (total < 8 || (total >= 15 && total <= 18)) {
+        if (total < 8 || (total >= 15 && total <= 18) || total == 24 || total == 25 || total == 29 ||
+            total == 30 || (total >= 32 && total <= 34) || total == 36 || (total >= 40 && total <= 44) || total == 46) {
             ok &= v.outcome == NOT_PROVED && strstr(s, "uncertified Dormand-Prince") &&
                   strstr(s, "maximum scaled local estimate") && strstr(s, "no global bound");
             /* Anche un certificato falso, con domanda correttamente
@@ -285013,6 +285014,27 @@ static int test_flow_rk(void) {
                        rk_test_convergence(item.formula); break;
         case 19: ok &= strstr(s, "possible discontinuity") != NULL; break;
         case 20: ok &= strstr(s, "mass determinant changes sign") != NULL; break;
+        /* Le singolarità di una funzione composta restano visibili nel
+         * campo, nella matrice e nella guardia. Un valore di segno certo
+         * fuori scala non può attivare per arrotondamento un evento. */
+        case 21: case 22: case 23: case 28: case 37: case 38: case 39:
+            ok &= strstr(s, "a sampled law") != NULL; break;
+        case 24: ok &= strstr(s, "t = 1 s (no event detected), x = 1,") != NULL; break;
+        case 25: ok &= strstr(s, "t = 0 s (event detected), x = 0,") != NULL; break;
+        case 26: case 27: ok &= strstr(s, "event") != NULL; break;
+        case 29: ok &= strstr(s, "x = -1000,") != NULL; break;
+        case 30: ok &= rk_test_value(s, "x = ", 707106781187LL, 2); break;
+        case 31: ok &= strstr(s, "singular") != NULL; break;
+        case 32: ok &= strstr(s, "x = 1,") != NULL; break;
+        case 33: ok &= strstr(s, "(event detected)") && rk_test_value(s, "t = ", 707106781187LL, 2); break;
+        case 34: ok &= strstr(s, "x = 0,") != NULL; break;
+        case 35: ok &= strstr(s, "slope") != NULL; break;
+        case 36: ok &= strstr(s, "(event detected)") && rk_test_value(s, "t = ", 333333333333LL, 2); break;
+        case 40: ok &= rk_test_value(s, "x = ", 1414213562373LL, 2) && strstr(s, "y = -1,"); break;
+        case 41: case 42: case 43: ok &= strstr(s, "x = 0,") != NULL; break;
+        case 44: ok &= strstr(s, "t = 0 s (event detected), x = 0,") != NULL; break;
+        case 45: ok &= strstr(s, "a sampled law") != NULL; break;
+        case 46: ok &= rk_test_value(s, "x = ", 698078569672LL, 1); break;
         default: ok = 0;
         }
         if (ok) correct++;
@@ -285025,7 +285047,7 @@ static int test_flow_rk(void) {
     if (out) fclose(out);
     if (cert) fclose(cert);
     free(data);
-    return !check_result(total == 20 && correct == total && empty,
+    return !check_result(total == 46 && correct == total && empty,
                          "adaptive physical flows: convergence, estimates, events, singularities and no certificates");
 }
 

@@ -26,9 +26,15 @@ Subtracting the linear coefficients and the scalar terms gives a square system
 M(t,y) k = b(t,y).
 ```
 
-Each stage rebuilds this system and solves it using rational elimination from Quaerens Math (`wn_eliminate`). This permits coupled derivatives, nonlinear forcing, and time or state dependent mass matrices. A rank deficiency or a change in the sampled determinant sign stops the computation. A continuous invertible matrix along a continuous path must keep its determinant sign. Stage samples can depart from the true path and miss singularities between samples, including even multiplicity zeros. The test only detects a numerical warning. No conditioning bound is computed.
+Each stage rebuilds the system in the same SI coordinates. This permits coupled derivatives, nonlinear forcing, and time or state dependent mass matrices. A rank deficiency, an unresolved pivot or a change in the sampled determinant sign stops the computation. A continuous invertible matrix along a continuous path must keep its determinant sign. Stage samples can depart from the true path and miss singularities between samples, including even multiplicity zeros. The test only detects a numerical warning. No conditioning bound is computed.
 
-The implementation uses the existing exact fractions, interval evaluation of elementary functions at 96 bits, and the binary64 rounding routine of Quaerens CS. It takes rounded centers for elementary functions, rounds stage states and slopes to nearest with ties to even, and carries time and tableau entries as rationals. A rounded center need not be the correctly rounded true function value. Chapter 321c formats estimates to at most 15 significant decimal digits.
+### Domain checks at each sample
+
+P16a keeps exact rational values when possible. For the other values it propagates the intervals and exact factors of Quaerens Math chapters 61 and 321b through the complete expression, including composite function arguments, divisors, derivative coefficients and the two sides of an event. Premature rounding can hide a pole such as the tangent at π/2 or make a positive exponential appear zero. Every operand is evaluated, including operands multiplied by zero. The real domain must cover the entire argument enclosure. Exact reductions use rational multiples of π, even powers of square roots, and inverse compositions of the logarithm and exponential after checking the domain.
+
+The all-rational case uses the existing elimination routine `wn_eliminate`. If an entry of the augmented matrix remains enclosed, interval row operations select only pivots whose ranges exclude zero. Row exchanges and pivot signs determine the determinant sign. A slope is usable when its enclosing endpoints round to the same finite binary64 value using the Quaerens CS routine. A nonzero value rounding to zero is refused for both slopes and stage states. Unresolved evaluations involving elementary functions are retried at 192 and 384 bits after a 96-bit first pass. Persistent ambiguity, excessive exponent range and exhausted budgets stop the calculation.
+
+This checks the expressions at the supplied or numerically computed point only. Earlier truncation and rounding errors in that state are outside the enclosure. The resulting trajectory remains uncertified. Time and tableau entries use exact rational arithmetic. Chapter 321c formats estimates to at most 15 significant decimal digits.
 
 ## Method and source
 
@@ -56,19 +62,19 @@ For an exact arithmetic convergence argument let the one-step error on the exact
 
 ## Event limitations
 
-A single optional equality defines the residual left side minus right side, with time and state but no derivatives. The initial point and accepted endpoints are tested for a sampled zero. A sign change brackets a potential event. The book refines with Newton iterations. P16c uses up to 48 bisections, each recomputing the shorter step from the original left endpoint and checking its indicator. This avoids a derivative of the event expression. For a sign change the retained residual must shrink to at most 2⁻¹⁶ times the larger original absolute endpoint residual. This heuristic catches ordinary poles and can reject poorly resolved roots.
+A single optional equality defines the residual left side minus right side, with time and state but no derivatives. A sampled zero requires exact evaluation or a singleton zero interval. For a strict sign the midpoint is retained as a rational for the residual decrease test. If the sign remains unresolved after refinement, the simulation stops without an event estimate. The initial point and accepted endpoints are tested for a sampled zero. A sign change brackets a potential event. The book refines with Newton iterations. P16c uses up to 48 bisections, each recomputing the shorter step from the original left endpoint and checking its indicator. This avoids a derivative of the event expression. For a sign change the retained residual must shrink to at most 2⁻¹⁶ times the larger original absolute endpoint residual. This heuristic catches ordinary poles and can reject poorly resolved roots.
 
 A detected event can be spurious. Tangencies, multiple crossings in a step and discontinuities can escape detection. Neither the first crossing nor the absence of crossings is guaranteed. There is no reset or continuation after the reported event.
 
 ## Regression evidence
 
-Run `physics/test_flow_rk` in the native test driver. The test enumerates every parent-before-child labelling through the declared orders, checking all 17 and 8 distinct rooted-tree conditions for orders five and four, respectively, and requiring a failed condition at each next order. The test also measures convergence on the exponential field with 4, 8 and 16 uniform steps. It checks 20 requests from `flow_rk` in `quaerens/tests/all.tex`, including a rotation, logistic flow, time and state dependent masses, variable initial times, event location, invalid laws, singular samples and a guard with a pole. Forged affirmative certificates for simulated trajectories must be rejected.
+Run `physics/test_flow_rk` in the native test driver. The test enumerates every parent-before-child labelling through the declared orders, checking all 17 and 8 distinct rooted-tree conditions for orders five and four, respectively, and requiring a failed condition at each next order. The test also measures convergence on the exponential field with 4, 8 and 16 uniform steps. It checks 46 requests from `flow_rk` in `quaerens/tests/all.tex`, including a rotation, logistic flow, time and state dependent masses, variable initial times, event location, singular samples, composite inputs, irrational mass matrices, underflow, cancellation and guards with poles. Forged affirmative certificates for simulated trajectories must be rejected.
 
 For a separate analytic comparison use new empty work directories outside the source tree.
 
 ```sh
-python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 2048 76175 "$(mktemp -d)"
-python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 2048 267034 "$(mktemp -d)"
+python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 1024 76177 "$(mktemp -d)"
+python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 1024 267036 "$(mktemp -d)" --domains
 ```
 
-Eight families compare the public output against analytic values or expected refusals. The comparison uses absolute and relative tolerances of 2 × 10⁻⁷ as regression thresholds. It also checks event status and an empty certificate file. The two seeds above yielded zero discrepancies in 4,096 cases in the development build.
+The default run covers eight families compared against analytic values or expected refusals. The `--domains` run adds eight families covering composite inputs, uncertain pivots, singular matrices, underflow and regular trajectories. The comparison uses absolute and relative tolerances of 2 × 10⁻⁷ as regression thresholds. It also checks event status and an empty certificate file. The two seeds above yielded zero discrepancies in 2,048 cases in the development build.

@@ -486513,122 +486513,269 @@ static Verdict phy_flow_checked(const PhyFlow *f, Outcome outcome, const char *m
  * anche se il coefficiente in questo punto è nullo. */
 enum { PHY_RK_SIZE = sizeof ((PhyFlow *)0)->lo / sizeof(Frac) };
 typedef struct {
-    Frac v, c[PHY_RK_SIZE];
+    Frac q;                  /* valore razionale se bound è nullo */
+    const DgBound *bound;    /* altrimenti, racchiusa del capitolo 321b */
+} PhyRkValue;
+typedef struct {
+    PhyRkValue v, c[PHY_RK_SIZE];
     int dotted;
 } PhyRkForm;
+typedef struct { int bits, approximate; } PhyRkPrecision;
 
-/* Valuta una funzione elementare mediante gli intervalli del capitolo 61.
- * Rifiuta un dominio dubbio. Del risultato prende il centro, arrotondato
- * come nel simulatore aritmetico di Quaerens CS: solo una stima. */
-static int phy_rk_function(PhyNodeKind kind, Frac argument, Frac *value) {
-    enum { BITS = 96 };
-    Mb x, y;
+static PhyRkValue phy_rk_exact(Frac q) { return (PhyRkValue){q, NULL}; }
+
+/* I valori intermedi devono lasciare spazio alle potenze intere e alle
+ * riduzioni di argomento del capitolo 61. La quota riguarda l'esponente
+ * binario, non la precisione della mantissa. */
+static int phy_rk_finite(const Mb *x) {
+    return dg_valid(x) && x->lo.e >= -32*BIG_WORDS && x->lo.e <= 32*BIG_WORDS &&
+           x->hi.e >= -32*BIG_WORDS && x->hi.e <= 32*BIG_WORDS;
+}
+
+/* Si trasportano i valori del capitolo 321b lungo l'intero albero, anche
+ * attraverso somme e prodotti. In particolare un seno con argomento
+ * multiplo razionale di pi può essere esattamente nullo. Arrotondare pi
+ * prima di calcolare il seno nasconderebbe un divisore nullo. Un polo,
+ * un dominio solo parziale o una racchiusa indeterminata sospendono il
+ * calcolo. L'arena temporanea appartiene a un solo campione del campo
+ * o della guardia. */
+static int phy_rk_dyadic(PhyRkPrecision *p, int op, PhyRkValue a, PhyRkValue b, PhyRkValue *out) {
     LaWork work = la_work();
-    if (kind != PHY_N_PI && !ln_mb_fraction(&work, argument, BITS, &x)) return 0;
-    int ok;
-    switch (kind) {
-    case PHY_N_PI:   ok = mf_pi(&y, BITS); break;
-    case PHY_N_SQRT: ok = mb_sqrt(&y, &x, BITS); break;
-    case PHY_N_SIN: case PHY_N_COS: ok = mb_sincos(&y, &x, kind == PHY_N_COS, BITS); break;
-    case PHY_N_TAN:  ok = mb_tan(&y, &x, BITS); break;
-    case PHY_N_LN:   ok = mb_ln(&y, &x, BITS); break;
-    case PHY_N_EXP:  ok = mb_exp(&y, &x, BITS); break;
-    default: return 0;
+    DgBound v[3] = {0};
+    DgTerm node = {.op = op, .a = 0, .b = 1};
+    PhyRkValue args[2] = {a, b};
+    p->approximate = 1;
+    for (int i = 0; i < 2; i++) {
+        if (args[i].bound) v[i] = *args[i].bound;
+        else {
+            v[i].exact = 1;
+            v[i].value = args[i].q;
+            if (!ln_mb_fraction(&work, v[i].value, p->bits, &v[i].box)) return 0;
+        }
     }
-    Frac lo, hi;
-    return ok == 1 && dg_valid(&y) && ln_fraction_mf(&work, &y.lo, &lo) &&
-           ln_fraction_mf(&work, &y.hi, &hi) && cs_fp_round(frac_mul(frac_make(1, 2), frac_add(lo, hi)), value);
+    if (!dg_eval(&work, &node, v, 2, p->bits) || !phy_rk_finite(&v[2].box) || failure) return 0;
+    if (v[2].exact || mb_is_zero(&v[2].box)) {
+        *out = phy_rk_exact(v[2].exact ? v[2].value : frac_int(0));
+        return 1;
+    }
+    /* Una racchiusa molto stretta attorno a zero non ne decide il
+     * segno. Si utilizzano identità solo dopo il controllo del dominio,
+     * con i fattori esatti c f(a)^n registrati dal capitolo 321b. */
+    const DgFactor *arg = &v[0].factor, *z = &v[2].factor;
+    if (op == DG_TAN && v[0].angular && frac_is_int(v[0].turns)) {
+        *out = phy_rk_exact(frac_int(0));
+        return 1;
+    }
+    if (((op == DG_LN && arg->op == DG_EXP) || (op == DG_EXP && arg->op == DG_LN)) &&
+        !arg->pi && arg->power == 1 && frac_same(arg->scale, frac_int(1))) {
+        *out = phy_rk_exact(arg->input);
+        return 1;
+    }
+    if (z->op == DG_SQRT && !z->pi && !(z->power % 2)) {
+        *out = phy_rk_exact(frac_mul(z->scale, frac_integer_power(z->input, frac_int(z->power / 2))));
+        return !failure;
+    }
+    if (op == DG_SQRT && v[0].exact) {
+        v[2].has_square = 1;
+        v[2].square = v[0].value;
+    }
+    DgBound *bound = arena_alloc(sizeof *bound);
+    if (!bound) return 0;
+    *bound = v[2];
+    *out = (PhyRkValue){.bound = bound};
+    return 1;
+}
+
+/* Si conserva fino all'ultimo il percorso razionale per una legge priva
+ * di funzioni trascendenti o radicali. Ogni sottoalbero viene valutato
+ * anche se un altro fattore vale zero. */
+static int phy_rk_op(PhyRkPrecision *p, int op, PhyRkValue a, PhyRkValue b, PhyRkValue *out) {
+    if (failure) return 0;
+    if (a.bound || b.bound) return phy_rk_dyadic(p, op, a, b, out);
+    if ((op == '/' && frac_is_zero(b.q)) ||
+        (op == '^' && frac_sign(b.q) <= 0 && frac_is_zero(a.q))) return 0;
+    Frac q;
+    switch (op) {
+    case '+': q = frac_add(a.q, b.q); break;
+    case '-': q = frac_add(a.q, frac_neg(b.q)); break;
+    case '*': q = frac_mul(a.q, b.q); break;
+    case '/': q = frac_div(a.q, b.q); break;
+    case '^': q = frac_integer_power(a.q, b.q); break;
+    case DG_NEG: q = frac_neg(a.q); break;
+    default: return phy_rk_dyadic(p, op, a, b, out);
+    }
+    *out = phy_rk_exact(q);
+    return !failure;
 }
 
 /* Calcola il membro x nello stato y all'istante t. Nessun prodotto di due
  * forme con derivate, neppure se una vale zero nello stato campionato. */
-static int phy_rk_term(const PhyFlow *f, const PhyNode *x, Frac t, const Frac *y, int depth, PhyRkForm *out) {
+static int phy_rk_term(const PhyFlow *f, const PhyNode *x, Frac t, const Frac *y, int depth,
+                       PhyRkPrecision *p, PhyRkForm *out) {
     if (!x || failure || depth > PHY_NESTING || !qa_work(1)) return 0;
+    PhyRkValue zero = phy_rk_exact(frac_int(0));
     out->dotted = 0;
-    if (x->kind == PHY_N_NUMBER) { out->v = x->value; return 1; }
-    if (x->kind == PHY_N_TIME) { out->v = t; return 1; }
-    if (x->kind == PHY_N_PI) return phy_rk_function(x->kind, frac_int(0), &out->v);
+    if (x->kind == PHY_N_NUMBER) { out->v = phy_rk_exact(x->value); return 1; }
+    if (x->kind == PHY_N_TIME) { out->v = phy_rk_exact(t); return 1; }
+    if (x->kind == PHY_N_PI) return phy_rk_op(p, DG_PI, zero, zero, &out->v);
     if (x->kind == PHY_N_PATH) {
         int i = phy_flow_index(f, x);
         if (i < 0 || x->order > 1) return 0;
-        out->v = x->order ? frac_int(0) : y[i];
+        out->v = x->order ? zero : phy_rk_exact(y[i]);
         out->dotted = x->order;
         if (out->dotted)
-            for (int j = 0; j < f->n; j++) out->c[j] = frac_int(j == i);
+            for (int j = 0; j < f->n; j++) out->c[j] = phy_rk_exact(frac_int(j == i));
         return 1;
     }
     PhyRkForm a, b;
-    if (!phy_rk_term(f, x->a, t, y, depth + 1, &a)) return 0;
-    if ((x->kind == PHY_N_ADD || x->kind == PHY_N_SUB || x->kind == PHY_N_MUL || x->kind == PHY_N_DIV) &&
-        !phy_rk_term(f, x->b, t, y, depth + 1, &b)) return 0;
-
-    /* L'operazione non lineare si può fare solo sulla parte priva di
-     * derivate. Lo zero elevato a zero o a esponente negativo non esiste. */
-    if (x->kind == PHY_N_POWER) {
-        if (a.dotted || (x->order <= 0 && frac_is_zero(a.v))) return 0;
-        out->v = frac_integer_power(a.v, frac_int(x->order));
-        return !failure;
-    }
-    if (x->kind == PHY_N_ADD || x->kind == PHY_N_SUB) {
-        int plus = x->kind == PHY_N_ADD;
-        out->v = frac_add(a.v, plus ? b.v : frac_neg(b.v));
-        out->dotted = a.dotted || b.dotted;
-        if (out->dotted) for (int j = 0; j < f->n; j++) {
-            Frac right = b.dotted ? b.c[j] : frac_int(0);
-            out->c[j] = frac_add(a.dotted ? a.c[j] : frac_int(0), plus ? right : frac_neg(right));
-        }
-        return !failure;
-    }
-
-    /* Per un prodotto o un quoziente resta una sola forma da scalare. */
-    const PhyRkForm *p = &a;
-    Frac scale;
+    if (!phy_rk_term(f, x->a, t, y, depth + 1, p, &a)) return 0;
+    int op;
     switch (x->kind) {
-    case PHY_N_NEG: scale = frac_int(-1); break;
-    case PHY_N_MUL:
-        if (a.dotted && b.dotted) return 0;
-        if (b.dotted) p = &b;
-        scale = b.dotted ? a.v : b.v;
-        break;
-    case PHY_N_DIV:
-        if (b.dotted || frac_is_zero(b.v)) return 0;
-        scale = frac_div(frac_int(1), b.v);
-        break;
-    default: return !a.dotted && phy_rk_function(x->kind, a.v, &out->v);
+    case PHY_N_ADD: op = '+'; break;
+    case PHY_N_SUB: op = '-'; break;
+    case PHY_N_MUL: op = '*'; break;
+    case PHY_N_DIV: op = '/'; break;
+    case PHY_N_NEG: op = DG_NEG; break;
+    case PHY_N_POWER: op = '^'; break;
+    case PHY_N_SQRT: op = DG_SQRT; break;
+    case PHY_N_SIN: op = DG_SIN; break;
+    case PHY_N_COS: op = DG_COS; break;
+    case PHY_N_TAN: op = DG_TAN; break;
+    case PHY_N_LN: op = DG_LN; break;
+    case PHY_N_EXP: op = DG_EXP; break;
+    default: return 0;
     }
-    out->v = frac_mul(p->v, scale);
-    out->dotted = p->dotted;
-    if (p->dotted) for (int j = 0; j < f->n; j++) out->c[j] = frac_mul(p->c[j], scale);
-    return !failure;
+
+    /* Le funzioni non lineari hanno un solo argomento, senza derivate.
+     * Il cambio di segno agisce anche sui coefficienti. */
+    if (op != '+' && op != '-' && op != '*' && op != '/') {
+        if (a.dotted && op != DG_NEG) return 0;
+        b.v = op == '^' ? phy_rk_exact(frac_int(x->order)) : zero;
+        b.dotted = 0;
+    } else if (!phy_rk_term(f, x->b, t, y, depth + 1, p, &b)) return 0;
+    if ((op == '*' && a.dotted && b.dotted) || (op == '/' && b.dotted)) return 0;
+    if (!phy_rk_op(p, op, a.v, b.v, &out->v)) return 0;
+    out->dotted = a.dotted || b.dotted;
+    if (out->dotted) for (int i = 0; i < f->n; i++) {
+        PhyRkValue u = a.dotted ? a.c[i] : zero, v = b.dotted ? b.c[i] : zero;
+        if (op == '*' || op == '/') {
+            if (!a.dotted) u = a.v;
+            if (!b.dotted) v = b.v;
+        }
+        if (!phy_rk_op(p, op, u, v, &out->c[i])) return 0;
+    }
+    return 1;
 }
 
-/* Ricostruisce matrice di massa e termine noto per ogni stadio. Risolve
- * con l'eliminazione razionale di Quaerens Math e poi arrotonda le pendenze
- * per limitare la crescita dei denominatori. Il segno del determinante
- * di una matrice continua non singolare è costante lungo una traiettoria
- * continua. Si conserva in orientation il primo segno osservato (0 se
- * ancora ignoto). Una discordanza ai campioni sospende la simulazione:
- * non basta per dedurre che la matrice vera sia singolare. */
-static const char *phy_rk_field(const PhyFlow *f, Frac t, const Frac *y, Frac *slope, int *orientation) {
-    Frac matrix[PHY_RK_SIZE * (PHY_RK_SIZE + 1)], det;
-    int n = f->n;
+/* Un valore non nullo fuori scala non può diventare uno zero dello
+ * stato o delle pendenze. */
+static int phy_rk_round(Frac q, Frac *out) {
+    return cs_fp_round(q, out) && (frac_is_zero(q) || !frac_is_zero(*out));
+}
+
+/* Se compare una racchiusa nella matrice aumentata, l'eliminazione deve
+ * mantenerla. Un pivot che esclude zero consente la stessa operazione
+ * di riga su ogni matrice racchiusa. Il segno del prodotto dei pivot,
+ * corretto per gli scambi, dà l'orientamento al campione. Lo zero che
+ * si elimina è esatto per costruzione. Una colonna senza pivot sicuro
+ * non giustifica alcuna diagnosi di singolarità certa. */
+static const char *phy_rk_eliminate(const PhyRkValue *matrix, int n, int bits, Frac *slope, int *sign) {
+    LaWork work = la_work();
+    Mb *row[PHY_RK_SIZE];
+    for (int i = 0; i < n; i++) {
+        row[i] = arena_alloc((size_t)(n+1) * sizeof(Mb));
+        if (!row[i]) return "the sampled matrix exceeds the memory budget";
+        for (int j = 0; j <= n; j++) {
+            PhyRkValue x = matrix[i*(n+1)+j];
+            if (x.bound) mb_copy(&row[i][j], &x.bound->box);
+            else if (!ln_mb_fraction(&work, x.q, bits, &row[i][j])) return "a sampled coefficient is outside the numerical range";
+        }
+    }
+    *sign = 1;
+    for (int c = 0; c < n; c++) {
+        int k = c;
+        while (k < n && !mb_sign(&row[k][c])) k++;
+        if (k == n) return "a sampled mass matrix may be singular";
+        if (k != c) {
+            Mb *swap = row[k]; row[k] = row[c]; row[c] = swap;
+            *sign = -*sign;
+        }
+        *sign *= mb_sign(&row[c][c]);
+        for (int j = c+1; j <= n; j++)
+            if (!mb_div(&row[c][j], &row[c][j], &row[c][c], bits) || !phy_rk_finite(&row[c][j]))
+                return "a sampled pivot is outside the numerical range";
+        for (int i = 0; i < n; i++) if (i != c && !mb_is_zero(&row[i][c])) {
+            for (int j = c+1; j <= n; j++) {
+                Mb product;
+                if (!mb_mul(&product, &row[i][c], &row[c][j], bits) ||
+                    !mb_add(&row[i][j], &row[i][j], &product, -1, bits) || !phy_rk_finite(&row[i][j]))
+                    return "a sampled elimination is outside the numerical range";
+            }
+        }
+    }
+
+    /* Si arrotonda soltanto la pendenza completa e solo se gli estremi
+     * producono lo stesso risultato. L'errore nel punto di campionamento
+     * rimane ignoto, dunque anche in questo caso la traiettoria è stimata. */
+    for (int i = 0; i < n; i++) {
+        Frac a, b, rounded;
+        if (!ln_fraction_mf(&work, &row[i][n].lo, &a) || !ln_fraction_mf(&work, &row[i][n].hi, &b) ||
+            !phy_rk_round(a, &slope[i]) || !phy_rk_round(b, &rounded) || !frac_same(slope[i], rounded))
+            return "a sampled slope cannot be resolved within the numerical range";
+    }
+    return NULL;
+}
+
+/* Ricostruisce matrice di massa e termine noto per ogni stadio. Se tutte
+ * le entrate sono razionali usa direttamente l'eliminazione di Math. */
+static const char *phy_rk_sample(const PhyFlow *f, Frac t, const Frac *y, Frac *slope,
+                                 PhyRkPrecision *p, int *sign) {
+    PhyRkValue matrix[PHY_RK_SIZE * (PHY_RK_SIZE + 1)], zero = phy_rk_exact(frac_int(0));
+    int n = f->n, enclosed = 0;
     for (int i = 0; i < n; i++) {
         PhyRkForm l, r;
-        if (!phy_rk_term(f, f->law[i].left, t, y, 0, &l) ||
-            !phy_rk_term(f, f->law[i].right, t, y, 0, &r))
-            return "a sampled law is undefined, too deep or nonlinear in the derivatives";
-        Frac *row = matrix + i * (n + 1);
-        for (int j = 0; j < n; j++)
-            row[j] = frac_add(l.dotted ? l.c[j] : frac_int(0), r.dotted ? frac_neg(r.c[j]) : frac_int(0));
-        row[n] = frac_add(r.v, frac_neg(l.v));
+        if (!phy_rk_term(f, f->law[i].left, t, y, 0, p, &l) ||
+            !phy_rk_term(f, f->law[i].right, t, y, 0, p, &r))
+            return "a sampled law is undefined, unresolved, too deep or nonlinear in the derivatives";
+        PhyRkValue *row = matrix + i * (n + 1);
+        for (int j = 0; j <= n; j++) {
+            PhyRkValue a = j == n ? r.v : l.dotted ? l.c[j] : zero;
+            PhyRkValue b = j == n ? l.v : r.dotted ? r.c[j] : zero;
+            if (!phy_rk_op(p, '-', a, b, &row[j])) return "a sampled law is outside the numerical range";
+            if (row[j].bound) enclosed = 1;
+        }
     }
     if (!qa_work((unsigned long long)n * n * n)) return "the mass matrix exceeds the work budget";
-    if (wn_eliminate(matrix, n, n + 1, n, &det) != n) return "a sampled mass matrix is singular";
-    if (*orientation && frac_sign(det) != *orientation) return "the sampled mass determinant changes sign";
-    *orientation = frac_sign(det);
+    if (enclosed) return phy_rk_eliminate(matrix, n, p->bits, slope, sign);
+    Frac a[PHY_RK_SIZE * (PHY_RK_SIZE + 1)], det;
+    for (int i = 0; i < n*(n+1); i++) a[i] = matrix[i].q;
+    if (wn_eliminate(a, n, n + 1, n, &det) != n) return "a sampled mass matrix is singular";
+    *sign = frac_sign(det);
     for (int i = 0; i < n; i++)
-        if (!cs_fp_round(matrix[i * (n + 1) + n], &slope[i])) return "a slope is outside the numerical range";
+        if (!phy_rk_round(a[i*(n+1)+n], &slope[i])) return "a slope is outside the numerical range";
     return NULL;
+}
+
+/* Un controllo dubbio a 96 bit può diventare decisivo a precisione
+ * maggiore. Non si ritenta dopo un limite di risorse. L'orientamento
+ * del determinante deve restare costante su una traiettoria continua
+ * per una massa continua e non singolare. I campioni possono soltanto
+ * rilevare un pericolo, non dimostrare la regolarità sul passo. */
+static const char *phy_rk_field(const PhyFlow *f, Frac t, const Frac *y, Frac *slope, int *orientation) {
+    for (int bits = 96; ; bits *= 2) {
+        PhyRkPrecision p = {.bits = bits};
+        int sign = 0;
+        size_t mark = arena_used;
+        const char *why = phy_rk_sample(f, t, y, slope, &p, &sign);
+        arena_used = mark;
+        if (failure || qa_stopped) return "the sampled field exceeded its arithmetic or work budget";
+        if (!why) {
+            if (*orientation && sign != *orientation) return "the sampled mass determinant changes sign";
+            *orientation = sign;
+            return NULL;
+        }
+        if (!p.approximate || bits >= 384) return why;
+    }
 }
 
 /* P16b. Un tentativo a partire da (t,y) con la prima pendenza già nota.
@@ -486676,7 +486823,7 @@ static const char *phy_rk_step(const PhyFlow *f, Frac t, const Frac *y, const Fr
             for (int j = 0; j <= row; j++)
                 value = frac_add(value, frac_mul(weight[j], k[j][i]));
             if (row < 6) {
-                if (!cs_fp_round(value, &stage[i])) return "a stage is outside the numerical range";
+                if (!phy_rk_round(value, &stage[i])) return "a stage is outside the numerical range";
             } else {
                 /* Scala mista di II.4 (p. 167), nelle coordinate SI. */
                 Frac scale = ln_absolute(y[i]), final = ln_absolute(step->next[i]);
@@ -486699,14 +486846,34 @@ static const char *phy_rk_step(const PhyFlow *f, Frac t, const Frac *y, const Fr
     return NULL;
 }
 
-/* P16c. Residuo campionato della superficie g(t,y) = sinistra - destra.
- * La condizione di arresto non deve dipendere dalle derivate. */
+/* P16c. Il residuo g(t,y) = sinistra - destra è valutato per intero
+ * prima di decidere il segno. Lo zero richiede una riduzione esatta o
+ * l'intervallo [0,0]. Il centro di un intervallo di segno certo serve
+ * solo per il controllo della diminuzione del residuo in bisezione.
+ * Un valore piccolo e positivo conserva il segno anche sotto la soglia
+ * del binary64. */
 static int phy_rk_guard(const PhyFlow *f, Frac t, const Frac *y, Frac *residual) {
-    PhyRkForm l, r;
-    if (f->stop->relation != PHY_EQ || !phy_rk_term(f, f->stop->left, t, y, 0, &l) ||
-        !phy_rk_term(f, f->stop->right, t, y, 0, &r) || l.dotted || r.dotted) return 0;
-    *residual = frac_add(l.v, frac_neg(r.v));
-    return !failure;
+    if (f->stop->relation != PHY_EQ) return 0;
+    for (int bits = 96; bits <= 384; bits *= 2) {
+        PhyRkPrecision p = {.bits = bits};
+        PhyRkForm l, r;
+        PhyRkValue v;
+        size_t mark = arena_used;
+        int ok = phy_rk_term(f, f->stop->left, t, y, 0, &p, &l) &&
+                 phy_rk_term(f, f->stop->right, t, y, 0, &p, &r) && !l.dotted && !r.dotted &&
+                 phy_rk_op(&p, '-', l.v, r.v, &v);
+        if (ok && v.bound) {
+            LaWork work = la_work();
+            const Mb *box = &v.bound->box;
+            Frac a, b;
+            ok = mb_sign(box) && ln_fraction_mf(&work, &box->lo, &a) && ln_fraction_mf(&work, &box->hi, &b);
+            if (ok) *residual = frac_mul(frac_make(1, 2), frac_add(a, b));
+        } else if (ok) *residual = v.q;
+        arena_used = mark;
+        if (failure || qa_stopped) return 0;
+        if (ok || !p.approximate) return ok;
+    }
+    return 0;
 }
 
 /* II.5, algoritmo 5.4 (p. 180). Dopo un cambio di segno fra gli estremi
@@ -486725,7 +486892,7 @@ static const char *phy_rk_locate(const PhyFlow *f, Frac t, const Frac *y, const 
         if (why) return why;
         if (frac_cmp(middle.error, f->accuracy) > 0) return "a step in event location misses the requested accuracy";
         Frac residual;
-        if (!phy_rk_guard(f, frac_add(t, dt), middle.next, &residual)) return "the sampled event function is undefined";
+        if (!phy_rk_guard(f, frac_add(t, dt), middle.next, &residual)) return "the sampled event function is undefined or its sign is unresolved";
         if (frac_sign(residual) == frac_sign(before)) low = dt;
         else {
             *h = dt;
@@ -486808,7 +486975,7 @@ static const char *phy_rk_run(const PhyFlow *f) {
         }
         if (f->stop) {
             Frac after;
-            if (!phy_rk_guard(f, frac_add(t, h), step.next, &after)) return "the sampled event function is undefined";
+            if (!phy_rk_guard(f, frac_add(t, h), step.next, &after)) return "the sampled event function is undefined or its sign is unresolved";
             if (frac_sign(after) * frac_sign(residual) < 0) {
                 why = phy_rk_locate(f, t, y, first, orientation, residual, after, &h, &step);
                 if (why) return why;
