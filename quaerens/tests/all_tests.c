@@ -553,6 +553,7 @@
  *       32.3 test_metric_work_budget
  *       32.4 test_metric_witnesses
  *       32.5 test_sequence_tails
+ *       32.6 test_metric_written_nodes
  *   33. La ricerca composizionale
  *       33.1 test_composed_statements
  *       33.2 test_composed_false
@@ -47138,6 +47139,18 @@ static int test_sequence_tails(void) {
     passed = check_none_proved("tests/metric_spaces/false_sequence_tails.tex") && passed;
     passed = check_result(!unjustified_steps, "no unjustified tail closures") && passed;
     return !passed;
+}
+
+/* 32.6. Ciò che il certificato scrive si rilegge uguale: la mappa identica
+ * al posto di una lettera (metric_identity_maps) e il confronto tra due
+ * indici scritti, come 2 \le 1 (false_metric_sequences). Prima della
+ * correzione il verificatore leggeva il primo come una lambda senza corpo e
+ * il secondo tra reali, e rifiutava ogni dimostrazione e ogni
+ * controesempio di questo tipo. */
+static int test_metric_written_nodes(void) {
+    engine_init();
+    int passed = metric_block("tests/metric_spaces/metric_identity_maps.tex", PROVED, 1, 4, "proved");
+    return !(metric_block("tests/metric_spaces/false_metric_sequences.tex", REFUTED, 1, 11, "refuted") && passed);
 }
 
 /* 32.4. Witnesses on infinite index sets. The certificate must prove the
@@ -297562,6 +297575,7 @@ static const Test tests[] = {
     {"multivariable_calculus/test_translated_region_requests", WITH_ENGINE, IN_ENGINE(test_translated_region_requests)},
     {"metric_spaces/test_metric_witnesses", WITH_ENGINE, IN_ENGINE(test_metric_witnesses)},
     {"metric_spaces/test_sequence_tails", WITH_ENGINE, IN_ENGINE(test_sequence_tails)},
+    {"metric_spaces/test_metric_written_nodes", WITH_ENGINE, IN_ENGINE(test_metric_written_nodes)},
     {"hardware_architecture/test_lenient_circuits", WITH_ENGINE, IN_ENGINE(test_hardware_lenient_circuits)},
     {"hardware_architecture/test_lru_traces", WITH_ENGINE, IN_ENGINE(test_hardware_lru_traces)},
     {"hardware_architecture/test_gate_bases", WITH_ENGINE, IN_ENGINE(test_hardware_gate_bases)},

@@ -39189,6 +39189,20 @@ static int mt_imp(int f, int g) { return mt_two(MT_IMP, MT_BOOL, f, g); }
 static int mt_iff(int f, int g) { return mt_two(MT_IFF, MT_BOOL, f, g); }
 static int mt_quant(MtKind kind, int v, int body) { return mt_make(kind, MT_BOOL, v, frac_int(0), 1, &body); }
 
+/* f è un confronto tra due numeri scritti? */
+static int mt_between_numbers(int f) {
+    const MtKind kind = mt_node[f].kind;
+    return (kind == MT_LT || kind == MT_LE || kind == MT_EQ) && mt_node[mt_k(f, 0)].kind == MT_NUM && mt_node[mt_k(f, 1)].kind == MT_NUM;
+}
+
+/* La formula f, o il suo valore se è un confronto tra due numeri scritti:
+ * 0 \in \mathbb{N} è 1 \le 0, cioè falso. */
+static int mt_decided(int f) {
+    if (f < 0 || !mt_between_numbers(f)) return f;
+    int order = frac_cmp(mt_node[mt_k(f, 0)].num, mt_node[mt_k(f, 1)].num);
+    return mt_truth(mt_node[f].kind == MT_LT ? order < 0 : mt_node[f].kind == MT_LE ? order <= 0 : !order);
+}
+
 /* L'applicazione della mappa head (un termine di genere mappa) agli
  * argomenti arg. Con una lambda in testa, la beta-riduzione si fa subito:
  * nel grafo non resta mai una lambda applicata. Ritorna -1 se i generi non
@@ -40142,7 +40156,7 @@ static int mt_atom(void) {
     if (guard < 0 || place < 0) { mt_syntax("membership in something that is not a set letter"); return -1; }
     x = mt_coerce(x, sort);
     if (mt_node[x].sort != sort) { mt_syntax("membership of a term of another kind"); return -1; }
-    int f = mt_fresh_copy(mt_subst(guard, place, x));
+    int f = mt_decided(mt_fresh_copy(mt_subst(guard, place, x)));
     return negated ? mt_not(f) : f;
 }
 
@@ -40455,7 +40469,23 @@ static int uses_metric_spaces(const char *formula) {
 /* -----------------------------------------------------------------------------
  * 165i. La scrittura nella notazione del certificato
  *
- * Un nodo si scrive come lo legge il capitolo 120 di checker.c.
+ * Un nodo si scrive come lo legge il capitolo 120 di checker.c. Due nodi si
+ * scrivono in un altro modo, perché alla lettera se ne leggerebbe un altro:
+ *
+ *   - un numero prende il genere dei termini che ha accanto (120b-1), e un
+ *     confronto tra due soli numeri si legge tra reali. Tra due indici si
+ *     scrive (app (lam v0 N (<= v0 1)) 2): la lambda dà il genere al numero,
+ *     e il verificatore la riduce mentre la legge. Serve ai modelli: la
+ *     successione che vale a per n \le 1 e b dopo (168a) chiede, all'indice
+ *     2, se 2 \le 1;
+ *   - in (lam v16 R v16) la seconda parola v16 si legge come un'altra lettera
+ *     da legare. Il corpo dell'identità si scrive (+ v16 0), che ha la stessa
+ *     forma canonica. Tra i punti uno zero non c'è: l'identità di X resta
+ *     senza una scrittura che il verificatore legga.
+ *
+ * Nell'enunciato una lettera non si lega due volte, e la lambda del primo
+ * caso non può starci: lì un confronto tra due numeri scritti non arriva,
+ * perché il lettore lo decide (mt_decided()).
  * -------------------------------------------------------------------------- */
 
 /* La scrittura di un nodo nel certificato: la notazione di checker.c,
@@ -40477,6 +40507,14 @@ static void mt_write_node(int n, void (*put)(const char *, ...)) {
     const MtNode *x = &mt_node[n];
     static const char *const word[] = {"var", "sym", "app", "num", "+", "*", "abs", "min", "max", "zero", "lam", "if",
                                        "true", "false", "and", "or", "not", "imp", "iff", "all", "ex", "<", "<=", "="};
+    if (mt_between_numbers(n) && mt_node[mt_k(n, 0)].sort == MT_INDEX) {
+        put("(app (lam v0 N (%s v0 ", word[x->kind]);
+        mt_write_node(mt_k(n, 1), put);
+        put(")) ");
+        mt_write_node(mt_k(n, 0), put);
+        put(")");
+        return;
+    }
     switch (x->kind) {
     case MT_VAR: put("v%d", x->a); return;
     case MT_SYM: put("%s", mt_sym[x->a].name); return;
@@ -40499,17 +40537,22 @@ static void mt_write_node(int n, void (*put)(const char *, ...)) {
         mt_write_node(mt_k(n, 0), put);
         put(")");
         return;
-    case MT_LAM:
+    case MT_LAM: {
+        int body = mt_k(n, x->a), sort = mt_node[body].sort;
         put("(lam");
         for (int i = 0; i < x->a; i++) {
             int v = mt_node[mt_k(n, i)].a;
             put(" v%d ", v);
             mt_write_sort(mt_var[v].sort, put);
         }
-        put(" ");
-        mt_write_node(mt_k(n, x->a), put);
+        if (mt_node[body].kind == MT_VAR && mt_additive(sort)) {
+            put(" (+ v%d ", mt_node[body].a);
+            if (mt_numeric(sort)) put("0"); else { put("(zero "); mt_write_sort(sort, put); put(")"); }
+            put(")");
+        } else { put(" "); mt_write_node(body, put); }
         put(")");
         return;
+    }
     default:
         put("(%s", word[x->kind]);
         for (int i = 0; i < x->count; i++) { put(" "); mt_write_node(mt_k(n, i), put); }

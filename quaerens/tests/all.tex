@@ -60150,6 +60150,47 @@ The notation is that of \texttt{metric\_spaces.tex}, with $\exists (X, d) \in \m
 \item $\displaystyle \exists (X, d) \in \mathbf{Met}\ \exists x, y \in X\ (d(x, y) = 2)$
 \end{enumerate}
 
+% FILE: metric_identity_maps
+\subsection{The identity and the shift as witnesses (4)}
+The notation is that of \texttt{metric\_spaces.tex}. Each statement asks for a map given by a formula: the identity of $\mathbb{N}$, of $\mathbb{R}$ and of a vector space, and the shift $n \mapsto n + 1$. All four are true.
+
+\paragraph{Purpose.} The proof puts the map $t \mapsto t$ in place of the letter, and the certificate must write that map so that the checker reads the same one back.
+
+\paragraph{What is being tested.} Paragraph 165i of \texttt{main.c}, which writes the certificate, and chapter 120 of \texttt{checker.c}, which reads it.
+
+\paragraph{Expected result.} The line \texttt{PASS: tests/metric\_spaces/metric\_identity\_maps.tex: 4 of 4 statements proved, each with a certificate accepted by the checker}.
+
+\begin{enumerate}
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \exists p \in \mathbb{N}^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (p_{n} = n)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \exists f \colon \mathbb{R} \to \mathbb{R}\ \forall x \in \mathbb{R}\ (f(x) = x)$
+\item $\displaystyle \forall V \in \mathbf{Vec}\ \exists f \colon V \to V\ \forall x \in V\ (f(x) = x)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \exists p \in \mathbb{N}^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (p_{n} = n + 1)$
+\end{enumerate}
+
+% FILE: false_metric_sequences
+\subsection{Every metric space: false statements on the terms of a sequence and on real functions (11)}
+The notation is that of \texttt{metric\_spaces.tex}. Every statement below is false. In the first six a sequence of two points, one on the first indices and one on the others, is the counterexample. In the next three it is a real function, equal to the identity in two cases. The last two contain a membership between written numbers, $0 \in \mathbb{N}$, that is false by itself.
+
+\paragraph{Purpose.} The file holds 11 false statements whose refutation compares two written integers: the sequence equal to $a$ for $n \le 1$ and to $b$ for $n > 1$ gives, at the index $2$, the comparison $2 \le 1$ between integers.
+
+\paragraph{What is being tested.} Paragraph 165i of \texttt{main.c}, which writes a comparison of two written integers so that the checker does not read it between real numbers, the reading of a membership between numbers (165h), and the maps of the catalogue of chapter 168.
+
+\paragraph{Expected result.} The line \texttt{PASS: tests/metric\_spaces/false\_metric\_sequences.tex: 11 of 11 statements refuted, each with a certificate accepted by the checker}.
+
+\begin{enumerate}
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ (d(x_{1}, x_{2}) = 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ (x_{1} = x_{2})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ \forall n \in \mathbb{N}\ (x_{n} = x_{n + 1})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ (x_{2} = x_{3} \implies x_{1} = x_{2})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ (d(x_{2}, x_{3}) \ge d(x_{1}, x_{2}))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X^{\mathbb{N}}\ (1 \le 0 \land d(x_{1}, x_{1}) = 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall \varphi \colon \mathbb{R} \to \mathbb{R}\ (\varphi(0) = 0 \implies \varphi(1) = 0)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall \varphi \colon \mathbb{R} \to \mathbb{R}\ (\varphi(0) = 0 \implies \varphi(1) + \varphi(2) = \varphi(1))$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall \varphi \colon \mathbb{R} \to \mathbb{R}\ (\varphi(1) = 1 \land \varphi(0) = 0 \land \varphi(3) \ge 3 \implies \varphi(2) \ge 3)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X\ (0 \in \mathbb{N})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x \in X\ (0 \in \mathbb{N} \lor 0 \in \mathbb{N})$
+\end{enumerate}
+
 % FILE: metric_witnesses
 \subsection{Typed witnesses in arbitrary metric spaces}
 \begin{enumerate}
