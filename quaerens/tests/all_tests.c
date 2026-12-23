@@ -16224,8 +16224,8 @@ static int test_resource_verdicts(void) {
  *   1. Le voci di memory_budget_false, una per ogni lettore, con quote che
  *      partono da 512 byte oltre quelli del vocabolario e crescono di due
  *      quinti alla volta, fino a tre di seguito che bastano.
- *   2. Gli altri due ingressi, che non passano da prove_item(): una quantità
- *      fisica e un punto (--at).
+ *   2. Gli altri due ingressi, che non passano da prove_item(): una quantità e
+ *      un sistema fisico, e un punto (--at).
  *   3. Un tentativo (2c): ciò che resta quando la memoria basta, e quando no.
  *   4. Le induzioni di memory_budget_inductions, vere, false e mai definite. Il
  *      passo sta in poca memoria; i valori con cui lo si ricontrolla, il testo e
@@ -16271,7 +16271,13 @@ static int test_memory_budget(void) {
     free(text);
     check(n == 17, "the block memory_budget_false has one item for each reader");
 
-    /* 2. phy_run() ritorna 1 solo per DIMOSTRATO o RISOLTO. */
+    /* 2. phy_run() ritorna 1 solo per DIMOSTRATO o RISOLTO. Le quote del sistema crescono
+     * di un blocco piccolo alla volta: ognuna delle sue parole e delle sue divisioni tra
+     * polinomi può essere quella senza memoria. Una parola senza nome, o un polinomio
+     * senza termini, fermava il programma in due tratti larghi 64 byte. */
+    const char *circuit = "\\mathbf{system}\\ \\mathbf{parameters}\\ E \\colon \\mathrm{V}, R \\colon \\mathrm{\\Omega};"
+                          " \\mathbf{requires}\\ R > 0; \\operatorname{Battery}\\ s(E = E); \\operatorname{Resistor}\\ r(R = R);"
+                          " \\mathbf{connect}\\ s.p, r.p; \\mathbf{connect}\\ r.n, s.n; \\mathbf{find}\\ r.i";
     FILE *stream = tmpfile();
     check(stream != NULL, "a temporary file for the physical quantity can be opened");
     AtPoint point;
@@ -16288,6 +16294,17 @@ static int test_memory_budget(void) {
     if (stream) fclose(stream);
     check(physics, "a false equality of physical quantities is not proved with any allowance");
     check(points, "a statement false at a point is false there or undecided for the memory with every allowance");
+    int solved = 1, enough = 0;
+    for (size_t room = 512; enough < MEMORY_ENOUGH && room < MEMORY_MOST; room += 48) {
+        arena_limit = start + room;
+        Verdict v = phy_decide(circuit);
+        memory_publish(&v);
+        arena_limit = DEFAULT_ARENA_BYTES;
+        enough = v.outcome == SOLVED ? enough + 1 : 0;
+        solved &= enough || (v.outcome == NOT_PROVED && v.reason == OUT_OF_MEMORY && !v.certificate);
+    }
+    check(solved && enough == MEMORY_ENOUGH,
+          "a physical system is solved or lacks memory with every allowance, and is solved when it is enough");
 
     /* 3. I tentativi. Un vettore oltre la quota non c'è, un nodo è vero e
      * diverso dagli altri. */

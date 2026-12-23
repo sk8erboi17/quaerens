@@ -472991,6 +472991,18 @@ static const char *phy_take_name(const char *p, int *name) {
     return *name < 0 ? NULL : p;
 }
 
+/* Mette in phy_token la parola kind di un nome solo, text lungo length, che
+ * finisce in after. Senza più posto per i nomi la parola non c'è, e il testo
+ * finisce lì: il numero -1 non indica nessun nome. */
+static void phy_word(PhyTokenKind kind, const char *text, size_t length, const char *after) {
+    int name = phy_name(text, length);
+    phy_cursor = after;
+    if (name < 0) return;
+    phy_token.kind = kind;
+    phy_token.part[0] = name;
+    phy_token.parts = 1;
+}
+
 /* Legge la parola successiva in phy_token. Una parola che non esiste nel
  * linguaggio annota l'errore e vale come fine del testo. */
 static void phy_next(void) {
@@ -473025,10 +473037,7 @@ static void phy_next(void) {
     if (keyword || class) {
         const char *after = phy_braces(p + n, &from, &length);
         if (!after || !length) { syntax("a word between braces is required"); return; }
-        phy_token.kind = keyword ? PHY_T_KEYWORD : PHY_T_CLASS;
-        phy_token.part[0] = phy_name(from, length);
-        phy_token.parts = 1;
-        phy_cursor = after;
+        phy_word(keyword ? PHY_T_KEYWORD : PHY_T_CLASS, from, length, after);
         return;
     }
     if (phy_is_command(p, "\\mathrm")) {
@@ -473059,12 +473068,7 @@ static void phy_next(void) {
         phy_cursor = after;
         return;
     }
-    if (n) {
-        phy_token.kind = PHY_T_COMMAND;
-        phy_token.part[0] = phy_name(p + 1, n - 1);
-        phy_cursor = p + n;
-        return;
-    }
+    if (n) { phy_word(PHY_T_COMMAND, p + 1, n - 1, p + n); return; }
     if (*p == '\\' || (unsigned char)*p > 126) { syntax(phy_say("unexpected character at \"%.12s\"", p)); return; }
     phy_token.kind = PHY_T_CHAR;
     phy_token.ch = *p;
@@ -474553,6 +474557,7 @@ static int phy_split(QpPoly p, Frac *unit, const PhyPower **list) {
     MwFactors f = {0};
     int n = 0;
     QpPoly rest = mw_primitive(p), quotient;
+    if (failure) return -1;   /* rest può essere senza termini */
     *unit = frac_div(p.t[0].c, rest.t[0].c);
     for (int i = 0; i < phy_divisors && !mw_is_constant(rest) && !failure; i++) {
         PhyPower power = {i, 0};
@@ -474611,8 +474616,11 @@ static PhyCoef phy_c_add(PhyCoef a, PhyCoef b, long long k) {
 static PhyCoef phy_c_mul(PhyCoef a, PhyCoef b) {
     if (!a.letters && !b.letters) return phy_c_frac(frac_mul(a.number, b.number));
     if (phy_c_is_zero(a) || phy_c_is_zero(b)) return phy_c_int(0);
-    if (!a.letters) { b.num = phy_c_is(a, 1) ? b.num : qp_scale(b.num, a.number); return b; }
-    if (!b.letters) { a.num = phy_c_is(b, 1) ? a.num : qp_scale(a.num, b.number); return a; }
+    if (!a.letters) { PhyCoef number = a; a = b; b = number; }
+    if (!b.letters) {
+        if (!phy_c_is(b, 1)) a.num = qp_scale(a.num, b.number);
+        return failure ? phy_c_int(0) : a;   /* un elemento con lettere ha almeno un termine */
+    }
     size_t start = arena_used;
     PhyCoef x = phy_c_over(a.num, b.den, b.powers), y = phy_c_over(b.num, a.den, a.powers);
     PhyPower *den = arena_alloc(sizeof *den * (size_t)(x.powers + y.powers + 1));
@@ -474929,9 +474937,10 @@ static int phy_condition_add(PhyCoef a, PhySign sign) {
         if (below == PHY_MINUS) sign = phy_sign_negate(sign);
         else if (below != PHY_PLUS) p = phy_reduce_roots(qp_mul(p, d));
     }
-    Frac lead = p.t[0].c;
-    p = mw_primitive(p);
-    if (frac_sign(lead) < 0) sign = phy_sign_negate(sign);
+    QpPoly primitive = mw_primitive(p);
+    if (failure) return 0;   /* p e primitive possono essere senza termini */
+    if (frac_sign(p.t[0].c) < 0) sign = phy_sign_negate(sign);
+    p = primitive;
     if (p.count == 1 && qp_degree(p.t[0].e) == 1)
         for (int v = 0; v < phy_letters; v++) if (p.t[0].e[v]) phy_letter[v].sign &= sign;
     if (phy_conditions == PHY_CONDITIONS) { fail("too many conditions" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
@@ -474944,8 +474953,10 @@ static int phy_condition_add(PhyCoef a, PhySign sign) {
  * P5c. Le radici quadrate
  */
 
-/* Aggiunge una lettera; ritorna il suo posto, -1 se non c'è più spazio. */
+/* Aggiunge una lettera; ritorna il suo posto, -1 se non c'è più spazio o se il
+ * conto si è già fermato, e allora il nome o il radicando possono mancare. */
 static int phy_letter_add(int name, PhyDim twice, PhySign sign, QpPoly square) {
+    if (failure) return -1;
     if (phy_letters == PHY_LETTERS) { fail("too many letters and square roots" RESOURCE_LIMIT(RESOURCE_SIZE)); return -1; }
     phy_letter[phy_letters] = (PhyLetter){name, twice, sign, square};
     return phy_letters++;
@@ -475043,6 +475054,7 @@ static int phy_c_sqrt(PhyCoef a, PhyCoef *root) {
     Frac content = number.t[0].c;
     if (negative) content = frac_neg(content);
     if (frac_sign(content) < 0) { content = frac_neg(content); rest = qp_scale(rest, frac_int(-1)); }
+    if (failure) return 0;   /* rest può essere senza termini */
     if (mw_is_constant(rest)) { if (frac_sign(rest.t[0].c) < 0) return 0; }
     else r = phy_c_mul(r, phy_root(rest));
 
