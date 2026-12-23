@@ -208,6 +208,7 @@
  *       7.33a8 test_fixed_names
  *       7.33a9 test_letters_with_a_number
  *       7.33a10 test_undeclared_unit
+ *       7.33a11 test_complex_reading
  *       7.33 test_normal_form_text
  *       7.34 test_multiprecision_intervals
  *       7.34fz test_interval_products_fz
@@ -16140,6 +16141,60 @@ static int test_undeclared_unit(void) {
         cp_method_name = NULL;
         check(v.outcome == (k ? PROVED : NOT_PROVED) && !v.certificate == !k, "a method asked alone does not take the imaginary unit for a real number either");
     }
+    return failures != 0;
+}
+
+/* 7.33a11. Le radici, i logaritmi e le potenze che si leggono sui reali in un
+ * enunciato con numeri complessi (9r, 59l). Prima la domanda sul testo: ha
+ * notazione complessa, e quali lettere sono intere. Poi il blocco: i falsi che la
+ * tabella dei segni (18t), le parti di una congiunzione (20a) e le componenti
+ * (18g-2) dimostravano, i veri che smentivano, e i vicini che tengono la risposta.
+ * Alla fine un enunciato reale dopo uno complesso, dagli stessi ingressi: la
+ * lettura del primo non resta accesa per il secondo.
+ *
+ * Il terzo conto è nei commenti del blocco: i valori principali, o il valore di x
+ * per cui ogni enunciato falso lo è. */
+static int test_complex_reading(void) {
+    static const struct { const char *text; int on; const char *integer; } texts[] = {
+        {"\\forall z \\in \\mathbb{C}\\ (z = z)", 1, ""},
+        {"\\mathrm{i}^{2} = -1", 1, ""},
+        {"A \\subseteq \\mathbb{ C }", 1, ""},
+        {"A \\subseteq \\mathbb C", 1, ""},
+        {"\\sum_{i=1}^{3} i = 6", 0, ""},
+        {"D \\in \\overline{AB} \\land 0.\\overline{3} = \\frac{1}{3} \\land \\bar{x}^{i} = 1", 0, ""},
+        {"\\int_{0}^{1} \\mathrm{e}^{x} \\, \\mathrm{d}x = \\mathrm{id}(1)", 0, ""},
+        {"\\forall z \\in \\mathbb{C}\\ \\forall m, n \\in \\mathbb{N}_{0}\\ \\forall x \\in \\mathbb{R}\\ (z^{m} = x)", 1, "mn"},
+        {"\\exists! k \\in \\mathbb{Z}\\ (\\{j \\in \\mathbb{Z} \\mid j = k\\} \\subseteq \\mathbb{C})", 1, "jk"},
+        {"\\sum_{k=0}^{3} \\mathrm{i}^{k} = 0", 1, "k"},
+        {"\\forall x \\in \\mathbb{R}\\ (x \\in \\mathbb{Z} \\implies \\mathrm{i}^{4 x} = 1)", 1, ""},
+        {"\\forall n \\in \\mathbb{N}\\ (\\mathrm{i}^{4 n} = 1) \\land \\forall n \\in (0, 1)\\ (n < 1)", 1, ""},
+    };
+    for (size_t i = 0; i < sizeof texts / sizeof *texts; i++) {
+        const ComplexReading outer = complex_open(texts[i].text);
+        int right = complex_reading.on == texts[i].on;
+        for (int c = 0; c < 256; c++) right = right && complex_reading.integer[c] == (c && strchr(texts[i].integer, c) != NULL);
+        complex_reading = outer;
+        check_statement(right, (int)i + 1, "the text says whether it has complex numbers, and which letters are integers");
+    }
+    test_bound_names_block("complex_reading",
+        "UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUTTTUUUUUUUTUUTTPPPPPPPPPPPPPPPP"
+        "PPPPFFPPPPPP", NULL);
+    /* Senza più memoria il lettore può avere un nodo figlio di sé stesso (2b): si ferma, e non lo visita. */
+    Node own = {.kind = N_CALL, .op = FN_ROOT, .a = &own, .b = &own};
+    complex_reading.on = 1;
+    failure = OUT_OF_MEMORY;
+    (void)real_branch(&own);
+    check(syntax_error != NULL, "after a refused block the reading stops and no node is visited");
+    complex_reading.on = 0;
+    failure = syntax_error = NULL;
+    static const char complex[] = "\\forall z \\in \\mathbb{C}\\ (\\lnot (\\sqrt{-4}^{2} = -4))",
+                      real[] = "\\forall x \\in \\mathbb{R}\\ (\\sqrt{x}^{2} = x \\iff x \\ge 0)";
+    Verdict v = prove(complex, 'n', 0, 0);
+    check(v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED, "a question of a method has no answer from the real roots either");
+    v = prove("\\forall z \\in \\mathbb{C}\\ (\\ln 1 = 0)", 'n', 0, 0);   /* fuori dal blocco: un primo certificato di 504 non passa, e il passo scartato si conta */
+    check(v.outcome == PROVED, "a logarithm of a written positive number keeps its value beside a complex letter");
+    v = prove(real, 'n', 0, 0);
+    check(v.outcome == PROVED && !complex_reading.on, "the statement after it is about real numbers again");
     return failures != 0;
 }
 
@@ -302642,6 +302697,7 @@ static const Test tests[] = {
     {"engine/test_fixed_names", WITH_ENGINE, IN_ENGINE(test_fixed_names)},
     {"engine/test_letters_with_a_number", WITH_ENGINE, IN_ENGINE(test_letters_with_a_number)},
     {"engine/test_undeclared_unit", WITH_ENGINE, IN_ENGINE(test_undeclared_unit)},
+    {"engine/test_complex_reading", WITH_ENGINE, IN_ENGINE(test_complex_reading)},
     {"engine/test_several_angles", WITH_ENGINE, IN_ENGINE(test_several_angles)},
     {"engine/test_angle_zero_exponents", WITH_ENGINE, IN_ENGINE(test_angle_zero_exponents)},
     {"engine/test_notation_hints", WITH_ENGINE, IN_ENGINE(test_notation_hints)},

@@ -1391,6 +1391,7 @@
  *       59i. Le lettere con un significato fisso (e, I), quando sono legate
  *       59j. Un nome con due significati: il nome nuovo o il rifiuto
  *       59k. Chi dichiara una lettera, e la i, la e e \pi che niente dichiara
+ *       59l. Un enunciato con numeri complessi: la domanda di 9r sul testo
  *       59r. Sorgente dei germi e raggio positivo come testimone locale
  *  640. Giudizi: ciò che un enunciato dice, comunque sia scritto
  *       640a. Strutture e interfaccia: lettere, nodi, passi del confronto
@@ -7859,6 +7860,66 @@ static int is_function(Function *fn) {
     return 0;
 }
 
+/* 9r. LE RADICI E I LOGARITMI IN UN ENUNCIATO CON NUMERI COMPLESSI
+ *
+ * Il problema. In un enunciato con \mathbb{C} o \mathrm{i} una radice, un
+ * logaritmo, un arcoseno e una potenza con un esponente non intero sono valori
+ * principali (INSTRUCTION.md, "Scope" e "Principal values"): \sqrt{-4} è 2i, e
+ * \sqrt{x}^{2} = x vale anche per x < 0. Chi legge con questo capitolo calcola
+ * sui reali, dove \sqrt{-4} non ha un valore e il confronto che lo contiene non
+ * vale. Così \forall z \in \mathbb{C}\ (\lnot (\sqrt{-4}^{2} = -4)) era
+ * dimostrato, ed è falso; la z non compare nemmeno.
+ *
+ * La regola. Dove il valore reale c'è, per un argomento che è un numero scritto,
+ * è anche il valore principale: \sqrt{4} = 2, \ln 1 = 0, 8^{\frac{1}{3}} = 2. Ogni
+ * altra di queste funzioni ferma la lettura, e il metodo rinuncia: l'enunciato
+ * resta a chi calcola i valori principali con un lettore suo (198, 504). "Non ha
+ * un valore reale" non diventa mai "è falso", che dentro una negazione sarebbe
+ * un teorema.
+ *
+ * La portata è l'enunciato intero. La risposta si prende sul testo a ogni ingresso
+ * (complex_open(), 59l), e resta accesa per le domande che un metodo fa mentre
+ * lo dimostra: una parte di una congiunzione (20a) o le equazioni divise nelle
+ * componenti (18g-2) non hanno più un segno di notazione complessa, ma i loro
+ * termini sono quelli dell'enunciato. */
+
+/* Come si leggono i termini dell'enunciato in corso. Tutto a zero vuol dire: è
+ * un enunciato sui reali. */
+typedef struct {
+    int on;                       /* 1 se l'enunciato, o quello di cui è un pezzo, ha \mathbb{C} o \mathrm{i}. */
+    unsigned char integer[256];   /* 1 per ogni lettera latina che le sue dichiarazioni mettono tutte in \mathbb{N} o \mathbb{Z}. */
+} ComplexReading;
+static ComplexReading complex_reading;
+
+#define COMPLEX_BRANCH "in a statement with complex numbers a root, a logarithm, an inverse sine or cosine and a power whose exponent is " \
+                       "not an integer are principal values: this method computes the real ones, and reads them only where the argument is a written number that has one"
+
+/* 1 se n è intero per come è scritto: numeri interi e lettere di
+ * complex_reading.integer, sommati e moltiplicati. */
+static int written_integer(const Node *n) {
+    switch (n->kind) {
+    case N_NUM: return 1;
+    case N_VAR: return n->name > 0 && n->name < 256 && complex_reading.integer[n->name];
+    case N_NEG: return written_integer(n->a);
+    case N_ADD: case N_SUB: case N_MUL: return written_integer(n->a) && written_integer(n->b);
+    default: return 0;
+    }
+}
+
+/* 1 se la radice, il logaritmo, l'arcoseno o la potenza n ha certamente un valore
+ * reale, che allora è anche quello principale. Sta con gli intervalli (24), da
+ * cui prende il segno dell'argomento. */
+static int principal_is_real(const Node *n);
+
+/* Ritorna node, appena costruito dal lettore; se l'enunciato ha numeri complessi
+ * e il suo valore principale può non essere quello reale, ferma la lettura. La
+ * ferma anche dopo un errore: senza più memoria un nodo può essere figlio di sé
+ * stesso (2b), e non si visita. */
+static Node *real_branch(Node *node) {
+    if (complex_reading.on && !syntax_error && (failure || !principal_is_real(node))) syntax(COMPLEX_BRANCH);
+    return node;
+}
+
 /* Prototipi in avanti inevitabili: la grammatica è ricorsiva. */
 static Node *parse_expr(void);
 static Node *parse_term(void);
@@ -8008,8 +8069,8 @@ static Node *parse_function(Function fn) {
     /* \log senza base è il logaritmo in base 10, come nei libri di scuola;
      * il logaritmo naturale si scrive \ln. */
     if (fn == FN_LOG && !base) base = node_num(10);
-    Node *call = node_call(fn, argument, base);
-    return exponent ? node_new(N_POW, call, exponent) : call;
+    Node *call = real_branch(node_call(fn, argument, base));
+    return exponent ? real_branch(node_new(N_POW, call, exponent)) : call;
 }
 
 /* (\gcd | \operatorname '{' lcm '}') '(' expr ',' expr ')'
@@ -8102,7 +8163,7 @@ static Node *ivx_parse_alias(int i) {
     /* parse_function() mette fuori la potenza, se c'è un esponente. */
     int power = read->kind == N_POW;
     Node *value = node_new(N_DIV, node_num(1), power ? read->a : read);
-    return power ? node_new(N_POW, value, read->b) : value;
+    return power ? real_branch(node_new(N_POW, value, read->b)) : value;
 }
 
 /* 120a. IL MULTINSIEME DEI VALORI DI UNA MAPPA: LA LETTURA
@@ -8219,9 +8280,12 @@ static Node *parse_defined_function(void) {
     else if (which <= 2) value = node_new(N_DIV, node_new(which == 1 ? N_SUB : N_ADD, up, down), node_num(2));
     else if (which <= 4) {
         Node *square = node_new(which == 3 ? N_ADD : N_SUB, node_new(N_POW, u, node_num(2)), node_num(1));
-        value = node_call(FN_LN, node_new(N_ADD, u, node_call(FN_ROOT, square, node_num(2))), NULL);
-    } else value = node_new(N_DIV, node_call(FN_LN, node_new(N_DIV, node_new(N_ADD, node_num(1), u), node_new(N_SUB, node_num(1), u)), NULL), node_num(2));
-    return read->kind == N_POW ? node_new(N_POW, value, read->b) : value;
+        Node *root = node_call(FN_ROOT, square, node_num(2));
+        /* arsinh ha un valore per ogni u reale: 9r non riguarda la sua radice e il suo logaritmo. */
+        value = node_call(FN_LN, node_new(N_ADD, u, which == 3 ? root : real_branch(root)), NULL);
+        if (which == 4) value = real_branch(value);
+    } else value = node_new(N_DIV, real_branch(node_call(FN_LN, node_new(N_DIV, node_new(N_ADD, node_num(1), u), node_new(N_SUB, node_num(1), u)), NULL)), node_num(2));
+    return read->kind == N_POW ? real_branch(node_new(N_POW, value, read->b)) : value;
 }
 
 /* Ritorna 1 se text comincia con il segno di derivata di Leibniz: \frac,
@@ -8940,7 +9004,7 @@ static Node *parse_primary(void) {
             expect_char(']', "missing ] in the index of the root");
         }
         Node *radicand = typed ? parse_group() : parse_argument();
-        return node_call(FN_ROOT, radicand, index ? index : node_num(2));
+        return real_branch(node_call(FN_ROOT, radicand, index ? index : node_num(2)));
     }
 
     /* 9e. Somme, prodotti, funzioni, pi greco; e la lettera legata di una
@@ -9048,7 +9112,7 @@ static Node *parse_factor(void) {
             if (ivx_degree_sign()) {
                 if (!literal) syntax("degrees are written after a number, as 30^{\\circ}");
                 node = ivx_degrees(node);
-            } else node = node_new(N_POW, node, parse_group());
+            } else node = real_branch(node_new(N_POW, node, parse_group()));
         } else {
             /* Si scrive all'uscita: i fattori letti dentro il primario o
              * l'esponente lo hanno già scritto, ma conta il fattore intero. */
@@ -45703,6 +45767,67 @@ static const char *nf_name_refusal(const char *text) {
     return reason;
 }
 
+/* 59l. UN ENUNCIATO CON NUMERI COMPLESSI. La domanda che 9r fa sul testo. Qui
+ * contano due segni, \mathbb{C} e \mathrm{i}: hanno un significato solo, e i lettori
+ * condivisi (9, 17) li leggono, con le coppie di reali (17s) e con le componenti
+ * (18g-2). \operatorname{Re}, \overline{u}, \oint e gli altri quei lettori li
+ * rifiutano, e con loro tutto l'enunciato; una barra da sola poi non è un segno,
+ * perché è anche un segmento, un periodo decimale o un secondo sistema di
+ * coordinate. Resta fuori una i libera, che è l'unità immaginaria anche lei: per
+ * distinguerla da un indice servono le portate dei legami. */
+static int complex_word(const char *text) {
+    for (const char *p = text; (p = strstr(p, "\\math"));) {
+        int letter = !strncmp(p, "\\mathbb", 7) ? 'C' : !strncmp(p, "\\mathrm", 7) ? 'i' : 0;
+        p += letter ? 7 : 5;
+        const char *q = p;
+        while (isspace((unsigned char)*q)) q++;
+        if (!letter || (q == p && *q != '{')) continue;   /* \mathbbx è un altro comando */
+        int braced = *q == '{';
+        if (braced) do q++; while (isspace((unsigned char)*q));
+        if (*q != letter) continue;
+        do q++; while (isspace((unsigned char)*q));
+        if (!braced || *q == '}') return 1;
+    }
+    return 0;
+}
+
+/* Prende la lettura (9r) dell'enunciato text, e ritorna quella di prima, che chi
+ * chiama rimette alla fine. Un testo senza segni eredita quella in corso: è un
+ * pezzo di un enunciato, o la sua riscrittura.
+ *
+ * Una lettera è intera se la legano un quantificatore o un insieme in \mathbb{N} o
+ * \mathbb{Z}, o l'indice di una somma o di un prodotto, e se nessun'altra
+ * dichiarazione del testo la mette altrove. Una lettera libera non lo è. */
+static ComplexReading complex_open(const char *text) {
+    enum { INTEGER = 1, OTHER = 2 };
+    const ComplexReading outer = complex_reading;
+    if (!outer.on && !complex_word(text)) return outer;
+    unsigned char set[256] = {0};
+    NfReader r = {.text = text, .length = strlen(text), .shape = {.status = NF_SHAPE_VALID}};
+    int read = nf_lex(&r);   /* un testo che non si divide in token non ha lettere intere: si rinuncia di più */
+    for (size_t i = 0; read && i < r.count; i++) {
+        /* \sum_{k = ...}: i tre token dopo il segno, e il nome fra di loro. */
+        if ((nf_word(&r, i, "sum") || nf_word(&r, i, "prod")) && nf_char(&r, i + 1, '_') && nf_char(&r, i + 4, '=') &&
+            r.token[i + 3].kind == NF_NAME && r.token[i + 3].ch < 128) set[r.token[i + 3].ch] |= INTEGER;
+        if (!nf_word(&r, i, "in")) continue;
+
+        /* I nomi a, b, c prima di \in, e ciò che li precede. */
+        size_t first = i, domain = i + 2;
+        while (first && r.token[first - 1].kind == NF_NAME && --first && nf_char(&r, first - 1, ',')) first--;
+        int declared = first && (nf_quantifier(&r, first - 1) || nf_char(&r, first - 1, '!') ||
+                                 (r.token[first - 1].kind == NF_OPEN && r.token[first - 1].ch == 256 + '{'));
+        if (domain < r.count && r.token[domain].kind == NF_OPEN) domain++;
+        int integer = nf_word(&r, i + 1, "mathbb") && domain < r.count && r.token[domain].kind == NF_NAME &&
+                      (r.token[domain].ch == 'N' || r.token[domain].ch == 'Z');
+        for (; first < i; first++)
+            if (r.token[first].kind == NF_NAME && r.token[first].ch < 128) set[r.token[first].ch] |= integer ? (declared ? INTEGER : 0) : OTHER;
+    }
+    free(r.token);
+    for (int c = 0; c < 256; c++) if (set[c]) complex_reading.integer[c] = set[c] == INTEGER;
+    complex_reading.on = 1;
+    return outer;
+}
+
 /* =============================================================================
  * 59h. LETTURA DEI FATTI TIPATI DI ANALISI REALE
  * =============================================================================
@@ -60136,6 +60261,28 @@ static Range node_range(const Node *node, int name, Range x, int *undefined) {
     default:
         return range_none();
     }
+}
+
+/* 9r. Il valore principale di \sqrt[n]{u} e di \ln u è quello reale quando u > 0,
+ * e per la radice con un indice scritto anche quando u = 0; quello di u^{v} quando
+ * v è intero, o u > 0; quello di \arcsin u e \arccos u quando -1 \le u \le 1. Il
+ * segno di u si prende dall'intervallo solo quando è certo: con una lettera
+ * nell'argomento node_range() risponde "non so", e qui è un no. Le altre funzioni
+ * hanno un valore reale per ogni argomento reale, o non ne hanno uno complesso
+ * nella notazione. */
+static int principal_is_real(const Node *n) {
+    int undefined = 0;
+    if (n->kind == N_POW ? written_integer(n->b)
+                         : n->op != FN_ROOT && n->op != FN_LN && n->op != FN_LOG && n->op != FN_ARCSIN && n->op != FN_ARCCOS) return 1;
+    Range u = node_range(n->a, 0, range_none(), &undefined);
+    if (undefined || !range_known(u)) return 0;
+    if (n->kind == N_CALL && (n->op == FN_ARCSIN || n->op == FN_ARCCOS)) return u.low >= -1 && u.high <= 1;
+    if (n->kind == N_CALL && n->op == FN_ROOT && n->b->kind == N_NUM && n->b->value > 0) return u.low >= 0;
+    if (n->kind == N_CALL && n->op == FN_LOG) {
+        Range base = node_range(n->b, 0, range_none(), &undefined);
+        if (undefined || !range_known(base) || !(base.low > 0)) return 0;
+    }
+    return u.low > 0;
 }
 
 /* 257. Una parte intera di una costante e' decisa soltanto quando
@@ -337875,8 +338022,11 @@ static int ae_find_real_root(AeContext *q,const AeReal *x,int n,AeReal *out,int 
  * complessa \sqrt{(|x| + Re x)/2} + \mathrm{i} Im x / (2 \sqrt{(|x| + Re x)/2}). */
 static int ae_find_root(AeContext *q,AeValue x,int n,AeValue *out) {
     *out=ae_value(frac_int(0));
-    if (ae_zero(&x.im)&&((n&1)||ae_sign(q,&x.re)>=0))
+    if (ae_zero(&x.im)&&((n&1)||ae_sign(q,&x.re)>=0)) {
+        /* \sqrt[3]{-8} è -2 sui reali e 1 + \sqrt{3} \mathrm{i} come valore principale: accanto ai numeri complessi si rifiuta (9r). */
+        if (complex_reading.on&&n>1&&(n&1)&&ae_sign(q,&x.re)<0) return 0;
         return ae_find_real_root(q,&x.re,n,&out->re,0);
+    }
     if (!q->complex_scope||n!=2) return 0;
     if (ae_zero(&x.im)) {
         AeReal positive=ae_scale(&x.re,frac_int(-1));
@@ -429936,8 +430086,13 @@ static Verdict prove(const char *formula, int variable, int has_base, long long 
     Verdict v = {.outcome = NOT_PROVED};
     int nested = qa_depth > 0, memory = work_allocation_failed;
     StackMark outer = stack_enter();
+    const ComplexReading reading = complex_reading;
     work_allocation_failed = 0;
-    if (!stack_exhausted && (nested || !written_form_refused(formula, &v))) v = prove_bound(formula, variable, has_base, base);
+    if (!stack_exhausted && (nested || !written_form_refused(formula, &v))) {
+        (void)complex_open(formula);   /* un pezzo di un enunciato eredita la sua lettura (9r) */
+        v = prove_bound(formula, variable, has_base, base);
+    }
+    complex_reading = reading;
     memory_publish(&v);
     if (nested) work_allocation_failed = memory;
     stack_leave(outer);
@@ -429982,7 +430137,9 @@ static Verdict prove_numbers_leaf(const char *formula, const char *header, size_
        !strncmp(verdict.certificate,header,header_length))) return verdict;
     Item item={.formula=formula,.variable='n'};
     StackMark outer=stack_enter();
+    const ComplexReading reading=complex_open(formula);
     verdict=prove_with_context_raw(&item);
+    complex_reading=reading;
     stack_leave(outer);
     return verdict;
 }
@@ -430192,10 +430349,12 @@ static Verdict qa_prove_item_body(const char *item, const char *end) {
     Verdict refused;
     const char *problem = read_item(item, end, &statement);
     /* Prima di ogni strada, anche di un metodo chiesto da solo (212a), e sulla formula com'è
-     * scritta: in quella di una ricorrenza (21b) mancano le ipotesi sui parametri. */
+     * scritta: in quella di una ricorrenza (21b) mancano le ipotesi sui parametri. La lettura
+     * dei numeri complessi (59l) la chiude prove_item(). */
     char *written = problem ? NULL : nfd_text_copy(statement.written, (size_t)(statement.written_end - statement.written));
     if (!problem && !written) problem = OUT_OF_MEMORY;
     int malformed = !problem && written_form_refused(written, &refused);
+    if (!problem && !malformed) (void)complex_open(written);
     free(written);
     if (malformed) return hint_verdict(refused, statement.written, statement.written_end);
     int renamed = problem ? 0 : bound_names(statement.formula, statement.variable, &names);
@@ -430296,7 +430455,9 @@ static Verdict prove_item(const char *item, const char *end) {
     qa_budget_enter();
     work_allocation_failed = 0;
     stack_enter();
+    const ComplexReading outer = complex_reading;
     Verdict verdict = qa_prove_item_body(item, end);
+    complex_reading = outer;
     memory_publish(&verdict);
     qa_budget_verdict(&verdict);
     qa_budget_leave();

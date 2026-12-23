@@ -36920,6 +36920,111 @@ antiderivatives with respect to $i$, $e$ and $\pi$, and the same letters where t
 \item $\displaystyle b_{0} = i \land \forall n \in \mathbb{N}_{0}\ (b_{n+1} = 2 b_{n}) \implies \forall n \in \mathbb{N}_{0}\ (b_{n} = 2^{n} i + 1)$
 \end{enumerate}
 
+% FILE: complex_reading
+\subsection*{Real roots and logarithms in a statement with complex numbers (78)}
+In a statement with $\mathbb{C}$ or $\mathrm{i}$ a root, a logarithm, an inverse sine or cosine and a power whose exponent is not
+an integer are principal values: $\sqrt{-4} = 2 \mathrm{i}$, while among the real numbers it has no value, and a comparison that
+contains it does not hold. A method for real numbers that reads such a term proves false statements, even when the complex letter
+never occurs, or stands in another part of a conjunction. It reads the term only where its argument is a written number that has a
+real value, which is then the principal one.
+
+A false statement of the block must not be proved, and a true one must not be refuted. The answer may be missing.
+\begin{enumerate}
+% The complex letter does not occur in the comparisons, or drops out of them. Every root, logarithm and power is a principal
+% value: \sqrt{-4} = 2i, \sqrt{-1} = i, \ln(-1) = \pi i, \sqrt[4]{-4} = 1 + i, \sin(\arcsin 2) = 2. All of them are false.
+\item $\displaystyle \forall z \in \mathbb{C}\ (\lnot (\sqrt{-4}^{2} = -4))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\sqrt{-4}^{2} = -4 \implies 1 = 2)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\lnot (\sqrt{-1} \cdot \sqrt{-1} = -1))$
+\item $\displaystyle \exists z \in \mathbb{C}\ (\lnot (\sqrt{-4}^{2} = -4))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\lnot (e^{\ln(-1)} = -1))$
+\item $\displaystyle \exists z \in \mathbb{C}\ (z \ne z \lor \lnot (\sqrt{-1}^{2} = -1))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z \implies \lnot (\sqrt{-1}^{2} = -1))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (1 = 1 \land \lnot (\sqrt{-1}^{2} = -1))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (1 = 2 \lor \lnot (\sqrt{-1}^{2} = -1))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\sqrt{-1}^{2} = -1 \iff 1 = 2)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\lnot (e^{2 \ln(-1)} = 1))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\lnot (\sin(\arcsin(2)) = 2))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\lnot (((-4)^{\frac{1}{2}})^{2} = -4))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\lnot (\sum_{k=1}^{2} \sqrt{-1}^{2} = -2))$
+\item $\displaystyle \exists z \in \mathbb{C}\ (\sqrt{-1}^{2} = -1 \implies 1 = 2)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\lnot (|\sqrt{-4}| = 2))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\lnot (\sqrt[4]{-4}^{4} = -4))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\lnot (\arccos(2) = \arccos(2)))$
+\item $\displaystyle \forall z \in \mathbb{ C }\ (\lnot (\sqrt{-4}^{2} = -4))$
+% The complex numbers stand in another part of the conjunction. False for x = -1, except: x = 0 in the eighth, x = \frac{1}{2} in
+% the thirteenth, x = 2 in the fourteenth.
+\item $\displaystyle (\forall x \in \mathbb{R}\ (\lnot (\sqrt{-1}^{2} = -1))) \land \forall z \in \mathbb{C}\ (z = z)$
+\item $\displaystyle (\forall z \in \mathbb{C}\ (z = z)) \land \forall x \in \mathbb{R}\ (x = -1 \implies \lnot (\sqrt{x}^{2} = -1))$
+\item $\displaystyle (\forall z \in \mathbb{C}\ (z = z)) \land \forall x \in \mathbb{R}\ (\sqrt{x} = \sqrt{x} \iff x \ge 0)$
+\item $\displaystyle (\forall z \in \mathbb{C}\ (z = z)) \land \forall x \in \mathbb{R}\ (\ln x = \ln x \iff x > 0)$
+\item $\displaystyle (\forall z \in \mathbb{C}\ (z = z)) \land \forall x \in \mathbb{R}\ (x^{\frac{1}{2}} = x^{\frac{1}{2}} \iff x \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x \iff x \ge 0) \land \forall z \in \mathbb{C}\ (z = z)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x \iff x \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sqrt{x^{2} - 1} = \sqrt{x - 1} \sqrt{x + 1} \implies x \ge 1) \land \forall z \in \mathbb{C}\ (z = z)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\ln x = \ln x \implies x > 0) \land \forall z \in \mathbb{C}\ (z = z)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x \iff x \ge 0) \land \exists z \in \mathbb{C}\ (z = z)$
+\item $\displaystyle 1 + 1 = 2 \land \forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x \iff x \ge 0) \land \forall z \in \mathbb{C}\ (z = z)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \lnot \exists x \in \mathbb{R}\ (\sqrt{x} = \sqrt{x} \land x < 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \forall x \in \mathbb{R}\ (\operatorname{arcosh} x = \operatorname{arcosh} x \implies x \ge 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \forall x \in \mathbb{R}\ (\operatorname{artanh} x = \operatorname{artanh} x \implies |x| < 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \forall x \in \mathbb{R}\ (\log x = \log x \implies x > 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \forall x \in \mathbb{R}\ (x < 0 \implies \lnot (\sqrt{x} = \sqrt{x}))$
+% True with principal values: \sqrt{x} and \ln x have a value for x < 0 too.
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sqrt{x} = \sqrt{x}) \land \forall z \in \mathbb{C}\ (z = z)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x) \land \forall z \in \mathbb{C}\ (z = z)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \exists x \in \mathbb{R}\ (\ln x = \ln x \land x < 0)$
+% The equations with \mathrm{i} are divided into their components, and the text that is left has no complex notation. False for
+% x = -1.
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x \iff x \ge 0) \land \mathrm{i}^{2} = -1$
+\item $\displaystyle \mathrm{i}^{2} = -1 \land \forall x \in \mathbb{R}\ (\ln x = \ln x \implies x > 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((\ln x = \ln x \implies x > 0) \land \mathrm{i}^{2} = -1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\mathrm{i}^{2} = -1 \land \sqrt{x} = \sqrt{x} \implies x \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sqrt{x} = \sqrt{x} \implies x \ge 0) \land (1 + \mathrm{i})^{2} = 2 \mathrm{i}$
+% An odd root of a negative number is refused beside complex numbers: \sqrt[3]{-8} is -2 in the books on real numbers, and its
+% principal value is 1 + \sqrt{3} \mathrm{i}. Only the third is true.
+\item $\displaystyle \sqrt[3]{-8} + \mathrm{i} = -2 + \mathrm{i}$
+\item $\displaystyle \sqrt[3]{-8} \cdot \mathrm{i} = -2 \mathrm{i}$
+\item $\displaystyle \sqrt[3]{-8} = 1 + \sqrt{3} \mathrm{i}$
+\item $\displaystyle \sqrt[3]{-8} = -2 \land \mathrm{i}^{2} = -1$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\sqrt[3]{-8} = -2)$
+% True. The argument is a letter: the principal value is the real one, but the methods for real numbers do not look at the
+% hypothesis or at the domain that says so. These two had an answer before.
+\item $\displaystyle (\forall z \in \mathbb{C}\ (z = z)) \land \forall x \in \mathbb{R}\ (x \ge 0 \implies \sqrt{x}^{2} = x)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \forall x \in \mathbb{R}^{+}\ (\sqrt{x}^{2} = x)$
+% The neighbours that keep their verdict: a written number that has a real root or logarithm, an integer exponent, a positive base,
+% a function with a value for every real number.
+\item $\displaystyle \sqrt[3]{8} + \mathrm{i} = 2 + \mathrm{i}$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\lnot (\sqrt{4} = -2))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\sqrt{4} = 2)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\sqrt{2} > 1 \land \ln 2 < 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|z| = 0 \iff z = 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\lnot (\ln 1 = 1))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (8^{\frac{1}{3}} = 2)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\lnot (\arcsin(1) = 0))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\lnot (\frac{1}{0} = 5))$
+\item $\displaystyle (\forall z \in \mathbb{C}\ (z = z)) \land \sqrt{4} = 2$
+\item $\displaystyle (\forall z \in \mathbb{C}\ (z = z)) \land \forall x \in \mathbb{R}\ (x^{2} \ge 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \forall n \in \mathbb{N}\ ((-1)^{2 n} = 1)$
+\item $\displaystyle \mathrm{i}^{2} = -1 \land \sum_{k=1}^{3} (-1)^{k} = -1$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \forall x \in \mathbb{R}\ (2^{x} > 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \forall x \in \mathbb{R}\ (|x| \ge 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \operatorname{arsinh} 0 = 0$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \forall x \in \mathbb{R}\ (\operatorname{arsinh} x = \operatorname{arsinh} x)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \sqrt{2} \cdot \sqrt{3} = \sqrt{6}$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = z) \land \log 100 = 2$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\mathrm{i}^{4 n} = 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z \ne \sqrt{-4})$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\sqrt{-4}^{2} \ne -4)$
+% Not complex numbers: an i bound by a sum or a quantifier, and a bar over a decimal period, over a segment or over the names of a
+% second system of coordinates.
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x \iff x \ge 0) \land \sum_{i=1}^{3} i = 6$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x \iff x \ge 0) \land \forall i \in \mathbb{N}\ (i \ge 1)$
+\item $\displaystyle \sqrt[3]{-8} = -2 \land \sum_{i=1}^{3} i = 6$
+\item $\displaystyle \forall A, B, C \in \mathbb{E}^{2}\ ((A \ne C \land |AB| = \sqrt{2} \land |AC| = 3 \sqrt{2} \land B \in \overline{AC}) \implies |BC| = 2 \sqrt{2})$
+\item $\displaystyle \forall x, t, v \in \mathbb{R}\ (x^{i} = (x, t) \land \bar{x}^{i} = (\frac{x - v t}{\sqrt{1 - v^{2}}}, \frac{t - v x}{\sqrt{1 - v^{2}}}) \land -1 < v < 1 \land ds^{2} = dx^{2} - dt^{2} \implies \bar{g}_{ij} = g_{ij})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sqrt{x + 0.\overline{3}} = \sqrt{x + 0.\overline{3}} \iff x \ge -\frac{1}{3})$
+\end{enumerate}
+
 % FILE: normal_form_diagnostics
 \section*{Typed canonical inputs and useful method refusals}
 \begin{enumerate}

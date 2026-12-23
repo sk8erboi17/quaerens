@@ -23554,7 +23554,24 @@ The first two give `PROVED by expansions and residues; certificate checked`, the
   ```
 
   A bar following a decimal literal belongs to its repeating digits. Use
-  explicit multiplication before a conjugate following a decimal.
+  explicit multiplication before a conjugate following a decimal. A bar over two
+  points of a figure is a segment, `D \in \overline{AB}`, and in a statement on
+  tensors `\bar{x}^{i}` names a second system of coordinates: neither makes a
+  statement complex.
+
+  The methods for real numbers read a statement with `\mathbb{C}` or `\mathrm{i}`
+  too, for example when the complex letter occurs in no comparison, or stands in
+  another part of a conjunction. In such a statement they read a root, a
+  logarithm, an inverse sine or cosine, or a power whose exponent is not an
+  integer only where its argument is a written number that has a real value, as
+  `\sqrt{4}`, `\ln 2` or `8^{\frac{1}{3}}`: that value is also the principal one.
+  With any other argument they give no answer, because "no real value" does not
+  make a comparison false there:
+
+  ```latex
+  \forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x \iff x \ge 0)                                             % proved
+  \forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x \iff x \ge 0) \land \forall z \in \mathbb{C}\ (z = z)     % false, at x = -1: no answer
+  ```
 - **Principal values.** In a statement with complex notation `\sqrt[n]{u}`, a power with a fractional exponent and `\ln u` are principal values, with `-\pi < \operatorname{Im}(\ln u) \le \pi`. An odd root of a negative real number is refused, since books use it for the real root too.
 - **When the value exists.** Every zero of a denominator must be known in closed form, inside and outside the contour, and none may lie on the contour: then the verdict is `NOT PROVED: a singularity lies on the contour: the integral is not defined`. An integral along an open path needs an integrand without denominators that contain the variable. A residue, an order or a limit of a function that contains the conjugate of the variable is `UNSUPPORTED`. The limit at an essential singularity does not exist and gives `NOT PROVED`.
 - **Real integrals.** They are computed with residues when the methods for real functions have left the formula open. The integrand must have one of these shapes:
