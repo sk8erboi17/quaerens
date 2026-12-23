@@ -28015,7 +28015,8 @@ static int parse_function_sequence(const char *text, FsStatement *out) {
  * ma i suoi estremi possono contenere una lettera, un parametro dichiarato
  * fuori dal fatto (\forall k \in \mathbb{R}\ (0 < k < 1 \implies ...)): è
  * così che i libri dicono "converge uniformemente in [-k, k] per ogni
- * 0 < k < 1".
+ * 0 < k < 1". Non l'indice n né l'indice N: convergere su I si dice di un I
+ * solo, e con [0, N] l'enunciato è un altro (66d, 66e).
  *
  * Il lettore non decide nulla: trova i pezzi e ne conserva il testo, che il
  * motore (capitolo 66) legge con il parser delle espressioni quando gli
@@ -28034,7 +28035,8 @@ typedef enum { FSERIES_TOTAL, FSERIES_UNIFORM } FseriesKind;
  * I, affermata o negata. I testi sono copie (con i loro '\0'); start ed end
  * puntano nel testo letto, che deve vivere quanto il fatto.
  * Invariante: index, variable (e outer per FSERIES_UNIFORM) sono lettere
- * diverse; con whole_line gli estremi sono vuoti. */
+ * diverse, e gli estremi non ne contengono nessuna; con whole_line sono
+ * vuoti. */
 typedef struct {
     FseriesKind kind;
     int negated;                 /* TOTAL: 1 se scritto \notin; UNIFORM: 1 se scritto \lnot (...) */
@@ -28143,6 +28145,22 @@ static const char *fseries_sup(const char *p, FseriesFact *fact) {
     return close + 1;
 }
 
+/* Ritorna 1 se l'intervallo di fact è lo stesso per ogni valore di letter,
+ * l'indice della serie o quello del limite: è un'ipotesi dei teoremi di 66d e
+ * 66e. Altrimenti ritorna 0, con un syntax_error che nomina la lettera. */
+static int fseries_fixed(const FseriesFact *fact, int letter) {
+    static char reason[160];
+    for (int e = 0; e < 2; e++) {
+        const char *end = e ? fact->high : fact->low;
+        if (!end[0] || !node_uses_letter_parser(parse_expression(end), letter)) continue;
+        snprintf(reason, sizeof reason, "the ends of the interval of the supremum contain %c, an index of the series or of the limit: "
+                 "the interval must be the same for every %c", letter, letter);
+        syntax(reason);
+        return 0;
+    }
+    return 1;
+}
+
 /* Legge in *fact il fatto di convergenza totale che comincia in p:
  * \sum_{n=n_0}^{\infty} \sup_{x \in I} \left|T\right| (\in | \notin)
  * \mathbb{R}. Ritorna 1 se c'è; 0 se p non ha questa forma (con
@@ -28173,7 +28191,7 @@ static int fseries_total_at(const char *p, FseriesFact *fact) {
     fact->kind = FSERIES_TOTAL;
     fact->end = q + 10;
     if (fact->index == fact->variable) { syntax("the index of the series and the letter of the supremum must be different"); return 0; }
-    return 1;
+    return fseries_fixed(fact, fact->index);
 }
 
 /* Legge in *fact il fatto di convergenza uniforme che comincia in p, anche
@@ -28242,7 +28260,7 @@ static int fseries_uniform_at(const char *p, FseriesFact *fact) {
         syntax("the index of the series, the index of the limit and the letter of the supremum must be different");
         return 0;
     }
-    return 1;
+    return fseries_fixed(fact, fact->outer) && fseries_fixed(fact, fact->index);
 }
 
 /* Il primo fatto di convergenza totale o uniforme in text, in *fact.
@@ -216642,7 +216660,10 @@ static Verdict prove_function_sequence(const char *formula) {
  *        due estremi (anche se non è raggiunto). La serie dei \sup è la
  *        serie dei |c(n) t^{p n + q}| in t = m, e converge se e solo se
  *        m < R, oppure m = R e la serie converge assolutamente in t = R (in
- *        t = R e t = -R i valori assoluti sono gli stessi).
+ *        t = R e t = -R i valori assoluti sono gli stessi). Ipotesi: I è lo
+ *        stesso per ogni n. Se cambia con n anche m cambia, e il criterio non
+ *        vale: \sum x^{n}/n! ha raggio infinito, ma con I = [0, n] il \sup
+ *        del termine n è n^{n}/n!, che cresce.
  *   66e. La convergenza uniforme su I, per la stessa serie: con [u, v]
  *        l'immagine della chiusura di I attraverso t = g(x), è uniforme se
  *        e solo se I è vuoto, oppure
@@ -216659,7 +216680,11 @@ static Verdict prove_function_sequence(const char *formula) {
  *        la serie non converge affatto. Su un intervallo illimitato una
  *        serie di potenze che non è un polinomio non converge mai
  *        uniformemente: f_{N} = c(N) t^{p N + q} non è limitata, mentre la
- *        convergenza uniforme vuole \sup |f_{N}| -> 0.
+ *        convergenza uniforme vuole \sup |f_{N}| -> 0. Ipotesi: I è lo
+ *        stesso per ogni N, e non contiene n. Con I = [0, N] ogni I è
+ *        limitato, ma per \sum x^{n}/n! il resto da N in poi, in x = N, è
+ *        maggiore del suo primo termine, N^{N}/N!. Il lettore (65) rifiuta un
+ *        estremo che contiene uno dei due indici; vale anche per 66g.
  *   66h. La somma di una serie di potenze con c(n + 1)/c(n) razionale in
  *        n: non si cerca, si controlla, con l'equazione differenziale che
  *        la ricorrenza del coefficiente dà alla serie (vedi 66h più sotto).
@@ -217800,7 +217825,8 @@ static const char *fseries_rewrite(const char *formula, int geometric, char *out
         FseriesFact fact;
         const char *series = series_start(p), *end = NULL, *why;
         int found = fseries_find(p, &fact);
-        if (!found && syntax_error) return syntax_error;
+        /* Un fatto scritto male si rifiuta, anche dopo altri già riscritti. */
+        if (!found && syntax_error) { fseries_work.undecided = 0; return syntax_error; }
         const char *at = found && (!series || fact.start <= series) ? fact.start : series;
         size_t plain = at ? (size_t)(at - p) : strlen(p);
         if (used + plain >= size) return "statement too long" RESOURCE_LIMIT(RESOURCE_LENGTH);

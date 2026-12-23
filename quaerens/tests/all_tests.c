@@ -414,6 +414,7 @@
  *       13.11 test_greek_series
  *       13.11c test_function_germ_signs
  *       13.12 test_function_series
+ *       13.12a3 test_moving_suprema
  *       13.13s test_constant_limits
  *       13.14 test_interval_parameter_limits
  *   14. Algebra lineare
@@ -32166,6 +32167,34 @@ static int test_function_series(void) {
     /* 7. */
     passed = check_result(unjustified_steps == 0, "every step passed its independent check") && passed;
     return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 13.12a3 test_moving_suprema
+ * -----------------------------------------------------------------------------
+ *
+ * Convergere totalmente o uniformemente si dice di un intervallo solo (66d,
+ * 66e): se un estremo contiene l'indice della serie o quello del limite
+ * l'enunciato si rifiuta, e il motivo nomina la lettera. outcomes ha quella
+ * lettera, oppure + per dimostrato e - per falso. */
+static int test_moving_suprema(void) {
+    static const char outcomes[] = "NNNNNNnNkkknnnnk+++++--";
+    char *data = read_domain_file("moving_suprema");
+    const char *at = data, *item, *end;
+    size_t i = 0;
+    engine_init();
+    for (; data && next_item(&at, &item, &end) && outcomes[i]; i++) {
+        Verdict v = prove_item(item, end);
+        char wanted[32];
+        snprintf(wanted, sizeof wanted, "supremum contain %c,", outcomes[i]);
+        int ok = isalpha((unsigned char)outcomes[i]) ? v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, wanted)
+                                                     : v.outcome == (outcomes[i] == '+' ? PROVED : REFUTED);
+        if (!ok) { verdict_print(stdout, &v); putchar('\n'); }
+        check_statement(ok, (int)i + 1, "an interval that moves with an index is refused, a fixed one is decided");
+    }
+    check(data && !outcomes[i] && !next_item(&at, &item, &end) && !unjustified_steps, "every statement of the block was read");
+    free(data);
+    return failures ? 1 : 0;
 }
 
 /* -----------------------------------------------------------------------------
@@ -301715,6 +301744,7 @@ static const Test tests[] = {
     {"limits/test_sequence_bounds", WITH_ENGINE, IN_ENGINE(test_sequence_bounds)},
     {"limits/test_greek_series", WITH_ENGINE, IN_ENGINE(test_greek_series)},
     {"limits/test_function_series", WITH_ENGINE, IN_ENGINE(test_function_series)},
+    {"limits/test_moving_suprema", WITH_ENGINE, IN_ENGINE(test_moving_suprema)},
     {"limits/test_constant_limits", WITH_ENGINE, IN_ENGINE(test_constant_limits)},
     {"limits/test_interval_parameter_limits", WITH_ENGINE, IN_ENGINE(test_interval_parameter_limits)},
     {"linear_algebra/test_linear_algebra", WITH_ENGINE, IN_ENGINE(test_linear_algebra)},

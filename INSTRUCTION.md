@@ -11377,7 +11377,9 @@ I         := [a, b] | (a, b] | [a, b) | (a, b) | [a, +\infty) | (-\infty, b] | \
 
 - `T` is an expression in `n` and `x`. The ends of `I` are expressions
   without `x`; they may contain a letter declared outside the fact, as `k`
-  above. A fact stands inside any formula: under `\forall`, in `\iff`, in
+  above, but not the index `n` or the index `N` of the limit: `I` is one
+  interval, the same at every step, and `\sup_{x \in [0, N]}` is refused. A
+  fact stands inside any formula: under `\forall`, in `\iff`, in
   `\{x \in \mathbb{R} \mid ...\}`.
 - A fact on a series with a letter (`\in \mathbb{R}`, `\notin
   \mathbb{R}`) has one letter besides the index. Where a term has no

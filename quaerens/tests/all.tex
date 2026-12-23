@@ -34847,6 +34847,42 @@ Every statement below is false: one of \texttt{function\_series.tex} with one th
 \item $\displaystyle \forall x \in \mathbb{R}\ \sum_{n=0}^{\infty} \frac{x^{n}}{n!} = e^{2x}$
 \end{enumerate}
 
+% FILE: moving_suprema
+\subsection{Suprema on an interval that moves with the index (23)}
+Total and uniform convergence are properties of one interval $I$. Items 1 to 16 write an interval whose ends contain the index of the limit or of the series, on its own or inside a larger expression, at one end or at both, under a negation or in a conjunction. The rules of chapter 66 do not hold for them, and the engine must refuse them and name the letter. Items 17 to 23 are the same shapes on a fixed interval, or on one with a letter declared outside: 17 to 21 are true, 22 and 23 are false.
+
+\paragraph{Purpose.} Anti-regression for paragraphs 66d and 66e of \texttt{main.c}. The engine used to compare the ends only with the letter of the supremum: it proved that $\sum \frac{x^{n}}{n!}$ converges uniformly on $[0, N]$, where the remainder at $x = N$ exceeds $\frac{N^{N}}{N!}$, and called the true negations false. These verdicts have no certificate, so no other check would stop them.
+
+\paragraph{How truth was checked.} By hand, with the first term of the remainder, or the term of index $n$, at the end of the interval. In item 7 the letter $n$ of the end is outside the sum and has no declaration.
+
+\paragraph{Expected result.} The line \texttt{PASS} of \texttt{test\_moving\_suprema}.
+
+\begin{enumerate}
+\item $\displaystyle \lim_{N \to +\infty} \sup_{x \in [0, N]} \left|\sum_{n=N}^{\infty} \frac{x^{n}}{n!}\right| = 0$
+\item $\displaystyle \lnot \left(\lim_{N \to +\infty} \sup_{x \in [0, N]} \left|\sum_{n=N}^{\infty} \frac{x^{n}}{n!}\right| = 0\right)$
+\item $\displaystyle \lim_{N \to +\infty} \sup_{x \in [-N, N]} \left|\sum_{n=N}^{\infty} \frac{(2x)^{n}}{n!}\right| = 0$
+\item $\displaystyle \lim_{N \to +\infty} \sup_{x \in [0, N]} \left|\sum_{n=N}^{\infty} \frac{x^{n}}{n^{n}}\right| = 0$
+\item $\displaystyle \lim_{N \to +\infty} \sup_{x \in [0, \frac{N^{2} + 1}{N}]} \left|\sum_{n=N}^{\infty} \frac{x^{n}}{n!}\right| = 0$
+\item $\displaystyle \lim_{N \to +\infty} \sup_{x \in [-N, 0]} \left|\sum_{n=N}^{\infty} \frac{x^{n}}{n!}\right| = 0$
+\item $\displaystyle \lim_{N \to +\infty} \sup_{x \in [0, n]} \left|\sum_{n=N}^{\infty} \frac{x^{n}}{n!}\right| = 0$
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(k > 0 \implies \lim_{N \to +\infty} \sup_{x \in [k - N, k + N]} \left|\sum_{n=N}^{\infty} \frac{x^{n}}{n!}\right| = 0\right)$
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(k > 0 \implies \lim_{k \to +\infty} \sup_{x \in [-k, k]} \left|\sum_{n=k}^{\infty} \frac{x^{n}}{n!}\right| = 0\right)$
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(k > 0 \implies \sum_{k=1}^{\infty} \sup_{x \in [0, k]} \left|\frac{x^{k}}{k!}\right| \in \mathbb{R}\right)$
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(k > 0 \implies \sum_{k=1}^{\infty} \sup_{x \in [0, k]} \left|\frac{x^{k}}{k!}\right| \notin \mathbb{R}\right)$
+\item $\displaystyle \forall n \in \mathbb{R}\ \left(n > 0 \implies \sum_{n=1}^{\infty} \sup_{x \in [-2n, 2n + 1]} \left|\frac{x^{n}}{n!}\right| \in \mathbb{R}\right)$
+\item $\displaystyle \sum_{n=1}^{\infty} \sup_{x \in [0, n]} \left|\frac{x^{n}}{n!}\right| \in \mathbb{R}$
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(k > 0 \implies \sum_{n=1}^{\infty} \sup_{x \in [-n k, n k]} \left|\frac{x^{n}}{n!}\right| \in \mathbb{R}\right)$
+\item $\displaystyle \sum_{n=1}^{\infty} \sup_{x \in [0, \frac{1}{n}]} \left|n x\right| \in \mathbb{R}$
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(0 < k < 1 \implies \sum_{n=1}^{\infty} \sup_{x \in [0, k]} \left|x^{n}\right| \in \mathbb{R} \land \sum_{k=1}^{\infty} \sup_{x \in [0, k]} \left|\frac{x^{k}}{k!}\right| \in \mathbb{R}\right)$
+\item $\displaystyle \lim_{N \to +\infty} \sup_{x \in [0, 5]} \left|\sum_{n=N}^{\infty} \frac{x^{n}}{n!}\right| = 0$
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(k > 0 \implies \lim_{N \to +\infty} \sup_{x \in [-k, k]} \left|\sum_{n=N}^{\infty} \frac{(2x)^{n}}{n!}\right| = 0\right)$
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(k > 0 \implies \lim_{N \to +\infty} \sup_{x \in [k - 1, k + 1]} \left|\sum_{n=N}^{\infty} \frac{x^{n}}{n!}\right| = 0\right)$
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(k > 0 \implies \sum_{n=1}^{\infty} \sup_{x \in [0, k]} \left|\frac{x^{n}}{n!}\right| \in \mathbb{R}\right)$
+\item $\displaystyle \forall N \in \mathbb{R}\ \left(N > 0 \implies \sum_{n=1}^{\infty} \sup_{x \in [0, N]} \left|\frac{x^{n}}{n!}\right| \in \mathbb{R}\right)$
+\item $\displaystyle \forall k \in \mathbb{R}\ \left(k > 0 \implies \sum_{n=1}^{\infty} \sup_{x \in [0, k]} \left|x^{n}\right| \in \mathbb{R}\right)$
+\item $\displaystyle \lnot \left(\lim_{N \to +\infty} \sup_{x \in [0, 5]} \left|\sum_{n=N}^{\infty} \frac{x^{n}}{n!}\right| = 0\right)$
+\end{enumerate}
+
 % FILE: arbitrary_function_models
 \subsection{Exact piecewise affine countermodels on declared intervals (19)}
 \begin{enumerate}
