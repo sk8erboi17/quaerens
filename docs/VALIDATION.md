@@ -1,5 +1,55 @@
 # Validation evidence
 
+## 23 December 2026: one reading of the notation
+
+The optimized C11 suite passed **1,942 of 1,942 groups** in 40 minutes and 2 seconds with six workers, on a machine that was running other work. The engine, standalone checker and test runner compiled with `-std=c11 -O2 -Wall -Wextra -Werror`. The tested source revision is `eb4c460`; it has 49 groups more than the previous one, `9300ae1`.
+
+| Area | Groups |
+| --- | ---: |
+| Math | 957 |
+| CS and hardware | 170 |
+| Physics | 76 |
+| Checker | 656 |
+| Shared engine, core, explanations, output and plots | 83 |
+| **Total** | **1,942** |
+
+Of the 656 groups under `checker/`, 653 run with `-DCHECKER_ALONE`.
+
+### What changed
+
+- **One reading.** Before any method reads a statement, a shared check decides what a repeated name, a quantifier, an operator, an exponent and two adjacent numbers mean, and refuses what `INSTRUCTION.md` gives more than one meaning. Many methods had readers of their own that disagreed with the manual, and some false statements were `PROVED` for this reason alone.
+- **Terms without a value.** A comparison holds only when both sides have a value. Metric spaces, statements on arbitrary sequences and functions, complex numbers, limits and expectations now ask for it.
+- **The same statement in another form.** The certificate `statement` version 2 proves an item through an equivalent form, and the checker compares the two readings.
+- **Memory.** An answer found while memory was refused is `NOT PROVED`, except when the attempt that lacked memory was optional and is thrown away whole.
+- **Physics.** Models of physical systems built from their components, with certified answers.
+
+### Checks outside the suite
+
+The following ran on revision `540a3a3`, which differs from the tested one in two repairs, unless it says otherwise. The expected answers were written by hand or computed by a separate program.
+
+- **Public and held-out problems.** On 325 statements written without reading the engine, the previous revision and `eb4c460` give the same verdicts and the same certificates, with at most 0.06% more work.
+- **Notation.** 25,849 statements derived from 47 families by changing how they are written: 6,720 answered as expected, 18,999 left undecided, 108 decided although braces that only group are not yet read in one way, 19 stopped by the time limit, and **three wrong**. The previous revision gives the same three. The standalone checker accepted the certificates of all 6,831 decided statements.
+- **Statements that some revision decided wrongly.** A list of 52 statements is repeated on every candidate. The previous revision gives 27 wrong verdicts and decides 25 more texts to which the manual gives no single meaning. On `eb4c460` nine wrong verdicts and those 25 texts remain.
+- **Crashes.** Two statements that ended the previous revision with a signal, and with it the answers of the whole document, no longer do: `\lim_{x \to 0} \sin(x \operatorname{Mean}_{X \sim \operatorname{N}(6, 1)}(X)) = 0` is `PROVED`, and `\forall n \in \mathbb{N}\ (\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(X)=np)` is `NOT PROVED`.
+
+### Known wrong verdicts
+
+These are open. The previous revision gives them too: every example below was run on both. Do not rely on a `PROVED` or `FALSE` of these forms.
+
+| Form | Example |
+| --- | --- |
+| An expectation next to a term without a value | `\forall X \in L^2\ (\mathbb{E}[X] = \mathbb{E}[X] + \sqrt{-1})` is `PROVED` |
+| A condition on the parameters of a law outside its domain | `\forall p \in \mathbb{R}\ (p < 0 \implies \operatorname{Mean}_{X \sim \operatorname{Poisson}(p)}(X) = 7)` is `PROVED` |
+| An undeclared `i` in a real integral or a partial derivative | `\int_{0}^{i} x \, dx = -\frac{1}{2}` is `FALSE` with a real counterexample |
+| A power whose exponent has a letter that cancels, where the base is not positive | `\forall x \in \mathbb{R}\ (\sqrt{x^2} = |x| + 0^{1 + x - x})` is `PROVED` |
+| An infinite limit used inside a sum | `\lim_{x \to 0} \frac{1}{x^{2}} + 1 = +\infty` is `PROVED` |
+| A supremum over an interval whose end moves with the index | `\lim_{N \to +\infty} \sup_{x \in [0, N]} \left|\sum_{n=N}^{\infty} \frac{x^{n}}{n!}\right| = 0` is `PROVED` |
+| A complex letter that drops out, next to a real root or logarithm of a negative number | `\forall z \in \mathbb{C}\ (\lnot (\sqrt{-4}^{2} = -4))` is `PROVED` |
+| The same in two parts of one statement, which are proved one at a time | `\forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x \iff x \ge 0) \land \forall z \in \mathbb{C}\ (z = z)` is `PROVED` |
+| A probability conditioned on an event of probability 0 | `\forall A \in \mathcal{F}\ (\Pr(A \mid \emptyset) = 2)` is `PROVED` |
+| A root or a power of a random variable in a hypothesis | `\forall X \in L^{1}\ (\sqrt[3]{X} \ge -2 \implies \mathbb{E}[\sqrt{X}] \ge 0)` is `PROVED` |
+| Deep nesting, even in a short statement | 410 nested parentheses over `\mathbb{C}`, a sum of 1,300 terms, 440 nested `\sin`: the program ends with a signal |
+
 ## 14 December 2026 release
 
 The optimized C11 suite passed **1,180 of 1,180 groups** in 13 minutes and 28 seconds with nine workers. The engine, standalone checker and test runner compiled with `-std=c11 -O2 -Wall -Wextra -Werror`. The [q4 integration](../qwen4/README.md#use) passed seven additional test groups in both a clean and a local build.
