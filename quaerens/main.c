@@ -325067,7 +325067,6 @@ typedef struct {
     SeqName index; SeqRow base; int local;
     long long work;
     int extended;            /* abilita le nuove stime e la quota comune */
-    int extended_rule_used;  /* la prova contiene una nuova stima locale */
     const char *reason;
 } FunctionGerms;
 static FunctionGerms fg_trace_last;
@@ -325179,8 +325178,6 @@ static int fg_expr(FunctionGerms *g,SeqRow *a,int depth);
 static int fg_factor(FunctionGerms *g,SeqRow *a,int depth) {
     CardReader *r=g->p.r; *a=seq_empty();
     if (depth>40 || g->p.bad || !fg_spend(g)) return 0;
-    if (card_take_char(r,'+')) return fg_factor(g,a,depth+1);
-    if (card_take_char(r,'-')) { if (!fg_factor(g,a,depth+1)) return 0; seq_scale(&g->p,a,(Frac){-1,1}); return !g->p.bad; }
     if (card_take_kind(r,T_OPEN)) return fg_expr(g,a,depth+1) && card_take_kind(r,T_CLOSE);
     if (card_word2(r,"frac","dfrac") || card_take_word(r,"tfrac")) {
         SeqRow b;
@@ -325241,10 +325238,19 @@ static int fg_product(FunctionGerms *g,SeqRow *a,int depth) {
         } else { if (!fg_multiply(g,a,&b,&product)) return 0; *a=product; }
     }
 }
+/* espressione := ['+' | '-'] prodotto { ('+' | '-') prodotto }
+ *
+ * Come nel lettore comune (parse_sum, 9), il segno iniziale vale per tutto
+ * il termine: -2^{2} è -4, e una base negativa sta tra parentesi. Chi lo
+ * prendeva insieme alla base provava -L^{2} = L^{2}. Un segno dopo un altro
+ * segno, dopo \cdot o dopo / non si legge. */
 static int fg_expr(FunctionGerms *g,SeqRow *a,int depth) {
+    int minus=card_take_char(g->p.r,'-');
+    if (!minus) card_take_char(g->p.r,'+');
     if (depth>40 || !fg_product(g,a,depth+1)) return 0;
+    if (minus) seq_scale(&g->p,a,(Frac){-1,1});
     for (;;) {
-        int minus=card_take_char(g->p.r,'-');
+        minus=card_take_char(g->p.r,'-');
         if (!minus && !card_take_char(g->p.r,'+')) return !g->p.bad;
         SeqRow b; if (!fg_product(g,&b,depth+1)) return 0;
         seq_add_scaled(&g->p,a,&b,(Frac){minus?-1:1,1});
@@ -325862,9 +325868,7 @@ static int fg_residual_order(FunctionGerms *g,const FgFact *goal) {
     if (g->p.bad||!fg_scalar(g,&limit)) return -1;
     step.a=fg_order(g,&limit,'p',goal->side);
     if (step.a<0) return -1;
-    int fact=fg_add_fact(g,*goal,step);
-    if (fact>=0) g->extended_rule_used=1;
-    return fact;
+    return fg_add_fact(g,*goal,step);
 }
 static int fg_known_product(FunctionGerms *g,const SeqRow *a,int column,SeqRow *out) {
     *out=seq_empty();
@@ -326546,10 +326550,6 @@ static int nfr_expr(NfrReader *p,int depth);
 static int nfr_factor(NfrReader *p,int depth) {
     if(p->bad||depth>40||p->work--<=0) { p->bad=1; return -1; }
     CardReader *r=p->r;
-    if(card_take_char(r,'+'))return nfr_factor(p,depth+1);
-    if(card_take_char(r,'-')) {
-        int a=nfr_factor(p,depth+1); return a<0?-1:nfr_node(p,'n',a,-1,-1,0,(Frac){0,1});
-    }
     if(card_take_kind(r,T_OPEN)) {
         int a=nfr_expr(p,depth+1); return a>=0&&card_take_kind(r,T_CLOSE)?a:-1;
     }
@@ -326590,18 +326590,23 @@ static int nfr_product(NfrReader *p,int depth) {
     int a=nfr_power(p,depth+1); if(a<0)return -1;
     for(;;) {
         int divide=card_take_char(p->r,'/');
-        int product=divide||card_word2(p->r,"cdot","times")||card_take_char(p->r,'*');
+        int product=divide||card_word2(p->r,"cdot","times");
         if(!product&&!seq_starts_factor(card_token(p->r)))return a;
         int b=nfr_power(p,depth+1); Frac q;
         if(b<0||(divide&&(!nfr_constant(p->source,b,&q,0)||seq_zero(q))))return -1;
         a=nfr_node(p,divide?'/':'*',a,b,-1,0,(Frac){0,1}); if(a<0)return -1;
     }
 }
+/* Il segno iniziale vale per tutto il termine, come in fg_expr. */
 static int nfr_expr(NfrReader *p,int depth) {
     if(depth>40)return -1;
-    int a=nfr_product(p,depth+1); if(a<0)return -1;
+    int minus=card_take_char(p->r,'-');
+    if(!minus)card_take_char(p->r,'+');
+    int a=nfr_product(p,depth+1);
+    if(a>=0&&minus)a=nfr_node(p,'n',a,-1,-1,0,(Frac){0,1});
+    if(a<0)return -1;
     for(;;) {
-        int minus=card_take_char(p->r,'-');
+        minus=card_take_char(p->r,'-');
         if(!minus&&!card_take_char(p->r,'+'))return a;
         int b=nfr_product(p,depth+1); if(b<0)return -1;
         a=nfr_node(p,minus?'-':'+',a,b,-1,0,(Frac){0,1}); if(a<0)return -1;
@@ -327102,17 +327107,17 @@ static int nfr_prove(const char *text,int original,Verdict *answer) {
     int proved;
     if(s->witnesses) proved=fg_search(g);
     else {
-        /* Si lascia al percorso precedente la presentazione delle prove
-         * lineari gia disponibili. Il tentativo nuovo cerca maggiorazioni
-         * locali o prodotti, conservando il loro legame con il LaTeX. */
+        /* Prima le prove lineari, poi maggiorazioni locali e prodotti: tutte
+         * escono col LaTeX dell'enunciato, che il checker rilegge. Le sole
+         * righe non dicono da quale testo vengono, e un errore di lettura
+         * passerebbe inosservato. */
         g->extended=1;
         proved=0;
         int supported=!s->extras&&g->domain.low_inf&&g->domain.high_inf;
         if(supported&&fg_domains(g)) {
             fg_center_facts(g); fg_prepare(g);
-            int linear=fg_search_goals(g);
-            if(linear) proved=g->extended_rule_used;
-            else if(!g->p.bad) {
+            proved=fg_search_goals(g);
+            if(!proved&&!g->p.bad) {
                 fg_prepare_products(g);
                 proved=fg_search_goals(g);
             }

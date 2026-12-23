@@ -463,6 +463,14 @@ The reader accepts:
 
 Note: `\log` without a base is base 10.
 
+The operations bind in this order: parentheses, then `!` and powers, then the
+argument of a function without parentheses, then products and quotients from
+the left, then the sign in front of a term, then sums and differences. So a
+sign in front applies to the whole term: `-2^{2}` is `-4`, `-3!` is `-6` and
+`-7 \bmod 2` is `-1`, while the square of `-2` is written `(-2)^{2}`. A slash
+divides by the next factor only: `1/2a` is half of `a` and `6/2(3)` is `9`,
+while the inverse of `2a` is `\frac{1}{2a}`.
+
 **Where a power has a value.** On the real numbers the exponent of `a^{b}`
 decides, in the same way in every domain.
 
@@ -10300,11 +10308,13 @@ and `\lim_{x \to c^{-}} f(x) = L`:
 ```
 
 All five are `PROVED` with a checked `function-germs` certificate (checker
-chapter 37). Omitting `0 < |x - c|` includes the center `c`; the reader
-preserves this distinction. The limit notation requires `c` to be an
-accumulation point on the relevant side, whereas an explicit `\varepsilon`-`\delta`
-formula over an empty punctured neighborhood (such as `[0, 0]` or `\emptyset`)
-holds vacuously and does not imply uniqueness of the limit. The engine keeps
+chapter 37). The second and the third also carry the LaTeX of the statement,
+as "Products and eventual bounds" explains below. Omitting `0 < |x - c|`
+includes the center `c`; the reader preserves this distinction. The limit
+notation requires `c` to be an accumulation point on the relevant side, whereas
+an explicit `\varepsilon`-`\delta` formula over an empty punctured neighborhood
+(such as `[0, 0]` or `\emptyset`) holds vacuously and does not imply uniqueness
+of the limit. The engine keeps
 the point value `f(c)`, the nearby value `f(c + h)` and the difference
 quotient `\frac{f(c + h) - f(c)}{h}` (`h \neq 0`) distinct: a limit never
 determines `f(c)`, and cancelling `0/h` or `f(c) - f(c)` never makes an
@@ -10351,9 +10361,14 @@ the difference as its tolerance. A bound that includes the center also
 requires the point comparison there. Only division by nonzero rational
 constants is covered by this polynomial fragment.
 
-New proofs in this fragment use `certificate normal-form` with family
-`function-germs-latex-v1`. The byte-counted `source-bytes` field holds the
-original LaTeX. The checker independently reads its universal prefix,
+A proof uses `certificate normal-form` with family `function-germs-latex-v1`
+when the functions are declared on `\mathbb{R}` and every hypothesis and
+conclusion is a comparison, a limit written with `\lim` or a local condition
+`\exists r \in \mathbb{R}^{+}\ \forall x \in \mathbb{R}\ (0 < |x - c| \land
+|x - c| < r \implies \ldots)`, with or without `0 < |x - c|`. The other proofs
+(conditions written with `\varepsilon` and `\delta`, difference quotients,
+interval domains) carry the facts and not the text. The byte-counted
+`source-bytes` field holds the original LaTeX. The checker independently reads its universal prefix,
 hypotheses and goals and binds each clause to the verified germ proof.
 `checker --expect SOURCE true CERTIFICATE` requests that exact embedded
 source and result. If the certificate came from a display item, its source
@@ -18769,9 +18784,7 @@ a name defined in the statement is rejected, even when it is true.
 
 **Division.** A statement in which a divisor or the determinant of an inverted
 matrix vanishes has no value there. Write the guard: `ab \ne 1 \implies A^{-1} =
-B` is proved, and the same comparison without the guard is not. A slash divides
-by the next factor only: `1/2a` is half of `a`, while `\frac{1}{2a}` is the
-inverse of `2a`.
+B` is proved, and the same comparison without the guard is not.
 
 **Limits.**
 

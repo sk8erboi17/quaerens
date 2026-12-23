@@ -32519,6 +32519,62 @@ The engine test forbids a positive verdict and checks any refutation independent
 \end{enumerate}
 
 
+% FILE: function_germ_signs
+\subsection{The sign in front of a power, for limits of arbitrary functions}
+A sign in front applies to the whole term: $-2^{2}$ is $-4$ and $-L^{2}$ is the opposite of $L^{2}$, while the square
+of $-L$ is written $(-L)^{2}$. The sign stands before a number and a letter, in a fraction, in the body, the point
+and the value of a limit, and in a local bound. The engine test requires a proof whose certificate carries the
+statement. The last premise is an epsilon-delta definition, which that form does not read.
+\begin{enumerate}
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies -2^{2} = -4)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies -L^{2} = -(L \cdot L))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies L^{2} = (-L)^{2} \land +L^{2} = L^{2})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies 2 \cdot (-3)^{2} = 18 \land -2^{2} \cdot 3 = -12 \land -(-2)^{2} = -4)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies \frac{4}{-2^{2}} = -1 \land \frac{-L^{2}}{2} + \frac{L^{2}}{2} = 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \land L^{2} \ge 0 \implies -L^{2} \le 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies \lim_{x \to 0} -f(x)^{2} = -L^{2})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to -2^{2}} f(x) = L) \implies \lim_{x \to -4} f(x) = L)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall c \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = -c^{2}) \implies \lim_{x \to 0} -f(x) = c^{2})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall c, L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \land L > -c^{2} \implies \exists r \in \mathbb{R}^{+}\ \forall x \in \mathbb{R}\ (0 < |x| \land |x| < r \implies f(x) > -c^{2}))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\forall \varepsilon \in \mathbb{R}^{+}\ \exists \delta \in \mathbb{R}^{+}\ \forall x \in \mathbb{R}\ (0 < |x| \land |x| < \delta \implies |f(x) - L| < \varepsilon)) \implies -L^{2} = -(L \cdot L))$
+\end{enumerate}
+
+% FILE: false_function_germ_signs
+\subsection{The same signs, read with the base of the power}
+Each statement is true only if the sign is squared together with its number or letter. The engine test requires
+a refutation with an accepted certificate.
+\begin{enumerate}
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies -2^{2} = 4)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies -L^{2} = L^{2})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies (-L)^{2} = -L^{2})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies -2^{2} \cdot 3 = 12)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies -(-2)^{2} = 4)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies \frac{4}{-2^{2}} = 1)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies \lim_{x \to 0} -f(x)^{2} = L^{2})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to -2^{2}} f(x) = L) \implies \lim_{x \to 4} f(x) = L)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall c \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = -c^{2}) \implies \lim_{x \to 0} f(x) = c^{2})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall c, L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \land L > -c^{2} \implies \exists r \in \mathbb{R}^{+}\ \forall x \in \mathbb{R}\ (0 < |x| \land |x| < r \implies f(x) > c^{2}))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\forall \varepsilon \in \mathbb{R}^{+}\ \exists \delta \in \mathbb{R}^{+}\ \forall x \in \mathbb{R}\ (0 < |x| \land |x| < \delta \implies |f(x) - L| < \varepsilon)) \implies -L^{2} = L^{2})$
+\end{enumerate}
+
+% FILE: function_germ_sign_sequences
+\subsection{A square without its premise, and a sign after an operator}
+The first statement is true, but the rules of the limits do not know that a square is not negative. In the others a
+sign follows an operator without parentheses, a writing that a method may refuse. The first five are true and the
+last four are false: the engine test requires that no true statement is refuted and no false one is proved.
+\begin{enumerate}
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies -L^{2} \le 0)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies 2 \cdot -3^{2} = -18)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies 8/-2^{2} = -2)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies --2^{2} = 4)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies 1 - -2^{2} = 5)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies 2 \cdot -3^{2} = 18)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies 8/-2^{2} = 2)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies --2^{2} = -4)$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ \forall L \in \mathbb{R}\ ((\lim_{x \to 0} f(x) = L) \implies 1 - -2^{2} = -3)$
+\end{enumerate}
+
+
 % FILE: parameter_power_log_limits
 \subsection{Pointwise parameter limits of powers and logarithms}
 The statements cover both parameter regimes at the zero of an affine exponent,

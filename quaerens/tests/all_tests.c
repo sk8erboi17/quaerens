@@ -400,6 +400,7 @@
  *       13.10a test_sequence_index_maps and test_sequence_cover
  *       13.10b test_sequence_bounds
  *       13.11 test_greek_series
+ *       13.11c test_function_germ_signs
  *       13.12 test_function_series
  *       13.13s test_constant_limits
  *       13.14 test_interval_parameter_limits
@@ -30318,6 +30319,45 @@ static int test_parameter_power_log_limits(void) {
         passed=check_result(count==totals[group],"all parameter limit inputs were visited") && passed;
     }
     return check_result(!unjustified_steps,"no parameter limit step was rejected") && passed?0:1;
+}
+
+/* 13.11c. Il segno davanti a un termine vale per tutto il termine
+ * (INSTRUCTION.md 4.4): -2^{2} è -4, e il quadrato di -2 si scrive (-2)^{2}.
+ * I due lettori dei germi prendevano il segno insieme alla base e provavano
+ * -L^{2} = L^{2} con un certificato accettato, che conteneva solo le righe
+ * dell'altra lettura. Perciò si chiede anche che la prova porti l'enunciato,
+ * che checker.c rilegge per conto suo (25.390a). L'ultima premessa è una
+ * definizione epsilon-delta, che quella forma non legge. Nel terzo blocco i
+ * primi cinque enunciati sono veri e gli altri falsi: un metodo può non
+ * deciderli, ma non può dare il verdetto opposto. */
+static int test_function_germ_signs(void) {
+    static const struct { const char *name; int cases; } blocks[]={
+        {"function_germ_signs",11},{"false_function_germ_signs",11},{"function_germ_sign_sequences",9}
+    };
+    engine_init();
+    for (int group=0;group<3;group++) {
+        char *data=read_domain_file(blocks[group].name);
+        const char *at=data,*item,*end;
+        int count=0;
+        while (data&&next_item(&at,&item,&end)) {
+            Item written;
+            int good=!read_item(item,end,&written);
+            CkExpected request={written.formula,"true"};
+            Verdict v=prove_item(item,end);
+            const char *cursor=v.certificate,*why=NULL;
+            count++;
+            if (group<2) good=good&&v.outcome==(group?REFUTED:PROVED)&&cursor&&checker_answer(cursor)==CK_ACCEPTED;
+            else good=good&&v.outcome!=(count<=5?REFUTED:PROVED);
+            if (!group&&count<blocks[group].cases)
+                good=good&&ck_check_request(&cursor,&why,checker_steps(),&request)==CK_ACCEPTED;
+            if (!good) { printf("  sign case %d of %s: ",count,blocks[group].name); verdict_print(stdout,&v); putchar('\n'); }
+            check_statement(good,count,"the sign in front of a power applies to the whole term");
+        }
+        free(data);
+        check(count==blocks[group].cases,"every sign case was read");
+    }
+    check(!unjustified_steps,"no certificate of a sign case was rejected");
+    return failures?1:0;
 }
 
 /* 13.12. I certificati del metodo dei casi usano i dati della sezione. */
@@ -280423,7 +280463,38 @@ static int test_function_germ_latex_certificate(void) {
     side[4]='L';
     CkExpected wrong_source={different,"true"};
     at=text;
-    return ck_check_request(&at,&why,10000000,&wrong_source)!=CK_REJECTED;
+    if (ck_check_request(&at,&why,10000000,&wrong_source)!=CK_REJECTED) return 1;
+    /* La tesi di queste righe è 0 = 0: da sole provano ogni enunciato che si
+     * riduce a quello. Con la sorgente, il segno davanti a una potenza vale
+     * per la potenza intera: L^{2} = -L^{2} non è L^{2} = (-L)^{2}. */
+    static const char *zero=
+        "certificate function-germs\ndomain interval-v1\nfunctions 1\natoms 4\n"
+        "atom r 0 0\natom h 0 0\natom p 0 0\natom f 0 2\n"
+        "columns 5\nmonomial 1 0 0 0\nmonomial 0 1 0 0\nmonomial 0 0 1 0\nmonomial 0 0 0 1\nmonomial 2 0 0 0\n"
+        "bounds 1 1 0 0\nlower 0 1 0 1 0 1 0 1 0 1 0 1\nupper 0 1 0 1 0 1 0 1 0 1 0 1\n"
+        "sites 1\nsite 0 1 0 1 0 1 0 1 0 1 0 1\npoints -1 -1 0 -1\n"
+        "hypotheses 1\nfact v 0 0 1 -1 1 0 1 0 1 1 1 0 1\ncontext 0 0 0 0 0 v 8 1\n"
+        "goals 1\nfact e 0 0 1 0 1 0 1 0 1 0 1 0 1\ncontext 0 0 0 1 1 e 0 0\n"
+        "margins 0\nwitness-radius 1 2 1 2\nderivations 2\n"
+        "derive Z 2 0 0 1 1\nfact v 0 0 1 0 1 1 1 0 1 0 1 0 1\n"
+        "derive L 0 0 1 1 1\nfact e 0 0 1 0 1 0 1 0 1 0 1 0 1\nweights 0 1 0 1\n"
+        "conclusions 2\ncenters -1\nend\n";
+    static const struct { const char *square; CkAnswer answer; } signs[]={
+        {"(-L)^{2}",CK_ACCEPTED},{"+L^{2}",CK_ACCEPTED},{"-L^{2}",CK_REJECTED},{"-(-L)^{2}",CK_REJECTED}
+    };
+    for (size_t i=0;i<sizeof signs/sizeof *signs;i++) {
+        snprintf(different,sizeof different,"\\forall f\\colon\\mathbb{R}\\to\\mathbb{R}\\ \\forall L\\in\\mathbb{R}\\ "
+            "((\\lim_{x\\to 0}f(x)=L)\\implies L^{2}=%s)",signs[i].square);
+        bytes=snprintf(text,sizeof text,"certificate normal-form\nfamily function-germs-latex-v1\nsource-bytes %zu\n%s\n"
+            "claim holds\nadapters 2\ncopy-hypothesis 0 0\ncopy-goal 0 0\ninner-bytes %zu\n%send\n",
+            strlen(different),different,strlen(zero),zero);
+        if (bytes<0||(size_t)bytes>=sizeof text) return 1;
+        at=text;
+        if (ck_check(&at,&why,10000000)!=signs[i].answer) {
+            fprintf(stderr,"the source L^{2} = %s has a wrong answer: %s\n",signs[i].square,why?why:""); return 1;
+        }
+    }
+    return 0;
 }
 /* 25.390b. La sorgente determina il lato, i poli e il bordo
  * parametrico. Un falso testimone non può refutare una guardia. */
@@ -298995,6 +299066,7 @@ static const Test tests[] = {
     {"limits/test_arbitrary_function_germs", WITH_ENGINE, IN_ENGINE(test_arbitrary_function_germs)},
     {"limits/test_finite_function_germ_algebra", WITH_ENGINE, IN_ENGINE(test_finite_function_germ_algebra)},
     {"limits/test_parameter_power_log_limits", WITH_ENGINE, IN_ENGINE(test_parameter_power_log_limits)},
+    {"limits/test_function_germ_signs", WITH_ENGINE, IN_ENGINE(test_function_germ_signs)},
     {"limits/test_arbitrary_function_cases", WITH_ENGINE, IN_ENGINE(test_arbitrary_function_cases)},
     {"limits/test_function_interval_domains", WITH_ENGINE, IN_ENGINE(test_function_interval_domains)},
     {"limits/test_arbitrary_function_models", WITH_ENGINE, IN_ENGINE(test_arbitrary_function_models)},
