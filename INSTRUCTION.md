@@ -22023,10 +22023,13 @@ section := \mathbf{ports}\ p, n \colon \operatorname{Pin}
          | \mathbf{connect}\ r_1.n, r_2.p, ...
          | \mathbf{parameters}\ R_2 \colon \mathrm{\Omega}, ...   (system only: letters)
          | \mathbf{model}\ c.\mathit{charge} = \mathit{equilibrium}, ...   (system only)
+         | \mathbf{model}\ k.\mathit{position} = pieces   (choices in pieces of time)
          | \mathbf{initially}\ c.v = 0, ...       (system only)
 phenomenon := \mathbf{phenomenon}\ \mathit{name}\ [\mathbf{optional}]
               \mathbf{fragment}\ \mathit{name}\ [\mathbf{approximates}\ \mathit{name}]\ [\mathbf{needs}\ \mathit{name}] \colon sections; ...
-question := \mathbf{find}\ c.v(t), c.v(6\,\mathrm{s}), c.v(\infty), r.i
+question := \mathbf{find}\ c.v(t), c.v(6\,\mathrm{s}), c.v(\infty), r.i [\mathbf{for}\ horizon] [\mathbf{within}\ \varepsilon]
+horizon  := t \ge t_a | t_a \le t \le t_b
+pieces   := \begin{cases} v_0 & 0 \le t < a \\ v_1 & a \le t < b \\ ... \\ v_n & t \ge c \end{cases}
 ```
 
 - Names are Latin or Greek letters or `\mathit{word}`, with an optional
@@ -22043,13 +22046,15 @@ question := \mathbf{find}\ c.v(t), c.v(6\,\mathrm{s}), c.v(\infty), r.i
 - Expressions use numbers with units, names, `+`, `-`, products,
   `\frac`, integer powers, `\sqrt`, `e^{...}`, `\sin`, `\cos`, `\pi`,
   `\dot{x}`, `\ddot{x}` and `t`. Every sum is checked for dimensions.
-  The sine and cosine of a known angle (a multiple of `\pi/6` or of
-  `\pi/4`) plus a multiple of `t` are expanded with the addition formulas:
-  `\cos(\frac{\pi}{6} + \omega t)` has a closed form, `\cos(\frac{\pi}{12})`
-  has not. A function of a constant or of `t` alone whose value these
-  forms do not write (`\sin 1`, `\cos(t^{2})`, `\sqrt{t}`) is refused with
-  that reason; a function of a quantity of the model makes its law
-  nonlinear.
+  The sine and cosine of a known angle (a multiple of `\pi/6` or of `\pi/4`)
+  plus a multiple of `t` are expanded with the addition formulas. With
+  `a \ne 0`, the exponential of `a t + b` and the sine and cosine of
+  `a t + b` for any other constant `b` keep `b` as an offset or a phase:
+  `\cos(\frac{\pi}{6} + \omega t)`, `\cos(\pi t + 1)` and `e^{2 - t}` have
+  closed forms, `\cos(\frac{\pi}{12})` has not. A function of a constant or
+  of `t` alone whose value these forms do not write (`\sin 1`, `e^{2}`,
+  `\cos(t^{2})`, `\sqrt{t}`) is refused with that reason; a function of a
+  quantity of the model makes its law nonlinear.
 - An input or an output is a signal: it carries a value and no power. It
   is declared in the body of a class, never in a fragment or in the system.
   `\mathbf{connect}` joins signals of the same dimension, never a signal and
@@ -22057,9 +22062,27 @@ question := \mathbf{find}\ c.v(t), c.v(6\,\mathrm{s}), c.v(\infty), r.i
   output of a component or an input of the class itself; every other member
   receives it, and every input of a component must be connected. A set
   gives one equality for each member that receives (Fritzson 5.7.3).
+- A name declared in several fragments of one phenomenon is one port or one
+  variable for all of them, so the declarations must agree: a port declared
+  with two classes, a variable with two units, or a name that is a port in
+  one fragment and a variable in another is refused when the item is read.
 - A parameter declared `V(t)` may be a function of time:
   `s(V = 12\,\mathrm{V} \sin(\omega t))`. A parameter of the system is a
   letter; `\mathbf{requires}` states what is assumed about it.
+- A parameter declared `V(t)`, and only such a parameter, may take a value
+  in pieces of time, in an instance or as the default of a class: `s(V =
+  \begin{cases} 0 & 0 \le t < 1\,\mathrm{s} \\ 12\,\mathrm{V} &
+  1\,\mathrm{s} \le t < 3\,\mathrm{s} \\ 0 & t \ge 3\,\mathrm{s}
+  \end{cases})`. A choice of `\mathbf{model}` may be in pieces too. The
+  first piece is `0 \le t < a`, the middle ones `a \le t < b`, the last
+  `t \ge b`; there are at least two, and each starts where the previous one
+  ends. An instant is a time given by the data: a number with a unit, a
+  letter of the system or an expression of them. It must be positive and the
+  instants must be ordered, as the hypotheses show (`\mathbf{requires}\
+  t_1 > 0, t_2 > t_1`); `2\,\mathrm{s}` and `2000\,\mathrm{ms}` are the same
+  instant. An item has at most 64 different instants. A piece whose
+  condition names a quantity of the model (`c.v < 5\,\mathrm{V}`) asks for
+  an instant that depends on the solution, and is refused.
 - In a question, `c.v(t)` is the quantity as a function of time,
   `c.v(6\,\mathrm{s})` its value at an instant, `c.v(\infty)` its limit, and
   a bare `c.v` means `c.v(t)`. A quantity read at the instant `0` asks for
@@ -22068,7 +22091,8 @@ question := \mathbf{find}\ c.v(t), c.v(6\,\mathrm{s}), c.v(\infty), r.i
 - A flow is positive when it goes into the component. A force is the
   force applied to the component. A source that delivers 2 A has
   `i = -2\,\mathrm{A}`.
-- `\mathbf{within}` and `\mathbf{prove}` are read but not answered yet.
+- `\mathbf{prove}` is read but not answered yet. `\mathbf{within}` and
+  `\mathbf{for}` are described in *Tolerances and horizons* below.
 
 ### Catalogue
 
@@ -22081,29 +22105,30 @@ its own classes in the same notation, and may extend these.
 | `TwoPin` | | `p, n` Pin | |
 | `Resistor` | `R` | Pin | `heating` (optional): `joule`, with a HeatPort `h` |
 | `Wire` | `R` | Pin | `resistance`: `ohmic`; `ideal` approximates it |
-| `Capacitor` | `C` | Pin | `charge`: `storage`; `equilibrium` approximates it |
-| `Inductor` | `L` | Pin | `flux`: `storage`; `equilibrium` approximates it |
+| `Capacitor` | `C` | Pin | `charge`: `storage`; `equilibrium` and `unchanged` approximate it |
+| `Inductor` | `L` | Pin | `flux`: `storage`; `equilibrium` and `unchanged` approximate it |
 | `Battery` | `E, r` | Pin | `resistance`: `internal`; `ideal` approximates it |
 | `VoltageSource`, `CurrentSource` | `V(t)`, `I(t)` | Pin | |
+| `Switch` | | Pin | `position`: `closed`, `open`; neither approximates the other, so `\mathbf{model}` chooses one, fixed or in pieces |
 | `Fixed` | `s_0(t) = 0` | `p` Flange | |
-| `Mass` | `m, g` | `p` Flange | `weight`: `gravity`; `weightless` approximates it. `inertia`: `newton`; `static` approximates it |
+| `Mass` | `m, g` | `p` Flange | `weight`: `gravity`; `weightless` approximates it. `inertia`: `newton`; `static` and `unchanged` approximate it |
 | `Link` | | `a, b` Flange | |
 | `Spring` | `k, l_0 = 0` | Flange | |
-| `Rod` | `l, k` | Flange | `elasticity`: `elastic`; `rigid` approximates it |
+| `Rod` | `l, k` | Flange | `elasticity`: `elastic`; `rigid` and `slack` approximate it |
 | `Cord` | `l` | `a, b` Flange | valid where it pulls, `f \ge 0` |
 | `Damper` | `c` | Flange | `heating` (optional): `friction`, with a HeatPort `h` |
 | `Force` | `F(t)` | `p` Flange | |
 | `FixedShaft` | `\theta_0(t) = 0` | `p` Shaft | |
-| `Inertia` | `I` | `p` Shaft | `inertia`: `newton`; `static` approximates it |
+| `Inertia` | `I` | `p` Shaft | `inertia`: `newton`; `static` and `unchanged` approximate it |
 | `Coupling`, `TorsionSpring`, `RotationalDamper` | `\kappa, \theta_0 = 0`; `c` | `a, b` Shaft | |
 | `Gear` | `r` | `a, b` Shaft | |
 | `Torque` | `M(t)` | `p` Shaft | |
 | `Wheel` | `R` | `a` Shaft, `b` Flange | |
-| `ThermalBody` | `C` | `p` HeatPort | `energy`: `storage`; `equilibrium` approximates it |
+| `ThermalBody` | `C` | `p` HeatPort | `energy`: `storage`; `equilibrium` and `unchanged` approximate it |
 | `ThermalConductor` | `G` | `a, b` HeatPort | |
 | `FixedTemperature`, `HeatSource` | `T_0(t)`, `P(t)` | `p` HeatPort | |
 | `Reservoir` | `p_0(t) = 0` | `a` FluidPort | |
-| `Tank` | `A, \rho, g` | `a` FluidPort | `level`: `storage`; `steady` approximates it |
+| `Tank` | `A, \rho, g` | `a` FluidPort | `level`: `storage`; `steady` and `unchanged` approximate it |
 | `Pipe` | `R` | `a, b` FluidPort | |
 | `FlowSource` | `R_V(t)` | `a` FluidPort | |
 | `Machine` | `k` | Pin and `b` Shaft | |
@@ -22122,8 +22147,23 @@ its own classes in the same notation, and may extend these.
 The port classes are `Pin(v, i)`, `Flange(s, f)`, `Shaft(\theta, \tau)`,
 `HeatPort(T, Q)` and `FluidPort(p, q)`, the second variable being the flow.
 Each law cites its page in Halliday, Resnick and Walker, *Fundamentals of
-Physics* (11th edition), or in Fritzson, *Principles of Object-Oriented
-Modeling and Simulation with Modelica 3.3* (2nd edition).
+Physics* (11th edition), in Fritzson, *Principles of Object-Oriented
+Modeling and Simulation with Modelica 3.3* (2nd edition), or in
+Nayak, *Automated Modeling of Physical Systems* (1995).
+
+`unchanged` holds a store at its initial value: the derivative of the stored
+quantity is zero (Nayak, Def. 6.2, p. 122, "exogenizing", and Appendix A,
+entry 18, p. 205). The store then exchanges power with the rest of the
+system without changing its energy, like an ideal source: that is what the
+approximation means, and a tolerance measures what it costs. `slack` is a
+rod that transmits no force, `f = 0`. Without a tolerance the search for a
+simpler model tries one fragment for each degree of simplicity, and these
+come after `equilibrium`, `static`, `steady` and `rigid`, so as
+simplifications they are tried only with `\mathbf{within}`. The reference
+model is chosen another way: for each aspect, the most precise fragment that
+can be used. A `Rod` declared without `k` cannot use `elastic`, and `rigid`
+and `slack` both approximate it without approximating each other, so the
+item chooses one with `\mathbf{model}`.
 
 ### The model and the answer
 
@@ -22209,6 +22249,137 @@ verdict is `NOT PROVED`, with the reason.
 A solved item notes `validity shown for t \ge 0: f \ge 0 (c)`. A simpler
 model whose conditions are not shown is a rejected simplification.
 
+### Tolerances and horizons
+
+`\mathbf{within}\ \varepsilon` asks for a value that differs from the value
+of the reference model by at most ε. With `\mathbf{for}` the question asks
+it only on a horizon, so that a simpler model can be enough for a short time
+or a long one:
+
+```latex
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \operatorname{ThermalBody}\ b(C = 100\,\mathrm{J/K});\ \operatorname{VoltageSource}\ s(V = 10\,\mathrm{V});\ \operatorname{Resistor}\ r(R = 10\,\mathrm{\Omega});\ \operatorname{Ground}\ g;\ \operatorname{ThermalConductor}\ u(G = 0.5\,\mathrm{W/K});\ \operatorname{FixedTemperature}\ o(T_0 = 293\,\mathrm{K});\ \mathbf{connect}\ s.p, r.p;\ \mathbf{connect}\ r.n, s.n, g.p;\ \mathbf{connect}\ r.h, b.p, u.a;\ \mathbf{connect}\ u.b, o.p;\ \mathbf{initially}\ b.T = 293\,\mathrm{K};\ \mathbf{find}\ b.T(t)\ \mathbf{for}\ 0 \le t \le 2\,\mathrm{s}\ \mathbf{within}\ 0.25\,\mathrm{K}$
+\end{enumerate}
+```
+
+The temperature of the body is `313 - 20 e^{-t/200}` K. In two seconds it
+has no time to change, and the answer is `b.T(t) = 293\,\mathrm{K}\
+\mathbf{for}\ 0 \le t \le 2\,\mathrm{s}\ \mathbf{within}\ 0.25\,\mathrm{K}`,
+with the notes `a simpler model is within the tolerance: b.\mathit{energy} =
+\mathit{unchanged}, r.\mathit{heating} = \mathbf{none}; the difference of
+b.T(t) from the reference is at most \frac{1}{5}\,\mathrm{K}, proved; the
+reference gives b.T(t) = 313\,\mathrm{K} - 20\,\mathrm{K}\,
+e^{-\frac{1}{200}\,\mathrm{s^{-1}}\, t}`. With
+`\mathbf{for}\ t \ge 1000\,\mathrm{s}` the body has arrived, and the answer
+is `313\,\mathrm{K}`, from `b.\mathit{energy} = \mathit{equilibrium}`.
+Without `\mathbf{for}` no simpler model is within a quarter of a degree at
+every time, and the answer is the exact value.
+
+- A quantity read at `t` is compared at every `t` of the horizon,
+  `t \ge t_a` or `t_a \le t \le t_b`; without `\mathbf{for}`, at every
+  `t \ge 0`. A quantity read at an instant, `b.T(2\,\mathrm{s})`, is
+  compared at that instant, and one read at `\infty` at the limit. An
+  expression that also reads a limit, `c.v(t) - c.v(\infty)` or
+  `c.v(5\,\mathrm{s}) - c.v(\infty)`, is compared as its other part is. The
+  answer repeats the horizon and the tolerance as the item wrote them.
+- The horizon restricts only what is claimed about the answer. The models
+  still start at `t = 0` from the initial conditions, and the conditions
+  `\mathbf{valid}` are checked on `0 \le t \le t_b`, or on `t \ge 0` for
+  `t \ge t_a`.
+- The tolerance and the bounds of the horizon contain only numbers, units,
+  `\pi` and parameters of the system. The tolerance has the unit of every
+  quantity asked, and the bounds are times. `\mathbf{within}\ 0` asks for
+  the exact value, and `t_a = t_b` is a horizon of one instant. One
+  tolerance holds for every quantity of the question; a relative tolerance
+  is written with its scale, `\mathbf{within}\ \frac{V_0}{100}`.
+- The conditions `0 \le t_a`, `t_a \le t_b` and `0 \le \varepsilon` must
+  follow from the hypotheses `\mathbf{requires}`.
+
+The engine compares every candidate model with the reference model, never
+with the model of the previous step, so the errors of the steps do not add
+up. At each aspect it tries every simpler fragment, `\mathbf{none}` first
+where the phenomenon is optional, then from the simplest, and accepts the
+first for which it proves a bound of the difference on the horizon. The
+difference of the two closed forms is a sum of terms
+`c\,t^{n} e^{a t} \varphi(w t)`, with `\varphi` one of `1`, `\cos` and
+`\sin`. The engine divides them into groups and bounds each group on the
+horizon: the exponentials with Taylor polynomials, two terms that nearly
+cancel with the mean value theorem, and a group without `\cos` and `\sin` by
+the larger of its positive and negative parts. A bound that is a number is
+rounded up to two significant digits, and the sum of the bounds must be at
+most ε. Every comparison is exact, and floating point only chooses where to
+look. A term with a start, `e^{a t + b}` or `\cos(w t + p)` with `b` or `p`
+not zero, is outside these rules: a simpler model whose difference has one
+is rejected with that reason.
+
+For each simplification tried and rejected, the notes say why. The answer of
+that model may be at a distance of more than ε from the reference at an
+instant `t = \tau`, shown with intervals rounded outwards (`at least` when
+only a lower bound is known). It may have no proved bound within ε, and then
+the notes give the best bound found. Or the engine may give another reason.
+A rejection is a diagnosis and is not certified. A model rejected at an
+instant is not adequate; one rejected for the lack of a bound may still be.
+
+An answer given by a simpler model within ε is level 4 of the guarantee, a
+value with a verified bound. When no simpler model is within ε the answer is
+the exact value of the reference model, level 3. The document of `--proofs`
+gives the tolerance, the value of the reference model, the answer of the
+simpler model, its groups with their rule and bound, and the rejected
+simplifications.
+
+### Events
+
+The instants of the values in pieces are the **events** of the item. Between
+two consecutive events no value in pieces and no choice of model changes:
+that interval is a **phase**, and the engine solves the phases in order,
+each with its own reference model.
+
+At an event the laws of the new phase say what cannot jump. A law with a
+derivative keeps what is differentiated: `i = C \dot{v}` keeps the voltage
+of a capacitor, `v = L \dot{i}` the current of an inductor, `v = \dot{s}`
+and `a = \dot{v}` the position and the velocity of a mass, `p.Q = C \dot{T}`
+the temperature of a body. Every other quantity may jump: the current of the
+resistor in front of the capacitor does. The states of the new phase start
+from these conditions and from the values just before the event.
+
+**What the answer means.** The verdict of a solved item with events says
+"states continue across each event as the laws of the new phase require (no
+impulses)". The answer holds for the solutions that, in every phase, are
+smooth and satisfy the laws of that phase, start from the initial values,
+and cross every event as the laws of the new phase require, with no
+impulses. A capacitor charged to `\frac{63}{10}\,\mathrm{V}` joined at
+`1\,\mathrm{s}` to an empty one by a switch that closes has no such
+solution, since its charge would have to move in no time; the verdict says
+so instead of answering:
+
+> NOT PROVED: at t = 1\,\mathrm{s} the states cannot continue. a.v and b.v cannot jump (laws ...), but the model of the
+> new phase (k.\mathit{position} = \mathit{closed}) makes them equal (laws ...), and just before 1\,\mathrm{s} they are
+> \frac{63}{10}\,\mathrm{V} and 0. Joining them needs an impulse.
+
+No simpler model is searched for an item with events, the limits without the
+motion (*The model and the answer*) are not tried, and `\mathbf{within}` is
+refused.
+
+```latex
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \operatorname{Battery}\ b(E = 12\,\mathrm{V});\ \operatorname{Switch}\ k;\ \operatorname{Resistor}\ r(R = 2\,\mathrm{\Omega});\ \operatorname{Capacitor}\ c(C = 3\,\mathrm{F});\ \operatorname{Ground}\ g;\ \mathbf{connect}\ b.p, k.p;\ \mathbf{connect}\ k.n, r.p;\ \mathbf{connect}\ r.n, c.p;\ \mathbf{connect}\ c.n, b.n, g.p;\ \mathbf{model}\ k.\mathit{position} = \begin{cases} \mathit{open} & 0 \le t < 2\,\mathrm{s} \\ \mathit{closed} & t \ge 2\,\mathrm{s} \end{cases};\ \mathbf{initially}\ c.v = 0;\ \mathbf{find}\ c.v(t), r.i(t), c.v(\infty)$
+\end{enumerate}
+```
+
+The answer is
+
+`c.v(t) = \begin{cases} 0 & 0 \le t < 2\,\mathrm{s} \\ 12\,\mathrm{V} - 12\,\mathrm{V}\, e^{-\frac{1}{6}\,\mathrm{s^{-1}}\, (t - 2\,\mathrm{s})} & t \ge 2\,\mathrm{s} \end{cases}`,
+`r.i(t) = \begin{cases} 0 & 0 \le t < 2\,\mathrm{s} \\ 6\,\mathrm{A}\, e^{-\frac{1}{6}\,\mathrm{s^{-1}}\, (t - 2\,\mathrm{s})} & t \ge 2\,\mathrm{s} \end{cases}`,
+`c.v(\infty) = 12\,\mathrm{V}`:
+
+the voltage of the capacitor continues at the event, the current jumps from
+0 to 6 A. A quantity read as a function of `t` is written in pieces, one for
+each run of phases with the same value, each later piece in the time since
+its event; a quantity with one value in every phase has no pieces. A value
+at an instant is read in the phase that contains it, so at an event in the
+phase that starts there; a limit is read in the last phase. The answer in
+pieces is read back piece by piece, like every answer.
+
 ### Verdicts
 
 - `SOLVED from the laws of the components, certificate checked`: the
@@ -22224,6 +22395,17 @@ model whose conditions are not shown is a rejected simplification.
   the characteristic polynomial, two most accurate fragments of which
   neither approximates the other (choose one with `\mathbf{model}`), or a
   limit of size or work.
+  With `\mathbf{within}` also: a quantity of the model in the tolerance or
+  in a bound of the horizon, a horizon when no quantity is read at `t`, a
+  negative tolerance, a horizon that begins before `t = 0` or is empty, or
+  hypotheses that do not decide these signs. With events also: an instant
+  that is not positive, instants out of order or pieces that do not follow
+  one another, an instant whose sign or order the hypotheses do not show
+  (add `\mathbf{requires}\ t_1 > 0`), states that cannot continue across an
+  event without an impulse, a state of a new phase that neither its laws nor
+  the values before the event fix, a quantity asked in a phase where it does
+  not exist, or a validity condition, which is not checked yet across
+  events.
   When the steady value was tried too, its reason follows the reason of
   the closed form after `; the steady state: `: a combination of states
   that changes at a constant rate (an insulated body heated by a constant
@@ -22236,8 +22418,15 @@ model whose conditions are not shown is a rejected simplification.
   describe the model. They do not say that the limit does not exist: an
   undamped oscillator that starts at its rest point stays there.
 - `UNSUPPORTED`: an error of the description, such as an undeclared name or
-  class, ports of different classes connected, a port named twice in one
-  connection, incompatible dimensions or a unit written with a plain space.
+  class, ports of different classes connected, a port declared with two
+  classes, a port named twice in one connection, incompatible dimensions or
+  a unit written with a plain space; `\mathbf{for}` without
+  `\mathbf{within}`, a bound of the horizon that is not a time, a tolerance
+  that is not in the unit of a quantity asked; a value in pieces written in
+  another form, given to a parameter that does not depend on `t` or anywhere
+  but an instance, the default of a class or `\mathbf{model}`, an instant
+  that is not a time or that depends on the solution, and `\mathbf{within}`
+  on an item with events.
 
 ### Certificate and checker
 
@@ -22246,20 +22435,27 @@ item, the answer and, for the reference model and for the simpler one, the
 fragments, the states, the derivation of every other quantity as a
 combination of the equations, the initial values and the closed forms.
 Version 2 adds the polynomials proved positive with the squares that show
-it, the horizon of the validity conditions and the limits described below;
-a certificate that needs none of them stays version 1. `checker.c` reads
-the item with its own reader and its own
-copy of the catalogue, finds the reference model by itself, builds the
-equations and checks every step by exact arithmetic. An accepted
-certificate proves: for every choice of the parameters that satisfies the
-hypotheses, the reference model has a smooth solution on `[0, \infty)`, in
-every solution each asked quantity has the value of the answer, along it
-every validity condition of the model holds on the horizon, and the
-simpler model is simpler and gives the same values. It does not prove that
-the model describes an experiment, or that the hypotheses can hold
-together. Items with `\mathbf{within}`, `\mathbf{prove}`, `\tan`, `\ln`, or
-a divisor that contains a quantity of the model are outside the
-certificate, and the checker answers that it cannot check them.
+it, the horizon of the validity conditions, the bounds of a tolerance, the
+phases of an item with events and the limits described below; a certificate
+that needs none of them stays version 1. `checker.c` reads the item with its
+own reader and its own copy of the catalogue, finds the reference model by
+itself, builds the equations and checks every step by exact arithmetic; with
+a tolerance it computes the difference of the two models again, checks that
+the terms add up to it and recomputes every bound. An accepted certificate
+proves: for every choice of the parameters that satisfies the hypotheses,
+the reference model has a smooth solution on `[0, \infty)`, in every
+solution each asked quantity has the value of the answer, along it every
+validity condition of the model holds on the horizon, and the simpler model
+is simpler, has a solution and gives the values of the answer: without
+`\mathbf{within}` these are the values of the reference model, and with it
+they differ from them by at most ε on the horizon. It does not prove that
+the model describes an experiment, that the hypotheses can hold together,
+anything outside the horizon, that ε is the smallest tolerance the simpler
+model meets, or that it is the simplest model within ε. Items with
+`\mathbf{prove}`, `\tan`, `\ln`, or a divisor that contains a quantity of
+the model are outside the certificate, and the checker answers that it
+cannot check them. A certificate whose Taylor degree is above 40, or whose
+bounds need more work than the budget allows, cannot be checked either.
 
 A certificate whose model blocks give limits without closed forms has, after
 the `solution` lines of a block, `steady` lines (the limit of a state),
@@ -22280,6 +22476,33 @@ of the reference model on `[0, \infty)`, each asked quantity tends to the
 value of the answer, exponentially fast. It says nothing about the
 transient.
 
+A certificate of an item with `\mathbf{within}` has, after the two models, a
+line `bound` for each quantity with the degree of the Taylor polynomials,
+then its groups, each a line `group mvt` or `group split` with its bound,
+followed by one line `term` for each term of the difference.
+
+The certificate of an item with events has one model block per phase, each
+opened by `phase k \tau_k` (the instant as an exact value in seconds, which
+may contain the letters of the parameters and `\pi`; `0` for the first). The
+first block justifies its starts by the initial values, as in version 1;
+every later one by `jump r <law> <coefficient>` lines: the coefficients of
+the law's jump condition of order `r`, the sum over its terms `c D^{o} x`
+with `o > r` of `c` times the jump of `D^{o-1-r} x`. The checker computes
+the value just before the event of every quantity in a jump condition, from
+the solutions of the block before, and checks that the jump lines give each
+start, that every jump condition of every law of the new phase holds with
+the starts, and that the solutions take their starts at the event. A
+quantity that must not jump because its derivative sits in a product is
+checked too; a derivative inside a function of an unknown, in a phase after
+the first, makes the certificate one the checker cannot check. Starts and
+solutions may contain `e^{...}`, `\cos` and `\sin` of exact numbers, written
+in the time since the event, `e^{-\frac{1}{6} (t - 2)}`. Such a certificate
+proves: for every choice of the parameters that satisfies the hypotheses,
+the instants are positive and ordered, the item has a solution in the class
+of *Events* (smooth in each phase, crossing each event as the laws of the
+new phase require, with no impulses), and in every such solution each asked
+quantity has the value of the answer.
+
 ```sh
 ./mathresearcher --physics --certificates systems.cert systems.tex
 ./checker systems.cert
@@ -22297,12 +22520,18 @@ flows of Fritzson 5.5.1, a signal of 5.7.3) and a mark on those the answer
 depends on; the derivation of each quantity as a combination of numbered
 equations, in the order of the certificate; the blocks of states, their
 initial values from the data and their solutions; the answer; the simpler
-model and the rejected simplifications; and the guarantee. The guarantee
-is level 3 of 6 when the certificate is accepted (a symbolic proof: the
-answer holds for every value of the letters that satisfies the
-conditions), level 1 when the item is only well formed, and none when it
-is not. The document explains the steps: what it proves is what the
-certificate proves.
+model and the rejected simplifications; and the guarantee. An item with
+events shows its phases in place of one model: for each phase its interval,
+its model, its equations and the derivation, and from the second phase on
+the jump conditions at its event, the quantities that must not jump and the
+values the states start from. The guarantee is level 4 of 6 when a simpler
+model gives the answer within a tolerance (a value with a verified bound),
+level 3 of 6 when the certificate is accepted otherwise (a symbolic proof:
+the answer holds for every value of the letters that satisfies the
+conditions, and with events for every solution that crosses them as the laws
+of the new phase require), level 1 when the item is only well formed, and
+none when it is not. The document explains the steps: what it proves is what
+the certificate proves.
 
 Run `physics/test_physical_systems` and
 `checker/test_physical_system_certificates` for the engine and the
