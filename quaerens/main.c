@@ -378376,8 +378376,11 @@ static int li_linear(const LiNode *e, LiValue *out) {
         }
         return 1;
     case LI_IDENTITY:
+        /* Un LiValue senza righe è un multiplo di I di un ordine non ancora
+         * scritto: I_{0} passerebbe per la I di ogni ordine. */
         if (e->a && !li_integer(e->a, &v)) return 0;
-        if (e->a && (v < 0 || v > 2 * LI_ORDER)) return li_stop("an identity matrix is too large" RESOURCE_LIMIT(RESOURCE_SIZE));
+        if (e->a && v < 1) return li_stop("the order of an identity matrix is at least 1");
+        if (e->a && v > 2 * LI_ORDER) return li_stop("an identity matrix is too large" RESOURCE_LIMIT(RESOURCE_SIZE));
         if (!li_value_new(out, 0, 0)) return 0;
         out->at[0] = num_int(1);
         out->unit = 1;

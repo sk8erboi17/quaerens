@@ -67542,7 +67542,9 @@ static int test_lie_brackets(void) {
 }
 
 /* 35.7. Le algebre dei gruppi classici come spazi di soluzioni di equazioni lineari:
- * dimensioni e basi. */
+ * dimensioni e basi. I_{0} non è la I di ogni ordine: una condizione che la usa non ha
+ * significato, e deve dirlo il motore. Prima ne scriveva il certificato, e a rifiutarlo
+ * era il checker. */
 static int test_lie_algebra_dimensions(void) {
     static const char *const answers[] = {
         "6",
@@ -67550,7 +67552,17 @@ static int test_lie_algebra_dimensions(void) {
         "3",
         "8",
     };
-    return lie_check_block("lie_algebra_dimensions", "PSPFSPPPFPPPFPFSSPPPFPPPFPxfxt", answers);
+    static const char *const undefined[] = {
+        "\\operatorname{Simple}(\\{A \\in \\mathbb{R}^{3 \\times 3} \\mid A^{T}I_{0}+I_{0}A = 0\\})",
+        "\\{A \\in \\mathbb{R}^{3 \\times 3} \\mid A^{T}I_{0}+I_{0}A = 0\\} \\cong_{\\mathbb{R}} \\mathfrak{so}(3)",
+    };
+    int wrong = lie_check_block("lie_algebra_dimensions", "PSPFSPPPFPPPFPFSSPPPFPPPFPxfxtPFPfff", answers);
+    for (size_t i = 0; i < sizeof undefined / sizeof *undefined; i++) {
+        Verdict v = prove(undefined[i], 'n', 0, 0);
+        wrong |= !check_result(v.outcome == NOT_PROVED && v.reason && strstr(v.reason, "the order of an identity matrix"),
+                               "a condition with an identity of order zero is refused by the engine");
+    }
+    return wrong;
 }
 
 /* 35.8. Le algebre di dimensione al più tre e quelle di dimensione sei che si spezzano

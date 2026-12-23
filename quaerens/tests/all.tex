@@ -58673,9 +58673,10 @@ here the engine must solve the linear systems.
 Whole exercises: 3.9 (item 1).
 Instances, parts and false neighbours of exercises: 1.16a (item 22); 3.9 (items 2--5); 7.2 (item
 23).
-Items 6--21, 24--28 go beyond the book.
-False: 4, 9, 13, 15, 21, 25, 27. Requests, with one answer: 2, 5, 16, 17. All the others are true.
-Not decided yet, or decided without a certificate: 27, 28.
+Items 6--21, 24--34 go beyond the book. In 32--34 the condition has no meaning, because the sizes of
+the matrices do not agree: an identity of order zero is not the identity of order four.
+False: 4, 9, 13, 15, 21, 25, 27, 30, 32--34. Requests, with one answer: 2, 5, 16, 17. All the others are true.
+Not decided yet, or decided without a certificate: 27, 28, 32--34.
 \begin{enumerate}
 \item $\displaystyle \forall A \in \mathbb{R}^{4 \times 4}\ (A^{T}\operatorname{diag}(1,1,1,-1)+\operatorname{diag}(1,1,1,-1)A = 0 \iff \exists a,b,c,x,y,z \in \mathbb{R}\ (A = \begin{pmatrix} 0 & a & b & x \\ -a & 0 & c & y \\ -b & -c & 0 & z \\ x & y & z & 0 \end{pmatrix}))$
 \item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{4 \times 4} \mid A^{T}\begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & -1 \end{pmatrix}+\begin{pmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & -1 \end{pmatrix}A = 0\})$
@@ -58705,6 +58706,12 @@ Not decided yet, or decided without a certificate: 27, 28.
 \item $\displaystyle \operatorname{Subspace}(\{A \in \mathbb{R}^{3 \times 3} \mid \operatorname{tr}(A) = 0\},\mathbb{R}^{3 \times 3})$
 \item $\displaystyle \operatorname{Subspace}(\{A \in \mathbb{R}^{2 \times 2} \mid \det(A) = 1\},\mathbb{R}^{2 \times 2})$
 \item $\displaystyle \operatorname{dim}_{\mathbb{C}}(\operatorname{span}(\{XY-YX \mid X,Y \in \mathbb{C}^{2 \times 2}\})) = 3$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{4 \times 4} \mid AI_{4} = I_{4}A^{T}\}) = 10$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{4 \times 4} \mid AI_{4} = I_{4}A^{T}\}) = 6$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{4 \times 4} \mid A^{T}\operatorname{diag}(I_{1}, -I_{3})+\operatorname{diag}(I_{1}, -I_{3})A = 0\}) = 6$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{4 \times 4} \mid AI_{0} = I_{0}A^{T}\}) = 10$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{4 \times 4} \mid A^{T}\operatorname{diag}(I_{0}, -I_{3})+\operatorname{diag}(I_{0}, -I_{3})A = 0\}) = 6$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{4 \times 4} \mid AI_{3} = I_{3}A^{T}\}) = 10$
 \end{enumerate}
 
 % FILE: lie_low_dimension
