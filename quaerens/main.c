@@ -296390,6 +296390,24 @@ static int pcl_exp(TpInput *s,int *n,int *half) {
     if (minus) *n=-*n;
     return !brace || tp_take(s,"}");
 }
+/* Il segno che lega il fattore appena letto a quello che segue: '*', anche
+ * quando i due sono accostati, oppure '/'. Vale 0 se il termine finisce qui.
+ * Consuma il segno scritto. */
+static int pcl_joined(PclInput *q) {
+    TpInput *s=&q->scan;
+    if (tp_take(s,"/")) return '/';
+    return tp_take(s,"*") || tp_take(s,"\\cdot") || *s->at=='(' || isalpha((unsigned char)*s->at) ||
+           (q->equation && isdigit((unsigned char)*s->at) && s->at[-1]=='}') ||
+           (*s->at=='\\' && strncmp(s->at,"\\land",5) && strncmp(s->at,"\\right",6) &&
+            (!q->wave || strncmp(s->at,"\\implies",8)))?'*':0;
+}
+/* Livello 1: una somma; 2: un prodotto; 3: un fattore con il suo esponente.
+ *
+ * Una derivata prende un fattore, e un altro fattore accanto si rifiuta. Per
+ * 9d \frac{d}{dx} x\sin(x) è la derivata di tutto il prodotto, mentre
+ * \frac{d}{dx}(x)\cdot x è ambiguo. Moltiplicare la derivata del primo fattore
+ * per il secondo dimostrava \frac{d}{dx} x\sin(x) = \sin(x). L'enunciato
+ * rifiutato resta ai metodi che leggono il termine intero. */
 static PclValue pcl_expression(PclInput *q,int level,int depth) {
     TpInput *s=&q->scan;
     PclValue nil={0},v={0};
@@ -296428,7 +296446,7 @@ static PclValue pcl_expression(PclInput *q,int level,int depth) {
                 int name=tp_letter(s),k=s->names[name];
                 if (!k || (q->wave && (k==q->imag || q->nonreal[k])) || !tp_take(s,order==2?"^2}":"}")) return nil;
                 v=pcl_expression(q,3,depth+1);
-                if (!v.n) return nil;
+                if (!v.n || pcl_joined(q)) return nil;
                 for (int i=0;i<v.n;i++) for (int j=0;j<order;j++) v.c[i]=pcl_derivative(q,v.c[i],k,0);
                 q->derivatives+=order;
             } else {
@@ -296569,12 +296587,7 @@ static PclValue pcl_expression(PclInput *q,int level,int depth) {
         int op=0;
         if (level==1 && tp_take(s,"+")) op='+';
         else if (level==1 && tp_take(s,"-")) op='-';
-        else if (tp_take(s,"/")) op='/';
-        else if (tp_take(s,"*") || tp_take(s,"\\cdot") || *s->at=='(' || isalpha((unsigned char)*s->at) ||
-                 (q->equation && isdigit((unsigned char)*s->at) && s->at[-1]=='}') ||
-                 (*s->at=='\\' && strncmp(s->at,"\\land",5) && strncmp(s->at,"\\right",6) &&
-                  (!q->wave || strncmp(s->at,"\\implies",8)))) op='*';
-        else break;
+        else if (!(op=pcl_joined(q))) break;
         int sum=op=='+' || op=='-';
         if (op=='/') q->divisor++;
         PclValue w=pcl_expression(q,sum?2:3,depth+1);
@@ -402170,7 +402183,11 @@ static int cx_read_order(Cx *q) {
 /* \frac{d^{n}}{dz^{n}}(f), \frac{\partial^{n}}{\partial x^{n}}(f) e \frac{\partial}{\partial\overline{z}}(f), con z o x una lettera
  * dichiarata: NULL senza consumare niente se il testo non è una derivata. Con una lettera
  * complessa \frac{d}{dz} è la derivata complessa, e le due derivate parziali sono quelle di
- * Wirtinger, \frac{1}{2}(D_{1} \mp i\,D_{i}), che esistono anche se quella complessa non c'è. */
+ * Wirtinger, \frac{1}{2}(D_{1} \mp i\,D_{i}), che esistono anche se quella complessa non c'è.
+ *
+ * Dopo la parentesi non viene altro. Per 9d l'esponente di \frac{d}{dz}(z + 1)^{2} appartiene
+ * alla funzione, e un altro fattore accanto è ambiguo: elevare la derivata dimostrava che quella
+ * di (z + 1)^{2} è 1. Il dz di un integrale non è un fattore. */
 static CxNode *cx_read_derivative(CxText *t) {
     Cx *q = t->q;
     const char *start = q->at;
@@ -402186,6 +402203,11 @@ static CxNode *cx_read_derivative(CxText *t) {
     if (k < 0 || order != below) { cx_halt(q, CX_LEAVE, k < 0 ? "the variable of a derivative is not a quantified letter" : "the two orders of a derivative are different"); return NULL; }
     if (!cx_ahead(q, "(")) { cx_halt(q, CX_LEAVE, "the function of a derivative is not between parentheses"); return NULL; }
     const CxNode *f = cx_read_parenthesis(t), *value = f, *gap = NULL;
+    int differential = t->differential && cx_ahead(q, "d") && cx_named(q, 'd') < 0;
+    if (cx_ahead(q, "^") || cx_ahead(q, "!") || cx_ahead(q, "/") || cx_ahead(q, "\\cdot") || cx_ahead(q, "\\times") || (!differential && cx_starts(t))) {
+        cx_halt(q, CX_LEAVE, "a power or another factor follows the parentheses of a derivative: write it inside them, or put the derivative in parentheses");
+        return NULL;
+    }
     int plane = q->atom[k].kind == CX_COMPLEX;
     if (plane && !partial && cx_conjugated(f, name)) {
         if (order > 1) { cx_halt(q, CX_LEAVE, "a second derivative of a function that contains the conjugate of the variable"); return NULL; }

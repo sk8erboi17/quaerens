@@ -194,6 +194,7 @@
  *       7.33ws test_adjacent_numbers
  *       7.33ws-1 test_adjacent_numbers_paths
  *       7.33a3 test_repeated_names
+ *       7.33a4 test_operator_reach
  *       7.33 test_normal_form_text
  *       7.34 test_multiprecision_intervals
  *       7.34fz test_interval_products_fz
@@ -15178,6 +15179,36 @@ static int test_repeated_names(void) {
     check(alone.outcome == UNSUPPORTED && alone.reason && strstr(alone.reason, refusal), "a method asked alone does not read a name declared twice");
     Verdict solved = solve_real_relation("\\{x \\in \\mathbb{R} \\mid \\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0)\\}");
     check(solved.outcome == UNSUPPORTED && solved.reason && strstr(solved.reason, refusal), "the direct entry of the relations in one unknown refuses a name declared twice");
+    return failures != 0;
+}
+
+/* 7.33a4. Che cosa prende un operatore scritto senza parentesi, o con una
+ * parentesi seguita da altro. La derivata prende tutto il termine (9d), e
+ * accanto alla parentesi un altro fattore è ambiguo. Il lettore del capitolo
+ * 329 derivava il primo fattore soltanto e dimostrava insieme
+ * \frac{d}{dx} x\sin(x) = \sin(x) e il valore giusto. Quello del 501 elevava la
+ * derivata all'esponente della parentesi. Somme, prodotti e limiti prendono in
+ * tutti i metodi il prodotto che segue.
+ *
+ * Il terzo conto: per x = \pi/2 la derivata di x\sin(x) vale 1 come \sin(x), ma
+ * per x = \pi vale -\pi e non 0. La derivata di (z + 1)^{2} in z = 0 è 2. */
+static int test_operator_reach(void) {
+    static const char outcomes[] =
+        "NPPFPPPPFNNPNNPNPNPNPNNNNPPPPF"
+        "NNNPPNNPPNNNNPPP"
+        "PFPFPFPPFPFFPPFPPFPFP";
+    /* Il motivo dice che cosa riscrivere, e il dz di un integrale non passa
+     * per un fattore. */
+    static const struct { const char *text, *reason; } refused[] = {
+        {"\\forall x \\in \\mathbb{R}\\ (\\frac{d}{dx}(x^{2}) \\cdot x = 2 x^{2})", "put the derivative in parentheses"},
+        {"\\forall z \\in \\mathbb{C}\\ (\\frac{d}{dz}(z + 1)^{2} = 1)", "put the derivative in parentheses"},
+        {"\\forall x \\in \\mathbb{R}\\ (\\oint_{|z|=1} \\frac{\\partial}{\\partial x}(\\frac{x^{2}}{z})\\,dz = 4\\pi i x)", "a derivative inside an integral"},
+    };
+    test_bound_names_block("operator_reach", outcomes, NULL);
+    for (size_t i = 0; i < sizeof refused / sizeof *refused; i++) {
+        Verdict v = prove(refused[i].text, 'n', 0, 0);
+        check(v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, refused[i].reason), "the refusal says how to write the statement");
+    }
     return failures != 0;
 }
 
@@ -297243,6 +297274,7 @@ static const Test tests[] = {
     {"engine/test_adjacent_numbers", WITH_ENGINE, IN_ENGINE(test_adjacent_numbers)},
     {"engine/test_adjacent_numbers_paths", WITH_ENGINE, IN_ENGINE(test_adjacent_numbers_paths)},
     {"engine/test_repeated_names", WITH_ENGINE, IN_ENGINE(test_repeated_names)},
+    {"engine/test_operator_reach", WITH_ENGINE, IN_ENGINE(test_operator_reach)},
     {"engine/test_several_angles", WITH_ENGINE, IN_ENGINE(test_several_angles)},
     {"engine/test_angle_zero_exponents", WITH_ENGINE, IN_ENGINE(test_angle_zero_exponents)},
     {"engine/test_notation_hints", WITH_ENGINE, IN_ENGINE(test_notation_hints)},

@@ -22497,7 +22497,7 @@ Chapter 329 verifies identities with explicit universal real parameters. Declare
 \forall u\in(0,+\infty)\ (\int_1^u 6/x^4\,dx=2-2/u^3)
 ~~~
 
-Write first and second derivatives as $\frac{d}{dx}(E)$ and $\frac{d^2}{dx^2}(E)$. Derivatives act on the following factor. Parenthesize compound arguments. Components of tuples use the same differentiation rules. The calculus includes rational operations, integer and half-integer powers, $\pi$, sine, cosine and exponentials. A declared $e$ is a parameter. Use $\exp(x)$ for the exponential in that context. Trigonometric phases differing by integral multiples of $\pi$ have the corresponding exact sign relation.
+Write first and second derivatives as $\frac{d}{dx}(E)$ and $\frac{d^2}{dx^2}(E)$. The function is the factor in parentheses, with its exponent. Where another factor follows, the statement is left to the methods that differentiate the whole product. Parenthesize compound arguments. Components of tuples use the same differentiation rules. The calculus includes rational operations, integer and half-integer powers, $\pi$, sine, cosine and exponentials. A declared $e$ is a parameter. Use $\exp(x)$ for the exponential in that context. Trigonometric phases differing by integral multiples of $\pi$ have the corresponding exact sign relation.
 
 Write the differential as $\,dx$ with a fresh letter. The bounds use the outer variables. For powers $x^r$ the integral at zero requires $r>-1$ and the integral at positive infinity requires $r<-1$. A reciprocal power requires two strictly positive finite bounds. On the positive half-line polynomial factors may multiply a decaying exponential with a strictly positive rate. The method checks the rate and degree before applying integration by parts. The grammar allows 32 symbols including internal function variables, tuples up to eight components and up to 64 scalar identities. A resource limit can leave an identity open.
 
@@ -22619,7 +22619,7 @@ Chapters 500–508 compute values that follow from expansions at a point and fro
 | `\operatorname{Differentiable}_{z=a}(z \mapsto f)` | `f` has a complex derivative at the point `a` |
 | `\operatorname{Harmonic}_{D}((x,y) \mapsto u)` | `u_{xx}+u_{yy}=0` on `D`; for `D` in `\mathbb{C}` the variable is one, `z \mapsto u` |
 | `\operatorname{HarmonicConjugates}_{D}((x,y) \mapsto u,(x,y) \mapsto v)` | `u_x=v_y` and `u_y=-v_x` on `D`: `u+iv` is holomorphic |
-| `\frac{d}{dz}(f)`, `\frac{\partial}{\partial x}(f)`, `\frac{\partial}{\partial\overline{z}}(f)` | the derivative with respect to a quantified letter, always with parentheses; also `\frac{d^{2}}{dz^{2}}(f)` up to order 9 |
+| `\frac{d}{dz}(f)`, `\frac{\partial}{\partial x}(f)`, `\frac{\partial}{\partial\overline{z}}(f)` | the derivative with respect to a quantified letter, always with parentheses; also `\frac{d^{2}}{dz^{2}}(f)` up to order 9. A power or another factor after the parentheses is refused: write `\frac{d}{dz}(f^{2})` or `(\frac{d}{dz}(f))^{2}` |
 
 ```latex
 \oint_{|z|=3} \frac{e^{z}}{z-2}\,dz = 2\pi i e^{2}
