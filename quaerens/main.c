@@ -229905,9 +229905,10 @@ static int prove_polynomial_operations(const char *source, Verdict *verdict) {
  *        con f continua sull'insieme, \int_D f = \int_a^b (\int_{l(x)}^{h(x)}
  *        f dy) dx (teorema di Fubini per i domini normali). Le
  *        disuguaglianze strette o larghe danno lo stesso integrale: il bordo
- *        ha misura nulla. Premessa controllata: l <= h dove la lettera di
- *        fuori varia (un enunciato del capitolo 18, deciso da capo); se no
- *        l'insieme non è quello del teorema. L'ordine si sceglie dalle
+ *        ha misura nulla. Premesse controllate: a <= b, e l <= h dove la
+ *        lettera di fuori varia (enunciati del capitolo 18, decisi da capo);
+ *        se no l'insieme non è quello del teorema: con 1 < x < 0 è vuoto e il
+ *        suo integrale è 0, non -\int_0^1. L'ordine si sceglie dalle
  *        condizioni, non dai differenziali: dx \, dy e dy \, dx sono lo
  *        stesso integrale.
  *   76b. UNA CURVA, PER DEFINIZIONE. Su un arco x = e(t), t \in [a, b], con e
@@ -230129,14 +230130,14 @@ static Outcome region_fubini(RegionWork *w, const char *function, const char *co
     region_step(w, ". By Fubini's theorem the integral is the iterated integral, from the innermost letter outwards.\n\n");
 
     /* La premessa: ogni sezione ha l'estremo inferiore sotto quello
-     * superiore, dove le lettere di fuori variano. */
-    for (int k = 1; k < n; k++) {
+     * superiore, dove le lettere di fuori variano; per la più esterna, senza
+     * ipotesi. */
+    for (int k = 0; k < n; k++) {
         premise[0] = 0;
         for (int j = 0; j < k; j++) text_add(premise, sizeof premise, "\\forall %c \\in \\mathbb{R}\\ ", letter[order[j]]);
-        text_add(premise, sizeof premise, "(");
-        for (int j = 0; j < k; j++) text_add(premise, sizeof premise, "%s%s \\le %c \\land %c \\le %s", j ? " \\land " : "", bound[j][0], letter[order[j]],
+        for (int j = 0; j < k; j++) text_add(premise, sizeof premise, "%s%s \\le %c \\land %c \\le %s", j ? " \\land " : "(", bound[j][0], letter[order[j]],
                                              letter[order[j]], bound[j][1]);
-        text_add(premise, sizeof premise, " \\implies %s \\le %s)", bound[k][0], bound[k][1]);
+        text_add(premise, sizeof premise, k ? " \\implies %s \\le %s)" : "%s \\le %s", bound[k][0], bound[k][1]);
         Verdict v = prove(premise, 'n', 0, 0);
         region_step(w, "Premise: \\[ %s \\] (%s).\n\n", premise, v.outcome == PROVED ? (v.certificate ? "proved, with its certificate" : "proved") : "not proved");
         if (v.outcome != PROVED) {
@@ -236979,8 +236980,8 @@ static void cert_hex_entry(const char *word, const char *text);
 /* 530. Scrive il certificato dell'enunciato formula, con le celle cells, per l'esito
  * outcome e la risposta answer a una richiesta, e lo dà al verificatore. Un
  * enunciato falso con i parametri p si smentisce nei valori della scelta choice di
- * 114a. Ritorna 1 se il certificato passa; altrimenti il motivo è in *why. */
-static int sv_submit(Outcome outcome, const char *formula, const TrText *cells, const char *answer, const CurveParameters *p, int choice, const char **why) {
+ * 114a. Ritorna la risposta del verificatore; se non è un sì, il motivo è in *why. */
+static CkAnswer sv_submit(Outcome outcome, const char *formula, const TrText *cells, const char *answer, const CurveParameters *p, int choice, const char **why) {
     certificate_length = 0;
     certificate_broken = cells->broken;
     cert_add("certificate set-integral\nversion 1\n");
@@ -236996,7 +236997,7 @@ static int sv_submit(Outcome outcome, const char *formula, const TrText *cells, 
     else cert_add("result %s\n", outcome == PROVED ? "true" : "false");
     cert_add("end\n");
     const char *text = certificate_text;
-    return !certificate_broken && ck_check(&text, why, checker_steps()) == CK_ACCEPTED;
+    return certificate_broken ? CK_UNSUPPORTED : ck_check(&text, why, checker_steps());
 }
 
 /* 530. Scrive e fa controllare il certificato di *verdict, l'integrale r letto da
@@ -237004,9 +237005,10 @@ static int sv_submit(Outcome outcome, const char *formula, const TrText *cells, 
  * curva, uno solo negli altri casi, di cui region_trace è la traccia; flat come in
  * sv_read(), rooted come in sv_reduced(), p i parametri e w la riduzione (530g). Se
  * passa, il verdetto lo prende. Ritorna
- * NULL, o il motivo per cui il certificato non c'è (vive fino alla chiamata dopo). */
+ * NULL, o il motivo per cui il certificato non c'è (vive fino alla chiamata dopo);
+ * *rejected diventa 1 se il verificatore lo ha respinto. */
 static const char *sv_attempt(Verdict *verdict, const char *formula, const RegionIntegral *r, const RegionIntegral *flat, const CurveParameters *p,
-                              const RegionWork *w, int rooted) {
+                              const RegionWork *w, int rooted, int *rejected) {
     static char why_not[SV_TEXT];
     int surface = r->kind == ON_IMPLICIT || (r->kind == ON_BOUNDARY && r->integrand == OF_FUNCTION);
     int parts = r->kind == ON_CURVE ? r->pieces : surface ? surface_sheets : 1, ok = 1;
@@ -237056,8 +237058,11 @@ static const char *sv_attempt(Verdict *verdict, const char *formula, const Regio
     int shorter = verdict->outcome == SOLVED && strlen(sum) < strlen(verdict->detail), accepted = 0;
     const char *why = "the certificate is too long";
     int choice = 0;
-    for (int choices = p->count && verdict->outcome == REFUTED ? 3 : 1; choice < choices && !accepted; choice += !accepted)
-        accepted = sv_submit(verdict->outcome, formula, &all, shorter ? sum : verdict->detail, p, choice, &why);
+    for (int choices = p->count && verdict->outcome == REFUTED ? 3 : 1; choice < choices && !accepted; choice += !accepted) {
+        CkAnswer checked = sv_submit(verdict->outcome, formula, &all, shorter ? sum : verdict->detail, p, choice, &why);
+        accepted = checked == CK_ACCEPTED;
+        if (checked == CK_REJECTED) *rejected = 1;
+    }
     if (accepted) {
         static char answer[SV_TEXT];
         if (shorter) snprintf(answer, sizeof answer, "%s", sum), verdict->detail = answer;
@@ -237084,13 +237089,25 @@ done:
 /* 530. sv_attempt() con le radici come sono, e poi, dove l'integranda ha la
  * lunghezza di una velocità o di una normale, senza quelle dei quadrati: il
  * verificatore riconosce \sqrt t \sqrt{1 + 1/(4t)} nella prima forma, l'astroide
- * nella seconda. Ritorna NULL, o il motivo del primo tentativo. */
+ * nella seconda. Ritorna NULL, o il motivo del primo tentativo.
+ *
+ * Se nessuno passa e uno è stato respinto, il conto del verificatore, fatto
+ * dall'enunciato, non torna con la riduzione: uno dei due sbaglia, e il verdetto
+ * diventa NOT_PROVED. */
 static const char *sv_certify(Verdict *verdict, const char *formula, const RegionIntegral *r, const RegionIntegral *flat, const CurveParameters *p, const RegionWork *w) {
     static char first[SV_TEXT];
-    const char *why = sv_attempt(verdict, formula, r, flat, p, w, 1);
-    if (!why || r->integrand != OF_FUNCTION || r->kind == ON_SET || r->kind == ON_BOUNDARY || r->kind == ON_IMPLICIT) return why;
-    snprintf(first, sizeof first, "%s", why);
-    return sv_attempt(verdict, formula, r, flat, p, w, 0) ? first : NULL;
+    int rejected = 0;
+    const char *why = sv_attempt(verdict, formula, r, flat, p, w, 1, &rejected);
+    if (why && r->integrand == OF_FUNCTION && r->kind != ON_SET && r->kind != ON_BOUNDARY && r->kind != ON_IMPLICIT) {
+        snprintf(first, sizeof first, "%s", why);
+        why = sv_attempt(verdict, formula, r, flat, p, w, 0, &rejected) ? first : NULL;
+    }
+    if (why && rejected) {
+        unjustified_steps++;
+        verdict->outcome = NOT_PROVED;
+        verdict->detail = verdict->proof = NULL;
+    }
+    return why;
 }
 /* 111d-1. L'IPOTESI DEL TEOREMA DI FUBINI. Un integrale iterato può esistere
  * anche dove \int_D |f| è infinito, e allora \int_D f non esiste: su (0, 1)
@@ -237465,13 +237482,16 @@ static Verdict prove_region_integral(const char *formula) {
                      "and comparisons have their certificate checked", boundary, w.certified, w.integrals);
         verdict.reason = reason;
         if (o == REFUTED) verdict.detail = parameters.count ? w.point : "the value of the reduced integral";
-        /* 530. Il certificato dell'intera riduzione, dove si sa scrivere. */
-        {
-            const char *missing = sv_certify(&verdict, formula, &r, &flat, &parameters, &w);
-            if (!missing) { verdict.reason = NULL; return verdict; }
-            size_t used = strlen(reason);
-            snprintf(reason + used, sizeof reason - used, "; no set-integral certificate (chapter 530): %s", missing);
+        /* 530. Il certificato dell'intera riduzione, dove si sa scrivere. Se il
+         * verificatore lo respinge il verdetto non resta. */
+        const char *missing = sv_certify(&verdict, formula, &r, &flat, &parameters, &w);
+        if (!missing) { verdict.reason = NULL; return verdict; }
+        if (verdict.outcome == NOT_PROVED) {
+            snprintf(reason, sizeof reason, "the independent checker rejected the certificate of the reduction (chapter 530): %s", missing);
+            return verdict;
         }
+        size_t used = strlen(reason);
+        snprintf(reason + used, sizeof reason - used, "; no set-integral certificate (chapter 530): %s", missing);
         const char *gap = NULL;
         /* Le condizioni dell'insieme: delle coordinate, o dei parametri di una
          * superficie. */

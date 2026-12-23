@@ -11875,7 +11875,8 @@ U(x, y) = x^{3} + xy + y^{2} \implies \nabla U = (3x^{2} + y, x + 2y)   % a pote
   normal domain, every letter between a lower and an upper bound that
   depend on the letters outside it (`0 < x < 1 \land x^{2} < y < \sqrt{x}`),
   is reduced by Fubini's theorem to single integrals, after proving that
-  each lower bound is below its upper bound (76a). Any other set, and a
+  each lower bound is below its upper bound (76a): with `1 < x < 0` the set is
+  empty, and its integral is `0`. Any other set, and a
   normal domain whose single integrals chapter 30 does not compute, goes to
   chapter 110, which decides this family: every double or triple integral
   of a function over a bounded set described by inequalities joined by

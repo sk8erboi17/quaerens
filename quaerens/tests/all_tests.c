@@ -548,6 +548,7 @@
  *       17.5sv1 test_graph_equations
  *       17.5sv2 test_region_pieces
  *       17.5sv3 test_region_elements
+ *       17.5sv4 test_region_bounds
  *       17.5.1 test_section_text_boundaries
  *       17.6 test_boundary_formulas
  *       17.7 test_curve_parameters
@@ -45463,6 +45464,28 @@ static int test_region_pieces(void) {
  * superficie con due coordinate fermava il programma. */
 static int test_region_elements(void) {
     return test_bound_names_block("region_elements", "PNPNNPNPNPNNPNPPNPNNPNNPNPNPN", NULL);
+}
+
+/* 17.5sv4. La premessa del teorema di Fubini vale anche per la lettera più
+ * esterna (76a): con 1 < x < 0 l'insieme è vuoto e l'integrale è 0, non l'opposto
+ * di quello tra 0 e 1. Il verificatore respingeva i certificati di quei verdetti, che
+ * restavano: ora un verdetto così si ritira (530). Lo mostra la riduzione di
+ * un quadrato di area 1, data come prova che l'area è 2 e poi che non lo è. */
+static int test_region_bounds(void) {
+    static const char *const area[] = {"\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 1 \\land 0 < y < 1\\}} 1 \\, dx \\, dy = 1",
+                                       "\\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 < x < 1 \\land 0 < y < 1\\}} 1 \\, dx \\, dy = 2"};
+    static RegionIntegral r;
+    static RegionWork w;
+    static CurveParameters none;
+    test_bound_names_block("region_bounds", "PFPFFFPPFFPFPFFPFPNNN", NULL);
+    for (int wrong = 0; wrong < 2; wrong++) {
+        Verdict told = {.outcome = wrong ? PROVED : REFUTED};
+        check(prove(area[0], 'n', 0, 0).outcome == PROVED && !region_read(area[1], &r), "the area 1 is proved, and the area 2 is read");
+        const char *why = sv_certify(&told, area[1], &r, &r, &none, &w);
+        check(wrong ? why && told.outcome == NOT_PROVED && unjustified_steps == 1 : !why && told.outcome == REFUTED && !unjustified_steps,
+              "a verdict stays with an accepted certificate, and is withdrawn with a rejected one");
+    }
+    return failures != 0;
 }
 
 /* -----------------------------------------------------------------------------
@@ -298804,6 +298827,7 @@ static const Test tests[] = {
     {"multivariable_calculus/test_graph_equations", WITH_ENGINE, IN_ENGINE(test_graph_equations)},
     {"multivariable_calculus/test_region_pieces", WITH_ENGINE, IN_ENGINE(test_region_pieces)},
     {"multivariable_calculus/test_region_elements", WITH_ENGINE, IN_ENGINE(test_region_elements)},
+    {"multivariable_calculus/test_region_bounds", WITH_ENGINE, IN_ENGINE(test_region_bounds)},
     {"multivariable_calculus/test_section_text_boundaries", WITH_ENGINE, IN_ENGINE(test_section_text_boundaries)},
     {"multivariable_calculus/test_boundary_formulas", WITH_ENGINE, IN_ENGINE(test_boundary_formulas)},
     {"multivariable_calculus/test_curve_parameters", WITH_ENGINE, IN_ENGINE(test_curve_parameters)},

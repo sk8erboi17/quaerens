@@ -62120,6 +62120,39 @@ Each integral with a meaning stands beside one or more that have none: an elemen
 \end{enumerate}
 
 
+% FILE: region_bounds
+\subsection{Integrals over sets whose bounds are in the wrong order (21)}
+A set with $1 < x < 0$ is empty, and its integral is 0. Beside each of these integrals stands one over the same set with the bounds in order, or the same integral with its other value.
+
+\paragraph{Purpose.} The reduction to single integrals (chapter 76) asks that each lower bound lie below its upper bound, and did not ask it for the outermost letter: the integral of 1 over $1 < x < 0 \land 0 < y < 1$ was computed as $\int_{1}^{0} 1 \, dx = -1$. The checker rejected those certificates, and the verdicts stayed.
+
+\paragraph{Expected result.} The value 0 is proved and the opposite of the oriented integral is refuted. The boundary formulas over an empty set are left without a verdict.
+
+\begin{enumerate}
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} 1 \, dx \, dy = 1$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 1 < x < 0 \land 0 < y < 1\}} 1 \, dx \, dy = -1$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 1 < x < 0 \land 0 < y < 1\}} 1 \, dx \, dy = 0$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 1 < x < 0 \land 1 < y < 0\}} 1 \, dx \, dy = 1$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 1 < y < 0\}} 1 \, dx \, dy = -1$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 1 < x < 0 \land 0 < y < x\}} x \, dx \, dy = -\frac{1}{3}$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 1 \le x \le 1 \land 0 \le y \le 1\}} 1 \, dx \, dy = 0$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 3 < x < \pi \land 0 < y < 1\}} 1 \, dx \, dy = \pi - 3$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid \pi < x < 3 \land 0 < y < 1\}} 1 \, dx \, dy = 3 - \pi$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid 1 < x < 0 \land 0 < y < 1 \land 0 < z < 1\}} 1 \, dx \, dy \, dz = -1$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid 1 < x < 0 \land 0 < y < 1 \land 0 < z < 1\}} 1 \, dx \, dy \, dz = 0$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid a < x < 0 \land 0 < y < 1\}} 1 \, dx \, dy = -a)$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, 0) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid -1 \le u \le 0 \land 0 \le v \le 1\}\}} x \, dS = -\frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, 0) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 \le u \le -1 \land 0 \le v \le 1\}\}} x \, dS = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 0 \land 0 \le x \le -1 \land 0 \le y \le 1\}} x \, dS = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 0 \land 0 \le x \le -1 \land 0 \le y \le 1\}} x \, dS = 0$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, 0) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 \le u \le -1 \land 0 \le v \le 1\}\}} (0, 0, x) \cdot n \, dS = \frac{1}{2}$
+\item $\displaystyle \int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid -1 \le x \le 0 \land 0 \le y \le 1\}} (0, x) \cdot dP = 1$
+\item $\displaystyle \int_{\partial^{+} \{(x, y) \in \mathbb{R}^{2} \mid 0 \le x \le -1 \land 0 \le y \le 1\}} (0, x) \cdot dP = -1$
+\item $\displaystyle \int_{\partial \{(x, y, z) = (u, v, 0) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 \le u \le -1 \land 0 \le v \le 1\}\}} (0, x, 0) \cdot dP = -1$
+\item $\displaystyle \int_{\partial \{(x, y, z) \in \mathbb{R}^{3} \mid 0 \le x \le -1 \land 0 \le y \le 1 \land 0 \le z \le 1\}} (x, 0, 0) \cdot n \, dS = -1$
+\end{enumerate}
+
+
 % FILE: certified_parameter_integrals
 \subsection{Integrals with parameters under a universal quantifier, each with a certificate for the whole reduction (14)}
 Every statement below is true for every admitted value of its parameters: arcs of circles and of ellipses with parametric semi-axes, a parabola with a real coefficient, an ellipse, a triangle, a cone and a cube scaled by a positive parameter, Green's formula on a disk of radius $r$, a surface with a real coefficient, and three statements where a hypothesis on the parameters makes the integrand defined.
