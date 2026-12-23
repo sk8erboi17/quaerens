@@ -150932,6 +150932,9 @@ static int test_mean_inequality_certificates(void) {
  * potenza hanno l'argomento positivo. L'enunciato è falso, tranne nelle due confutazioni,
  * dove è vero e la legge scritta dà un valore a un termine che lì non ne ha. Quasi tutti
  * hanno accanto un certificato giusto che differisce per la sola ipotesi.
+ *
+ * Un'ipotesi con una potenza o una radice dice della base soltanto ciò che segue dalla loro
+ * esistenza: X = 0 soddisfa X^{3/2} >= 0, e ogni X soddisfa X^{4/2} >= 0.
  */
 
 /* La media di function è uguale a sé stessa, sotto hypothesis: il certificato non ha fatti,
@@ -150943,6 +150946,7 @@ static int test_mean_inequality_certificates(void) {
     "domain reals\ncondition (= p p)\nclaim forall true\ninterval 0 true\nend\n>\nvalues x\n" marks "moment p\n@of " letters "\nbody\n" \
     "@mean p\nrows 1\nrow 1 p\n@coefficient 1\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\nfinal\nusing 0\n"
 #define RECIPROCAL(hypothesis) SAME_MEAN(hypothesis, "\\frac{1}{X}", "\\frac{1}{x}", "")
+#define ROOT_MEAN(hypothesis) SAME_MEAN(hypothesis, "\\sqrt{X}", "g", "root g\n@left x\n")
 
 static int test_mean_existence_certificates(void) {
     /* La radice di un parametro, moltiplicata per zero. */
@@ -151043,6 +151047,14 @@ static int test_mean_existence_certificates(void) {
         {1, "a reciprocal away from zero", RECIPROCAL("X\\ne 0"), NULL, NULL},
         {1, "a reciprocal that a hypothesis cancels", RECIPROCAL("0\\cdot\\frac{1}{X}=0"), NULL, NULL},
         {1, "a negative power in a hypothesis", RECIPROCAL("X^{-1}\\ne 0"), NULL, NULL},
+        {1, "a logarithm in a hypothesis", RECIPROCAL("\\ln(X)\\ge 0"), NULL, NULL},
+        {1, "a root with an even index in a hypothesis", ROOT_MEAN("\\sqrt[4]{X}\\ge 0"), NULL, NULL},
+        {1, "a fraction as an exponent in a hypothesis", ROOT_MEAN("X^{\\frac{3}{2}}\\ge 0"), NULL, NULL},
+        {1, "a negative fraction as an exponent in a hypothesis", RECIPROCAL("X^{-\\frac{3}{2}}\\ge 0"), NULL, NULL},
+        {1, "a letter as an exponent in a hypothesis", RECIPROCAL("X^{a}=1"), NULL, NULL},
+        {1, "a variable as an exponent in a hypothesis", SAME_MEAN("a^{2\\cdot X-1}=1", "a^{X}", "a^{x}", ""), NULL, NULL},
+        {1, "an exponent without a value in a hypothesis", RECIPROCAL("X\\ne 0\\land X^{\\frac{1}{0}}\\ge 0"), NULL, NULL},
+        {1, "an exponent that is a negative integer once computed", RECIPROCAL("X^{1-\\frac{4}{2}}\\ne 0"), NULL, NULL},
         {1, "a logarithm of a positive variable", SAME_MEAN("X>0", "\\ln(X)", "\\ln(x)", ""), NULL, NULL},
         {1, "a power with a positive base", SAME_MEAN("a>0", "a^{X}", "a^{x}", ""), NULL, NULL},
         {1, "a root of a parameter that a hypothesis bounds", ZERO_ROOT, "(\\mathbb{E}[X]+", "(a\\ge 0\\implies\\mathbb{E}[X]+"},
@@ -151058,6 +151070,28 @@ static int test_mean_existence_certificates(void) {
 
         {0, "a reciprocal of a variable that may be zero", RECIPROCAL("X\\ge 0"), NULL, NULL},
         {0, "a zero exponent in place of a divisor", RECIPROCAL("X^{0}\\ne 0"), NULL, NULL},
+        {0, "a root with an even index, for a divisor", RECIPROCAL("\\sqrt[4]{X}\\ge 0"), NULL, NULL},
+        {0, "a root with an odd index", ROOT_MEAN("\\sqrt[3]{X}\\ge -2"), NULL, NULL},
+        {0, "a root with an odd index, multiplied by zero", ROOT_MEAN("0\\cdot\\sqrt[3]{X}=0"), NULL, NULL},
+        {0, "a fraction as an exponent, for a divisor", RECIPROCAL("X^{\\frac{3}{2}}\\ge 0"), NULL, NULL},
+        {0, "a decimal as an exponent, for a divisor", RECIPROCAL("X^{0.5}\\ge 0"), NULL, NULL},
+        {0, "a fraction that is an integer", ROOT_MEAN("X^{\\frac{4}{2}}\\ge 0"), NULL, NULL},
+        {0, "a fraction that is an integer, for a divisor", RECIPROCAL("X^{\\frac{4}{2}}\\ge 0"), NULL, NULL},
+        {0, "an exponent that is an integer once computed", ROOT_MEAN("X^{1+1}\\ge 0"), NULL, NULL},
+        {0, "an exponent that is a negative integer once computed, for a root", ROOT_MEAN("X^{1-\\frac{4}{2}}\\ne 0"), NULL, NULL},
+        {0, "an exponent that is zero once computed", RECIPROCAL("X^{1-1}=1"), NULL, NULL},
+        {0, "an exponent that is not a fraction", RECIPROCAL("X^{e}\\ge 0"), NULL, NULL},
+        {0, "an exponent with a letter that does not change it", ROOT_MEAN("X^{2+a-a}\\ge 0"), NULL, NULL},
+        {0, "an exponent with a letter that cancels", ROOT_MEAN("X^{\\frac{2\\cdot a}{a}}\\ge -5"), NULL, NULL},
+        {0, "a root as an exponent", SAME_MEAN("X^{\\sqrt{4}}\\ge 0", "\\sqrt{X}", "g", "root h\n@left 4\nroot g\n@left x\n"), NULL, NULL},
+        {0, "a modulus as an exponent", SAME_MEAN("X^{|2|}\\ge 0", "\\sqrt{X}", "g", "modulus h\n@left 2\nroot g\n@left x\n"), NULL, NULL},
+        {0, "a mean as an exponent", SAME_MEAN("X^{\\mathbb{E}[X]}\\ge 0", "\\frac{1}{X}", "\\frac{1}{x}", "moment m\n@of x\n"), "body\n", "body\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\n"},
+        {0, "a base that a fraction as an exponent shows only nonnegative", SAME_MEAN("a^{\\frac{1}{2}}\\ge 0", "a^{X}", "a^{x}", ""), NULL, NULL},
+        {0, "a root whose index is zero", SAME_MEAN("X\\ge 0", "0\\cdot\\sqrt[0]{X}", "0\\cdot\\sqrt[0]{x}", ""), NULL, NULL},
+        {0, "a root whose index is negative", SAME_MEAN("X\\ge 0", "0\\cdot\\sqrt[-2]{X}", "0\\cdot\\sqrt[-2]{x}", ""), NULL, NULL},
+        {0, "a root whose index is a parameter", SAME_MEAN("X\\ge 0", "0\\cdot\\sqrt[a]{X}", "0\\cdot\\sqrt[a]{x}", ""), NULL, NULL},
+        {0, "a function that is not handled, inside a power of a hypothesis", RECIPROCAL("X\\ne 0\\land\\lfloor X\\rfloor^{\\frac{1}{2}}\\ge 0"), NULL, NULL},
+        {0, "a root whose index is zero, inside a power of a hypothesis", RECIPROCAL("X\\ne 0\\land(\\sqrt[0]{X})^{2}\\ge 0"), NULL, NULL},
         {0, "a logarithm of a variable that may be zero", SAME_MEAN("X\\ge 0", "\\ln(X)", "\\ln(x)", ""), NULL, NULL},
         {0, "a power with a base that may be zero", SAME_MEAN("a\\ge 0", "a^{X}", "a^{x}", ""), NULL, NULL},
         {0, "a base that a root shows only nonnegative", SAME_MEAN("\\sqrt{a}\\ge 0", "a^{X}", "a^{x}", "root g\n@left a\n"), NULL, NULL},
@@ -151080,6 +151114,7 @@ static int test_mean_existence_certificates(void) {
     };
     return mean_cases("mean-inequality", cases, sizeof cases / sizeof *cases);
 }
+#undef ROOT_MEAN
 #undef RECIPROCAL
 #undef SAME_MEAN
 

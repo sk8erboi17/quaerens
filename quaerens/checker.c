@@ -196423,7 +196423,10 @@ done:
  * vuole una ragione:
  *
  *   d1. in un'ipotesi la condizione è data: dove l'ipotesi vale, i suoi termini
- *       esistono;
+ *       esistono. È dato soltanto ciò che ne segue, che per potenze e radici è meno di
+ *       ciò che basta a d2: a > 0 basta perché a^{1/2} esista, ma da X^{1/2} >= 0 segue
+ *       soltanto X >= 0, perché 0^{1/2} vale 0; da X^{4/2} >= 0 e da \sqrt[3]{X} >= -2
+ *       non segue nulla, perché X^{4/2} è X^2 e \sqrt[3]{-8} vale -2 (ck_mi_base());
  *   d2. nella tesi è dovuta: va provata prima dell'ultimo passo, e prima di deny;
  *   d3. in un evento è dovuta anche se l'evento sta in un'ipotesi. L'evento 1/X > 0 ha
  *       una probabilità anche quando X può essere zero, ma lì è falso come il suo
@@ -196961,6 +196964,41 @@ static void ck_mi_meet(CkMi *m, int k, int mode) {
     if (m->mark[k].relation == CK_MI_ROOT) ck_mi_condition(m, m->mark[k].node, 1, mode);
 }
 
+/* d1 per una potenza: il segno che la base di a^b ha di sicuro dove la potenza esiste
+ * (INSTRUCTION.md, 4.4), -1 se nessuno.
+ *   Con b intero la potenza è un prodotto: esiste per ogni a, tranne a = 0 con b < 0.
+ *   Con un'altra frazione vuole a > 0, o a >= 0 se b > 0.
+ *   Con le sole lettere della sorgente è e^{b \ln a}, e vuole a > 0, se le lettere
+ *   contano: due valori diversi di b lo provano. In X^{2+a-a} non ce ne sono, e il testo
+ *   ha due letture.
+ *   Ogni altro b non dice nulla: \sqrt{4}, un modulo o una media possono valere 2, e la
+ *   lettera che li sostituisce non è nella sorgente. */
+static int ck_mi_base(const CkMi *m, const CkNode *b) {
+    const CkNode *at[2][256] = {{0}};
+    CkNum value;
+    size_t mark = ck_used;
+    int kind = -1;
+    if (ck_ha_rational(b, &value)) {
+        int negative = ck_num_sign(value) < 0;
+        kind = ck_num_is_int(value) ? negative ? 0 : -1 : negative ? 2 : 1;
+    } else {
+        for (int c = 'A'; c <= 'z'; c++) {
+            if (!memchr(m->parameter, c, (size_t)m->parameters) && !memchr(m->value, c, (size_t)m->variables)) continue;
+            at[0][c] = ck_number_node(c);
+            at[1][c] = ck_number_node((long long)c * c);
+        }
+        int sign = ck_mi_sign(ck_pair(CK_SUB, ck_ev_fill(b, at[0]), ck_ev_fill(b, at[1])));
+        if (sign == 1 || sign == -1) kind = 2;
+    }
+    /* Un esponente che in quei punti non ha un valore, o ne ha uno troppo grande, non è
+     * un errore del certificato: non dice nulla. */
+    if (ck_status != CK_ACCEPTED) kind = -1;
+    ck_status = CK_ACCEPTED;
+    ck_reason = "";
+    ck_used = mark;
+    return kind;
+}
+
 /* Percorre n e le condizioni con cui esiste, nel modo mode. */
 static void ck_mi_exists(CkMi *m, const CkNode *n, int mode) {
     const CkNode *of = NULL;
@@ -196970,6 +197008,9 @@ static void ck_mi_exists(CkMi *m, const CkNode *n, int mode) {
     ck_mi_exists(m, n->a, mode);
     ck_mi_exists(m, n->b, mode);
     ck_mi_exists(m, n->c, mode);
+    /* Un termine che non si sa trattare ferma anche chi lo contiene: ck_mi_base() prova
+     * dei valori e rimette lo stato, e cancellerebbe quell'errore. */
+    if (ck_status != CK_ACCEPTED) return;
     switch (n->kind) {
     case CK_LETTER:
         for (int k = 0; k < m->marks; k++) if (m->mark[k].letter == n->name) ck_mi_meet(m, k, mode);
@@ -196977,15 +197018,18 @@ static void ck_mi_exists(CkMi *m, const CkNode *n, int mode) {
     case CK_NUMBER: case CK_ADD: case CK_SUB: case CK_MUL: case CK_NEG: case CK_EXP: case CK_SIN: case CK_COS: case CK_ATAN: case CK_PI: return;
     case CK_DIV: of = n->b; break;
     case CK_LN: of = n->a; kind = 2; break;
-    case CK_RADICAL: of = n->b; kind = 1; break;
+    case CK_RADICAL:
+        if (!ck_exponent(n->a, &power) || power < 1) { ck_unsupported("the statement on expectations has a root whose index is not a positive integer"); return; }
+        of = n->b;
+        kind = mode == CK_MI_GRANTED && power % 2 ? -1 : 1;
+        break;
     case CK_POW:
-        if (ck_exponent(n->b, &power) && power >= 0) return;
         of = n->a;
-        kind = ck_exponent(n->b, &power) ? 0 : 2;
+        kind = mode == CK_MI_GRANTED ? ck_mi_base(m, n->b) : !ck_exponent(n->b, &power) ? 2 : power < 0 ? 0 : -1;
         break;
     default: ck_unsupported("the statement on expectations contains a function that is not handled"); return;
     }
-    ck_mi_condition(m, of, kind, mode);
+    if (kind >= 0) ck_mi_condition(m, of, kind, mode);
 }
 
 /* 1 se n, dove è definito, non è mai zero: un numero, un esponenziale, un loro
