@@ -167431,11 +167431,22 @@ static int test_set_bridge_certificates_ey(void) {
         good &= ok; right += bridge[i].accepted; wrong += !bridge[i].accepted;
     }
     /* Un figlio falso: la risposta scritta accanto, o la sua richiesta, non
-     * sono quelle della partizione. */
-    EyFixture liar[3] = {ey_touch, ey_touch, ey_touch};
+     * sono quelle della partizione. Gli ultimi due sono certificati giusti di
+     * famiglie che non leggono nessuna richiesta: un tempo erano accettati. */
+    static const char *const mute[2] = {
+        "certificate ode-system\nvariable t\nunknowns A B F G\ninterval -inf +inf\nequation (- B (+ A (* 2 F)))\nequation (- G (+ (* 2 A) F))\nconstants H J\n"
+        "family (+ (* H (exp (neg t))) (* J (exp (* 3 t))))\nfamily (+ (neg (* H (exp (neg t)))) (* J (exp (* 3 t))))\n"
+        "slope (+ (neg (* H (exp (neg t)))) (* (* 3 J) (exp (* 3 t))))\nslope (+ (* H (exp (neg t))) (* (* 3 J) (exp (* 3 t))))\nclaim equal\nindependent 0 1 2\nend\n",
+        "certificate ode-implicit\nvariable x\nunknown A B\ninterval (neg 2) 2\nequation (- B (+ 1 (^ A 2)))\ninitial 0 0\nrelation (- (atan A) x)\nfactor (/ 1 (+ (^ A 2) 1))\nclaim equal\nend\n"};
+    EyFixture liar[5] = {ey_touch, ey_touch, ey_touch, {"\\{x \\in [2, 3] \\mid \\sin x > x\\}", "2 \\le x \\le 3", mute[0]}, {"\\{x \\in [2, 3] \\mid \\sin x > x\\}", "2 \\le x \\le 3", mute[1]}};
+    for (int i = 0; i < 2; i++) {
+        const char *at = mute[i], *why = "";
+        if (ck_check(&at, &why, 0) != CK_ACCEPTED) { printf("  the child %d is not accepted by itself: %s\n", i + 4, why); good = 0; }
+    }
     liar[0].written = "0 \\le x \\le 1"; liar[1].request = "\\{x \\in " EY_D " \\mid \\sin x \\ge x - 1\\}"; liar[2].certificate = ey_touch_short.certificate;
-    static const char *const sources[3] = {ALL("x \\le 1 \\implies \\sin x \\ge x"), ALL("x \\le 0 \\implies \\sin x \\ge x - 1"), ALL("x \\le 0 \\implies \\sin x \\ge x")};
-    for (int i = 0; i < 3; i++, wrong++) {
+    static const char *const sources[5] = {ALL("x \\le 1 \\implies \\sin x \\ge x"), ALL("x \\le 0 \\implies \\sin x \\ge x - 1"), ALL("x \\le 0 \\implies \\sin x \\ge x"),
+        "\\forall x \\in [2, 3]\\ (\\sin x > x)", "\\forall x \\in [2, 3]\\ (\\sin x > x)"};
+    for (int i = 0; i < 5; i++, wrong++) {
         CkAnswer answer = ey_bridge_fixture(sources[i], "cover", &liar[i], NULL, NULL, "true", 0);
         if (answer == CK_ACCEPTED) { printf("  a false child %d was accepted\n", i + 1); good = 0; }
     }
