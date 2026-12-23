@@ -629,6 +629,7 @@
  *       17cx.6 test_complex_series
  *       17cx.7 test_complex_inequalities
  *       17cx.8 test_complex_zeros
+ *       17cx.9 test_complex_real_terms
  *   18. Il documento finale
  *       18.1 test_compact_steps
  *       18.2 test_function_study
@@ -48424,6 +48425,21 @@ static int test_complex_zeros(void) {
     static const char *const parts[57] = {NULL};
     return test_checked_block_using("complex_zeros", "certificate complex-value\n",
                                     "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPSSFFFFFFFNNNNNNNXXX", parts, NULL, 0);
+}
+
+/* -----------------------------------------------------------------------------
+ * 17cx.9 test_complex_real_terms
+ * -----------------------------------------------------------------------------
+ *
+ * I termini di un enunciato senza notazione complessa sono reali anche quando l'integrale o la serie
+ * accanto si calcola nel piano complesso: 17 enunciati veri, 5 veri perché la notazione è complessa, 5
+ * falsi in un punto dove i due lati hanno un valore, e 23 con un logaritmo, una radice o una potenza che non
+ * lo ha per ogni valore delle lettere. Questi ultimi erano dimostrati, o smentiti, con il ramo principale.
+ */
+static int test_complex_real_terms(void) {
+    static const char *const parts[50] = {NULL};
+    return test_checked_block("complex_real_terms", "certificate complex-value\n",
+                              "PPPPPPPPPPPPPPPPPPPPPPFFFFFNNNNNNNNNNNNNUNUNNNUUNN", parts);
 }
 
 #endif
@@ -276796,6 +276812,10 @@ static int test_complex_value_certificates(void) {
  * dichiarato vuoto, un controesempio fuori dal dominio, dalle ipotesi o dal suo caso.
  */
 static int test_complex_real_certificates(void) {
+/* Un integrale che vale \pi, con i suoi due poli, e quello che gli si mette accanto. */
+#define CX_PI "\\int_{-\\infty}^{\\infty} \\frac{1}{x^{2}+1}\\,dx"
+#define CX_POLES "real 2 1 2\nroot i\nroot -i\n"
+#define CX_LOG_BRANCH "order 4\nbranch 0 -1\nvalue \\pi i\n"
     static const ComplexValueCase cases[] = {
         {1, "a period", "\\int_{0}^{2\\pi} e^{\\cos t}\\cos(\\sin t)\\,dt", "2\\pi", "order 4\nreal 1 1 1\nroot 0\n"},
         {1, "half of a period", "\\int_{0}^{\\pi} \\frac{1}{5+3\\cos t}\\,dt", "\\frac{\\pi}{4}", "order 4\nreal 1 2 3\nroot -3\nroot -\\frac{1}{3}\nroot 0\n"},
@@ -276859,7 +276879,41 @@ static int test_complex_real_certificates(void) {
         {0, "hypotheses that do hold declared empty", "\\forall a \\in (0,1)\\ \\int_{0}^{\\infty} \\frac{1}{x^{2}+1}\\,dx = a", "true", "order 4\nvoid\n"},
         {0, "an empty domain said to give a false statement", "\\forall a \\in (1,0)\\ \\int_{0}^{\\infty} \\frac{1}{x^{2}+1}\\,dx = a", "false", "order 4\nvoid\n"},
         {0, "a value from an empty case", "\\int_{0}^{\\infty} \\frac{1}{x^{2}+1}\\,dx", "0", "order 4\nvoid\n"},
+
+        /* Accanto a un integrale calcolato nel piano ogni termine scritto resta reale. */
+        {1, "a logarithm of a positive number", CX_PI " = \\pi + \\ln 2 - \\ln 2", "true", "order 4\n" CX_POLES},
+        {1, "a square root of a number that is not negative", "\\forall a \\in \\mathbb{R}\\ (a \\ge 1 \\implies " CX_PI " = \\pi + (\\sqrt{a-1})^{2} - a + 1)", "true", "order 4\n" CX_POLES},
+        {1, "a logarithm of a letter with a lower bound", "\\forall a \\in (1,2)\\ " CX_PI " = \\pi + \\ln(a-1) - \\ln(a-1)", "true", "order 4\n" CX_POLES},
+        {1, "a letter in the exponent of a positive number", "\\forall a \\in \\mathbb{R}\\ " CX_PI " = \\pi + 2^{2+a-a} - 4", "true", "order 4\n" CX_POLES},
+        {1, "a power with a letter of the variable of the half-line", "\\forall a \\in \\mathbb{R}\\ \\int_{0}^{\\infty} \\frac{x^{a-a}}{x^{2}+1}\\,dx = \\frac{\\pi}{2}", "true",
+            "order 4\nbranch 0 i\nvalue \\frac{\\pi}{2}i\nbranch 0 -i\nvalue -\\frac{\\pi}{2}i\nreal 3 1 2\nroot i\nroot -i\n"},
+        {1, "an integer power of a negative number", CX_PI " = \\pi + (-2)^{3} + 8", "true", "order 4\n" CX_POLES},
+        {1, "a logarithm of a negative number next to the imaginary unit", CX_PI " = \\pi + \\ln(-1) - \\pi i", "true", CX_LOG_BRANCH CX_POLES},
+        {1, "the real part of a logarithm of a negative number", CX_PI " = \\pi + \\operatorname{Re}(\\ln(-1))", "true", CX_LOG_BRANCH CX_POLES},
+        {1, "a point where both sides have a value", "\\forall a \\in \\mathbb{R}\\ " CX_PI " = \\pi + (\\sqrt{a-1})^{2} - a", "false", "order 4\n" CX_POLES "at\nsample 3 1\n"},
+        {1, "a square root equal to zero at a point", "\\forall a \\in \\mathbb{R}\\ " CX_PI " = \\pi + \\sqrt{a-1} - a", "false", "order 4\n" CX_POLES "at\nsample 1 1\n"},
+        {1, "the value of an integral written with a logarithm", CX_PI, "\\pi + \\ln 2 - \\ln 2", "order 4\n" CX_POLES},
+        {0, "a logarithm of a negative number", CX_PI " = \\pi + \\ln(-1) - \\ln(-1)", "true", CX_LOG_BRANCH CX_POLES},
+        {0, "a square root of a negative number", CX_PI " = \\pi + (\\sqrt{-4})^{2} + 4", "true", "order 4\nbranch 2 -4\nvalue 2i\n" CX_POLES},
+        {0, "a square root of a negative number that a square cancels", CX_PI " = \\pi + (\\sqrt{-4})^{2} + 4", "true", "order 4\n" CX_POLES},
+        {0, "a fourth root of a negative number", CX_PI " = \\pi + (\\sqrt[4]{-4})^{4} + 4", "true", "order 4\nbranch 4 -4\nvalue 1+i\n" CX_POLES},
+        {0, "a logarithm of a negative number multiplied by zero", CX_PI " = \\pi + 0 \\cdot \\ln(-1)", "true", CX_LOG_BRANCH CX_POLES},
+        {0, "a logarithm of a negative number to the power zero", CX_PI " = \\pi + (\\ln(-1))^{0} - 1", "true", CX_LOG_BRANCH CX_POLES},
+        {0, "a fractional power of a negative number", CX_PI " = \\pi + (-1)^{\\frac{1}{2}} - (-1)^{\\frac{1}{2}}", "true", "order 4\nbranch 2 -1\nvalue i\n" CX_POLES},
+        {0, "a square root of a letter that may be smaller than one", "\\forall a \\in \\mathbb{R}\\ " CX_PI " = \\pi + (\\sqrt{a-1})^{2} - a + 1", "true", "order 4\n" CX_POLES},
+        {0, "a logarithm of a letter that may be equal to one", "\\forall a \\in [1,2)\\ " CX_PI " = \\pi + \\ln(a-1) - \\ln(a-1)", "true", "order 4\n" CX_POLES},
+        {0, "a letter in the exponent of a negative number", "\\forall a \\in \\mathbb{R}\\ " CX_PI " = \\pi + (-2)^{2+a-a} - 4", "true", "order 4\n" CX_POLES},
+        {0, "a letter in the exponent of a negative number to the power zero", "\\forall a \\in \\mathbb{R}\\ " CX_PI " = \\pi + (-2)^{0 \\cdot a} - 1", "true", "order 4\n" CX_POLES},
+        {0, "a letter in the exponent of the variable of the line", "\\forall a \\in \\mathbb{R}\\ \\int_{-\\infty}^{\\infty} \\frac{1}{x^{2+a-a}+1}\\,dx = \\pi", "true", "order 4\n" CX_POLES},
+        {0, "a logarithm of a negative number in the integrand", "\\int_{0}^{2\\pi} (e^{\\cos t}\\cos(\\sin t) + \\ln(-1) - \\ln(-1))\\,dt = 2\\pi", "true", CX_LOG_BRANCH "real 1 1 1\nroot 0\n"},
+        {0, "a logarithm of a negative number in an end of the interval", "\\int_{\\ln(-1)-\\ln(-1)}^{2\\pi} e^{\\cos t}\\cos(\\sin t)\\,dt = 2\\pi", "true", CX_LOG_BRANCH "real 1 1 1\nroot 0\n"},
+        {0, "a logarithm of a negative number in a hypothesis", "\\forall a \\in \\mathbb{R}\\ (\\ln(-1) = \\ln(-1) \\implies " CX_PI " = 2\\pi + a - a)", "false", "order 4\ngiven 0 -1\nvalue \\pi i\n" CX_POLES "sample 3 1\n"},
+        {0, "a point where one side has no value", "\\forall a \\in \\mathbb{R}\\ " CX_PI " = \\pi + (\\sqrt{a-1})^{2} - a", "false", "order 4\n" CX_POLES "at\nsample -3 1\n"},
+        {0, "a value written with a logarithm of a negative number", CX_PI, "\\pi + \\ln(-1) - \\ln(-1)", CX_LOG_BRANCH CX_POLES},
     };
+#undef CX_PI
+#undef CX_POLES
+#undef CX_LOG_BRANCH
     return complex_value_cases(cases, sizeof cases / sizeof *cases);
 }
 
@@ -276964,6 +277018,7 @@ static int test_complex_holomorphy_certificates(void) {
         {1, "an essential singularity", "\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto e^{\\frac{1}{z}})", "false", "order 4\nat\npoint 0\npole\n"},
         {1, "a point where the equations fail", "\\operatorname{Holomorphic}_{\\mathbb{C}\\setminus\\{0\\}}(z\\mapsto |z|)", "false", "order 4\nsample 5 13\nsample -12 13\n"},
         {1, "a derivative with a wrong coefficient", "\\forall z\\in\\mathbb{C}\\ \\frac{d}{dz}(z^{3})=2z^{2}", "false", "order 4\nsample 5 13\nsample -12 13\n"},
+        {1, "a derivative of a logarithm of a positive number", "\\forall x\\in\\mathbb{R}\\ \\frac{\\partial}{\\partial x}(\\ln(x^{2}+1))=\\frac{2x}{x^{2}+1}", "true", "order 4\n"},
         {1, "a completed square", "\\forall x,y\\in\\mathbb{R}\\ x^{2}+xy+y^{2}+1\\ne 0", "true", "order 4\n"},
         {1, "a completed square in the plane", "\\forall z\\in\\mathbb{C}\\ |z|^{2}+\\operatorname{Re}(z)+1\\ne 0", "true", "order 4\n"},
 
@@ -276994,6 +277049,8 @@ static int test_complex_holomorphy_certificates(void) {
         {0, "two conjugates in the wrong order", "\\operatorname{HarmonicConjugates}_{\\mathbb{R}^{2}}((x,y)\\mapsto 2y+x^{2}-y^{2},(x,y)\\mapsto 2x(1-y))", "true", "order 4\n"},
         {0, "a complex derivative that does not exist", "\\forall z\\in\\mathbb{C}\\ \\frac{d}{dz}(|z|^{2})=\\overline{z}", "true", "order 4\n"},
         {0, "a wrong derivative declared right", "\\forall z\\in\\mathbb{C}\\ \\frac{d}{dz}(z^{3})=2z^{2}", "true", "order 4\n"},
+        {0, "a logarithm of a negative number next to a real derivative", "\\forall x\\in\\mathbb{R}\\ \\frac{\\partial}{\\partial x}(x^{2})=2x+\\ln(-1)-\\ln(-1)", "true", "order 4\nbranch 0 -1\nvalue \\pi i\n"},
+        {0, "a negative number to a power with the variable of the derivative", "\\forall x\\in\\mathbb{R}\\ \\frac{\\partial}{\\partial x}((-2)^{2+x-x}+x)=1", "true", "order 4\n"},
         {0, "a domain that is not open", "\\operatorname{Holomorphic}_{\\{z\\in\\mathbb{C}\\mid |z|\\le 1\\}}(z\\mapsto z^{2})", "true", "order 4\n"},
         {0, "a negation under a quantifier", "\\forall a\\in\\mathbb{C}\\ \\lnot\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto a\\overline{z})", "true", "order 4\n"},
         {0, "a point checked with the rule it breaks", "\\forall z\\in\\mathbb{C}\\ ((z^{2}-1)(z^{2}+z+1)=0\\land z^{2}\\ne 1\\implies\\overline{z}=z^{2})", "false", "order 4\nsample 1 1\nsample 0 1\n"},
@@ -277050,6 +277107,15 @@ static int test_complex_series_certificates(void) {
         {0, "the series of Leibniz with another branch", "\\sum_{n=0}^{\\infty}\\frac{(-1)^{n}}{2n+1}=\\frac{5\\pi}{4}", "true", "order 8\nbranch 0 1 - i\nvalue \\frac{\\ln 2}{2} - \\frac{9\\pi}{4}i\nbranch 0 1 + i\nvalue \\frac{\\ln 2}{2} + \\frac{\\pi}{4}i\nbase i\n"},
         {0, "the series of Leibniz in a field without its roots", "\\sum_{n=0}^{\\infty}\\frac{(-1)^{n}}{3n+1}=\\frac{\\pi}{3\\sqrt{3}}+\\frac{\\ln 2}{3}", "true", "order 4\nbase -1\n"},
         {0, "a point where the series diverges as a counterexample", "\\forall z\\in\\mathbb{C}\\ (|z|<1\\implies\\sum_{n=0}^{\\infty}z^{n}=\\frac{1}{1-z})", "false", "order 4\nsample 2 1\nsample 0 1\n"},
+
+        /* In una serie senza notazione complessa il termine generale resta reale. */
+        {1, "a power with half of the index", "\\sum_{n=0}^{\\infty}\\frac{2^{\\frac{n}{2}}}{4^{n}}=\\frac{4}{4-\\sqrt{2}}", "true", "order 8\n"},
+        {1, "a power of a letter to the index", "\\forall x\\in\\mathbb{R}\\ (|x|<1\\implies\\sum_{n=0}^{\\infty}(-1)^{n}x^{2n}=\\frac{1}{1+x^{2}})", "true", "order 4\n"},
+        {0, "a power of a negative number with half of the index", "\\sum_{n=0}^{\\infty}\\left(\\frac{(-4)^{\\frac{n}{2}}}{4^{n}}-\\frac{(-4)^{\\frac{n}{2}}}{4^{n}}+\\frac{1}{2^{n}}\\right)=2", "true", "order 4\nbranch 2 -4\nvalue 2i\n"},
+        {0, "a logarithm of a negative number to an exponent equal to zero", "\\sum_{n=0}^{\\infty}\\frac{(\\ln(-1))^{n-n}}{2^{n}}=2", "true", "order 4\nbranch 0 -1\nvalue \\pi i\n"},
+        {0, "a division by zero to an exponent equal to zero", "\\sum_{n=0}^{\\infty}\\frac{\\left(\\frac{1}{0}\\right)^{n-n}}{2^{n}}=2", "true", "order 4\n"},
+        {0, "a letter in the exponent of a letter that may be negative", "\\forall x\\in\\mathbb{R}\\ (|x|<1\\implies\\sum_{n=0}^{\\infty}x^{n+x-x}=\\frac{1}{1-x})", "true", "order 4\n"},
+        {0, "a logarithm of a negative number next to a series", "\\forall x\\in\\mathbb{R}\\ (|x|<1\\implies\\sum_{n=0}^{\\infty}x^{n}=\\frac{1}{1-x}+\\ln(-1)-\\ln(-1))", "true", "order 4\nbranch 0 -1\nvalue \\pi i\n"},
     };
     return complex_value_cases(cases, sizeof cases / sizeof *cases);
 }
@@ -300345,6 +300411,7 @@ static const Test tests[] = {
     {"complex_analysis/test_complex_series", WITH_ENGINE, IN_ENGINE(test_complex_series)},
     {"complex_analysis/test_complex_inequalities", WITH_ENGINE, IN_ENGINE(test_complex_inequalities)},
     {"complex_analysis/test_complex_zeros", WITH_ENGINE, IN_ENGINE(test_complex_zeros)},
+    {"complex_analysis/test_complex_real_terms", WITH_ENGINE, IN_ENGINE(test_complex_real_terms)},
     {"output/test_compact_steps", WITH_ENGINE, IN_ENGINE(test_compact_steps)},
     {"output/test_function_study", WITH_ENGINE, IN_ENGINE(test_function_study)},
     {"output/test_graph_export", WITH_ENGINE, IN_ENGINE(test_graph_export)},

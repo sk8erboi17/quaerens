@@ -8233,6 +8233,71 @@ outside the family: a pole, a conjugate and a half disc. The test prints one ver
 \item $\displaystyle \operatorname{Zeros}_{\{z\in\mathbb{C}\mid|z|<1\land\operatorname{Re}(z)>0\}}(z\mapsto z)=1$
 \end{enumerate}
 
+% FILE: complex_real_terms
+\subsection{Real statements next to integrals and series computed in the complex plane}
+
+The method of this section computes a real integral, a series or a derivative with complex numbers. That does not make the statement
+complex: without the imaginary unit, a complex letter or domain, a real or an imaginary part, a conjugate, a contour or another
+operator of the complex plane, every term that the statement writes is real. The logarithm of a number that is not positive, an even
+root or a fractional power of a negative number have no value there, whatever they are multiplied by or subtracted from. The first 17
+statements are true, with terms that have a value for every value of the letters, and the next 5 are true because their notation is
+complex. The next 5 are false at a point where both sides have a value. The last 23 write a term that has no value, or that has one
+only for some values of the letters, or a power that can be read in two ways: they stay unproved. The test prints one verdict for
+each item.
+
+\begin{enumerate}
+\item $\displaystyle \int_{0}^{2\pi} e^{\cos t}\cos(\sin t)\,dt = 2\pi + \ln 2 - \ln 2$
+\item $\displaystyle \int_{0}^{2\pi} e^{\cos t}\cos(\sin t)\,dt = 2\pi + (\sqrt{2-\sqrt{3}})^{2} - 2 + \sqrt{3}$
+\item $\displaystyle \int_{0}^{2\pi} e^{\cos t}\cos(\sin t)\,dt = 2\pi + (\sqrt[4]{2})^{4} - 2$
+\item $\displaystyle \int_{0}^{2\pi} e^{\cos t}\cos(\sin t)\,dt = 2\pi + (-2)^{3} + 8$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + (\sqrt{a})^{2} - a$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a \ge 1 \implies \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + (\sqrt{a-1})^{2} - a + 1)$
+\item $\displaystyle \forall a \in (1,2)\ \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + \ln(a-1) - \ln(a-1)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + \ln(a^{2}-2a+2) - \ln(a^{2}-2a+2)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + (\sqrt{a^{2}})^{2} - a^{2}$
+\item $\displaystyle \forall a \in \mathbb{R}\ \int_{0}^{2\pi} e^{\cos t}\cos(\sin t)\,dt = 2\pi + 2^{2+a-a} - 4$
+\item $\displaystyle \forall a \in \mathbb{R}\ \int_{0}^{\infty} \frac{1}{x^{2+a-a}+1}\,dx = \frac{\pi}{2}$
+\item $\displaystyle \forall p \in (0,1)\ \int_{0}^{\infty} \frac{x^{p-1}}{1+x}\,dx = \frac{\pi}{\sin(p\pi)} + 2^{p} - e^{p\ln 2}$
+\item $\displaystyle \sum_{n=0}^{\infty} \left(\frac{2^{\frac{n}{2}}}{4^{n}} + \frac{(-1)^{n}}{2^{n}}\right) = \frac{4}{4-\sqrt{2}} + \frac{2}{3}$
+\item $\displaystyle \sum_{n=0}^{\infty} \frac{(-2)^{n}}{n!} + (\sqrt{5})^{2} - 5 = e^{-2}$
+\item $\displaystyle \forall x \in \mathbb{R}^{+}\ \sum_{n=0}^{\infty} \frac{(-1)^{n}x^{2n+1}}{(2n+1)!} + (\sqrt{x})^{2} - x = \sin x$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} < 1 \implies \sum_{n=0}^{\infty} (\sqrt{x^{2}})^{2n} = \frac{1}{1-x^{2}})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \frac{\partial}{\partial x}(\ln(x^{2}+1)) = \frac{2x}{x^{2}+1}$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + \ln(-1) - \pi i$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + \operatorname{Re}(\ln(-1))$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + (\sqrt{-4})^{2} + 4 + i - i$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + (\sqrt{-4})(\overline{\sqrt{-4}}) - 4$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|z| < 1 \implies \sum_{n=0}^{\infty} z^{n} + (\sqrt{z})^{2} - z = \frac{1}{1-z})$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = 2\pi + \ln 2 - \ln 2$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = 2\pi + \ln(-1) - \pi i$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = 2\pi + (\sqrt{a})^{2} - a$
+\item $\displaystyle \forall a \in \mathbb{R}\ \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + (\sqrt{a-1})^{2} - a$
+\item $\displaystyle \forall x \in \mathbb{R}\ \sum_{n=0}^{\infty} \frac{x^{n}}{n!} + \ln(x^{2}+1) - \ln(x^{2}+1) = e^{-x}$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + \ln(-1) - \ln(-1)$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + (\sqrt{-4})^{2} + 4$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + (\sqrt[4]{-8})^{4} + 8$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + (-1)^{\frac{1}{2}} - (-1)^{\frac{1}{2}}$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + 0 \cdot \ln(-1)$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + (\ln(-1))^{0} - 1$
+\item $\displaystyle \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + \frac{\ln(-1)}{\ln(-1)} - 1$
+\item $\displaystyle \forall a \in \mathbb{R}\ \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + (\sqrt{a-1})^{2} - a + 1$
+\item $\displaystyle \forall a \in \mathbb{R}\ \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + (-2)^{2+a-a} - 4$
+\item $\displaystyle \forall a \in \mathbb{R}\ \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + (-2)^{0 \cdot a} - 1$
+\item $\displaystyle \int_{0}^{2\pi} (e^{\cos t}\cos(\sin t) + \ln(-1) - \ln(-1))\,dt = 2\pi$
+\item $\displaystyle \int_{\ln(-1)-\ln(-1)}^{2\pi} e^{\cos t}\cos(\sin t)\,dt = 2\pi$
+\item $\displaystyle \forall a \in \mathbb{R}\ \int_{-\infty}^{\infty} \frac{1}{x^{2+a-a}+1}\,dx = \pi$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\ln(-1) = \ln(-1) \implies \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = 2\pi + a - a)$
+\item $\displaystyle \sum_{n=1}^{\infty} \left(\frac{1}{2^{n}} + 0 \cdot \sqrt{-1}\right) = 1$
+\item $\displaystyle \sum_{n=1+\ln(-1)-\ln(-1)}^{\infty} \frac{1}{2^{n}} = 1$
+\item $\displaystyle \sum_{n=0}^{\infty} \frac{(\ln(-1))^{n-n}}{2^{n}} = 2$
+\item $\displaystyle \sum_{n=0}^{\infty} \frac{(-1)^{\pi} - (-1)^{\pi} + 1}{2^{n}} = 2$
+\item $\displaystyle \sum_{n=0}^{\infty} \frac{(-4)^{\frac{n}{2}}}{5^{n}}(1+(-1)^{n}) = \frac{50}{29}$
+\item $\displaystyle \sum_{n=0}^{\infty} \frac{(-2)^{n}}{n!} + \ln(-1) - \ln(-1) = e^{-2}$
+\item $\displaystyle \forall x \in \mathbb{R}\ \sum_{n=0}^{\infty} \frac{x^{n+x-x}}{n!} = e^{x}$
+\item $\displaystyle \forall x \in \mathbb{R}\ \frac{\partial}{\partial x}(x^{2}) = 2x + \ln(-1) - \ln(-1)$
+\item $\displaystyle \forall x,a \in \mathbb{R}\ \frac{\partial}{\partial x}((-2)^{2+a-a} + x) = 1$
+\end{enumerate}
+
 \section{derivatives}
 
 % FILE: book_derivatives

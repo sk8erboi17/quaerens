@@ -22919,12 +22919,26 @@ The first two give `PROVED by expansions and residues; certificate checked`, the
 - **Complex letters.** A letter in `\mathbb{C}`, or in `\mathbb{C}\setminus\{i,-i\}`, is a complex number. Every denominator must be known not to vanish, from the domain, from a hypothesis such as `w \ne 0`, or by itself: otherwise the verdict is `NOT PROVED: a denominator is not known to be different from zero`. Hypotheses may also be equalities, `|z| = 1` or `z^{2}+z+1 = 0`, and bounds on a modulus, `|z| < 1`. They are used to rewrite powers, in a denominator too, and a product that is zero passes the zero to its only factor that can vanish. A conclusion that needs more algebra than that stays `NOT PROVED`. `|u|` of an expression with letters is a number of its own, whose square is `u\overline{u}`; its factors are separated, `|z^{2}+zw| = |z||z+w|`. A root or a logarithm of an expression with a complex letter has several branches and is not computed.
 - **Parentheses.** Without parentheses a quantifier binds only the first relation (4.2). `\forall z \in \mathbb{C}\ A \land B` still says the same as `\forall z \in \mathbb{C}\ (A \land B)`, because a free letter stands for every number, and it is read. After a smaller domain, such as `\mathbb{C}\setminus\{0\}` or an interval, and with `\iff`, the two differ, and the answer without parentheses is `UNSUPPORTED`.
 - **Functions.** `e^{u}`, `\exp`, `\sin`, `\cos`, `\tan`, `\cot`, `\sec`, `\csc`, the hyperbolic ones, integer powers, `\arctan` of a real number, the factorial `n!` of an integer or of the index of a series, and on constants also `\sqrt{u}`, `\sqrt[n]{u}`, `\ln`. `\overline{u}`, `|u|`, `\operatorname{Re}(u)` and `\operatorname{Im}(u)` may contain the variable inside an integral. An argument without parentheses follows the rule of the real functions: one factor with its power, and a number takes the letters and the `\pi` after it. A letter next to an argument that does not begin with a number, `\sin tz`, is refused: write `\sin(tz)` or `z\sin t`.
-- **Scope.** A scalar real comparison keeps its real domain. Complex evaluation
-  requires complex notation such as the imaginary unit, a complex domain, a
-  complex operator or a contour. Definite integrals have a separate route.
+- **Scope.** One sign of complex notation, anywhere in it, makes a statement
+  complex: `i` or `\mathrm{i}`, `\mathbb{C}`, `\overline{u}` or `\bar{u}`,
+  `\operatorname{Re}`, `\operatorname{Im}`, an integral on a path, a residue, an
+  order, `\operatorname{Zeros}`, `\operatorname{Ind}` or
+  `\operatorname{Differentiable}_{z=a}`. An `i` bound by a quantifier or by a sum
+  is only a letter. Without such a sign every term that the statement writes is a
+  real number, also beside an integral or a series that this chapter computes in
+  the complex plane. There `\ln u` has a value only for `u > 0`, and a root or a
+  power only where section 4.4 gives it one; a term that is not known to have a
+  value for all the letters leaves the statement `NOT PROVED`:
+
+  ```latex
+  \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + \ln(-1) - \pi i       % proved: i makes the statement complex
+  \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + \ln(-1) - \ln(-1)     % not proved: \ln(-1) is not a real number
+  \forall a \in (1,2)\ \int_{-\infty}^{\infty} \frac{1}{x^{2}+1}\,dx = \pi + \ln(a-1) - \ln(a-1)       % proved
+  ```
+
   A bar following a decimal literal belongs to its repeating digits. Use
   explicit multiplication before a conjugate following a decimal.
-- **Principal values.** `\sqrt[n]{u}`, a power with a fractional exponent and `\ln u` are principal values, with `-\pi < \operatorname{Im}(\ln u) \le \pi`. An odd root of a negative real number is refused, since books use it for the real root too.
+- **Principal values.** In a statement with complex notation `\sqrt[n]{u}`, a power with a fractional exponent and `\ln u` are principal values, with `-\pi < \operatorname{Im}(\ln u) \le \pi`. An odd root of a negative real number is refused, since books use it for the real root too.
 - **When the value exists.** Every zero of a denominator must be known in closed form, inside and outside the contour, and none may lie on the contour: then the verdict is `NOT PROVED: a singularity lies on the contour: the integral is not defined`. An integral along an open path needs an integrand without denominators that contain the variable. A residue, an order or a limit of a function that contains the conjugate of the variable is `UNSUPPORTED`. The limit at an essential singularity does not exist and gives `NOT PROVED`.
 - **Real integrals.** They are computed with residues when the methods for real functions have left the formula open. The integrand must have one of these shapes:
   1. on a period, or on half or a quarter of it when the integrand is symmetric about the ends, a rational function of `\sin(kt)` and `\cos(kt)` times exponentials, sines and cosines of trigonometric polynomials;

@@ -229206,7 +229206,9 @@ done:
  * I radicali e i logaritmi principali di un numero che non è un razionale
  * positivo arrivano dal certificato (righe branch) e si controllano: w = v^{1/q}
  * se w^{q} = v e -\pi/q < \arg w \le \pi/q, che per q = 2 e v \ge 0 è w \ge 0; L = \ln v se e^{L} = v e -\pi <
- * \operatorname{Im}L \le \pi.
+ * \operatorname{Im}L \le \pi. Un enunciato scritto senza notazione complessa parla invece di numeri reali: anche
+ * quando un suo integrale o una sua serie si calcola nel piano, ogni logaritmo, radice e potenza che scrive deve
+ * avere un valore reale, altrimenti il certificato non si accetta (500f).
  *
  * Il conto è indipendente da quello di main.c: qui seno, tangente, modulo e
  * parte reale si riscrivono con esponenziali e coniugati già in lettura, le
@@ -229281,11 +229283,13 @@ typedef struct { int round; CkIv size, at; } CkCxArc;
  * la sua lettera, e denied dice che l'enunciato è la negazione del predicato. way è il verso in
  * esame di un'equivalenza, 1 o 2, 0 se l'enunciato non lo è; asked conta le domande di 500p, deepest è quanto possono annidarsi, e open
  * ricorda quelle senza risposta; signs conta le domande sul segno, glance è il loro limite, 0 se non c'è, e most quello di tutta la ricerca. arc è il pezzo di contorno su cui sta la variabile legata, NULL se non
- * ha un valore, e looks conta i pezzi guardati. I campi da at
- * in poi sono del lettore: index è l'indice di una serie, differential è la variabile il cui dz chiude l'integrando. */
+ * ha un valore, e looks conta i pezzi guardati. real dice che l'enunciato non ha notazione complessa: allora
+ * ogni termine che scrive è un numero reale (500f). I campi da at in poi sono del lettore: index è l'indice di
+ * una serie, differential è la variabile il cui dz chiude l'integrando, marked dice che ha letto notazione
+ * complessa. */
 typedef struct {
     int order, degree, atoms, tasks, branches, factors, sampling, conjugated, spin, logs, premises, cases, empty, letters, parts, rules, early;
-    int written, shifted, variable, denied, way, asked, deepest, signs, glance, most;
+    int written, shifted, variable, denied, way, asked, deepest, signs, glance, most, real;
     CkCxNode *map;
     long long phi[CK_CX_ORDER + 1], *turn;
     CkCxAtom atom[CK_CX_ATOMS];
@@ -229302,7 +229306,7 @@ typedef struct {
     const CkCxArc *arc;
     long long looks;
     const char *at;
-    int bound, index, differential, closed, bars, depth, real_constants;
+    int bound, index, differential, closed, bars, depth, marked;
 } CkCx;
 
 /* 1 se nessun controllo è fallito finora. */
@@ -230446,6 +230450,7 @@ static CkCxNode *ck_cx_contour_node(CkCx *q, int round) {
         if (!round || !(n = ck_cx_circle_node(q))) { ck_cx_halt("the formula is outside the notation of complex values"); return NULL; }
         name = n->name;
     }
+    q->marked |= plane;
     if (plane && !ck_cx_need(q, "}")) return NULL;
     if (!name) {
         /* Il dz in fondo dice qual è la variabile di un poligono o di un integrale
@@ -230709,7 +230714,11 @@ static CkCxNode *ck_cx_primary(CkCx *q) {
         {"\\sinh", 'S', 0}, {"\\cosh", 'C', 0}, {"\\tanh", 'S', 'C'}, {"\\coth", 'C', 'S'}, {"\\operatorname{sech}", '1', 'C'}, {"\\operatorname{csch}", '1', 'S'},
         {"\\sin", 's', 0}, {"\\cos", 'c', 0}, {"\\tan", 's', 'c'}, {"\\cot", 'c', 's'}, {"\\sec", '1', 'c'}, {"\\csc", '1', 's'},
         {"\\ln", 'L', 0}, {"\\log", 'L', 0}, {"\\arctan", 'A', 0}, {"\\Re", 'R', 0}, {"\\Im", 'I', 0}, {"\\operatorname{Re}", 'R', 0}, {"\\operatorname{Im}", 'I', 0}, {"\\exp", 'E', 0}};
-    ck_cx_blank(q);
+    /* I segni che rendono complesso l'enunciato. Gli altri sono i cammini, \mathbb{C}, la derivata
+     * complessa in un punto e la lettera i, in fondo: se è legata è una lettera come le altre. */
+    static const char *const mark[] = {"\\Re", "\\Im", "\\operatorname{Re}", "\\operatorname{Im}", "\\overline", "\\bar", "\\mathrm{i}", "\\operatorname{Res}",
+        "\\operatorname{ord}", "\\operatorname{Zeros}", "\\operatorname{Ind}", "\\lim"};
+    for (size_t k = 0; k < sizeof mark / sizeof *mark; k++) q->marked |= ck_cx_next(q, mark[k]);
     if (isdigit((unsigned char)*q->at)) {
         CkCxNode *n = ck_cx_decimal(q);
         if (ck_cx_next(q, "\\frac")) {
@@ -230787,7 +230796,7 @@ static CkCxNode *ck_cx_primary(CkCx *q) {
         q->closed = 1;
         return ck_cx_literal(ck_num_int(1));
     }
-    if (name == 'i') return ck_cx_node('i', NULL, NULL);
+    if (name == 'i') { q->marked = 1; return ck_cx_node('i', NULL, NULL); }
     if (name == 'e') return ck_cx_node('E', ck_cx_literal(ck_num_int(1)), NULL);
     ck_cx_halt("a letter that is not declared, or a sign outside the notation of complex values");
     return NULL;
@@ -230801,9 +230810,9 @@ static CkCxNode *ck_cx_factor_node(CkCx *q) {
         CkCxNode *power = *q->at == '{' ? ck_cx_inside(q, "{", "}") : isdigit((unsigned char)*q->at) ? ck_cx_literal(ck_num_int(*q->at++ - '0')) : ck_cx_primary(q);
         /* e^{u} è un esponenziale, non una potenza con più valori. */
         int base = n->op == 'E' && n->a && n->a->op == '#' && ck_num_same(n->a->number, ck_num_int(1));
-        /* In un confronto reale va prima verificato il dominio della
-         * radice, anche quando il quadrato ne cancellerebbe il segno. */
-        if (!q->real_constants && n->op == 'r' && power && power->op == '#' && ck_num_is_int(ck_num_mul(power->number, ck_num_make(1, n->count)))) {
+        /* Con numeri reali la radice deve prima avere un valore, che si chiede in 500f; un modulo
+         * lo ha sempre. */
+        if ((!q->real || n->b) && n->op == 'r' && power && power->op == '#' && ck_num_is_int(ck_num_mul(power->number, ck_num_make(1, n->count)))) {
             /* (\sqrt[n]{v})^{nk} = v^{k}: così |u|^{2} = u\overline{u}. */
             power = ck_cx_literal(ck_num_mul(power->number, ck_num_make(1, n->count)));
             n = n->a;
@@ -230981,15 +230990,6 @@ static CkCxSum ck_cx_choice(CkCx *q, CkCxSum v, int n) {
  * è NULL se v = |inside|^{2}. */
 static CkCxSum ck_cx_branch(CkCx *q, CkCxSum v, int n, const CkCxSum *inside) {
     CkNum r;
-    /* La precisione del confronto non può estendere il dominio iniziale.
-     * Sono ammessi zero per le radici e solo valori positivi per i logaritmi. */
-    if (q->real_constants) {
-        int sign;
-        if (!ck_cx_sign(q,v,&sign) || sign<0 || (!n && !sign)) {
-            ck_cx_halt("a real branch has no established domain");
-            return v;
-        }
-    }
     int letters = ck_cx_lettered(q, v);
     if (ck_cx_live() && ck_cx_rational(q, v, &r)) {
         if (!ck_num_sign(r) && n) return v;
@@ -231075,6 +231075,33 @@ static CkCxSum ck_cx_log_power(CkCx *q, CkCxSum v) {
 }
 static CkCxValue ck_cx_eval(CkCx *q, const CkCxNode *n);
 static CkCxSum ck_cx_lift(const CkCx *q, CkCxSum p);
+static int ck_cx_ask(CkCx *q, CkCxSum p, int strict, int depth);
+static int ck_cx_vanishes(CkCx *q, CkCxSum p);
+/* 1 se nel testo di n c'è una lettera reale, o la variabile di un integrale. L'indice di una serie è una
+ * lettera intera, e non conta. */
+static int ck_cx_varies(const CkCxNode *n) {
+    if (!n) return 0;
+    if (strchr("vwyz", n->op)) return 1;
+    for (int i = 0; n->list && i < n->count; i++) if (ck_cx_varies(n->list[i])) return 1;
+    return ck_cx_varies(n->a) || ck_cx_varies(n->b) || ck_cx_varies(n->f);
+}
+/* Teacher. Un enunciato senza notazione complessa parla di numeri reali, anche quando un suo integrale o una
+ * sua serie si calcola nel piano: lì \ln v ha un valore solo per v > 0 e una radice, o una potenza con
+ * esponente non intero, solo per v \ge 0. Il valore principale di \ln(-1) è un altro numero, e con lui
+ * \ln(-1) - \ln(-1) = 0 sembrerebbe vera. Una potenza con una lettera reale nel testo dell'esponente è
+ * e^{b\ln v}, e vuole v > 0 anche se il suo esponente non cambia, come in v^{2+a-a}.
+ * Qui v è il valore dell'albero n, l'argomento scritto: si ferma tutto se non è certo che v > 0, o v \ge 0 se strict è 0,
+ * per ogni valore permesso delle lettere, o nel punto di prova. Un enunciato con notazione complessa non chiede niente. */
+static void ck_cx_real_term(CkCx *q, const CkCxNode *n, CkCxValue v, int strict) {
+    int sign, sure;
+    if (!q->real || !ck_cx_live()) return;
+    /* Con la variabile di un integrale serve v = cx^{k}, c > 0, sulla semiretta x > 0. */
+    if (ck_cx_mentions(n, 0)) { ck_cx_log_power(q, ck_cx_flat(q, v)); return; }
+    CkCxSum p = ck_cx_times(q, v.top, ck_cx_bar(q, v.bottom)), bar = ck_cx_bar(q, p);
+    if (q->sampling) sure = (ck_cx_sign(q, p, &sign) && sign >= strict) || (!strict && ck_cx_vanishes(q, p));
+    else sure = ck_cx_ask(q, p, strict, 0);
+    if (!sure || !ck_cx_same(q, &p, &bar)) ck_cx_halt("a logarithm, a root or a power without a known value among the real numbers");
+}
 /* |p|, p una somma con lettere. */
 static CkCxValue ck_cx_size(CkCx *q, CkCxSum p) { return ck_cx_whole(q, ck_cx_branch(q, ck_cx_times(q, p, ck_cx_bar(q, p)), 2, &p)); }
 /* 1 se v non è mai un numero reale \le 0. Teacher: v = \frac{n}{d} ha l'argomento di u =
@@ -231103,7 +231130,7 @@ static void ck_cx_smooth(CkCx *q, const CkCxNode *n) {
     if (n->op == '/') ck_cx_reverse(q, ck_cx_eval(q, n->b));
     if (n->op == 'r' && n->b) ck_cx_reverse(q, ck_cx_eval(q, n));
     if (n->op == '^') {
-        if (!ck_cx_rational(q, ck_cx_flat(q, ck_cx_eval(q, n->b)), &r) || !ck_num_is_int(r)) cut = 1;
+        if (!ck_cx_rational(q, ck_cx_flat(q, ck_cx_eval(q, n->b)), &r) || !ck_num_is_int(r) || (q->real && ck_cx_varies(n->b))) cut = 1;
         else if (ck_num_sign(r) < 0) ck_cx_reverse(q, ck_cx_eval(q, n->a));
     }
     if (n->op == 'A') {
@@ -231144,10 +231171,22 @@ static CkCxValue ck_cx_eval(CkCx *q, const CkCxNode *n) {
             }
         }
         CkCxSum v = ck_cx_flat(q, ck_cx_eval(q, n->a));
+        if (!n->b) ck_cx_real_term(q, n->a, ck_cx_whole(q, v), n->op == 'L');
         if (ck_cx_mentions(n->a, 0)) { v = ck_cx_log_power(q, v); return ck_cx_whole(q, n->op == 'L' ? v : ck_cx_exp(q, ck_cx_scale(q, v, ck_num_make(1, n->count)))); }
         return ck_cx_whole(q, ck_cx_branch(q, v, n->op == 'r' ? n->count : 0, NULL));
     }
-    case '/': case '^': break;
+    case '^':
+        /* (\sqrt[k]{v})^{km} = v^{m} se la radice ha un valore: con k dispari ce l'ha per ogni v reale. La lettura
+         * lo ha già fatto dove i valori sono complessi. */
+        if (q->real && n->a && n->a->op == 'r' && !n->a->b && n->b && n->b->op == '#') {
+            CkCxNode m = {.op = '#', .number = ck_num_mul(n->b->number, ck_num_make(1, n->a->count))}, power = {.op = '^', .a = n->a->a, .b = &m};
+            if (ck_num_is_int(m.number)) {
+                if (n->a->count % 2 == 0) ck_cx_real_term(q, power.a, ck_cx_eval(q, power.a), 0);
+                return ck_cx_eval(q, &power);
+            }
+        }
+        break;
+    case '/': break;
     case 'A': {
         /* 1 + ix ha la parte reale positiva e l'argomento \arctan x: per x reale
          * \arctan x = -\frac{i}{2}(\operatorname{Ln}(1+ix) - \operatorname{Ln}(1-ix)). */
@@ -231179,7 +231218,9 @@ static CkCxValue ck_cx_eval(CkCx *q, const CkCxNode *n) {
     CkNum r;
     if (n->op == '/') return ck_cx_product(q, v, ck_cx_reverse(q, e));
     CkCxSum up = ck_cx_flat(q, e);
-    if (!ck_cx_rational(q, up, &r) || !ck_num_is_int(r)) {
+    int whole = ck_cx_rational(q, up, &r) && ck_num_is_int(r), varies = q->real && ck_cx_varies(n->b);
+    if (!whole || varies) ck_cx_real_term(q, n->a, v, varies);
+    if (!whole) {
         /* v^{r} = e^{r\ln v}, oppure la potenza intera di una radice principale. */
         __int128 top, bottom;
         CkCxSum base = ck_cx_flat(q, v);
@@ -231555,8 +231596,16 @@ static CkCxNode *ck_cx_line(CkCx *q) {
     if (*q->at || q->tasks != tasks || !ck_tr_line()) { ck_reject("a value of the certificate is not a constant"); return NULL; }
     return node;
 }
-/* Il valore di una riga del certificato, che deve stare nell'anello. */
-static CkCxSum ck_cx_line_value(CkCx *q) { CkCxNode *n = ck_cx_line(q); return ck_cx_flat(q, ck_cx_eval(q, n)); }
+/* Il valore di una riga del certificato, che deve stare nell'anello. Non è un termine dell'enunciato: è un
+ * numero complesso anche quando quello è reale. */
+static CkCxSum ck_cx_line_value(CkCx *q) {
+    CkCxNode *n = ck_cx_line(q);
+    int real = q->real;
+    q->real = 0;
+    CkCxSum v = ck_cx_flat(q, ck_cx_eval(q, n));
+    q->real = real;
+    return v;
+}
 /* 500n. LE SERIE
  *
  * Teacher. Con n = a + k il termine di \sum_{n=a}^{\infty} si scrive, finché si può, come somma di pezzi
@@ -231755,12 +231804,16 @@ static CkCxTally ck_cx_term(CkCx *q, const CkCxNode *n, long long from) {
     case '^': break;
     default: ck_cx_halt("the index of a series in a place that is not supported"); return out;
     }
+    /* La base si calcola anche se l'esponente vale sempre 0; se il suo testo ha una lettera reale deve essere
+     * positiva, come in 500f. */
     if (!ck_cx_indexed(n->a)) {
+        CkCxValue base = ck_cx_eval(q, n->a);
+        if (ck_cx_varies(n->b)) ck_cx_real_term(q, n->a, base, 1);
         /* v^{\alpha k+\beta} = v^{\beta}(v^{\alpha})^{k}, anche per il valore principale. */
         if (ck_cx_straight(q, n->b, from, &rate, &first)) ck_cx_tally(q, &out, ck_cx_piece(ck_cx_series_power(q, n->a, first), ck_cx_series_power(q, n->a, rate)), one);
         return out;
     }
-    if (ck_cx_indexed(n->b) || !ck_cx_count(q, ck_cx_eval(q, n->b), -200, &step)) { ck_cx_halt("a power of the index of a series"); return out; }
+    if (ck_cx_indexed(n->b) || (q->real && ck_cx_varies(n->b)) || !ck_cx_count(q, ck_cx_eval(q, n->b), -200, &step)) { ck_cx_halt("a power of the index of a series"); return out; }
     a = ck_cx_term(q, n->a, from);
     if (step < 0) { a = ck_cx_tally_inverse(q, &a); step = -step; }
     ck_cx_tally(q, &out, ck_cx_piece(ck_cx_ratio(q, one), ck_cx_ratio(q, one)), one);
@@ -232463,6 +232516,7 @@ static int ck_cx_chain(CkCx *q) {
 static int ck_cx_domain(CkCx *q, const int *name, int count) {
     int positive = 0, below = 0, above = 0, plane = ck_cx_take(q, "\\mathbb{C}"), real = !plane && ck_cx_take(q, "\\mathbb{R}"), from = q->atoms;
     CkCxNode *low = NULL, *high = NULL;
+    q->marked |= plane;
     if (real) positive = ck_cx_take(q, "^{+}") || ck_cx_take(q, "^+") || ck_cx_take(q, "_{>0}");
     else if (!plane) {
         below = ck_cx_take(q, "[");
@@ -232579,6 +232633,7 @@ static int ck_cx_predicate(CkCx *q, int outer) {
     if (what == 1) {
         /* \{z = a\}, con a scritto prima di z. */
         int letter = ck_cx_letter(q);
+        q->marked = 1;
         if (!ck_cx_need(q, "=")) return 0;
         CkCxNode *a = ck_cx_sum_node(q);
         if (!letter || ck_cx_declared(q, letter) >= 0 || q->atoms + 2 > CK_CX_ATOMS) return ck_cx_halt("the variable of a function");
@@ -233735,10 +233790,8 @@ static int ck_cx_block(CkCx *q, int relation, const char *answer) {
 }
 /* Legge enunciato, risposta, casi e blocchi; 0 se qualcosa non torna. Le righe case
  * restringono le lettere, e valgono solo per mostrare che l'enunciato è falso. */
-/* Prima della verifica si stabilisce dal testo quale semantica sia
- * ammessa. Le regole sui rami principali non cambiano la radice
- * reale di un confronto scalare. Inoltre una barra subito dopo la
- * parte decimale spetta al lettore dei numeri periodici. */
+/* 1 se l'enunciato è di questo capitolo. Una barra subito dopo la parte
+ * decimale spetta al lettore dei numeri periodici. */
 static int ck_cx_input_domain(const char *source) {
     int marked=0;
     for (const char *p=source;*p;) {
@@ -233768,26 +233821,28 @@ static int ck_cx_input_domain(const char *source) {
         p++;
         while (isalpha((unsigned char)*p)) p++;
     }
-    if (marked) return 1;
-    if (strstr(source,"\\mathbb{R}")) return 2;
+    if (marked || strstr(source,"\\mathbb{R}")) return 1;
     if (strstr(source,"\\forall") || !strchr(source,'=')) return 0;
-    return strstr(source,"\\pi") || strstr(source,"\\sqrt") ? 2 : 0;
+    return strstr(source,"\\pi") || strstr(source,"\\sqrt");
 }
 
 
+/* Un enunciato, o un verso di un'equivalenza. Si legge due volte: la prima dice se ha notazione
+ * complessa, anche in fondo, e la seconda lo tiene con quella risposta. Leggere non calcola nessun termine. */
 static int ck_cx_direct(const char *source, const char *answer, int way) {
-    int scope=ck_cx_input_domain(source);
-    if (!scope) return 0;
+    if (!ck_cx_input_domain(source)) return 0;
     CkCx *q = ck_cx_room(1, sizeof *q);
     if (!q) return 0;
-    memset(q, 0, sizeof *q);
-    q->real_constants=scope==2;
-    q->way = way;
-    q->atom[0] = (CkCxAtom){.kind = CK_CX_PI, .sample = ck_num_int(0)};
-    q->atom[1] = q->atom[2] = (CkCxAtom){.kind = CK_CX_BOUND, .sample = ck_num_int(0)};
-    q->atoms = 3;
-    int relation = ck_cx_statement(q, source);
-    if (relation < 0 || (relation && strcmp(answer, "true") && strcmp(answer, "false"))) return 0;
+    int relation = -1;
+    for (int pass = 0, real = 0; pass < 2; pass++, real = !q->marked) {
+        memset(q, 0, sizeof *q);
+        q->real = real; q->way = way;
+        q->atom[0] = (CkCxAtom){.kind = CK_CX_PI, .sample = ck_num_int(0)};
+        q->atom[1] = q->atom[2] = (CkCxAtom){.kind = CK_CX_BOUND, .sample = ck_num_int(0)};
+        q->atoms = 3;
+        if ((relation = ck_cx_statement(q, source)) < 0) return 0;
+    }
+    if (relation && strcmp(answer, "true") && strcmp(answer, "false")) return 0;
     q->written = q->premises;
     while (ck_word("case")) {
         CkCxCase c;
