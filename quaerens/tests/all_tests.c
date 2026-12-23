@@ -10557,7 +10557,7 @@ static int test_engine(void) {
         {"2^{3} = 8", "PROVED by closed-rational evaluation; certificate checked"},
         {"1 < 2", "PROVED by computation; certificate checked"},
         {"\\forall n \\in \\mathbb{N}\\ (1 < 2)", "PROVED by the complete count over the integers; certificate checked"},
-        {"\\sum_{k=1}^{3} k = 7", "FALSE: its negation is proved (by computation)"},
+        {"\\sum_{k=1}^{3} k = 7", "FALSE: its negation is proved (by computation); without a certificate"},
         {"2 < 1", "FALSE: its negation is proved (by computation); certificate checked"},
         /* 20d. Due numeri diversi: uno è minore dell'altro. Il certificato è
          * quello del confronto stretto, e il metodo dice quale. Con una
@@ -10567,7 +10567,7 @@ static int test_engine(void) {
         {"2 \\ne 1", "PROVED by computation, since the left side is the larger one; certificate checked"},
         /* Per le costanti non razionali si certifica la separazione degli intervalli. */
         {"\\pi \\neq 3", "PROVED by independent outward-rounded enclosures; certificate checked"},
-        {"\\frac{1}{2} + \\frac{1}{2} \\neq 1", "FALSE: its negation is proved (by computation: neither side is smaller than the other)"},
+        {"\\frac{1}{2} + \\frac{1}{2} \\neq 1", "FALSE: its negation is proved (by computation: neither side is smaller than the other); without a certificate"},
         {"\\sqrt{4} \\ne 2", "FALSE: its negation is proved; certificate checked"},
         {"(-1)^{n} \\ne 0",
          "UNSUPPORTED: statement dispatch (chapter 20): statement reader in statement; fragment: (-1)^{n} \\ne 0. This "
@@ -10591,7 +10591,7 @@ static int test_engine(void) {
          * l'eliminazione non arriva: un insieme con un punto tolto. */
         {"\\forall x \\in \\mathbb{Z}\\ (x + 0 = x)", "PROVED by the quantifier rules; certificate checked"},
         {"\\forall x \\in \\mathbb{Q} \\setminus \\{0\\}\\ (\\frac{x}{x} = 1)", "PROVED by the quantifier rules; without a certificate"},
-        {"\\sum_{k=1}^{n} k = \\frac{n^{2} + n}{2} + n - 1", "FALSE: does not hold for n = 2"},
+        {"\\sum_{k=1}^{n} k = \\frac{n^{2} + n}{2} + n - 1", "FALSE: does not hold for n = 2; without a certificate"},
     };
     /* 59g. Questi tre input hanno forma valida, ma i metodi richiedono
      * quantificatori espliciti. La diagnosi pubblica aggiunge il contesto;

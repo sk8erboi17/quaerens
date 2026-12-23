@@ -184,7 +184,7 @@ def main():
         elif verdict == "P" and "certificate checked" not in text:
             problem = "BUG: proved without an accepted certificate (%s)" % text[:120]
         elif verdict == "R":
-            match = re.match(r"FALSE: does not hold for n = (-?\d+)((?:, [a-z] = -?\d+(?:/\d+)?)*)$", text)
+            match = re.match(r"FALSE: does not hold for n = (-?\d+)((?:, [a-z] = -?\d+(?:/\d+)?)*)(?:;|$)", text)
             if not match:
                 problem = "BUG: a FALSE verdict that does not give n and the letters (%s)" % text[:120]
             else:

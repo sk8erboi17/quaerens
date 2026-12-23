@@ -2326,7 +2326,7 @@ def studies(exe, seed, count, work):
             # Il controesempio del programma: lì i due membri devono differire.
             # Si calcola con FINE cifre: è spesso una radice, come 2 + sqrt 3,
             # dove la derivata con 80 cifre non è ancora zero.
-            point = re.search(r"counterexample x = (.*?)( \(.*\))?$", text)
+            point = re.search(r"counterexample x = (.*?)( \(.*\))?(;.*)?$", text)
             body = read_condition(statement)[3]
             previous = getcontext().prec
             getcontext().prec = FINE

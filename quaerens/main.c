@@ -398931,10 +398931,10 @@ static void verdict_print(FILE *out, const Verdict *verdict) {
 
         /* Il controesempio di un enunciato su insiemi qualsiasi è anche un
          * certificato (28f), che il verificatore ha ricalcolato; quello
-         * della tabella dei segni lo è la tabella (18p-15), che può anche
-         * mancare, e allora si dice perché. */
+         * della tabella dei segni lo è la tabella (18p-15). Come per PROVED,
+         * se manca si dice, e se si sa perché si dice anche quello. */
         if (verdict->certificate) fprintf(out, "; certificate checked");
-        else if (verdict->reason) fprintf(out, "; without a certificate (%s)", verdict->reason);
+        else fprintf(out, verdict->reason ? "; without a certificate (%s)" : "; without a certificate", verdict->reason);
         break;
     case NOT_PROVED:
         fprintf(out, "NOT PROVED: %s", nfd_display_reason(verdict));
@@ -398947,7 +398947,7 @@ static void verdict_print(FILE *out, const Verdict *verdict) {
          * chi le rilegge (tools/fuzz/) le cerca subito dopo il primo ": ". */
         fprintf(out, "SOLVED %s", verdict->method);
         if (verdict->certificate) fprintf(out, ", certificate checked");
-        else if (verdict->reason) fprintf(out, ", without a certificate (%s)", verdict->reason);
+        else fprintf(out, verdict->reason ? ", without a certificate (%s)" : ", without a certificate", verdict->reason);
         fprintf(out, ": %s", verdict->detail);
         if (verdict->note) fprintf(out, " (%s)", verdict->note);
         break;

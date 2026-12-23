@@ -854,8 +854,8 @@ With a square root in the step, as in
 the verdict says why the certificate is missing.
 
 A false statement gets `FALSE` with a counterexample:
-`\forall n \in \mathbb{N}\ (2^{n} > n^{2})` gives
-`FALSE: does not hold for n = 2`.
+`\forall n \in \mathbb{N}\ \left(\sum_{k=1}^{n} k = \frac{n^{2} + n}{2} + n - 1\right)` gives
+`FALSE: does not hold for n = 2; without a certificate`.
 
 **Other letters.** A letter that no quantifier and no index binds is a
 parameter, and the statement must hold for every value of it, where both
@@ -896,7 +896,7 @@ of `checker.c`): for Bernoulli, `D_{n+1} = (x + 1) D_{n} + n x^{2}`, with
 `x + 1 \ge 0` and `n x^{2} = (n - 1) x^{2} + x^{2} \ge 0`. A false statement
 gets `FALSE` with the values of the letters, which satisfy the bounds:
 `x \ge -3` in place of `x \ge -1` gives `FALSE: does not hold for n = 5,
-x = -3`. A hypothesis that is not a bound by a number, such as
+x = -3; certificate checked`. A hypothesis that is not a bound by a number, such as
 `x^{2} \le 1`, is not used, and then a counterexample gives `NOT PROVED`.
 
 **Divisibility.** `d \mid X` says that `X` is an integer multiple of `d`,
@@ -16023,7 +16023,7 @@ PROVED by completing the squares; certificate checked
 PROVED by the quantifier rules; without a certificate
 PROVED by computation; certificate checked
 PROVED as an identity, where both sides are defined; certificate checked
-FALSE: does not hold for n = 2
+FALSE: does not hold for n = 2; without a certificate
 ```
 
 A statement that mixes two disciplines no single method reads together,
@@ -16090,7 +16090,9 @@ quantifier: `\forall x \in \mathbb{R}\ (x^{2} + 1 \neq 0)`.
   both sides are defined").
 - **"without a certificate (...)"** means the engine re-checked the result
   by a second method, but the certificate notation does not cover it. The
-  reason follows in parentheses.
+  reason follows in parentheses, when there is one to give. Every `PROVED`,
+  `SOLVED` and `FALSE` of a formula says either this or "certificate
+  checked". The run of a program that refutes a triple is its own evidence.
 - **`UNSUPPORTED`** says nothing about whether the statement is true. It
   says what the reader or the engine cannot handle. Rewriting the statement
   in one of the forms of section 5 is often enough.
