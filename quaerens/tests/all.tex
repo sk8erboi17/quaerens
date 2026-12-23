@@ -26579,6 +26579,114 @@ These systems distinguish rational consistency from an integer solution, and a s
 
 \section{integrals}
 
+% FILE: integral_differential
+\subsection{An integral ends at its differential (86)}
+The function to integrate is what stands between $\int$ and $dx$. The $dx$ closes the integral, or
+stands in a numerator, $\int \frac{dx}{x}$: a factor or a divisor written after it is outside, and
+there the letter $x$ is not the one that the integral binds. So
+$\int_{0}^{1} t \, dt \cdot t$ is $\frac{t}{2}$. The reader of 9j used to count $dt$ as a factor
+equal to $1$ and to take the integrand from the whole product: $\frac{1}{3}$ was proved, with an
+accepted certificate, and so were the other false values of this block that come back when the factor
+is read inside. That reader now refuses the text, and the statement goes to the methods that take the integral
+as one operand: they prove the true values and refute the false ones.
+
+Items 1 to 30 try a definite integral with every way of writing the factor, the letter being free,
+declared, or the same as the one of the integral. Items 31 to 75 take one false statement for each family that reads
+its integrals through 9j, and for each reader with a grammar of its own (regions and curves, Fourier
+coefficients, transforms, contours, error functionals, orders, significant digits, distribution
+functions, ordered pieces, parameters, closed loops), and next to it a true neighbour where the reader
+has one. Items 56 and 60 have a second differential, which is not the product of the letters $d$ and
+$x$. In items 76 to 86 a sign is attached to the differential: $dx^{2}$ can mean $d(x^{2})$, $(dx)^{2}$ or the
+square of the integral, and only the square written with its parentheses is read.
+\begin{enumerate}
+\item $\displaystyle \int_{0}^{1} t\,dt \cdot t = \frac{1}{3}$
+\item $\displaystyle \int_{0}^{1} t\,dt \cdot 2 = 2$
+\item $\displaystyle \int_{0}^{1} t\,dt \cdot 2 = 1$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\int_{0}^{1} t\,dt \cdot t = \frac{1}{3})$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\int_{0}^{1} t\,dt \cdot t = \frac{t}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} x\,dx \cdot x = \frac{1}{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} x\,dx \cdot x = \frac{x}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} x\,dx \, x = \frac{1}{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} x\,dx\,x^{2} = \frac{1}{4})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} x\,dx\,x^{2} = \frac{x^{2}}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} x\,dx + x = \frac{3}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} x\,dx + x = x + \frac{1}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} dx \cdot x = \frac{1}{2})$
+\item $\displaystyle \int_{0}^{1} dx\, x = \frac{1}{2}$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} e^{x}\,dx \cdot e^{-x} = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} e^{x}\,dx \cdot e^{-x} = (e-1)e^{-x})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{\pi} \sin(x)\,dx \cdot \sin(x) = \frac{\pi}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{\pi} \sin(x)\,dx \cdot \sin(x) = 2\sin(x))$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a \cdot \int_{0}^{1} a\,da \cdot a = \frac{a}{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{x} 1\,dt \cdot t = \frac{x^{2}}{2})$
+\item $\displaystyle \forall x, t \in \mathbb{R}\ (\int_{0}^{x} 1\,dt \cdot t = \frac{x^{2}}{2})$
+\item $\displaystyle \forall x, t \in \mathbb{R}\ (\int_{0}^{x} 1\,dt \cdot t = x t)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((\frac{d}{dx}(x)) \cdot x = 2x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} x\,dx x = \frac{1}{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} x\,dx(x) = \frac{1}{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \int_{0}^{1} x\,dx (x+1) = \frac{5x}{6})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} \int_{0}^{1} x y\,dx\,dy \cdot x = \frac{1}{6})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} x\,dx \div x = 1)$
+\item $\displaystyle \forall x \in (0, 1)\ (\frac{\int_{0}^{1} x\,dx \cdot x}{1} = \frac{1}{3})$
+\item $\displaystyle \lim_{x \to 0} \int_{0}^{1} x\,dx \cdot x = \frac{1}{3}$
+\item $\displaystyle \int_{1}^{2} \frac{dx}{x^{3}} \cdot x = \frac{1}{2}$
+\item $\displaystyle \int_{1}^{2} x \frac{dx}{x^{3}} = \frac{1}{2}$
+\item $\displaystyle \int_{1}^{2} \frac{x\,dx}{x \cdot x} = \ln 2$
+\item $\displaystyle \int_{0}^{1} \frac{dx}{2} / (1 + x) = \frac{\ln 2}{2}$
+\item $\displaystyle \int_{0}^{1} \frac{1}{2} \cdot \frac{dx}{1 + x^{2}} = \frac{\pi}{8}$
+\item $\displaystyle \int_{0}^{1} \frac{\frac{dx}{2} x}{1} = \frac{1}{4}$
+\item $\displaystyle \int_{0}^{1} x\,dx / x = 1$
+\item $\displaystyle \int_{0}^{1} (x\,dx) / x = 1$
+\item $\displaystyle \int_{0}^{1} x\,dx / 2 = \frac{1}{4}$
+\item $\displaystyle \int_{0}^{1} x\,dx \cdot \int_{0}^{1} x\,dx = \frac{1}{4}$
+\item $\displaystyle \int x\,dx \cdot x = \frac{x^{3}}{3} + c$
+\item $\displaystyle \int \frac{dx}{x} \cdot x = x + c$
+\item $\displaystyle \int \frac{dx}{x} = \ln|x| + c$
+\item $\displaystyle \int_{0}^{+\infty} e^{-x}\,dx \cdot e^{-x} = \frac{1}{2}$
+\item $\displaystyle \lim_{n \to +\infty} \int_{0}^{1} n x^{n}\,dx \cdot x = 1$
+\item $\displaystyle \lim_{n \to +\infty} \int_{0}^{1} n x^{n} \cdot x\,dx = 1$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{0}^{1} a x\,dx \cdot x = \frac{a}{3})$
+\item $\displaystyle \forall s \in \mathbb{R}\ (s > 0 \implies \int_{0}^{+\infty} \frac{1}{s} e^{-\frac{x}{s}}\,dx \cdot x = s)$
+\item $\displaystyle \forall s \in \mathbb{R}\ (s > 0 \implies \int_{0}^{+\infty} \frac{1}{s} e^{-\frac{x}{s}} \cdot x\,dx = s)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ ((b > 0 \land a > b) \implies \int_{0}^{+\infty} x^{a - b - 1}\,dx \cdot e^{-x} = \Gamma(a - b))$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ ((b > 0 \land a > b) \implies \int_{0}^{+\infty} x^{a - b - 1} e^{-x}\,dx = \Gamma(a - b))$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{0}^{a} e^{x}\,dx \cdot x = (a - 1)e^{a} + 1)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{0}^{a} e^{x}\,dx \cdot a = a e^{a} - a)$
+\item $\displaystyle \int_{0}^{2\pi} \cos(t)\,dt \cdot \cos(t) = \pi$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 \le x \le 1 \land 0 \le y \le 1\}} x\,dx\,dy \cdot y = \frac{1}{4}$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 \le x \le 1 \land 0 \le y \le 1\}} x\,dx\,dy \cdot y\,dx\,dy = \frac{1}{4}$
+\item $\displaystyle \int_{\{(x, y) = (t, t) \mid t \in [0, 1]\}} x\,ds \cdot y = \frac{\sqrt{2}}{3}$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\frac{1}{\pi} \int_{-\pi}^{\pi} \sin(n x)\,dx \cdot x = \frac{2(-1)^{n + 1}}{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\int_{-\pi}^{\pi} x \sin(n x)\,dx \cdot \frac{1}{\pi} = \frac{2(-1)^{n + 1}}{n})$
+\item $\displaystyle \frac{1}{\pi} \int_{-\pi}^{\pi} \sin(x)\,dx \cdot \sin(x)\,dx = 1$
+\item $\displaystyle \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st}\,dt \cdot t = \frac{1}{s^{2}})$
+\item $\displaystyle \oint_{|z| = 1} \frac{1}{z^{2}}\,dz \cdot z = 2\pi i$
+\item $\displaystyle \oint_{|z| = 1} \frac{1}{z}\,dz \cdot i = -2\pi$
+\item $\displaystyle \forall f \in C^{2}([0, 1])\ \forall M \in \mathbb{R}\ ((\forall t \in [0, 1]\ (|f''(t)| \le M)) \implies |\int_{0}^{1} 1\,dx \cdot f(x) - \frac{f(0) + f(1)}{2}| \le \frac{M}{12})$
+\item $\displaystyle \forall f \in C^{2}([0, 1])\ \forall M \in \mathbb{R}\ ((\forall t \in [0, 1]\ (|f''(t)| \le M)) \implies |\int_{0}^{1} f(x)\,dx \cdot 2 - (f(0) + f(1))| \le \frac{M}{6})$
+\item $\displaystyle \forall f \in C^{2}(\mathbb{R})\ \forall x \in \mathbb{R}\ (\int_{x}^{x + h} 1\,ds \cdot f(s) = \frac{h}{2}(f(x) + f(x + h)) + O(h^{3})\ (h \to 0))$
+\item $\displaystyle \forall f \in C^{2}(\mathbb{R})\ \forall x \in \mathbb{R}\ (\int_{x}^{x + h} f(s)\,ds \cdot 2 = h(f(x) + f(x + h)) + O(h^{3})\ (h \to 0))$
+\item $\displaystyle \operatorname{Sig}_{5}(\int_{0}^{1} 1\,dx \cdot e^{x}) = 1.7183$
+\item $\displaystyle \forall F \in \operatorname{CDF}\ \forall a \in \mathbb{R}\ (\int_{\mathbb{R}} (F(x + a) - F(x))\,dx \cdot 2 = a)$
+\item $\displaystyle \forall u, v \in (0, +\infty)\ (u < v \implies \int_u^v 1\,ds \cdot \max(s, u) = \begin{cases}(v^2 - u^2)/2 & u < v\end{cases})$
+\item $\displaystyle \forall e, a \in (0, +\infty)\ \forall p \in \mathbb{R}\ \forall r \in [0, a]\ \int_r^a \frac{p}{2e}\,dt \cdot t = \frac{p(a^2 - r^2)}{4e}$
+\item $\displaystyle \forall e, a \in (0, +\infty)\ \forall p \in \mathbb{R}\ \forall r \in [0, a]\ \int_r^a \frac{pt}{2e}\,dt \cdot 2 = \frac{p(a^2 - r^2)}{2e}$
+\item $\displaystyle \forall p \in \operatorname{ClosedLoop}([0,1],\mathbb{R}^3)\ \int_0^1 p(t)\,dt \cdot p^\prime(t) = 0$
+\item $\displaystyle \forall p \in \operatorname{ClosedLoop}([0,1],\mathbb{R}^3)\ \int_0^1 p(t) \cdot p^\prime(t)\,dt \cdot 2 = 0$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies \int_{0}^{\pi} \sin(n x) \, dx \cdot x = \frac{\pi (-1)^{n + 1}}{n})$
+\item $\displaystyle \int_{0}^{1} x\,dx^{2} = \frac{1}{4}$
+\item $\displaystyle \int_{0}^{1} x\,dx^{2} = \frac{2}{3}$
+\item $\displaystyle \left(\int_{0}^{1} x\,dx\right)^{2} = \frac{1}{4}$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{0}^{a} 1\,dx^{2} = a^{2})$
+\item $\displaystyle \oint_{|z| = 1} \frac{1}{z}\,dz^{2} = -4\pi^{2}$
+\item $\displaystyle (\oint_{|z| = 1} \frac{1}{z}\,dz)^{2} = -4\pi^{2}$
+\item $\displaystyle \forall f \in C^{2}(\mathbb{R})\ \forall x \in \mathbb{R}\ (\int_{x}^{x + h} f(s)\,ds^{1} = \frac{h}{2}(f(x) + f(x + h)) + O(h^{3})\ (h \to 0))$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{0}^{a} x\,dx^{2} \ge 0)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\left(\int_{0}^{a} x\,dx\right)^{2} \ge 0)$
+\item $\displaystyle \forall k, a \in (0, +\infty)\ \int_0^a \frac{kt}{2}\,dt^{2} = \frac{k^2a^4}{16}$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies \int_{0}^{\pi} \sin(n x) \, dx^{2} = \left(\frac{1 - (-1)^{n}}{n}\right)^{2})$
+\end{enumerate}
+
 % FILE: book_integrals
 \subsection{Integrals with their printed results (69)}
 Every statement below is true. Each says that an antiderivative printed in a textbook is right, $\int f \, dx = F + c$, or that a definite integral has the printed value, $\int_{a}^{b} f \, dx = V$ (corrected in the two exercises where the printed result is wrong, as an independent check found). The engine must prove them all.

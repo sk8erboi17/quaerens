@@ -326,6 +326,7 @@
  *       12.1 test_book_real_analysis
  *       12.2 test_constant_factors
  *       12.3 test_integrals
+ *       12.3a test_integral_differential
  *       12.4 test_radical_quartic_oscillatory
  *       12.5 test_sum_before_substitution
  *       12.6 test_real_parameter_integrals
@@ -25898,6 +25899,17 @@ static const ReaderCase reader_cases[] = {
     {"\\int x \\, dx = \\frac{x^{2}}{2} + c + 1", 0, 0, 0, 0},
     {"\\int |x \\, dx", 0, 0, 0, 0},
 
+    /* L'integrale finisce al suo differenziale: nel numeratore il dx ha un
+     * denominatore libero, ma dopo non viene un altro fattore. */
+    {"\\int \\frac{x \\, dx}{2}", 1, 'x', 0, 0},
+    {"\\int x \\frac{dx}{x \\cdot x}", 1, 'x', 0, 0},
+    {"\\int x \\, dx \\cdot x", 0, 0, 0, 0},
+    {"\\int_{0}^{1} \\frac{dx}{x} x", 0, 0, 0, 0},
+    {"\\int x \\, dx / 2", 0, 0, 0, 0},
+    {"\\int (x \\, dx) (x + 1)", 0, 0, 0, 0},
+    {"\\int x \\, dx \\bmod 2", 0, 0, 0, 0},
+    {"\\int x \\, dx^{2}", 0, 0, 0, 0},
+
     /* Gli integrali impropri: estremi infiniti, valori infiniti,
      * convergenza. Un estremo infinito non ha albero: definite lo dice il
      * campo definite, non lower. */
@@ -26056,6 +26068,28 @@ static int test_integrals(void) {
     ok &= check_domain_sentence();
     ok &= check_result(unjustified_steps == 0, "every step of the written proofs passed its independent check");
     return ok ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 12.3a test_integral_differential
+ * -----------------------------------------------------------------------------
+ *
+ * L'integrale finisce al suo differenziale (paragrafo 9j di main.c). Un
+ * fattore scritto dopo il dx sta fuori: contarlo nella funzione integranda
+ * faceva dimostrare \int_{0}^{1} t \, dt \cdot t = \frac{1}{3} a tutte le
+ * famiglie che leggono con 9j, con certificati accettati. Dove 9j rifiuta il
+ * testo l'enunciato resta ai metodi che leggono l'integrale come un
+ * operando: P ed F sono i loro verdetti, N dice che nessuno lo legge.
+ *
+ * Il terzo conto: \int_{0}^{1} t \, dt = \frac{1}{2}, che per t vale
+ * \frac{t}{2}; i valori falsi del blocco sono quelli della lettura con il
+ * fattore dentro, e per ognuno c'è un valore della lettera di fuori che lo
+ * smentisce (per i numeri 1 e 4, t = 0). */
+static int test_integral_differential(void) {
+    static const char outcomes[] =
+        "NFPFPFPFFPFPNNNNNNFNNNFFFFNNNF"
+        "NPPNPNNNPPNNPNNPNNPNPNPNNNNNPNNNPNPNPNNNNpNPNNNPNNPNNPNN";
+    return test_bound_names_block("integral_differential", outcomes, NULL);
 }
 
 /* -----------------------------------------------------------------------------
@@ -297376,6 +297410,7 @@ static const Test tests[] = {
     {"integrals/test_book_real_analysis", WITH_ENGINE, IN_ENGINE(test_book_real_analysis)},
     {"integrals/test_constant_factors", WITH_ENGINE, IN_ENGINE(test_constant_factors)},
     {"integrals/test_integrals", WITH_ENGINE, IN_ENGINE(test_integrals)},
+    {"integrals/test_integral_differential", WITH_ENGINE, IN_ENGINE(test_integral_differential)},
     {"integrals/test_radical_quartic_oscillatory", WITH_ENGINE, IN_ENGINE(test_radical_quartic_oscillatory)},
     {"integrals/test_sum_before_substitution", WITH_ENGINE, IN_ENGINE(test_sum_before_substitution)},
     {"integrals/test_real_parameter_integrals", WITH_ENGINE, IN_ENGINE(test_real_parameter_integrals)},

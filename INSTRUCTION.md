@@ -2049,6 +2049,20 @@ computes it (`SOLVED`).
 \int_{1}^{+\infty} \frac{dx}{x^{2}} = 1                                    % improper
 ```
 
+**An integral ends at its differential.** The function to integrate is what
+stands between `\int` and `dx`. The `dx` closes it, or stands in a numerator:
+`\int \frac{dx}{x}`, `\int \frac{x \, dx}{1 + x^{2}}`, `\int x \frac{dx}{x^{3}}`.
+A factor, a divisor or a remainder written after the `dx`, or after the fraction
+that carries it, is outside the integral, and a letter there is not the one that the
+integral binds: `\int_{0}^{1} t \, dt \cdot t` is `\frac{t}{2}`, never
+`\frac{1}{3}`. The methods that take the integral as one operand read the
+factor there (`\int_{0}^{1} x \, dx \cdot 2 = 1` is proved); the others refuse the
+text. When the factor belongs to the integrand write it before the
+differential, `\int_{0}^{1} t \cdot t \, dt`; when it does not, put the integral in
+parentheses, `(\int_{0}^{1} x \, dx) \cdot 2`. A sign attached to the
+differential, as in `\int_{0}^{1} x \, dx^{2}`, is refused: the square of an
+integral is `(\int_{0}^{1} x \, dx)^{2}`.
+
 For one-sided limit certificates, the checker can retain inverse-logarithmic
 terms through nested exponentials with finite arguments, sums, products and
 quotients with an established nonzero leading denominator. Under the ordinary
@@ -11809,7 +11823,9 @@ U(x, y) = x^{3} + xy + y^{2} \implies \nabla U = (3x^{2} + y, x + 2y)   % a pote
 - **The integrand.** A function with `\, dx \, dy`, `\, ds` (along a
   curve) or `\, dS` (over a surface); a field written as a tuple with
   `\cdot dP` (the work along a curve) or `\cdot n \, dS` (the flux through
-  a surface). A parameter of the exercise goes under `\forall`:
+  a surface). Only the value may follow the differential: a factor after
+  it, or a second group `\, dx \, dy`, is refused (section 5.5). A
+  parameter of the exercise goes under `\forall`:
   `\forall a \in \mathbb{R}^{+}\ (\int_{\ldots} \ldots = \ldots)`.
 - **What the engine decides** (chapters 76 and 110). A set written as a
   normal domain, every letter between a lower and an upper bound that

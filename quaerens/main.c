@@ -8040,9 +8040,12 @@ static Node *parse_derivative_sign(void) {
 /* 9j. Che cosa ha incontrato il lettore dentro la funzione integranda: il
  * nodo che fa le veci del differenziale (vale 1, e conta solo dove sta), la
  * sua lettera, e quanti differenziali ha letto in tutto. Li azzera
- * parse_integral_statement(). */
+ * parse_integral_statement(). Il conto dice anche a parse_term() che
+ * l'integrale è finito: dopo un differenziale non si legge un altro fattore. */
 static Node *differential_node;
 static int differential_letter, differentials;
+static const char integral_ended[] =
+    "the integral ends at its differential: write every factor before it, or put the integral in parentheses";
 
 /* 9j. Dentro un integrale, il fattore che altrove non esiste: il
  * differenziale, che diventa il numero 1 (il suo posto lo controlla poi
@@ -8785,8 +8788,15 @@ static void refuse_asterisk(void) {
 }
 
 static Node *parse_term(void) {
+    int before = differentials;
     Node *node = parse_factor();
     for (;;) {
+        /* 9j. Il differenziale chiude l'integrale, anche da dentro una
+         * parentesi o un numeratore: ciò che segue non è un suo fattore. Un
+         * secondo differenziale lo rifiuta chi conta quanti sono. */
+        if (differentials != before && !is_char(DIFFERENTIAL) &&
+            (starts_factor() || is_command("cdot") || is_command("times") || is_char('/') || is_command("bmod") || operator_word_ahead("div")))
+            syntax(integral_ended);
         if (is_command("cdot") || is_command("times")) {
             next_token();
             node = node_new(N_MUL, node, parse_factor());
@@ -8883,6 +8893,29 @@ static Node *parse_expression(const char *text) {
     Node *node = parse_expr();
     if (token.kind != T_END) syntax("unexpected text after the expression");
     return node;
+}
+
+/* 9j. Per un lettore che toglie da sé il differenziale dal fondo della
+ * funzione integranda (75, 180): ritorna 1 se in text, ciò che resta, ce n'è
+ * un altro. L'integrale finiva lì, x \, dx \, dy \cdot y \, dx \, dy, e le due
+ * lettere d x non sono un prodotto. Non tocca syntax_error. */
+static int integrand_ended(const char *text) {
+    const char *before = syntax_error;
+    differentials = 0;
+    differential_open = 1;
+    parse_expression(text);
+    differential_open = 0;
+    syntax_error = before;
+    return differentials > 0;
+}
+
+/* 9j. Per un lettore che riconosce da sé \int e il suo differenziale:
+ * ritorna 1 se al differenziale, che finisce in at, è attaccato un segno,
+ * \int x \, dx^{2}. Può voler dire d(x^{2}), (dx)^{2} o il quadrato
+ * dell'integrale: non si sceglie, e il quadrato si scrive con le parentesi. */
+static int differential_marked(const char *at) {
+    while (isspace((unsigned char)*at)) at++;
+    return *at && strchr("^_!'", *at) != NULL;
 }
 
 /* statement := expr ('=' | \ge | \le | '<' | '>') expr, dal token corrente:
@@ -9269,6 +9302,13 @@ static int parse_limit_several(const char *text, LimitSeveral *out) {
  *     l'integrale di x^2 + 1. Un dx nel mezzo, \int x \, dx + 1, o dentro
  *     l'argomento di una funzione, è un errore di sintassi, non una lettura
  *     da indovinare.
+ *   - L'integrale finisce al suo differenziale: dopo il dx, o dopo la
+ *     frazione che lo ha nel numeratore, non viene un altro fattore. Contarlo
+ *     nella funzione integranda faceva dimostrare \int_{0}^{1} t \, dt \cdot t
+ *     = \frac{1}{3}, che è \frac{t}{2}: la t di fuori non è quella legata. E
+ *     così \int_{0}^{1} x \, dx / x e \int \frac{dx}{x} \cdot x. Qui è un errore
+ *     di sintassi, e l'enunciato resta ai metodi che leggono l'integrale come
+ *     un operando e il fattore fuori (620, 501, 201b).
  *   - Gli estremi, \int_{a}^{b} o \int^{b}_{a}, sono gruppi come gli
  *     esponenti: \int_0^1 vale da 0 a 1.
  *   - In tutto l'enunciato una sbarra | dove comincia un fattore apre un
@@ -28223,6 +28263,8 @@ static const char *region_read(const char *formula, RegionIntegral *r) {
         for (int i = 0; i < r->fields; i++) if (!region_expression(r->field[i])) return "a component of the field cannot be read";
         if (r->integrand == OF_FLUX && r->coords != 3) return "a flux is through a surface in space";
     }
+    /* Un altro differenziale nel mezzo chiudeva l'integrale prima (9j). */
+    for (int i = 0; i < r->fields; i++) if (integrand_ended(r->field[i])) return integral_ended;
     return NULL;
 }
 
@@ -38424,6 +38466,10 @@ static int fou_side(const char *p, const char *end, FouCoefficient *st, const Fo
     st->lower = fou_expression(bound[0][0], bound[0][1]);
     st->upper = st->lower ? fou_expression(bound[1][0], bound[1][1]) : NULL;
     if (!st->upper) return 0;
+
+    /* Un altro differenziale nel mezzo chiudeva l'integrale prima (9j). */
+    snprintf(text, sizeof text, "%.*s", (int)(integrand_end - q), q);
+    if (integrand_ended(text)) { syntax_error = integral_ended; return 0; }
 
     /* L'integranda: con f(x) sostituito da ogni pezzo, o com'è scritta. */
     char call[5] = {function ? (char)function->name : 0, '(', (char)st->variable, ')', 0};
@@ -279811,7 +279857,7 @@ static NuOrSeries nu_or_integral(NuOrder *q) {
     q->scope=&scope;q->reached=0;
     NuOrSeries g=nu_or_sum(q);
     q->scope=before;q->broken|=q->shape;
-    if (q->bad || q->reached || g.low<0 || !tp_take(s,"d") || nu_letter(s)!=code) return nu_or_wrong(q,NULL);
+    if (q->bad || q->reached || g.low<0 || !tp_take(s,"d") || nu_letter(s)!=code || differential_marked(s->at)) return nu_or_wrong(q,NULL);
     q->reached=reached;
     g=nu_or_shift(g,0);
     /* G(p) = \sum g_{n} p^{n+1}/(n+1), e l'integrale è G(q) - G(p). */
@@ -296400,7 +296446,7 @@ static PclValue pcl_expression(PclInput *q,int level,int depth) {
             q->variable_zero=0;
             if (!pcl_edge(q,a) || !pcl_edge(q,b)) return nil;
             const char *dx=strstr(s->at,"\\,d");
-            if (!dx || !isalpha((unsigned char)dx[3]) || s->names[(unsigned char)dx[3]]) return nil;
+            if (!dx || !isalpha((unsigned char)dx[3]) || s->names[(unsigned char)dx[3]] || differential_marked(dx+4)) return nil;
             int c=(unsigned char)dx[3],k=pcl_symbol(q,1,0);
             s->names[c]=k;
             /* Si nasconde il differenziale alla moltiplicazione implicita. */
@@ -318871,7 +318917,7 @@ static int integer_parameter_frame(const char *formula, Verdict *verdict) {
          * lettera sola. */
         const char *differential = strstr(at, "\\, d");
         if (!differential || differential >= end || !isalpha((unsigned char)differential[4]) || isalpha((unsigned char)differential[5]) ||
-            differential[4] == letter)
+            differential[4] == letter || differential_marked(differential + 5))
             return 0;
         const char *after = differential + 5;
         size_t request_length = (size_t)(after - at);
@@ -402322,6 +402368,7 @@ static CxNode *cx_read_primary(CxText *t) {
     if (name == 'd' && t->differential) {
         cx_blank(q);
         if (cx_letter(q) != t->differential) { cx_halt(q, CX_LEAVE, "the differential is not the one of the integral"); return NULL; }
+        if (differential_marked(q->at)) { cx_halt(q, CX_LEAVE, "a sign is attached to the differential: put the integral in parentheses"); return NULL; }
         t->closed = 1;
         return cx_number_node(q, frac_int(1));
     }
@@ -406897,6 +406944,7 @@ static FrNode *fr_primary(Fr *q) {
         n->c = fr_differential(q) ? fr_number(frac_int(1)) : fr_sum(q);
         q->bars = bars; q->integrals--;
         if (!fr_take(q, "d") || !(n->name = fr_letter(q))) return fr_syntax(q, "an integral needs its differential");
+        if (differential_marked(q->p)) return fr_syntax(q, "a sign is attached to the differential: put the integral in parentheses");
         n->text = start; n->length = (int)(q->p - start);
         return n;
     }
@@ -414205,7 +414253,7 @@ static int cp_find_integral(const char *from, CpIntegral *out) {
             else if (!depth && *r == 'd' && isalpha((unsigned char)r[1]) && !isalpha((unsigned char)r[2]) &&
                      (r[-1] == ' ' || r[-1] == ',')) d = r;
         }
-        if (!d) continue;
+        if (!d || differential_marked(d + 2)) continue;
         const char *body_end = d;
         while (body_end > body && (body_end[-1] == ' ' || body_end[-1] == ',' || body_end[-1] == '\\')) body_end--;
         out->start = p;
