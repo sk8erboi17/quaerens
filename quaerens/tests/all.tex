@@ -36085,6 +36085,67 @@ answer. A true statement without a verdict marks a limit of these methods; a fal
 \item $\displaystyle \exists t \in \mathbb{R}\ (e^{i t} = 1) \implies 0 = 1$
 \end{enumerate}
 
+% FILE: letters_outside
+\subsection*{A letter used outside the parentheses of its quantifier (40)}
+The parentheses after a quantifier say how far its letter goes. The same letter outside them is a parameter: in
+$(\forall x \in \mathbb{R}\ (x^{2} \ge 0)) \implies x > 3$ the $x$ of the conclusion can be any number, and the statement is
+false. Whoever writes such a text almost always means one letter, so it is refused before any method reads it, and the reason
+names the letter and gives the two ways to write what was meant.
+
+The refusal holds where the letter outside is certainly a parameter. The block sets next to it the texts that keep their
+answer: the letter is bound again outside, a hypothesis declares it, or it is an entry of a matrix defined at the beginning.
+\begin{enumerate}
+% A statement that a hypothesis, a conclusion or the other part of a conjunction continues. False for x = 0, except the second,
+% which is true.
+\item $\displaystyle (\forall x \in \mathbb{R}\ (x^{2} \ge 0)) \implies x > 3$
+\item $\displaystyle x > 3 \implies \forall x \in \mathbb{R}\ (x^{2} \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} \ge 0) \land x > 3$
+\item $\displaystyle \exists x \in \mathbb{R}\ (x > 3) \land x > 3$
+\item $\displaystyle \lnot (\forall x \in \mathbb{R}\ (x > 0)) \land x > 0$
+\item $\displaystyle (\forall x \in \mathbb{R}\ (x^{2} \ge 0)) \lor x > 0 \implies x > 0$
+\item $\displaystyle \forall y \in \mathbb{R}\ ((\exists x \in \mathbb{R}\ (x = y)) \land x = y)$
+% The other letter stands inside another construct, or has an index. False for x = 1; a = 0; n = 1; a = 1; x = 1; a = 2; a_1 = 1; \varepsilon = 3;
+% a_2 = 1; x = \frac{1}{2}.
+\item $\displaystyle \lim_{t \to 0} (t + x) = 0 \land \forall x \in \mathbb{R}\ (x^{2} \ge 0)$
+\item $\displaystyle \forall a \in (0, 1)\ (a < 1) \land \int_{0}^{a} x \, dx = 1$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1) \land \sum_{k=1}^{n} k = 6$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a^{2} \ge 0) \land \{x \in \mathbb{R} \mid x > a\} = \{x \in \mathbb{R} \mid x > 0\}$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} \ge 0) \implies \det \begin{pmatrix} x & 0 \\ 0 & 1 \end{pmatrix} = 0$
+\item $\displaystyle f(t) = |a| t \implies \forall a \in (0, 1)\ (\int_{0}^{1} f(t) \, dt = \frac{a}{2})$
+\item $\displaystyle \forall a_{1} \in \mathbb{R}\ (a_{1}^{2} \ge 0) \land a_1 = 0$
+\item $\displaystyle \forall \varepsilon \in (0, 1)\ (\varepsilon < 2) \land \varepsilon < 3$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}}\ (a_{1}^{2} \ge 0) \land a_{2} = 0$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} \ge 0) \land x \in \mathbb{N}$
+% True, because the premise fails. With the implication inside the parentheses it is the identity that was meant.
+\item $\displaystyle \forall a, b, c, d \in \mathbb{R}\ (a d - b c = 1) \implies \det \begin{pmatrix} a & b \\ c & d \end{pmatrix} = 1$
+\item $\displaystyle \forall a, b, c, d \in \mathbb{R}\ (a d - b c = 1 \implies \det \begin{pmatrix} a & b \\ c & d \end{pmatrix} = 1)$
+% Everything inside the parentheses, and the same letter bound again: by another quantifier, a sum, a product, an integral, a limit.
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} \ge 0 \land x + 1 > x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} \ge 0) \land \forall x \in \mathbb{R}\ (x + 1 > x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} \ge 0) \land \forall x \in \mathbb{R}\ (x > 0)$
+\item $\displaystyle \sum_{x=1}^{3} x = 6 \land \forall x \in \mathbb{R}\ (x^{2} \ge 0)$
+\item $\displaystyle \prod_{x=1}^{3} x = 6 \land \forall x \in \mathbb{R}\ (x^{2} \ge 0)$
+\item $\displaystyle \int_{0}^{1} x \, dx = \frac{1}{2} \land \forall x \in \mathbb{R}\ (x^{2} \ge 0)$
+\item $\displaystyle \lim_{x \to 0} x = 0 \land \forall x \in \mathbb{R}\ (x^{2} \ge 0)$
+% A hypothesis declares the other letter, $k \in \mathbb{N}$ or $a, b \in \mathbb{Z}$: each statement is read. Below it stands the same
+% text without the declaration, where the letter is a parameter; false for k = 0, k = 1, a = 1, a = 0, and the last one is true.
+\item $\displaystyle (f \colon \mathbb{Z} \to \mathbb{Z} \land (k \in \mathbb{N} \land \forall n \in \mathbb{Z}\ (f(n) = n + k))) \implies (\forall k \in \mathbb{Z}\ (f(k) \neq k))$
+\item $\displaystyle (f \colon \mathbb{Z} \to \mathbb{Z} \land \forall n \in \mathbb{Z}\ (f(n) = n + k)) \implies (\forall k \in \mathbb{Z}\ (f(k) \neq k))$
+\item $\displaystyle (f \colon \mathbb{Z} \to \mathbb{Z} \land (k \in \mathbb{N} \land \forall n \in \mathbb{Z}\ (f(n) = n + k))) \implies (\forall k \in \mathbb{Z}\ (f(k) = 2k))$
+\item $\displaystyle (f \colon \mathbb{Z} \to \mathbb{Z} \land \forall n \in \mathbb{Z}\ (f(n) = n + k)) \implies (\forall k \in \mathbb{Z}\ (f(k) = 2k))$
+\item $\displaystyle (f \colon \mathbb{Z} \to \mathbb{Z} \land (a, b \in \mathbb{Z} \land \forall n \in \mathbb{Z}\ (f(n) = an + b))) \implies ((\forall a, b \in \mathbb{Z}\ (f(a) = f(b) \implies a = b)) \iff a \neq 1)$
+\item $\displaystyle (f \colon \mathbb{Z} \to \mathbb{Z} \land \forall n \in \mathbb{Z}\ (f(n) = an + b)) \implies ((\forall a, b \in \mathbb{Z}\ (f(a) = f(b) \implies a = b)) \iff a \neq 1)$
+\item $\displaystyle (f \colon \mathbb{Z} \to \mathbb{Z} \land (a, b \in \mathbb{Z} \land \forall n \in \mathbb{Z}\ (f(n) = an + b))) \implies (\forall a, b \in \mathbb{Z}\ (f(a) = f(b) \implies a = b))$
+\item $\displaystyle (f \colon \mathbb{Z} \to \mathbb{Z} \land \forall n \in \mathbb{Z}\ (f(n) = an + b)) \implies (\forall a, b \in \mathbb{Z}\ (f(a) = f(b) \implies a = b))$
+\item $\displaystyle (f \colon \mathbb{Z} \to \mathbb{Z} \land (a, b \in \mathbb{Z} \land \forall n \in \mathbb{Z}\ (f(n) = an + b))) \implies (((\forall a, b \in \mathbb{Z}\ (f(a) = f(b) \implies a = b)) \iff a \neq 0) \land ((\forall y \in \mathbb{Z}\ \exists x \in \mathbb{Z}\ (f(x) = y)) \iff (a = 1 \lor a = -1)))$
+\item $\displaystyle (f \colon \mathbb{Z} \to \mathbb{Z} \land \forall n \in \mathbb{Z}\ (f(n) = an + b)) \implies (((\forall a, b \in \mathbb{Z}\ (f(a) = f(b) \implies a = b)) \iff a \neq 0) \land ((\forall y \in \mathbb{Z}\ \exists x \in \mathbb{Z}\ (f(x) = y)) \iff (a = 1 \lor a = -1)))$
+% The entries of a matrix defined at the beginning, the indices of a tensor, and a constant that a quantifier has used as a letter.
+\item $\displaystyle A = \begin{pmatrix} a & b \\ c & d \end{pmatrix} \implies \forall a, b, c, d \in \mathbb{R}\ (\det A = a d - b c)$
+\item $\displaystyle A = \begin{pmatrix} a & b \\ c & d \end{pmatrix} \implies \forall a, b, c, d \in \mathbb{R}\ (\det A = a d + b c)$
+\item $\displaystyle \mu \in \{0, 1, 2, 3\} \land g_{\mu\nu} = \operatorname{diag}(-1, 1, 1, 1) \implies \forall \mu, \rho \in \{0, 1, 2, 3\}\ \left( g_{\mu\nu} g^{\nu\rho} = \delta_{\mu}^{\rho} \right)$
+\item $\displaystyle \forall e \in \mathbb{R}\ (e^{2} \ge 0) \land e > 2$
+\end{enumerate}
+
 % FILE: normal_form_diagnostics
 \section*{Typed canonical inputs and useful method refusals}
 \begin{enumerate}
@@ -67570,7 +67631,8 @@ a different map.
 
 \paragraph{Purpose.} Anti-regression. The method proved the first ten statements.
 
-\paragraph{Expected result.} None is proved. The ones whose sets the grammar reads as it should are refuted, with a model.
+\paragraph{Expected result.} None is proved. The ones whose sets the grammar reads as it should are refuted, with a model, except the one
+with a letter used outside the parentheses of its quantifier, which is refused.
 
 \begin{enumerate}
 % False for S = \{1\} and T = \emptyset; proved before.
@@ -67591,7 +67653,8 @@ a different map.
 % Without the quantified map, or with the map as the last part of a \lor.
 \item $\displaystyle \exists t \in T\ (t = t) \lor \forall s \in S\ (s \neq s)$
 \item $\displaystyle \forall x \in S\ (x \neq x) \lor \forall f \in T^{S}\ (\forall x, y \in S\ (f(x) = f(y)))$
-% Quantifiers over elements and parts of a set; a letter after the parentheses is free.
+% Quantifiers over elements and parts of a set. The first, false for S = \{1\} and X = \emptyset, was refuted; its X stands
+% after the parentheses too, and a letter used there is now refused.
 \item $\displaystyle \forall X \subseteq S\ (X = X) \land X = S$
 \item $\displaystyle \exists x \in S\ (x = x) \implies \exists y \in S\ (y \neq y)$
 \item $\displaystyle \exists x \in S\ (x = x) \lor 1 = 2$

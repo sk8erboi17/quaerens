@@ -349,6 +349,23 @@ after it to the others; if none reads it, the answer is `UNSUPPORTED`.
 `\forall x \in A\ (P) \land Q` is two statements, and has the answer of the two parts
 when `Q` does not contain `x` and each part can be decided alone.
 
+The letter of a quantifier must not be used outside its parentheses, where it would
+be a parameter (5.1). `(\forall x \in \mathbb{R}\ (x^{2} \ge 0)) \implies x > 3` is
+false, for example for `x = 0`, and almost never what the writer means: it is
+`UNSUPPORTED`, and the reason names the letter. There are two ways out: put everything
+the quantifier binds inside its parentheses, or give the other letter another name.
+The letter may stand outside the parentheses where something else binds it: another
+quantifier, a sum, a product, a limit, an integral, a derivative, a set
+`\{x \in A \mid P\}`, a map `x \mapsto 2x`, or the left side of a definition, as `x`
+in `f(x) = 2x` and `i, j` in `g_{ij} = i + j`. Two other uses are read: a hypothesis
+may declare the letter outside, as `k \in \mathbb{N}` in
+`(k \in \mathbb{N} \land P) \implies \forall k \in \mathbb{Z}\ (Q)`, and a matrix
+may be defined before the quantifier of its entries, as in
+`A = \begin{pmatrix} a & b \\ c & d \end{pmatrix} \implies \forall a, b, c, d \in \mathbb{R}\ (Q)`.
+If the parentheses are missing, or contain only predicates such as
+`\operatorname{Closed}_X(A)`, the method that reads the statement decides; the
+meaning is the same.
+
 An equivalence under a hypothesis needs parentheses of its own:
 `G \implies (P \iff Q)`. Since `\iff` is the weakest connective,
 `G \implies P \iff Q` is `(G \implies P) \iff Q`, which is false where `G` and

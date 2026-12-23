@@ -200,6 +200,7 @@
  *       7.33a4 test_operator_reach
  *       7.33a5 test_claim_frames
  *       7.33a6 test_quantifier_reach
+ *       7.33a7 test_letters_outside
  *       7.33 test_normal_form_text
  *       7.34 test_multiprecision_intervals
  *       7.34fz test_interval_products_fz
@@ -15131,6 +15132,7 @@ static int test_bound_names_block(const char *block, const char *outcomes, const
         {'I', "the inverse function in some books"},              /* \sin^{-1} */
         {'M', "the sign * is not a product"},                     /* un asterisco */
         {'R', "same letter has two meanings"},                    /* un nome dichiarato due volte */
+        {'O', "is used outside the parentheses of the quantifier"},   /* un nome usato fuori dalla sua portata */
         {'V', "a comma in braces"},                               /* 1{,}000 */
     };
     engine_init();
@@ -15389,6 +15391,34 @@ static int test_several_readings(void) {
     return failures != 0;
 }
 
+/* Gli ingressi che non passano da prove_item() e prove() non danno un verdetto
+ * a un enunciato in cui un nome ha due significati (59j): --at e i contratti
+ * del capitolo 212. refusal è un pezzo del motivo. */
+static void check_entries_refuse(const char *text, const char *refusal) {
+    char item[256];
+    snprintf(item, sizeof item, "$\\displaystyle %s$", text);
+    AtPoint point;
+    const char *why = NULL;
+    check(!at_read("x = 2", &point) && at_decide_item(item, item + strlen(item), &point, &why) == AT_UNDECIDED && why && strstr(why, refusal),
+          "a statement where a name has two meanings is not decided at a point");
+    CpQuery query = {.ask = CP_ASK_PROVE, .text = text, .parent = -1};
+    const CpPartial *partial = cp_contract_ask("methods", &query);
+    check(!partial || !partial->gives, "a contract does not answer a statement where a name has two meanings");
+}
+
+/* Lo stesso per un metodo da solo (--method) e per l'ingresso delle relazioni
+ * in un'incognita, che riceve relation. */
+static void check_direct_entries_refuse(const char *text, const char *relation, const char *refusal) {
+    char item[256];
+    snprintf(item, sizeof item, "$\\displaystyle %s$", text);
+    cp_method_name = "methods";
+    Verdict alone = prove_item(item, item + strlen(item));
+    cp_method_name = NULL;
+    check(alone.outcome == UNSUPPORTED && alone.reason && strstr(alone.reason, refusal), "a method asked alone does not read a name with two meanings");
+    Verdict solved = solve_real_relation(relation);
+    check(solved.outcome == UNSUPPORTED && solved.reason && strstr(solved.reason, refusal), "the direct entry of the relations in one unknown refuses a name with two meanings");
+}
+
 /* 7.33a3. Un quantificatore che dichiara un nome già dichiarato (59j): conta
  * la dichiarazione più interna, e l'enunciato si rifiuta, oppure riceve un nome
  * nuovo, prima che un metodo lo legga. Il capitolo 454 teneva la prima, e
@@ -15403,26 +15433,9 @@ static int test_repeated_names(void) {
         "\\forall x \\in \\mathbb{N}\\ (x \\ge 1 \\implies \\forall x \\in \\mathbb{R}\\ (x \\ge 1))",
     };
     test_bound_names_block("repeated_names", "RRRRRRRRRRRRRRRRRRRRRRRRRRRRfffpNNNNPPFPPPFFPPPPF", NULL);
-    for (size_t i = 0; i < sizeof twice / sizeof *twice; i++) {
-        char item[256];
-        snprintf(item, sizeof item, "$\\displaystyle %s$", twice[i]);
-        AtPoint point;
-        const char *why = NULL;
-        check(!at_read("x = 2", &point) && at_decide_item(item, item + strlen(item), &point, &why) == AT_UNDECIDED && why && strstr(why, refusal),
-              "a statement that declares a name twice is not decided at a point");
-        CpQuery query = {.ask = CP_ASK_PROVE, .text = twice[i], .parent = -1};
-        const CpPartial *partial = cp_contract_ask("methods", &query);
-        check(!partial || !partial->gives, "a contract does not answer a statement that declares a name twice");
-    }
+    for (size_t i = 0; i < sizeof twice / sizeof *twice; i++) check_entries_refuse(twice[i], refusal);
     /* --method: un metodo da solo legge il testo con il nome nuovo, o niente. */
-    char first[256];
-    snprintf(first, sizeof first, "$\\displaystyle %s$", twice[0]);
-    cp_method_name = "methods";
-    Verdict alone = prove_item(first, first + strlen(first));
-    cp_method_name = NULL;
-    check(alone.outcome == UNSUPPORTED && alone.reason && strstr(alone.reason, refusal), "a method asked alone does not read a name declared twice");
-    Verdict solved = solve_real_relation("\\{x \\in \\mathbb{R} \\mid \\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0)\\}");
-    check(solved.outcome == UNSUPPORTED && solved.reason && strstr(solved.reason, refusal), "the direct entry of the relations in one unknown refuses a name declared twice");
+    check_direct_entries_refuse(twice[0], "\\{x \\in \\mathbb{R} \\mid \\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0)\\}", refusal);
     return failures != 0;
 }
 
@@ -15500,7 +15513,9 @@ static int test_claim_frames(void) {
  * quantifier_ends_early() (21b), una per tutti.
  *
  * Il terzo conto è nei commenti del blocco: il valore della lettera che sta
- * fuori, o la premessa che manca. Le grammatiche che fanno la domanda mentre
+ * fuori, o la premessa che manca. Dove fuori sta proprio la lettera del
+ * quantificatore rifiuta già 59j (7.33a7), prima dei lettori; sui lettori
+ * decidono gli altri enunciati. Le grammatiche che fanno la domanda mentre
  * leggono hanno il loro test: gli esempi richiesti (20.9), le applicazioni
  * quantificate (20.10), il calcolo esponenziale (24f.5). */
 static int test_quantifier_reach(void) {
@@ -15537,6 +15552,71 @@ static int test_quantifier_reach(void) {
         check_statement(v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, QUANTIFIER_ENDS_EARLY), (int)i + 1,
                         "the refusal says where the quantifier ends and how to write the statement");
     }
+    return failures != 0;
+}
+
+/* 7.33a7. Un nome che un quantificatore dichiara e che compare anche fuori dalle
+ * sue parentesi (59j, j3). Fuori è un parametro, e l'enunciato dice quasi
+ * sempre un'altra cosa da quella voluta: si rifiuta, e il motivo nomina la
+ * lettera. Prima le singole regole, sul testo: ogni riga con NULL cade se si
+ * toglie la regola che riconosce il suo legame. Poi il blocco, con i vicini che
+ * tengono la risposta, e gli altri ingressi del motore.
+ *
+ * Il terzo conto è nei commenti del blocco: il valore del parametro per cui
+ * ogni enunciato falso lo è. */
+static int test_letters_outside(void) {
+    static const struct { const char *text, *name; } texts[] = {
+        {"\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0) \\land x > 3", "x"},
+        {"\\forall x, y \\in \\mathbb{R}\\ (x y = y x) \\implies y > 3", "y"},
+        {"\\forall x_1 \\in \\mathbb{R}\\ (x_{1}^{2} \\ge 0) \\land x_{1} > 3", "x_1"},
+        {"\\forall \\alpha \\in \\mathbb{R}\\ (\\alpha^{2} \\ge 0) \\land \\alpha > 3", "\\alpha"},
+        {"\\log_{b} a < 0 \\lor \\forall a \\in (0, 1)\\ (a < 1)", "a"},
+        {"\\{x \\in \\mathbb{R} \\mid x > a\\} = \\emptyset \\lor \\forall a \\in (0, 1)\\ (a < 1)", "a"},
+        {"\\lim_{x \\to 0} (x + a) = 1 \\lor \\forall a \\in (0, 1)\\ (a < 1)", "a"},
+        {"\\forall a \\in (0, 1)\\ (a < 1) \\land a + b = 2", "a"},
+        {"\\forall b \\in (0, 1)\\ (b < 1) \\land a + b = 2", "b"},
+        {"\\forall x \\in A\\ (x \\in B) \\implies x \\in B", "x"},
+        {"\\forall n \\in \\mathbb{N}\\ (n \\ge 1) \\land a_{n} > 2", "n"},
+        {"\\forall x \\in [x, 1]\\ (x \\le 1)", "x"},
+        /* Altri legami: indici con e senza graffe, coppie, immagini, unioni. In
+         * un indice il nome può essere legato, e la a di \lim_{x \to a} passa. */
+        {"\\lim_{x \\to a} x = 1 \\lor \\forall a \\in (0, 1)\\ (a < 1)", NULL},
+        {"\\forall x, y \\in \\mathbb{R}\\ (x y = y x) \\land \\sum_{1 \\le x < y \\le 3} x y = 11", NULL},
+        {"\\forall k \\in \\mathbb{N}\\ (k \\ge 1) \\land \\sum_{k} p(k) = 1", NULL},
+        {"\\forall k \\in \\mathbb{N}\\ (k \\ge 1) \\land \\sum_k p(k) = 1", NULL},
+        {"\\forall x, y \\in \\mathbb{R}\\ (x y = y x) \\land \\lim_{(x, y) \\to (0, 0)} x y = 0", NULL},
+        {"\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0) \\land \\{x^{2} \\mid x \\in \\mathbb{R}\\} = A", NULL},
+        {"\\forall x, y \\in \\mathbb{R}\\ (x y = y x) \\land \\{x + y \\mid (x, y) \\in B\\} = A", NULL},
+        {"\\forall t \\in \\mathbb{R}\\ (t^{2} \\ge 0) \\land \\bigcup_{t \\in (0, 1)} [0, t] = A", NULL},
+        {"\\forall y \\in \\mathbb{R}\\ (y^{2} \\ge 0) \\land A = \\{x \\in B \\mid \\exists y \\in B\\ (x = 2y)\\} \\land y_{0} = 1", NULL},
+        /* Differenziali, derivate e applicazioni. */
+        {"\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0) \\land \\int_{0}^{1} x \\, \\mathrm{d}x = 1", NULL},
+        {"\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0) \\land \\frac{\\partial f}{\\partial x}(0, 0) = 1", NULL},
+        {"\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0) \\land f = (x \\mapsto 2x)", NULL},
+        {"\\forall x, y \\in \\mathbb{R}\\ (x y = y x) \\land f = ((x, y) \\mapsto x y)", NULL},
+        {"\\forall m \\in \\mathbb{N}\\ (m \\ge 1) \\land f = \\lambda m. m + 1", NULL},
+        {"f_{n}(x) = n x \\implies \\forall x \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{N}\\ (f_{n}(x) = x n)", NULL},
+        {"a_n = 2n \\implies \\forall n \\in \\mathbb{N}\\ (a_n \\ge n)", NULL},
+        {"f'(x) = 2x \\implies \\forall x \\in \\mathbb{R}\\ (f'(x) = x + x)", NULL},
+        {"g_{ij} = i + j \\implies \\forall i, j \\in \\mathbb{N}\\ (g_{ij} = j + i)", NULL},
+        /* Segni della notazione, costanti, un corpo senza parentesi sue o fatto di predicati. */
+        {"\\forall T \\in \\mathbb{N}\\ (T \\ge 1) \\land B A^{T} = A", NULL},
+        {"\\forall C \\in \\mathbb{R}\\ (C^{2} \\ge 0) \\land f \\in C^{2}(\\mathbb{R})", NULL},
+        {"\\forall e, i \\in \\mathbb{R}\\ (e^{2} \\ge 0) \\land e^{i \\pi} = -1", NULL},
+        {"(\\forall x \\in \\mathbb{R}\\ x > 0) \\implies x \\ge 0", NULL},
+        {"\\forall X \\in \\mathbf{Top}\\ (\\operatorname{Compact}(X)) \\implies \\operatorname{Compact}(X)", NULL},
+    };
+    for (size_t i = 0; i < sizeof texts / sizeof *texts; i++) {
+        char expected[64];
+        snprintf(expected, sizeof expected, "the letter %s is used outside", texts[i].name ? texts[i].name : "");
+        const char *reason = nf_name_refusal(texts[i].text);
+        check_statement(texts[i].name ? reason && !strncmp(reason, expected, strlen(expected)) : !reason, (int)i + 1,
+                        "a letter outside the parentheses of its quantifier is refused by name, unless something binds it there");
+    }
+    test_bound_names_block("letters_outside", "OOOOOOOOOOOOOOOOOOPPPFPPPPPOFOFOFOPOPFPP", NULL);
+    check_entries_refuse("(\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0)) \\implies x > 3", "is used outside the parentheses");
+    check_direct_entries_refuse("(\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0)) \\implies x > 3",
+                                "x > a \\land \\forall a \\in (0, 1)\\ (a < 1)", "is used outside the parentheses");
     return failures != 0;
 }
 
@@ -50542,7 +50622,7 @@ static int test_example_scopes(void) {
  * a mano: due insiemi con al più due elementi.
  */
 static int test_map_scopes(void) {
-    test_bound_names_block("false_map_scopes", "NNNNNNNNNNNNFFFFFF", NULL);
+    test_bound_names_block("false_map_scopes", "NNNNNNNNNNNNFFOFFF", NULL);
     test_bound_names_block("map_scopes", "PPPPPPPPPPNP", NULL);
     Verdict v = prove("S \\neq \\emptyset \\implies \\forall f \\in T^{S}\\ (\\forall x \\in S\\ (f(x) = f(x))) \\land T \\neq \\emptyset", 'n', 0, 0);
     check(v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, "declare f for that part too"), "the refusal says what the declaration would do to the other part");
@@ -300852,6 +300932,7 @@ static const Test tests[] = {
     {"engine/test_operator_reach", WITH_ENGINE, IN_ENGINE(test_operator_reach)},
     {"engine/test_claim_frames", WITH_ENGINE, IN_ENGINE(test_claim_frames)},
     {"engine/test_quantifier_reach", WITH_ENGINE, IN_ENGINE(test_quantifier_reach)},
+    {"engine/test_letters_outside", WITH_ENGINE, IN_ENGINE(test_letters_outside)},
     {"engine/test_several_angles", WITH_ENGINE, IN_ENGINE(test_several_angles)},
     {"engine/test_angle_zero_exponents", WITH_ENGINE, IN_ENGINE(test_angle_zero_exponents)},
     {"engine/test_notation_hints", WITH_ENGINE, IN_ENGINE(test_notation_hints)},

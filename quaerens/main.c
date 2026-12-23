@@ -1385,7 +1385,7 @@
  *       59f. Vista logica intermedia per i metodi preesistenti
  *       59g. Rifiuti strutturati del metodo e della clausola effettivi
  *       59i. Le lettere con un significato fisso (e, I), quando sono legate
- *       59j. Un nome dichiarato due volte: il nome nuovo o il rifiuto
+ *       59j. Un nome con due significati: il nome nuovo o il rifiuto
  *       59r. Sorgente dei germi e raggio positivo come testimone locale
  *  640. Giudizi: ciò che un enunciato dice, comunque sia scritto
  *       640a. Strutture e interfaccia: lettere, nodi, passi del confronto
@@ -44281,7 +44281,7 @@ static void nfd_numeric_tree(const char *source,const Formula *f) {
         body?body->start:NULL,body?body->end:NULL,"body",0);
 }
 
-/* 59j. UN NOME DICHIARATO DUE VOLTE
+/* 59j. UN NOME CON DUE SIGNIFICATI
  *
  * In \forall x \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x \ge 1) la x è
  * dichiarata due volte. Comanda la dichiarazione più interna: l'enunciato
@@ -44312,6 +44312,24 @@ static void nfd_numeric_tree(const char *source,const Formula *f) {
  *       interpretare. Si rifiuta anche dove la portata non è certa, e dove il
  *       dominio contiene il nome che dichiara: in \exists G \le G\ (...) le due
  *       G sono cose diverse nella stessa dichiarazione.
+ *   j3. Il nome è dichiarato una volta sola, ma la parentesi del suo
+ *       quantificatore si chiude e il nome compare anche fuori. In (\forall x
+ *       \in \mathbb{R}\ (x^{2} \ge 0)) \implies x > 3 la x della tesi non è
+ *       quella del quantificatore: è un parametro (INSTRUCTION.md 5.1), e
+ *       l'enunciato è falso. Chi l'ha scritto voleva quasi sempre la stessa x,
+ *       e un lettore che portasse il quantificatore fino in fondo dimostrerebbe
+ *       un altro enunciato. Si rifiuta, e il motivo dice le due vie d'uscita.
+ *
+ * Il caso j3 vale solo dove il nome è di certo un parametro; nel dubbio decide
+ * il metodo che legge l'enunciato. La parte in cui il nome compare può legarlo
+ * (nf_name_bound()): l'indice di una somma o di un limite, la lettera di un
+ * integrale, di una derivata, di x \mapsto u o di un insieme, l'argomento o
+ * l'indice del nome che un'equazione definisce, come x in f(x) = 2x e i, j in
+ * g_{ij} = i + j. Un'altra lettera nel corpo di una definizione resta un
+ * parametro: f(t) = |a| t \implies \forall a \in (0, 1)\ (...) si rifiuta per
+ * a. Un'ipotesi può dichiarare il nome, a, b \in \mathbb{Z}: chi scrive ha
+ * detto da sé che lì è un'altra lettera. E la portata può non essere certa:
+ * senza parentesi, o con una parentesi che contiene solo predicati.
  *
  * Le successioni e le funzioni. Se x sta in A^{\mathbb{N}}, o è una funzione
  * I \to A, la scrittura x_{1} ha già un significato: è un valore di x.
@@ -44329,7 +44347,7 @@ static void nfd_numeric_tree(const char *source,const Formula *f) {
  * cita il testo cita quello rinominato, che non è la voce, e
  * bound_names_verdict() rifiuta. Gli ingressi che non passano da 59i (--at,
  * solve_real_relation() e i contratti del capitolo 212) rifiutano anche il caso
- * j1, con nf_twice_refusal(). */
+ * j1, con nf_name_refusal(). */
 
 /* Una dichiarazione di nomi: \forall, \exists, \nexists, oppure un insieme
  * \{x \in D \mid C\}. Le posizioni sono indici di token. */
@@ -44438,37 +44456,67 @@ static int nf_family(const NfReader *r, const NfBinder *s) {
     return 0;
 }
 
+/* Vero se i nomi che cominciano in a e in b si confondono: sono lo stesso,
+ * oppure uno è x_{k} e l'altro una successione o una funzione x, dichiarata da
+ * a_in o da b_in (NULL se il nome lì non è dichiarato). Si confrontano senza
+ * graffe e spazi: x_1 e x_{1} sono lo stesso. */
+static int nf_same_name(NfReader *r, size_t a, const NfBinder *a_in, size_t b, const NfBinder *b_in) {
+    const char *p = r->text + r->token[a].at, *p_end = r->text + r->token[nf_binder_name(r, a, a_in ? a_in->to : r->count) - 1].end;
+    const char *q = r->text + r->token[b].at, *q_end = r->text + r->token[nf_binder_name(r, b, b_in ? b_in->to : r->count) - 1].end;
+    for (;; p++, q++) {
+        while (p < p_end && strchr("{} ", *p)) p++;
+        while (q < q_end && strchr("{} ", *q)) q++;
+        if (p == p_end || q == q_end || *p != *q) break;
+    }
+    if (p == p_end) return q == q_end || (*q == '_' && a_in && nf_family(r, a_in));
+    return q == q_end && *p == '_' && b_in && nf_family(r, b_in);
+}
+
 /* Il token del primo nome di here che ha già un significato dove si vede
  * before, che può essere here stessa (\forall x, x \in S); 0 se non ce n'è. In
- * here->other va il nome di before con cui si confonde: lo stesso, oppure uno
- * dei due è x_{k} e l'altro una successione o una funzione x. I nomi si
- * confrontano senza graffe e spazi: x_1 e x_{1} sono lo stesso. */
+ * here->other va il nome di before con cui si confonde. */
 static size_t nf_name_again(NfReader *r, NfBinder *here, const NfBinder *before) {
     for (size_t a = here->from, a_end; a < here->to && (a_end = nf_binder_name(r, a, here->to)) > a; a = a_end + 1)
         for (size_t b = before->from, b_end; b < before->to && b < a && (b_end = nf_binder_name(r, b, before->to)) > b; b = b_end + 1) {
-            const char *p = r->text + r->token[a].at, *p_end = r->text + r->token[a_end - 1].end;
-            const char *q = r->text + r->token[b].at, *q_end = r->text + r->token[b_end - 1].end;
-            for (;; p++, q++) {
-                while (p < p_end && strchr("{} ", *p)) p++;
-                while (q < q_end && strchr("{} ", *q)) q++;
-                if (p == p_end || q == q_end || *p != *q) break;
-            }
             here->other = b;
-            if (p == p_end ? q == q_end || (*q == '_' && nf_family(r, here)) : q == q_end && *p == '_' && nf_family(r, before)) return a;
+            if (nf_same_name(r, a, here, b, before)) return a;
         }
     return 0;
+}
+
+/* Vero se here dichiara il nome nel token use, dichiarato lì da use_in (NULL se
+ * non lo è). */
+static int nf_declares(NfReader *r, const NfBinder *here, size_t use, const NfBinder *use_in) {
+    for (size_t b = here->from, b_end; b < here->to && (b_end = nf_binder_name(r, b, here->to)) > b; b = b_end + 1)
+        if (nf_same_name(r, use, use_in, b, here)) return 1;
+    return 0;
+}
+
+/* L'iniziale del nome nel token q: x per x, x_{1} e x'. Quella di un comando ha
+ * un altro codice: \land non si confonde con una lettera l. */
+static unsigned char nf_initial(const NfReader *r, size_t q) {
+    int command = r->token[q].kind == NF_COMMAND;
+    return (unsigned char)(r->text[r->token[q].at + command] | (command ? 128 : 0));
 }
 
 /* Cerca in r il primo quantificatore che dichiara un nome con un significato
  * già dato nel punto in cui sta. Ritorna il token del nome, e in *here la
  * dichiarazione, con closed acceso solo nel caso j1; 0 se non ce n'è,
- * (size_t)-1 se manca la memoria. */
-static size_t nf_name_twice(NfReader *r, NfBinder *here) {
+ * (size_t)-1 se manca la memoria. In outside segna le iniziali dei nomi usati
+ * fuori da ogni dichiarazione, che servono al caso j3. */
+static size_t nf_name_twice(NfReader *r, NfBinder *here, unsigned char outside[256]) {
     NfBinder *open = NULL;    /* le dichiarazioni in corso, dalla più esterna */
     size_t capacity = 0, count = 0, name = 0;
     for (size_t p = 0; p < r->count; p = nf_literal_next(r, p)) {
-        if (!nf_binder(r, p, here)) continue;
         while (count && open[count - 1].end <= p) count--;
+        if (!nf_binder(r, p, here)) {
+            size_t k = count;
+            if (nf_binder_name(r, p, r->count) == p) continue;
+            /* Il dominio di una dichiarazione è fuori dalla sua portata. */
+            while (k && ((p >= open[k - 1].to && p < open[k - 1].body) || !nf_declares(r, &open[k - 1], p, NULL))) k--;
+            if (!k) outside[nf_initial(r, p)] = 1;
+            continue;
+        }
         if (r->token[p].kind != NF_OPEN) {
             int separated = 0;
             name = nf_name_again(r, here, here);
@@ -44489,6 +44537,155 @@ static size_t nf_name_twice(NfReader *r, NfBinder *here) {
     return name;
 }
 
+/* Se il testo comincia con definizioni di matrici, A = ..., B = ... \implies,
+ * ritorna la posizione di \implies, altrimenti 0. */
+static size_t nf_matrix_definitions(const NfReader *r) {
+    size_t i = nf_word(r, 0, "displaystyle") ? 1 : 0;
+    int table = 0;
+    if (i + 2 >= r->count || r->token[i].kind != NF_NAME || !isupper(r->token[i].ch) || !nf_char(r, i + 1, '=')) return 0;
+    for (i += 2; i < r->count; i++) {
+        int begin = nf_word(r, i, "begin");
+        if (nf_word(r, i, "implies")) return table ? i : 0;
+        table |= begin;
+        if ((r->token[i].kind == NF_OPEN || begin) && r->token[i].mate < r->count) i = r->token[i].mate;
+    }
+    return 0;
+}
+
+/* Il primo token dopo i nomi che cominciano in q, con o senza virgole: x, y
+ * oppure ij. */
+static size_t nf_names_after(NfReader *r, size_t q, size_t limit) {
+    for (size_t after; (after = nf_name_end(r, q, limit)) > q; q = after) {
+        while (after < limit && nf_char(r, after, '\'')) after++;
+        if (after < limit && nf_char(r, after, ',')) after++;
+    }
+    return q;
+}
+
+/* Il primo token dopo p allo stesso livello: un gruppo o un ambiente si salta. */
+static size_t nf_beside(const NfReader *r, size_t p) {
+    int group = r->token[p].kind == NF_OPEN || nf_word(r, p, "begin");
+    return group && r->token[p].mate < r->count ? r->token[p].mate + 1 : p + 1;
+}
+
+/* Vero se la parte [from, to) è un'equazione che definisce un nome e il token q
+ * sta fra i suoi argomenti o indici: x in f_{n}(x) = ..., i in g_{ij} = .... */
+static int nf_definition_slot(NfReader *r, size_t q, size_t from, size_t to) {
+    int slot = 0;
+    if (!nf_name_start(r, from)) return 0;
+    for (size_t p = from + 1; p < to; p = nf_beside(r, p)) {
+        int group = r->token[p].kind == NF_OPEN, script = nf_char(r, p - 1, '_') || nf_char(r, p - 1, '^');
+        if (nf_char(r, p, '=')) return slot;
+        if (script || (group && nf_names_after(r, p + 1, r->token[p].mate) == r->token[p].mate)) slot |= p <= q && q < nf_beside(r, p);
+        else if (!group && !nf_char(r, p, '_') && !nf_char(r, p, '^') && !nf_char(r, p, '\'')) return 0;
+    }
+    return 0;
+}
+
+/* Vero se il gruppo o il nome nel token p è il pedice di ciò che non è un nome:
+ * di solito un operatore, che vi lega i suoi, come \sum_{k}, \lim_{x \to 0} e
+ * \operatorname{argmin}_{x \in A}. */
+static int nf_operator_index(const NfReader *r, size_t p) {
+    return p > 1 && nf_char(r, p - 1, '_') && !nf_name_start(r, p - 2);
+}
+
+/* Vero se nel token q della parte [from, to) il nome è legato, o può esserlo:
+ * nel dubbio l'enunciato non si rifiuta. */
+static int nf_name_bound(NfReader *r, size_t q, size_t from, size_t to) {
+    size_t after = nf_names_after(r, q, to);
+    if (nf_word(r, after, "mapsto") || nf_definition_slot(r, q, from, to) || nf_operator_index(r, q)) return 1;
+    if (q > from) {
+        /* dx, \mathrm{d}x, \partial x, \lambda x.u */
+        size_t sign = r->token[q - 1].kind == NF_CLOSE ? q - 2 : q - 1;
+        if ((r->token[sign].kind == NF_NAME && r->token[sign].ch == 'd') || nf_word(r, sign, "partial") || (nf_word(r, sign, "lambda") && nf_char(r, after, '.'))) return 1;
+        /* Segni e non nomi: C e L di f \in C^{2}(A), la T della trasposta A^{T}. */
+        size_t power = r->token[q - 1].kind == NF_OPEN ? q - 2 : q - 1;
+        if ((strchr("CL", r->token[q].ch) && nf_word(r, sign, "in")) || (r->token[q].ch == 'T' && nf_char(r, power, '^'))) return 1;
+    }
+    /* Ciò che sta intorno: un quantificatore o un insieme che dichiara il nome,
+     * un insieme \{x^{2} \mid x \in A\}, che lo dichiara dopo, l'indice di un
+     * operatore, la coppia di (x, y) \mapsto u. */
+    for (size_t p = q; p-- > from;) {
+        NfBinder inner;
+        size_t close = r->token[p].mate;
+        if (nf_binder(r, p, &inner)) { if (q >= inner.from && q < inner.to) return 1; }
+        else if (r->token[p].kind == NF_OPEN && close > q && (r->token[p].ch == 256 + '{' || nf_operator_index(r, p) || nf_word(r, close + 1, "mapsto"))) return 1;
+    }
+    return 0;
+}
+
+/* Il primo uso libero, nella parte [from, to) senza connettivi, del nome nel
+ * token name che of dichiara: r->count se non c'è, o se la parte lega il nome.
+ * Con given la parte è un'ipotesi: se dichiara il nome, a, b \in \mathbb{Z},
+ * ritorna NF_GIVEN. */
+#define NF_GIVEN ((size_t)-1)
+static size_t nf_part_use(NfReader *r, const NfBinder *of, size_t name, size_t from, size_t to, int given) {
+    size_t used = r->count, list = nf_names_after(r, from, to);
+    for (size_t q = from; q < to; q = nf_literal_next(r, q)) {
+        if ((r->token[q].kind != NF_NAME && r->token[q].kind != NF_COMMAND) || nf_binder_name(r, q, to) == q || !nf_same_name(r, q, NULL, name, of)) continue;
+        if (given && q < list && nf_word(r, list, "in")) return NF_GIVEN;
+        if (nf_name_bound(r, q, from, to)) return r->count;
+        if (used == r->count) used = q;
+    }
+    return used;
+}
+
+/* Lo stesso per una formula intera, connettivo per connettivo. Dentro la
+ * portata di un quantificatore che dichiara lo stesso nome il nome è legato.
+ * Oltre NF_TREE_DEPTH livelli non si guarda. */
+static size_t nf_free_use(NfReader *r, const NfBinder *of, size_t name, size_t from, size_t to, int given, int depth) {
+    if (depth > NF_TREE_DEPTH) return r->count;
+    /* Le ipotesi stanno a sinistra del primo \implies, se niente le divide. */
+    size_t arrow = to, found = r->count;
+    int split = 0;
+    for (size_t p = from; p < to; p = nf_beside(r, p)) {
+        if (arrow == to && (nf_word(r, p, "implies") || nf_word(r, p, "Rightarrow"))) arrow = p;
+        split |= nf_word(r, p, "lor") || nf_word(r, p, "vee") || nf_word(r, p, "iff") || nf_word(r, p, "Leftrightarrow");
+    }
+    given = (given || arrow < to) && !split;
+    for (size_t p = from, stop; p < to; p = stop) {
+        NfBinder inner;
+        size_t use, close = r->token[p].mate;
+        stop = p + 1;
+        if (nf_joint(r, p) || nf_negation(r, p)) continue;
+        if (r->token[p].kind != NF_OPEN && nf_binder(r, p, &inner)) {
+            use = nf_part_use(r, of, name, inner.to, inner.body, 0);
+            if (use == r->count && !nf_declares(r, &inner, name, of)) use = nf_free_use(r, of, name, inner.body, inner.end, 0, depth + 1);
+            stop = inner.end;
+        } else if (r->token[p].kind == NF_OPEN && r->token[p].ch == '(' && (close + 1 >= to || nf_joint(r, close + 1)) && nf_boolean_group(r, p + 1, close)) {
+            use = nf_free_use(r, of, name, p + 1, close, given && p < arrow, depth + 1);
+            stop = close + 1;
+        } else {
+            for (stop = p; stop < to && !nf_joint(r, stop);) stop = nf_beside(r, stop);
+            use = nf_part_use(r, of, name, p, stop, given && p < arrow);
+        }
+        if (use == NF_GIVEN) return use;
+        if (found == r->count) found = use;
+    }
+    return found;
+}
+
+/* j3. Cerca in r un quantificatore dalla portata certa, con un nome che fuori
+ * dalla portata è usato da libero. Ritorna il token del nome, con la
+ * dichiarazione in *here e l'uso in here->other; 0 se non ce n'è (un nome
+ * dichiarato non è mai il primo token). Fuori da un quantificatore e, i, I, d e
+ * \pi sono costanti o segni, non parametri. Le definizioni di matrici in testa
+ * si scrivono prima del quantificatore delle loro lettere (59i). Un testo lungo
+ * dichiara migliaia di volte poche lettere: si cercano in tutto il testo solo i
+ * nomi con un'iniziale che nf_name_twice() ha segnato in outside. */
+static size_t nf_name_outside(NfReader *r, NfBinder *here, const unsigned char outside[256]) {
+    size_t head = nf_matrix_definitions(r);
+    for (size_t p = 0; p < r->count; p = nf_literal_next(r, p)) {
+        if (r->token[p].kind == NF_OPEN || !nf_binder(r, p, here) || !here->closed) continue;
+        for (size_t a = here->from, a_end; a < here->to && (a_end = nf_binder_name(r, a, here->to)) > a; a = a_end + 1) {
+            if (!outside[nf_initial(r, a)] || nf_word(r, a, "pi") || (a_end == a + 1 && r->token[a].kind == NF_NAME && strchr("eiId", r->token[a].ch))) continue;
+            here->other = nf_free_use(r, here, a, head, r->count, 0, 0);
+            if (here->other < r->count) return a;
+        }
+    }
+    return 0;
+}
+
 /* Il motivo del rifiuto per il nome nel token name, che here dichiara e che ha
  * già un significato. Vale fino alla chiamata successiva. */
 static const char *nf_twice_reason(NfReader *r, const NfBinder *here, size_t name) {
@@ -44504,13 +44701,30 @@ static const char *nf_twice_reason(NfReader *r, const NfBinder *here, size_t nam
     return reason;
 }
 
+/* j3. Il motivo del rifiuto se un nome di r è usato anche fuori dalla portata
+ * certa del quantificatore che lo dichiara, o NULL; outside viene da
+ * nf_name_twice(). Vale fino alla chiamata successiva. */
+static const char *nf_outside_reason(NfReader *r, const unsigned char outside[256]) {
+    static char reason[320];
+    NfBinder here;
+    size_t name = nf_name_outside(r, &here, outside);
+    if (!name) return NULL;
+    int length = (int)(r->token[nf_binder_name(r, name, here.to) - 1].end - r->token[name].at);
+    if (length > 40) length = 40;
+    snprintf(reason, sizeof reason, "the letter %.*s is used outside the parentheses of the quantifier that declares it, where it is another letter: "
+             "put everything the quantifier binds inside its parentheses, or give the other letter another name", length, r->text + r->token[name].at);
+    return reason;
+}
+
 /* Per gli ingressi che non rinominano: il motivo per cui l'enunciato text si
- * rifiuta, o NULL se nessun quantificatore vi ripete un nome. */
-static const char *nf_twice_refusal(const char *text) {
+ * rifiuta (j1, j2, j3), o NULL se ogni nome vi ha un significato solo. */
+static const char *nf_name_refusal(const char *text) {
     NfReader r = {.text = text, .length = strlen(text), .shape = {.status = NF_SHAPE_VALID}, .mixed = 1};
     NfBinder here;
-    size_t name = nf_lex(&r) && nf_delimiters(&r) && nf_environment(&r) ? nf_name_twice(&r, &here) : 0;
-    const char *reason = name == (size_t)-1 ? OUT_OF_MEMORY : name ? nf_twice_reason(&r, &here, name) : NULL;
+    unsigned char outside[256] = {0};
+    int read = nf_lex(&r) && nf_delimiters(&r) && nf_environment(&r);
+    size_t name = read ? nf_name_twice(&r, &here, outside) : 0;
+    const char *reason = name == (size_t)-1 ? OUT_OF_MEMORY : name ? nf_twice_reason(&r, &here, name) : read ? nf_outside_reason(&r, outside) : NULL;
     free(r.token);
     return reason;
 }
@@ -423709,7 +423923,7 @@ static void cp_asked_sync(void) {
  * Ritorna il verdetto, con outcome UNSUPPORTED se l'ingresso non lo
  * prende; le sue stringhe valgono fino alla chiamata successiva. */
 static Verdict cp_direct(const CpEntry *e, const char *text, CpPartial *out) {
-    const char *twice = nf_twice_refusal(text);
+    const char *twice = nf_name_refusal(text);
     if (twice) return (Verdict){.outcome = UNSUPPORTED, .reason = twice};
     int wanted = figures_wanted, explain = explanations_wanted, active = cp_active;
     unsigned long long start = work_units;
@@ -426797,7 +427011,7 @@ typedef struct {
     int repeated;             /* quante di loro erano dichiarate due volte (59j) */
     char from[BOUND_NAMES];   /* la lettera scritta */
     char to[BOUND_NAMES];     /* il suo nome nuovo, allo stesso posto */
-    const char *refusal;      /* il motivo per cui l'enunciato si rifiuta (59j, j2) */
+    const char *refusal;      /* il motivo per cui l'enunciato si rifiuta (59j, j2 e j3) */
 } BoundNames;
 
 /* Se il token p apre un legame della lettera letter su un insieme di numeri
@@ -426842,21 +427056,6 @@ static size_t bound_names_scope(NfReader *r, size_t p, int letter, size_t *domai
         if ((t->kind == NF_OPEN || nf_word(r, i, "begin")) && t->mate < end) i = t->mate;
     }
     return end;
-}
-
-/* Se il testo comincia con definizioni di matrici, A = ..., B = ... \implies,
- * ritorna la posizione di \implies, altrimenti 0. */
-static size_t bound_names_definitions(const NfReader *r) {
-    size_t i = nf_word(r, 0, "displaystyle") ? 1 : 0;
-    int table = 0;
-    if (i + 2 >= r->count || r->token[i].kind != NF_NAME || !isupper(r->token[i].ch) || !nf_char(r, i + 1, '=')) return 0;
-    for (i += 2; i < r->count; i++) {
-        int begin = nf_word(r, i, "begin");
-        if (nf_word(r, i, "implies")) return table ? i : 0;
-        table |= begin;
-        if ((r->token[i].kind == NF_OPEN || begin) && r->token[i].mate < r->count) i = r->token[i].mate;
-    }
-    return 0;
 }
 
 /* Il lettore dei numeri razionali sa già usare e come una lettera dichiarata.
@@ -426904,7 +427103,7 @@ static int bound_names_replace(NfReader *r, const NfBinder *here, size_t name, u
  * dell'induzione: il suo quantificatore il lettore può averlo già tolto, e
  * allora la lettera è legata in tutto il testo. Ritorna 0 se non c'è nulla da
  * rinominare, 1 se *out è pronto, -1 se non resta una lettera libera o la
- * memoria è finita, -2 se una lettera è dichiarata due volte e l'enunciato si
+ * memoria è finita, -2 se una lettera ha due significati e l'enunciato si
  * rifiuta (59j). */
 static int bound_names(const char *formula, int variable, BoundNames *out) {
     static const char fixed[] = "eI", fresh[] = "xyzuvwabhjklmpqrsgf";
@@ -426929,11 +427128,13 @@ static int bound_names(const char *formula, int variable, BoundNames *out) {
     /* Un nome cambiato può averne coperti altri, più dentro: da capo. */
     NfBinder here;
     int status = 0;
-    for (size_t name; status >= 0 && (name = nf_name_twice(&r, &here)) != 0;) {
+    unsigned char outside[256] = {0};
+    for (size_t name; status >= 0 && (name = nf_name_twice(&r, &here, outside)) != 0;) {
         status = name == (size_t)-1 ? -1 : here.closed ? bound_names_replace(&r, &here, name, used, out) : -2;
         if (status == -2) out->refusal = nf_twice_reason(&r, &here, name);
     }
-    size_t definitions = bound_names_definitions(&r);
+    if (status >= 0 && (out->refusal = nf_outside_reason(&r, outside)) != NULL) status = -2;
+    size_t definitions = nf_matrix_definitions(&r);
     for (int k = 0; constants && fixed[k] && status >= 0; k++) {
         size_t until = variable == fixed[k] ? r.count : 0;
         for (size_t p = definitions; definitions && !until && p < r.count; p = nf_literal_next(&r, p))
@@ -426979,7 +427180,7 @@ static int bound_names(const char *formula, int variable, BoundNames *out) {
 }
 
 /* Il rifiuto di un enunciato per cui bound_names() non ha preparato un testo:
- * -1 se le lettere o la memoria non bastano, -2 per un nome dichiarato due volte. */
+ * -1 se le lettere o la memoria non bastano, -2 per un nome con due significati. */
 static Verdict bound_names_refused(const BoundNames *names) {
     if (names->refusal) return (Verdict){.outcome = UNSUPPORTED, .reason = names->refusal};
     if (work_allocation_failed) return (Verdict){.outcome = NOT_PROVED, .reason = OUT_OF_MEMORY};
@@ -427198,7 +427399,7 @@ Verdict solve_real_relation(const char *source) {
     Verdict refused;
     compact_relation_input = 1;   /* anche per i due rifiuti x^12 è una potenza sola (8a) */
     int malformed = written_form_refused(source, &refused);
-    const char *twice = malformed ? NULL : nf_twice_refusal(source);
+    const char *twice = malformed ? NULL : nf_name_refusal(source);
     compact_relation_input = 0;
     if (malformed) return refused;
     if (twice) return (Verdict){.outcome = UNSUPPORTED, .reason = twice};
@@ -427955,7 +428156,7 @@ static AtAnswer at_decide(const char *formula,const AtPoint *point,const char **
 static AtAnswer at_decide_item(const char *item, const char *end, const AtPoint *point, const char **why) {
     Item statement;
     const char *problem = read_item(item, end, &statement);
-    if (!problem) problem = nf_twice_refusal(statement.formula);
+    if (!problem) problem = nf_name_refusal(statement.formula);
     if (problem) {
         *why = problem;
         return AT_UNDECIDED;
