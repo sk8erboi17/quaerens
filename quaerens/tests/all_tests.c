@@ -79333,7 +79333,21 @@ static int test_infinite_parts(void) {
  *     y^2), che tende a 0 lungo ogni curva), x^y lungo y = 2 vicino a (-1,
  *     2), che è e^{2 ln x} e non x^2, e quindi non ha valori; non
  *     controllabile, perché una curva non dimostra mai che un limite esiste,
- *     il "value 0 true".
+ *     il "value 0 true";
+ *   - lungo un indice, con le classi di resti (14h-4): (-1)^n, seno, coseno e
+ *     tangente di un polinomio per \pi, parti intere, potenze di base negativa
+ *     o nulla, radici di indice n. Respinti una classe taciuta quando le altre
+ *     non bastano, scritta due volte o senza valori, e la stessa funzione
+ *     presa per una lettera reale; non controllabile un modulo che non basta;
+ *   - una costante senza forma esatta (14i-7): \sqrt[n]{n!} tende a
+ *     +infinito, e diviso per n a 1/e; non controllabile dove il limite dipende
+ *     da quella costante, come \ln n! - n \ln n + n - (\ln n)/2;
+ *   - con una lettera reale (14h-3, 14h-5): fattoriale e binomiale come
+ *     funzioni \Gamma, la radice di indice x; non controllabili un argomento
+ *     che non cresce e una radice di indice x di un numero negativo;
+ *   - una base negativa o nulla con una lettera reale (14h-6): non
+ *     controllabile se l'esponente può restare uguale a un intero, senza
+ *     valori se di certo non lo fa.
  *
  * I casi respinti e non controllabili sono antiregressione: non si tolgono
  * e non si indeboliscono per far passare una modifica al verificatore.
@@ -79368,6 +79382,27 @@ typedef struct {
 
 /* 1/x in 0, da un lato. */
 #define RECIPROCAL(point, claim, side) "certificate limit\nvariable x\npoint " point "\nfunction (/ 1 x)\nclaim " claim "\n" side "end\n"
+
+/* x/|x| elevato a un esponente, in 0: 1 a destra; a sinistra -1 elevato a
+ * quell'esponente, che ha valori solo dove resta uguale a un intero (14h-6). */
+#define SIGN_TO(exponent) "(^ (/ x (abs x)) " exponent ")"
+
+/* Un limite a +infinito di una variabile reale. */
+#define AT_INFINITY(function, claim) "certificate limit\nvariable x\npoint +infinity\nfunction " function "\nclaim " claim "\nside infinity 1/t 4\nend\n"
+
+/* Un limite lungo l'indice intero n (sequence), senza classi; e con le classi
+ * di resti modulo q (14h-4), ognuna con la sua riga: CLASS con n = 1/t,
+ * CLASS_UP salendo di un piano, n = e^{1/t}. */
+#define INDEX(function, claim) "certificate limit\nvariable n\npoint +infinity sequence\nfunction " function "\nclaim " claim "\nside infinity 1/t 4\nend\n"
+#define CLASSES(q, function, claim, sides) "certificate limit\nvariable n\npoint +infinity sequence\nclasses " q "\nfunction " function "\nclaim " claim "\n" sides "end\n"
+#define CLASS(r) "side class " r " 1/t 4\n"
+#define CLASS_UP(r) "side class " r " e^(1/t) 4\n"
+
+/* (-1)^n; il seno di \pi n; il resto di n modulo 2, scritto con la parte
+ * intera. */
+#define ALTERNATING "(^ (neg 1) n)"
+#define WHOLE_TURNS "(sin (* (pi) n))"
+#define PARITY "(- n (* 2 (floor (/ n 2))))"
 
 static const LimitCertificatesCase limit_certificates_cases[] = {
     /* Certificati scritti dal motore. */
@@ -80696,6 +80731,250 @@ static const LimitCertificatesCase limit_certificates_cases[] = {
     {"square roots of different bases compared", CK_UNSUPPORTED, "compare",
      "certificate limit\nvariable x\npoint 0 right\nfunction (/ (ln x) (root 2 (+ 1 (* 2 (^ (ln x) 2)))))\nclaim value (neg (root 2 (/ 1 3))) false\nside right e^(-1/t) 4\nend\n"},
 
+    /* Lungo un indice, sulle classi di resti (14h-4). La tabella di claim:
+     * ogni riga, con le classi che bastano. */
+    {"(-1)^n has no limit", CK_ACCEPTED, "", CLASSES("2", ALTERNATING, "none true", CLASS("0") CLASS("1"))},
+    {"(-1)^n does not tend to 1: one class shows it", CK_ACCEPTED, "", CLASSES("2", ALTERNATING, "value 1 false", CLASS("1"))},
+    {"sin(pi n) is 0: both classes", CK_ACCEPTED, "", CLASSES("2", WHOLE_TURNS, "value 0 true", CLASS("0") CLASS("1"))},
+    {"sin(pi n) is exactly 0, also times n", CK_ACCEPTED, "", CLASSES("2", "(* n " WHOLE_TURNS ")", "value 0 true", CLASS("1") CLASS("0"))},
+    {"the limit of sin(pi n) exists", CK_ACCEPTED, "", CLASSES("2", WHOLE_TURNS, "none false", CLASS("0") CLASS("1"))},
+    {"n (2 + (-1)^n) tends to +infinity", CK_ACCEPTED, "", CLASSES("2", "(* n (+ 2 " ALTERNATING "))", "plus true", CLASS("0") CLASS("1"))},
+    {"its opposite to -infinity", CK_ACCEPTED, "", CLASSES("2", "(neg (* n (+ 2 " ALTERNATING ")))", "minus true", CLASS("0") CLASS("1"))},
+    {"n (-1)^n does not tend to +infinity", CK_ACCEPTED, "", CLASSES("2", "(* n " ALTERNATING ")", "plus false", CLASS("1"))},
+    {"nor to -infinity", CK_ACCEPTED, "", CLASSES("2", "(* n " ALTERNATING ")", "minus false", CLASS("0"))},
+    {"but its absolute value does", CK_ACCEPTED, "", CLASSES("2", "(* n " ALTERNATING ")", "unsigned true", CLASS("0") CLASS("1"))},
+    {"n (1 + (-1)^n) is 0 for the odd n", CK_ACCEPTED, "", CLASSES("2", "(* n (+ 1 " ALTERNATING "))", "unsigned false", CLASS("1"))},
+
+    /* La potenza di una base negativa, o nulla. */
+    {"a modulus larger than the period", CK_ACCEPTED, "", CLASSES("6", ALTERNATING, "none true", CLASS("1") CLASS("4"))},
+    {"(-1 - 1/n)^n tends to e and to -e", CK_ACCEPTED, "",
+     CLASSES("2", "(^ (- (neg 1) (/ 1 n)) n)", "value (exp 1) false", CLASS("1"))},
+    {"(-1)^{n(n+1)/2} has period 4", CK_ACCEPTED, "", CLASSES("4", "(^ (neg 1) (/ (* n (+ n 1)) 2))", "none true", CLASS("0") CLASS("1"))},
+    {"(-1)^{floor(n/2)} has period 4", CK_ACCEPTED, "", CLASSES("4", "(^ (neg 1) (floor (/ n 2)))", "none true", CLASS("0") CLASS("2"))},
+    {"(-2)^{2n+1}: the parity does not need the classes", CK_ACCEPTED, "", INDEX("(^ (neg 2) (+ (* 2 n) 1))", "minus true")},
+    {"0^n for the even n, 2^n for the odd n", CK_ACCEPTED, "", CLASSES("2", "(^ (- 1 " ALTERNATING ") n)", "none true", CLASS("0") CLASS("1"))},
+
+    /* Il seno, il coseno, la tangente e la cotangente. */
+    {"cos(pi n/3 + 1/n) tends to 1 and to -1", CK_ACCEPTED, "", CLASSES("6", "(cos (+ (/ (* (pi) n) 3) (/ 1 n)))", "none true", CLASS("0") CLASS("3"))},
+    {"sin(pi sqrt(n^2 + 1)) tends to 0", CK_ACCEPTED, "",
+     CLASSES("2", "(sin (* (pi) (root 2 (+ (^ n 2) 1))))", "value 0 true", CLASS("0") CLASS("1"))},
+    {"sin(pi sqrt(n^2 + n)) tends to 1 and to -1", CK_ACCEPTED, "",
+     CLASSES("2", "(sin (* (pi) (root 2 (+ (^ n 2) n))))", "none true", CLASS("0") CLASS("1"))},
+    {"tan(pi n/2 + 1/n): 0 for the even n, -infinity for the odd n", CK_ACCEPTED, "",
+     CLASSES("2", "(tan (+ (/ (* (pi) n) 2) (/ 1 n)))", "none true", CLASS("0") CLASS("1"))},
+    {"cot(pi n + 1/n) tends to +infinity: the cotangent has period pi", CK_ACCEPTED, "", INDEX("(cot (+ (* (pi) n) (/ 1 n)))", "plus true")},
+    {"sin(2 pi n + 1)/n: a sine that cannot be written is still bounded", CK_ACCEPTED, "",
+     INDEX("(/ (sin (+ (* 2 (* (pi) n)) 1)) n)", "value 0 true")},
+
+    /* La parte intera: di un numero che non è intero, di uno che tende a un
+     * intero da sopra e da sotto, di uno irrazionale. */
+    {"n - 2 floor(n/2) is 0 and 1", CK_ACCEPTED, "", CLASSES("2", PARITY, "none true", CLASS("0") CLASS("1"))},
+    {"floor(n) - n is 0", CK_ACCEPTED, "", INDEX("(- (floor n) n)", "value 0 true")},
+    {"floor(1 + 1/n) is 1", CK_ACCEPTED, "", INDEX("(floor (+ 1 (/ 1 n)))", "value 1 true")},
+    {"floor(1 - 1/n) is 0", CK_ACCEPTED, "", INDEX("(floor (- 1 (/ 1 n)))", "value 0 true")},
+    {"floor(n/2 - 1/n) - n/2 is -1 for the even n", CK_ACCEPTED, "",
+     CLASSES("2", "(- (floor (- (/ n 2) (/ 1 n))) (/ n 2))", "value (neg (/ 1 2)) false", CLASS("0"))},
+    {"and -1/2 for the odd n", CK_ACCEPTED, "",
+     CLASSES("2", "(- (floor (- (/ n 2) (/ 1 n))) (/ n 2))", "value (neg 1) false", CLASS("1"))},
+    {"floor(n + pi) - n is 3", CK_ACCEPTED, "", INDEX("(- (floor (+ n (pi))) n)", "value 3 true")},
+    {"floor(n - 5 sqrt 2) - n is -8", CK_ACCEPTED, "", INDEX("(- (floor (- n (* 5 (root 2 2)))) n)", "value (neg 8) true")},
+
+    /* La radice con l'indice nella lettera. */
+    {"the n-th root of n tends to 1", CK_ACCEPTED, "", INDEX("(root n n)", "value 1 true")},
+    {"the n-th root of 0 is 0", CK_ACCEPTED, "", INDEX("(root n (- n n))", "value 0 true")},
+    {"the (2n+1)-th root of -2 tends to -1", CK_ACCEPTED, "", INDEX("(root (+ (* 2 n) 1) (neg 2))", "value (neg 1) true")},
+    {"the n-th root of -2 for the odd n does not tend to 1", CK_ACCEPTED, "", CLASSES("2", "(root n (neg 2))", "value 1 false", CLASS("1"))},
+
+    /* Una costante che 14e non sa scrivere, come il logaritmo di \sqrt{2\pi}
+     * nella formula di Stirling, è un numero ignoto (14i-7): il limite si
+     * conclude solo dove non conta. */
+    {"the n-th root of n! tends to +infinity", CK_ACCEPTED, "", INDEX("(root n (fact n))", "plus true")},
+    {"divided by n it tends to 1/e", CK_ACCEPTED, "", INDEX("(/ (root n (fact n)) n)", "value (/ 1 (exp 1)) true")},
+    {"and not to 1", CK_REJECTED, "do not give", INDEX("(/ (root n (fact n)) n)", "value 1 true")},
+    {"n! (e/n)^n does not tend to 1", CK_REJECTED, "do not give", INDEX("(* (fact n) (^ (/ (exp 1) n) n))", "value 1 true")},
+    {"ln(n!) - n ln n + n - ln(n)/2 tends to ln sqrt(2 pi), not to 0", CK_UNSUPPORTED, "logarithm of a constant",
+     INDEX("(- (+ (- (ln (fact n)) (* n (ln n))) n) (/ (ln n) 2))", "value 0 true")},
+    {"ln(pi x)/x tends to 0", CK_ACCEPTED, "",
+     AT_INFINITY("(/ (ln (* (pi) x)) x)", "value 0 true")},
+    {"ln(pi x) - ln x does not tend to 0", CK_UNSUPPORTED, "logarithm of a constant",
+     AT_INFINITY("(- (ln (* (pi) x)) (ln x))", "value 0 true")},
+    {"ln((pi - e) x)/x: the sign of pi - e is not known", CK_UNSUPPORTED, "sign",
+     AT_INFINITY("(/ (ln (* (- (pi) (exp 1)) x)) x)", "value 0 true")},
+
+    {"cos(2)/x and arctan(2)/x tend to 0", CK_ACCEPTED, "", AT_INFINITY("(/ (+ (cos 2) (atan 2)) x)", "value 0 true")},
+    {"cos(2 + 1/x) does not tend to 0", CK_UNSUPPORTED, "cosine of a constant", AT_INFINITY("(cos (+ 2 (/ 1 x)))", "value 0 true")},
+    {"nor does arctan(2 + 1/x)", CK_UNSUPPORTED, "arctangent of a constant", AT_INFINITY("(atan (+ 2 (/ 1 x)))", "value 0 true")},
+    {"tan(2)/x: 2 could be a point where the tangent has no value", CK_UNSUPPORTED, "constant", AT_INFINITY("(/ (tan 2) x)", "value 0 true")},
+    {"cos(floor(-4/3 - 1/n)) - n: the floor is -2", CK_ACCEPTED, "", INDEX("(- (cos (floor (- (neg (/ 4 3)) (/ 1 n)))) n)", "minus true")},
+
+    /* Di una variabile reale u! è \Gamma(u + 1) (14h-3): basta che u cresca. */
+    {"x!/x^x for a real x", CK_ACCEPTED, "", AT_INFINITY("(/ (fact x) (^ x x))", "value 0 true")},
+    {"Stirling's formula for a real x", CK_ACCEPTED, "",
+     AT_INFINITY("(/ (* (^ (/ x (exp 1)) x) (root 2 x)) (fact x))", "value (/ 1 (root 2 (* 2 (pi)))) true")},
+    {"with 1 in place of 1/sqrt(2 pi)", CK_UNSUPPORTED, "compared",
+     AT_INFINITY("(/ (* (^ (/ x (exp 1)) x) (root 2 x)) (fact x))", "value 1 true")},
+    {"with 1/sqrt(pi) in its place", CK_REJECTED, "do not give",
+     AT_INFINITY("(/ (* (^ (/ x (exp 1)) x) (root 2 x)) (fact x))", "value (/ 1 (root 2 (pi))) true")},
+    {"n times the relative error of Stirling's formula tends to 1/12, not to 0", CK_REJECTED, "leading term",
+     INDEX("(* n (- (/ (fact n) (* (^ (/ n (exp 1)) n) (root 2 (* 2 (* (pi) n))))) 1))", "value 0 true")},
+    {"x!/((x - 1/2)! sqrt x) tends to 1", CK_ACCEPTED, "",
+     AT_INFINITY("(/ (fact x) (* (fact (- x (/ 1 2))) (root 2 x)))", "value 1 true")},
+    {"along an index n - 1/2 has no factorial", CK_UNSUPPORTED, "integer-valued",
+     INDEX("(/ (fact n) (* (fact (- n (/ 1 2))) (root 2 n)))", "value 1 true")},
+    {"the central binomial coefficient of a real x", CK_ACCEPTED, "",
+     AT_INFINITY("(/ (* (binom (* 2 x) x) (root 2 x)) (^ 4 x))", "value (/ 1 (root 2 (pi))) true")},
+    {"a binomial coefficient whose difference tends to -infinity", CK_UNSUPPORTED, "grow",
+     AT_INFINITY("(binom x (* 2 x))", "value 0 true")},
+    {"x (1/x)! to the right of 0", CK_ACCEPTED, "",
+     "certificate limit\nvariable x\npoint 0 right\nfunction (* x (fact (/ 1 x)))\nclaim plus true\nside right a+t 4\nend\n"},
+    {"to the left 1/x tends to -infinity", CK_UNSUPPORTED, "grow",
+     "certificate limit\nvariable x\npoint 0 left\nfunction (* x (fact (/ 1 x)))\nclaim plus true\nside left a-t 4\nend\n"},
+    {"x!/x^x at -infinity", CK_UNSUPPORTED, "grow",
+     "certificate limit\nvariable x\npoint -infinity\nfunction (/ (fact x) (^ x x))\nclaim value 0 true\nside infinity -1/t 4\nend\n"},
+    {"sin(pi x) x!/x! for a real x", CK_REJECTED, "leading term", AT_INFINITY("(/ (* (sin (* (pi) x)) (fact x)) (fact x))", "value 0 true")},
+    {"it is 0 for an integer", CK_ACCEPTED, "",
+     CLASSES("2", "(/ (* (sin (* (pi) n)) (fact n)) (fact n))", "value 0 true", CLASS("0") CLASS("1"))},
+
+    /* E \sqrt[u]{v} è e^{(\ln v)/u}, per v positiva e u diversa da zero (14h-5). */
+    {"the x-th root of x for a real x", CK_ACCEPTED, "", AT_INFINITY("(root x x)", "value 1 true")},
+    {"the x-th root of x!", CK_ACCEPTED, "", AT_INFINITY("(root x (fact x))", "plus true")},
+    {"the root of x + 1 with index ln x tends to e", CK_ACCEPTED, "", AT_INFINITY("(root (ln x) (+ x 1))", "value (exp 1) true")},
+    {"the x-th root of 1 + x tends to e in 0", CK_ACCEPTED, "", AT_ZERO("(root x (+ 1 x))", "value (exp 1) true")},
+    {"and not to 1", CK_REJECTED, "do not give", AT_ZERO("(root x (+ 1 x))", "value 1 true")},
+    {"the x-th root of 2 has no limit in 0", CK_ACCEPTED, "", AT_ZERO("(root x 2)", "none true")},
+    {"the x-th root of -2 for a real x", CK_UNSUPPORTED, "positive radicand", AT_INFINITY("(root x (neg 2))", "value (neg 1) true")},
+    {"which refutes nothing either", CK_UNSUPPORTED, "positive radicand", AT_INFINITY("(root x (neg 2))", "value (neg 1) false")},
+    {"the x-th root of 0 for a real x", CK_UNSUPPORTED, "positive radicand", AT_INFINITY("(root x (- x x))", "value 0 true")},
+    {"the x-th root of x to the left of 0", CK_UNSUPPORTED, "positive radicand", AT_ZERO("(root x x)", "value 0 true")},
+    {"the x-th root of 2 times sin(pi x)", CK_REJECTED, "leading term", AT_INFINITY("(* (root x 2) (sin (* (pi) x)))", "value 0 true")},
+    {"a root whose index is 0", CK_REJECTED, "values", AT_INFINITY("(root (- x x) 2)", "value 1 true")},
+    {"a root whose index may be 0", CK_REJECTED, "divisor", AT_INFINITY("(root (sin x) 2)", "value 1 true")},
+
+    /* La parte intera di ciò che tende a un numero vale anche per una variabile
+     * reale (14h-4b). */
+    {"floor(x) in 2: 2 to the right, 1 to the left", CK_ACCEPTED, "",
+     "certificate limit\nvariable x\npoint 2\nfunction (floor x)\nclaim none true\nside right a+t 4\nside left a-t 4\nend\n"},
+    {"floor(-x^2) tends to -1 in 0", CK_ACCEPTED, "", AT_ZERO("(floor (neg (^ x 2)))", "value (neg 1) true")},
+    {"and not to its value in 0", CK_REJECTED, "do not give", AT_ZERO("(floor (neg (^ x 2)))", "value 0 true")},
+    {"floor(x sin(1/x)): the sign is not known", CK_REJECTED, "leading term", AT_ZERO("(floor (* x (sin (/ 1 x))))", "value 0 true")},
+
+    /* Una base negativa con un esponente che è una costante intera, scritta in
+     * modo che il verificatore non la riconosce: non si può dire che non ci
+     * siano valori (14h-6). */
+    {"(x/|x|)^3 has no limit in 0", CK_ACCEPTED, "", AT_ZERO(SIGN_TO("3"), "none true")},
+    {"with the exponent floor(7/2)", CK_ACCEPTED, "", AT_ZERO(SIGN_TO("(floor (/ 7 2))"), "none true")},
+    {"whose limit is not 1", CK_REJECTED, "do not give", AT_ZERO(SIGN_TO("(floor (/ 7 2))"), "value 1 true")},
+    {"with the exponent sin^2 x + cos^2 x", CK_UNSUPPORTED, "constant integer",
+     AT_ZERO(SIGN_TO("(+ (^ (sin x) 2) (^ (cos x) 2))"), "value 1 true")},
+    {"with the exponent ln(e pi) - ln pi", CK_UNSUPPORTED, "constant",
+     AT_ZERO(SIGN_TO("(- (ln (* (exp 1) (pi))) (ln (pi)))"), "value 1 true")},
+    {"with the exponent sin^2 1 + cos^2 1", CK_UNSUPPORTED, "constant",
+     AT_ZERO(SIGN_TO("(+ (^ (sin 1) 2) (^ (cos 1) 2))"), "value 1 true")},
+    {"in the joint expansion", CK_UNSUPPORTED, "logarithm of a coefficient",
+     AT_ZERO("(+ (/ 1 (ln (neg (ln (abs x))))) " SIGN_TO("(+ (^ (sin x) 2) (^ (cos x) 2))") ")", "value 1 true")},
+    {"with an irrational exponent it has no values to the left", CK_ACCEPTED, "", AT_ZERO(SIGN_TO("(root 2 2)"), "value 1 true")},
+    {"nor with an exponent that varies", CK_ACCEPTED, "", AT_ZERO(SIGN_TO("(cos x)"), "value 1 true")},
+    {"nor with one that varies more slowly than a power", CK_ACCEPTED, "",
+     AT_ZERO(SIGN_TO("(+ 1 (/ 1 (ln (abs x))))"), "value 1 true")},
+    {"nor with 1/x", CK_ACCEPTED, "", AT_ZERO(SIGN_TO("(/ 1 x)"), "value 1 true")},
+    {"but floor(1/x) is an integer between two jumps", CK_UNSUPPORTED, "constant integer",
+     AT_ZERO(SIGN_TO("(floor (/ 1 x))"), "value 1 true")},
+    {"and so is 2 floor(1/x^2) + 1", CK_UNSUPPORTED, "constant integer",
+     AT_ZERO(SIGN_TO("(+ (* 2 (floor (/ 1 (^ x 2)))) 1)"), "value 1 true")},
+    {"cos x + x^4 floor(1/x) is not: it tends to 1 and is different from it", CK_ACCEPTED, "",
+     AT_ZERO(SIGN_TO("(+ (cos x) (* (^ x 4) (floor (/ 1 x))))"), "value 1 true")},
+    {"a base that is 0 to the right, with the exponent floor(1/x^2)", CK_UNSUPPORTED, "constant integer",
+     AT_ZERO("(^ (/ (- 1 (/ x (abs x))) 2) (floor (/ 1 (^ x 2))))", "value 1 true")},
+    {"a base that is 0 to the right, with the exponent 1/2 in disguise", CK_UNSUPPORTED, "constant integer",
+     AT_ZERO("(+ (^ (- (abs x) x) (/ (+ (^ (sin x) 2) (^ (cos x) 2)) 2)) (/ x (abs x)))", "value (neg 1) true")},
+
+    /* Salendo di un piano, n = e^{1/t}: la fase è quella di n. */
+    {"(-1)^n + 1/ln n, with n = e^{1/t}", CK_ACCEPTED, "",
+     CLASSES("2", "(+ " ALTERNATING " (/ 1 (ln n)))", "none true", CLASS_UP("0") CLASS_UP("1"))},
+    {"cos(pi n/2)/ln n, with n = e^{1/t}", CK_ACCEPTED, "",
+     CLASSES("4", "(/ (cos (/ (* (pi) n) 2)) (ln n))", "value 0 true", CLASS_UP("0") CLASS_UP("1") CLASS_UP("2") CLASS_UP("3"))},
+    {"floor(1/ln n) is 0, with n = e^{1/t}", CK_ACCEPTED, "", CLASSES("1", "(floor (/ 1 (ln n)))", "value 0 true", CLASS_UP("0"))},
+    {"0 raised to the parity of n, over ln n, with n = e^{1/t}", CK_ACCEPTED, "",
+     CLASSES("2", "(/ (^ (- n n) " PARITY ") (ln n))", "value 0 true", CLASS_UP("0") CLASS_UP("1"))},
+    {"sin(pi ln n) is not 0: a power of t is not a power of n", CK_REJECTED, "leading term",
+     CLASSES("2", "(sin (* (pi) (ln n)))", "value 0 true", CLASS_UP("0") CLASS_UP("1"))},
+    {"ln(n) sin(2 pi n + 1/n) does not tend to 1: there 1/n is not t", CK_REJECTED, "leading term",
+     CLASSES("1", "(* (ln n) (sin (+ (* 2 (* (pi) n)) (/ 1 n))))", "value 1 true", CLASS_UP("0"))},
+
+    /* Una fase vuole un indice, e in un'altra famiglia il periodo 1. */
+    {"floor(x) - x for a real x", CK_REJECTED, "leading term",
+     AT_INFINITY("(- (floor x) x)", "value 0 true")},
+    {"tan(pi x) for a real x", CK_UNSUPPORTED, "tangent",
+     AT_INFINITY("(tan (* (pi) x))", "value 0 true")},
+    {"an integral up to cos(2 pi n), which is 1", CK_ACCEPTED, "",
+     "certificate integral-limit-family\nindex n\nvariable x\nlower 0\nupper (cos (* 2 (* (pi) n)))\nfunction x\nclaim value (/ 1 2) true\norder 4\nend\n"},
+    {"an integral up to 1 + sin(pi n), whose period is 2", CK_UNSUPPORTED, "",
+     "certificate integral-limit-family\nindex n\nvariable x\nlower 0\nupper (+ 1 " WHOLE_TURNS ")\nfunction x\nclaim value (/ 1 2) true\norder 4\nend\n"},
+
+    /* Le stesse affermazioni con la verità scambiata. */
+    {"a limit of (-1)^n", CK_REJECTED, "do not give", CLASSES("2", ALTERNATING, "none false", CLASS("0") CLASS("1"))},
+    {"(-1)^n tends to 1", CK_REJECTED, "do not give", CLASSES("2", ALTERNATING, "value 1 true", CLASS("0") CLASS("1"))},
+    {"sin(pi n) has no limit", CK_REJECTED, "do not give", CLASSES("2", WHOLE_TURNS, "none true", CLASS("0") CLASS("1"))},
+    {"sin(pi n) does not tend to 0", CK_REJECTED, "do not give", CLASSES("2", WHOLE_TURNS, "value 0 false", CLASS("0") CLASS("1"))},
+    {"n sin(pi n + 1/n) tends to 0", CK_REJECTED, "do not give",
+     CLASSES("2", "(* n (sin (+ (* (pi) n) (/ 1 n))))", "value 0 true", CLASS("0") CLASS("1"))},
+    {"n (2 + (-1)^n) does not tend to +infinity", CK_REJECTED, "do not give",
+     CLASSES("2", "(* n (+ 2 " ALTERNATING "))", "plus false", CLASS("0") CLASS("1"))},
+    {"n (-1)^n tends to -infinity", CK_REJECTED, "do not give", CLASSES("2", "(* n " ALTERNATING ")", "minus true", CLASS("0") CLASS("1"))},
+    {"n (-1)^n is not unbounded in absolute value", CK_REJECTED, "do not give",
+     CLASSES("2", "(* n " ALTERNATING ")", "unsigned false", CLASS("0") CLASS("1"))},
+    {"n (1 + (-1)^n) is", CK_REJECTED, "do not give", CLASSES("2", "(* n (+ 1 " ALTERNATING "))", "unsigned true", CLASS("0") CLASS("1"))},
+    {"floor(1 - 1/n) is 1", CK_REJECTED, "do not give", INDEX("(floor (- 1 (/ 1 n)))", "value 1 true")},
+    {"floor(n - 5 sqrt 2) - n is -7", CK_REJECTED, "do not give", INDEX("(- (floor (- n (* 5 (root 2 2)))) n)", "value (neg 7) true")},
+    {"the (2n+1)-th root of -2 tends to 1", CK_REJECTED, "do not give", INDEX("(root (+ (* 2 n) 1) (neg 2))", "value 1 true")},
+
+    /* Le classi che mancano, ripetute, fuori misura. */
+    {"a value with a class missing", CK_REJECTED, "do not decide", CLASSES("2", WHOLE_TURNS, "value 0 true", CLASS("0"))},
+    {"+infinity with a class missing", CK_REJECTED, "do not decide",
+     CLASSES("4", "(* n (+ 2 " ALTERNATING "))", "plus true", CLASS("0") CLASS("1") CLASS("3"))},
+    {"a limit that exists, with a class missing", CK_REJECTED, "do not decide", CLASSES("2", WHOLE_TURNS, "none false", CLASS("1"))},
+    {"no limit, from one class", CK_REJECTED, "do not decide", CLASSES("2", ALTERNATING, "none true", CLASS("0"))},
+    {"no limit, from two classes with the same one", CK_REJECTED, "do not decide", CLASSES("4", ALTERNATING, "none true", CLASS("0") CLASS("2"))},
+    {"no class at all", CK_REJECTED, "the sides are not", CLASSES("2", WHOLE_TURNS, "value 0 true", "")},
+    {"the same class twice", CK_REJECTED, "class", CLASSES("2", WHOLE_TURNS, "value 0 true", CLASS("0") CLASS("0"))},
+    {"a class equal to the modulus", CK_REJECTED, "class", CLASSES("2", WHOLE_TURNS, "value 0 true", CLASS("0") CLASS("2"))},
+    {"a negative class", CK_REJECTED, "class", CLASSES("2", WHOLE_TURNS, "value 0 true", CLASS("0") CLASS("-1"))},
+    {"a side that does not name its class", CK_REJECTED, "class", CLASSES("1", "(/ 1 n)", "value 0 true", "side infinity 1/t 4\n")},
+    {"modulus 0", CK_REJECTED, "modulus", CLASSES("0", WHOLE_TURNS, "value 0 true", CLASS("0"))},
+    {"a modulus too large", CK_REJECTED, "modulus", CLASSES("1025", WHOLE_TURNS, "value 1 false", CLASS("0"))},
+    {"classes of a real variable", CK_REJECTED, "sequence",
+     "certificate limit\nvariable x\npoint +infinity\nclasses 2\nfunction (sin (* (pi) x))\nclaim value 0 true\nside class 0 1/t 4\nside class 1 1/t 4\nend\n"},
+    {"a class without the modulus", CK_REJECTED, "the sides are not",
+     "certificate limit\nvariable n\npoint +infinity sequence\nfunction (/ 1 n)\nclaim value 0 true\nside class 0 1/t 4\nend\n"},
+    {"a class with the substitution of -infinity", CK_REJECTED, "substitution", CLASSES("1", "(/ 1 n)", "value 0 true", "side class 0 -1/t 4\n")},
+
+    /* Una classe su cui la funzione non ha valori. */
+    {"(-1)^{n/2} for n = 1 modulo 4", CK_REJECTED, "no values", CLASSES("4", "(^ (neg 1) (/ n 2))", "value 1 false", CLASS("1"))},
+    {"(-1)^{n + 1/n}", CK_REJECTED, "no values", CLASSES("2", "(^ (neg 1) (+ n (/ 1 n)))", "value 1 false", CLASS("0"))},
+    {"0^{-n}", CK_REJECTED, "values", INDEX("(^ (- n n) (neg n))", "value 0 true")},
+    {"the n-th root of -2 for the even n", CK_REJECTED, "no values", CLASSES("2", "(root n (neg 2))", "value 1 false", CLASS("0"))},
+    {"the root of index n/2 for the odd n", CK_REJECTED, "no values", CLASSES("2", "(root (/ n 2) 2)", "value 1 true", CLASS("0") CLASS("1"))},
+    {"tan(pi n/2) for the odd n", CK_REJECTED, "no values", CLASSES("2", "(tan (/ (* (pi) n) 2))", "value 0 true", CLASS("0") CLASS("1"))},
+
+    /* Un argomento che non è una fase: il seno resta soltanto limitato. */
+    {"sin n", CK_REJECTED, "leading term", CLASSES("2", "(sin n)", "value 0 true", CLASS("0") CLASS("1"))},
+    {"sin(pi n), without its classes", CK_REJECTED, "leading term", INDEX(WHOLE_TURNS, "value 0 true")},
+    {"sin(pi n sqrt 2)", CK_REJECTED, "leading term",
+     CLASSES("2", "(sin (* (* (pi) (root 2 2)) n))", "value 0 true", CLASS("0") CLASS("1"))},
+    {"sin(pi sqrt n)", CK_REJECTED, "leading term", CLASSES("2", "(sin (* (pi) (root 2 n)))", "value 0 true", CLASS("0") CLASS("1"))},
+    {"floor(n + ln n) - n: ln n is not a constant", CK_REJECTED, "leading term", INDEX("(- (floor (+ n (ln n))) n)", "value 0 true")},
+    {"floor(n/2 + sin^2 n + cos^2 n) - floor(n/2) is 1: that sum is only bounded", CK_REJECTED, "leading term",
+     CLASSES("2", "(- (floor (+ (/ n 2) (+ (^ (sin n) 2) (^ (cos n) 2)))) (floor (/ n 2)))", "value 1 false", CLASS("1"))},
+
+    /* Una base negativa con un esponente di cui non si sa la parità: ha
+     * valori, ma il verificatore non sa quali. */
+    {"(-1)^n modulo 3", CK_UNSUPPORTED, "parity", CLASSES("3", ALTERNATING, "none true", CLASS("0") CLASS("1"))},
+    {"(-1)^{floor(n/2)} modulo 2", CK_UNSUPPORTED, "parity", CLASSES("2", "(^ (neg 1) (floor (/ n 2)))", "none true", CLASS("0") CLASS("1"))},
+    {"(-1)^{n!}", CK_UNSUPPORTED, "parity", CLASSES("2", "(^ (neg 1) (fact n))", "value 1 true", CLASS("0") CLASS("1"))},
+    {"a root whose index does not grow", CK_UNSUPPORTED, "index", INDEX("(root (neg n) 2)", "value 1 true")},
+    {"pi for the even n, e for the odd n: not compared", CK_UNSUPPORTED, "compared",
+     CLASSES("2", "(+ (pi) (* " PARITY " (- (exp 1) (pi))))", "none true", CLASS("0") CLASS("1"))},
+
     /* In due variabili (14k): delle curve per il punto. */
     {"xy/(x^2 + y^2): 0 along y = 0, 1/2 along y = x", CK_ACCEPTED, "", TWO(SADDLE, "none true", PATH("first 0 1") PATH("first 1 1"))},
     {"x^2 y/(x^4 + y^2): 0 along y = 0, 1/2 along y = x^2", CK_ACCEPTED, "", TWO(PARABOLA, "none true", PATH("first 0 1") PATH("first 1 2"))},
@@ -80721,6 +81000,8 @@ static const LimitCertificatesCase limit_certificates_cases[] = {
     {"a curve never shows that a limit exists", CK_UNSUPPORTED, "never shows", TWO(PARABOLA, "value 0 true", PATH("first 1 1"))},
     {"x^y along y = 2 near (-1, 2) is e^{2 ln x}, not x^2: no values", CK_REJECTED, "no curve",
      "certificate limit2\nvariables x y\npoint -1 2\nfunction (^ x y)\nclaim value 5 false\n" PATH("first 0 1") "end\n"},
+    {"the y-th root of 1 + x: e along y = x, its square root along y = 2x", CK_ACCEPTED, "",
+     TWO("(root y (+ 1 x))", "none true", PATH("first 1 1") PATH("first 2 1"))},
     {"but near (1, 2) it tends to 1, not 5", CK_ACCEPTED, "",
      "certificate limit2\nvariables x y\npoint 1 2\nfunction (^ x y)\nclaim value 5 false\n" PATH("first 0 1") "end\n"},
 };
@@ -80748,6 +81029,9 @@ static int test_limit_certificates(void) {
     const char *two = POWER("value (exp 3) true") AT_ZERO(COSINE, "value (/ 1 2) true");
     check(ck_check(&two, &why, 0) == CK_REJECTED, "the first of two certificates should be rejected");
     check(ck_check(&two, &why, 0) == CK_ACCEPTED, "the second of two certificates should be read next, and accepted");
+    two = CLASSES("2", WHOLE_TURNS, "value 0 true", CLASS("0") CLASS("1")) INDEX(WHOLE_TURNS, "value 0 true");
+    check(ck_check(&two, &why, 0) == CK_ACCEPTED && ck_check(&two, &why, 0) == CK_REJECTED,
+          "the classes of a certificate do not reach the next one");
 
     /* Il prodotto di due serie con un resto gia' presente deve includere
      * nel resto anche i termini scartati per il limite di capienza. */
@@ -80859,6 +81143,15 @@ static int test_limit_certificates(void) {
 #undef POWER
 #undef GROWTH
 #undef RECIPROCAL
+#undef SIGN_TO
+#undef AT_INFINITY
+#undef INDEX
+#undef CLASSES
+#undef CLASS
+#undef CLASS_UP
+#undef ALTERNATING
+#undef WHOLE_TURNS
+#undef PARITY
 #undef TWO
 #undef PATH
 #undef SADDLE

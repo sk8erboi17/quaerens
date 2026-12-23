@@ -2653,6 +2653,7 @@
 #define CK_MAX_SERIES_DEN 24 /* denominatore degli esponenti di una serie */
 #define CK_MAX_TAYLOR 20     /* termini di una serie di Taylor (14d) */
 #define CK_MAX_GOAL 64       /* l'ordine di un lato di un limite */
+#define CK_MAX_CLASSES 1024  /* classi di resti di un limite lungo un indice (14h-4) */
 
 /* La risposta su un certificato. */
 typedef enum { CK_ACCEPTED, CK_REJECTED, CK_UNSUPPORTED } CkAnswer;
@@ -4664,6 +4665,11 @@ static int ck_mentions(const CkNode *node, char name) {
     if (node->kind == CK_SUM || node->kind == CK_PROD)
         return ck_mentions(node->a, name) || ck_mentions(node->b, name) || (node->name != name && ck_mentions(node->c, name));
     return ck_mentions(node->a, name) || ck_mentions(node->b, name) || ck_mentions(node->c, name);
+}
+
+/* 1 se in n compare un nodo di specie kind. */
+static int ck_uses_kind(const CkNode *n, CkKind kind) {
+    return n && (n->kind == kind || ck_uses_kind(n->a, kind) || ck_uses_kind(n->b, kind) || ck_uses_kind(n->c, kind));
 }
 
 /* Ritorna 1 se i due alberi sono scritti allo stesso modo, nodo per nodo,
@@ -16172,17 +16178,27 @@ static void ck_check_calculus(int kind) {
  *
  *   variable  la variabile, una lettera;
  *   point     il punto, un'espressione costante, seguita da right o left per
- *             un limite da un lato solo; oppure +infinity o -infinity;
+ *             un limite da un lato solo; oppure +infinity o -infinity. La
+ *             parola sequence dopo +infinity dice che la variabile è un
+ *             indice: un intero che cresce;
+ *   classes   solo dopo sequence, e può mancare: un intero q, da 1 a
+ *             CK_MAX_CLASSES. L'indice si divide nelle classi di resti modulo
+ *             q, e ogni lato è una di loro;
  *   function  la funzione: interi, la variabile, + - * / neg ^, e le parole
  *             pi, exp, ln, lnabs, abs, sin, cos, tan, cot, atan, arcsin,
- *             arccos e (root m a) del capitolo 6;
+ *             arccos e (root m a) del capitolo 6; floor, la parte intera;
+ *             fact e binom, che di una variabile reale sono (fact u) =
+ *             \Gamma(u + 1) e (binom u v) = \Gamma(u + 1) / (\Gamma(v + 1)
+ *             \Gamma(u - v + 1)) (14h-3);
  *   claim     ciò che si afferma, poi true o false: value V, il limite è il
  *             numero V (un'espressione costante); plus, è +infinito; minus,
  *             è -infinito; unsigned, |f| tende a +infinito; none, il limite
  *             non esiste;
  *   side      un lato, la sostituzione e l'ordine. Un punto senza lato vuole
  *             le righe right e left, in quest'ordine; un punto con il lato,
- *             quella sola; un infinito, una riga infinity. Le sostituzioni:
+ *             quella sola; un infinito, una riga infinity; con classes, le
+ *             righe class r, con 0 <= r < q e nessun r scritto due volte, in
+ *             qualunque ordine. Le sostituzioni:
  *             a+t da destra del punto a, a-t da sinistra, 1/t a +infinito,
  *             -1/t a -infinito; e^(-1/t) e -e^(-1/t) da destra e da sinistra
  *             di 0, e^(1/t) e -e^(1/t) a +infinito e a -infinito (14h).
@@ -16193,8 +16209,9 @@ static void ck_check_calculus(int kind) {
  * naturale D: gli x in cui ogni operazione del suo calcolo ha senso. Ogni
  * divisore è diverso da zero (una potenza con esponente intero negativo è
  * una divisione; x^0 vale 1); ogni argomento di ln è positivo, di lnabs
- * diverso da zero; la base di una potenza con esponente non intero, o non
- * costante, è positiva (o nulla, con un esponente razionale positivo); il
+ * diverso da zero; la base di una potenza è positiva, o nulla dove l'esponente
+ * è una costante razionale positiva, tranne negli intervalli dove l'esponente
+ * resta uguale a un intero: lì la potenza è quella intera (14h-6); il
  * radicando di una radice di indice pari non è negativo; l'argomento di
  * arcsin e di arccos sta tra -1 e 1; quello di tan non annulla il coseno,
  * quello di cot il seno. Per ogni lato del certificato sia I_d l'intorno
@@ -16221,6 +16238,31 @@ static void ck_check_calculus(int kind) {
  * Il limite di una successione a_n è quello della funzione con n reale,
  * quando questa ha limite (teorema ponte): lo usa chi scrive il
  * certificato, non il verificatore.
+ *
+ * L'indice b di (root b a) può contenere x. Per una x reale la radice è a^{1/b}
+ * = e^{(\ln a)/b}, con b diverso da zero, e la si conosce solo dove a è
+ * positiva: se vicino al punto non lo è, il certificato non è controllabile
+ * (14h-5).
+ *
+ * Con la parola sequence, invece, il teorema è quello della successione: n è
+ * un intero, D e I_d sono insiemi di interi, e D è più grande, perché
+ * un'espressione in n può essere un intero per ogni n. Una potenza a^{b} con
+ * n nell'esponente ha valori anche con a < 0, dove b è un intero, e con a =
+ * 0, dove b è un razionale positivo, e vale 0, o è zero, e vale 1. L'indice b
+ * di (root b a) può contenere n: ha valori dove b è un intero da 2 in su, con
+ * a >= 0 o b dispari.
+ *
+ * Con classes q il lato di r è l'insieme degli n > 1/d che divisi per q danno
+ * resto r. Le classi elencate devono avere valori, e bastano a decidere claim
+ * per due fatti. Se la successione ha un limite lo ha uguale su ogni classe,
+ * che è una sua sottosuccessione. Se ha lo stesso limite su tutte e q le
+ * classi, che insieme sono tutti gli interi, ha quel limite: la soglia da cui
+ * i termini gli stanno vicini è la più grande delle q soglie. Quindi:
+ *
+ *   - value, plus, minus e unsigned: true vuole tutte le q classi; false una
+ *     classe che li smentisce;
+ *   - none: true vuole due classi con limiti diversi; false tutte le q
+ *     classi, con limiti uguali.
  *
  * COME LO SI CONTROLLA. La sostituzione porta la variabile a una t > 0 che
  * tende a 0 (14h). t -> a + t, a - t, 1/t, -1/t sono biiezioni monotone da
@@ -16264,10 +16306,14 @@ static void ck_check_calculus(int kind) {
  *   14e. Le funzioni delle costanti.
  *   14f. Le funzioni vicino al punto.
  *   14g. Il fattore e^{G}: la scala delle crescite.
- *   14h. Il valore di un'espressione.
+ *   14h. Il valore di un'espressione, con il fattoriale (14h-3), la radice di
+ *        indice reale (14h-5) e il dominio di una potenza (14h-6); con un
+ *        indice intero, le somme finite (14h-2) e le fasi su una classe
+ *        (14h-4).
  *   14i. Il limite da un lato, esponenziali esterni (14i-2), serie in 1/L (14i-3)
  *        e serie congiunte in t e 1/L (14i-4), anche con q L (14i-5)
- *        e logaritmi di prodotti nella scala congiunta (14i-6).
+ *        e logaritmi di prodotti nella scala congiunta (14i-6); costanti
+ *        senza forma esatta (14i-7).
  *   14j. La lettura del certificato e la verità di ciò che afferma.
  *   14k. I limiti in due variabili: curve per il punto.
  */
@@ -17292,12 +17338,18 @@ static void ck_prime_parts(__int128 n, CkNum scale, int letters, CkRat *sum) {
     }
 }
 
+/* Le costanti senza una forma esatta: mancanze distinte da un errore di
+ * dominio e da un limite di risorse, dopo le quali 14i-7 riprende il calcolo. */
+static const char ck_const_ln_unwritten[] = "the logarithm of a constant that the checker cannot write";
+static const char ck_const_sin_cos_unwritten[] = "sine and cosine of a constant that the checker cannot write";
+static const char ck_const_arctan_unwritten[] = "the arctangent of a constant that the checker cannot write";
+
 /* 14e-3. Mette ln c in *out, per c positiva senza L, e ritorna 1; ritorna 0,
  * dopo averlo annotato, se c non è un monomio o contiene pi. */
 static int ck_const_ln(CkRat c, CkRat *out) {
     CkNum r;
     *out = ck_c_num(ck_num_int(0));
-    if (!ck_c_monomial(c, &r) || ck_num_sign(r) <= 0) { ck_unsupported("the logarithm of a constant that the checker cannot write"); return 0; }
+    if (!ck_c_monomial(c, &r) || ck_num_sign(r) <= 0) { ck_unsupported(ck_const_ln_unwritten); return 0; }
     ck_prime_parts(ck_num_top(r), ck_num_int(1), 1, out);
     ck_prime_parts(ck_num_bottom(r), ck_num_int(-1), 1, out);
     for (int v = 0; v < ck_var_count && ck_status == CK_ACCEPTED; v++) {
@@ -17308,7 +17360,7 @@ static int ck_const_ln(CkRat c, CkRat *out) {
         else if (ck_vars[v].name == 'e') *out = ck_c_add(*out, ck_c_num(share), 0);
         else if (ck_vars[v].name == 'E')
             *out = ck_c_add(*out, ck_c_mul(ck_c_num(share), (CkRat){ck_vars[v].base, ck_vars[v].below}), 0);
-        else { ck_unsupported("the logarithm of a constant that the checker cannot write"); return 0; }
+        else { ck_unsupported(ck_const_ln_unwritten); return 0; }
     }
     return ck_status == CK_ACCEPTED;
 }
@@ -17386,13 +17438,13 @@ static int ck_const_sin_cos(CkRat u, CkRat *sine, CkRat *cosine) {
     for (int v = 0; v < ck_var_count && u.num.count && written; v++)
         if (v != pi && (u.num.term[0].e[v] || u.den.term[0].e[v])) written = 0;
     CkNum twelfths = written ? ck_num_mul(r, ck_num_int(12)) : r;
-    if (!written || !ck_num_is_int(twelfths)) { ck_unsupported("sine and cosine of a constant that the checker cannot write"); return 0; }
+    if (!written || !ck_num_is_int(twelfths)) { ck_unsupported(ck_const_sin_cos_unwritten); return 0; }
     long long k[2] = {(long long)(((ck_num_top(twelfths) % 24) + 24) % 24), 0};
     k[1] = (6 - k[0] + 24) % 24;
     for (int i = 0; i < 2; i++) {
         long long fold = k[i] <= 12 ? k[i] : 24 - k[i];
         const int *arc=ck_const_cos_arc[fold];
-        if (!arc[1]) { ck_unsupported("sine and cosine of a constant that the checker cannot write"); return 0; }
+        if (!arc[1]) { ck_unsupported(ck_const_sin_cos_unwritten); return 0; }
         *(i ? sine : cosine) = ck_const_surd(arc[0],arc[1],arc[2]);
     }
     return 1;
@@ -17411,7 +17463,7 @@ static int ck_const_arctan(CkRat u, CkRat *out) {
             *out = ck_c_mul(pi12, ck_c_num(ck_num_int(sign * table[i].angle)));
             return 1;
         }
-    ck_unsupported("the arctangent of a constant that the checker cannot write");
+    ck_unsupported(ck_const_arctan_unwritten);
     return 0;
 }
 
@@ -17620,6 +17672,11 @@ static void ck_ser_split(CkSeries s, CkSeries *negative, CkRat *constant, CkSeri
 /* Mancanza della rappresentazione in t, distinta da un limite di risorse. */
 static const char ck_log_exp_unwritten[] = "the exponential of a function of L that the checker cannot write";
 
+/* Ritorna -v. */
+static CkNear ck_near_opposite(CkNear v) {
+    return ck_near_binary(CK_SUB, ck_near_const(ck_c_num(ck_num_int(0))), v);
+}
+
 /* 14f-1. e^{v}. */
 static CkNear ck_near_exp(CkNear v) {
     int dir;
@@ -17677,6 +17734,25 @@ static CkNear ck_near_exp(CkNear v) {
  * logaritmo di un coefficiente funzionale, non per errori di dominio. */
 static const char ck_joint_log_unwritten[] = "the logarithm of a coefficient that contains L";
 
+/* Vale 1 mentre 14i-7 prende per un numero ignoto ogni costante che 14e non sa
+ * scrivere. */
+static _Thread_local int ck_rough;
+
+/* Ritorna 1 se la sola mancanza annotata è una costante senza forma esatta. */
+static int ck_constant_unwritten(void) {
+    return ck_status == CK_UNSUPPORTED && (ck_reason == ck_const_ln_unwritten ||
+        ck_reason == ck_const_sin_cos_unwritten || ck_reason == ck_const_arctan_unwritten);
+}
+
+/* 14i-7. Se quella mancanza c'è, e la costante si può prendere per un numero
+ * ignoto, la toglie e ritorna 1. */
+static int ck_constant_unknown(void) {
+    if (!ck_rough || !ck_constant_unwritten()) return 0;
+    ck_status = CK_ACCEPTED;
+    ck_reason = "";
+    return 1;
+}
+
 /* 14f-2, 14g-4. ln v. */
 static CkNear ck_near_ln(CkNear v) {
     CkLead lead;
@@ -17690,11 +17766,14 @@ static CkNear ck_near_ln(CkNear v) {
     if (lead.side < 0) return ck_near_nowhere();
     if (ck_c_has_ell(s.coef[0])) { ck_unsupported(ck_joint_log_unwritten); return v; }
     CkRat c = ck_ser_unit(s, &u);
-    if (!ck_const_ln(c, &ln_c)) return v;
+    int written = ck_const_ln(c, &ln_c);
+    if (!written && !ck_constant_unknown()) return v;
 
-    /* ln c - (low/D) L + ln(1 + u), e con il fattore anche G. */
+    /* ln c - (low/D) L + ln(1 + u), e con il fattore anche G. Di un ln c
+     * ignoto (14i-7) si sa che è un numero: con ln(1 + u) è O(1). */
     CkRat ell = ck_c_mul(ck_c_num(ck_num_make(-s.low, s.den)), ck_c_var(ck_const_var('L', 0, 1)));
-    CkSeries sum = ck_ser_add(ck_ser_taylor(u, CK_TAYLOR_LOG, ck_num_int(0), ck_goal * u.den), ck_ser_const(ck_c_add(ln_c, ell, 0)), 0);
+    CkSeries sum = written ? ck_ser_add(ck_ser_taylor(u, CK_TAYLOR_LOG, ck_num_int(0), ck_goal * u.den), ck_ser_const(ck_c_add(ln_c, ell, 0)), 0)
+                           : ck_ser_add(ck_ser_const(ell), ck_ser_bounded(), 0);
     return ck_near_series(ck_near_grows(v) ? ck_ser_add(v.growth, sum, 0) : sum);
 }
 
@@ -17717,7 +17796,7 @@ static CkNear ck_near_trig(CkNear v, CkKind fn) {
         if (quotient) ck_unsupported("the tangent of something that does not tend to a number");
         return ck_near_series(ck_ser_bounded());
     }
-    if (!ck_const_sin_cos(u0, &sine, &cosine)) return v;
+    if (!ck_const_sin_cos(u0, &sine, &cosine)) return !quotient && ck_constant_unknown() ? ck_near_series(ck_ser_bounded()) : v;
     CkSeries ws = ck_ser_taylor(w, CK_TAYLOR_SIN, ck_num_int(0), ck_goal * w.den), wc = ck_ser_taylor(w, CK_TAYLOR_COS, ck_num_int(0), ck_goal * w.den);
     s = ck_ser_add(ck_ser_scale(wc, sine), ck_ser_scale(ws, cosine), 0);
     c = ck_ser_add(ck_ser_scale(wc, cosine), ck_ser_scale(ws, sine), 1);
@@ -17757,7 +17836,7 @@ static CkNear ck_near_arctan(CkNear v) {
     if (s.end <= 0 || (s.count && s.low < 0)) return ck_near_series(ck_ser_bounded());
     ck_ser_split(s, &negative, &u0, &w);
     if (ck_c_has_ell(u0)) return ck_near_series(ck_ser_bounded());
-    if (!ck_const_arctan(u0, &angle)) return v;
+    if (!ck_const_arctan(u0, &angle)) return ck_constant_unknown() ? ck_near_series(ck_ser_bounded()) : v;
     CkSeries below = ck_ser_add(ck_ser_const(ck_c_num(ck_num_int(1))), ck_ser_scale(s, u0), 0);
     if (ck_ser_inverse(below, &z, 1) <= 0) return v;
     z = ck_ser_mul(w, z);
@@ -17830,6 +17909,11 @@ static _Thread_local CkNear ck_lim_value_y;
 
 /* Il marcatore e' presente solo nei certificati con n intero crescente. */
 static _Thread_local int ck_lim_discrete;
+
+/* La classe di resti in corso (14h-4): n dà resto ck_lim_residue nella
+ * divisione per ck_lim_modulus. Resto 0 e modulo 1, cioè tutti gli interi,
+ * per chi non divide l'indice in classi. */
+static _Thread_local long long ck_lim_modulus = 1, ck_lim_residue;
 
 /* Un modello di successione e' attivo solo nel certificato che ne prova
  * la ricorrenza; gli altri limiti non possono usare termini liberi. */
@@ -18046,12 +18130,24 @@ static CkNear ck_lim_sum(const CkNode *n) {
     return n->kind==CK_PROD?ck_near_exp(ck_lim_log_sum(n->c,n->name,upper,count)):ck_lim_sum_term(n->c,n->name,upper,count);
 }
 
-/* 14h-3. Il resto di Stirling e' compreso fra zero e 1/(12U),
- * percio' l'esponenziale trasferisce un errore relativo O(1/U).
- * Il certificato conserva il fattoriale e il checker verifica da solo
- * che il suo argomento sia intero e cresca a infinito. */
+/* 14h-3. IL FATTORIALE
+ *
+ * u! è \Gamma(u + 1). Per ogni z reale positivo la seconda formula di Binet
+ * dice
+ *
+ *   \ln \Gamma(z + 1) = (z + 1/2) \ln z - z + \ln(2 \pi)/2 + \phi(z),
+ *   \phi(z) = 2 \int_0^{+\infty} \arctan(s/z) / (e^{2 \pi s} - 1) ds.
+ *
+ * Per w > 0 è 0 < \arctan w < w, e l'integrale di s/(e^{2 \pi s} - 1), serie
+ * degli integrali di s e^{-2 \pi k s}, è la somma degli 1/(2 \pi k)^{2}, cioè
+ * 1/24. Quindi 0 < \phi(z) < 1/(12 z), e dove u tende a +infinito u! =
+ * \sqrt{2 \pi u} (u/e)^{u} (1 + O(1/u)), che u sia un intero o no.
+ *
+ * Il certificato conserva il fattoriale, e il verificatore controlla da solo
+ * che l'argomento cresca a +infinito. Lungo un indice, dove il fattoriale è
+ * quello degli interi, controlla anche che l'argomento sia un intero. */
 static CkNear ck_lim_factorial(const CkNode *argument) {
-    if (!ck_lim_discrete || !ck_lim_integer_valued(argument,ck_lim_x)) {
+    if (ck_lim_discrete && !ck_lim_integer_valued(argument,ck_lim_x)) {
         ck_unsupported("a factorial asymptotic requires an integer-valued polynomial"); return ck_near_nowhere();
     }
     CkNear u=ck_lim_eval(argument);
@@ -18066,12 +18162,320 @@ static CkNear ck_lim_factorial(const CkNode *argument) {
     return ck_near_binary(CK_MUL,ck_near_binary(CK_MUL,prefactor,leading),ck_near_binary(CK_ADD,one,error));
 }
 
-/* La definizione fattoriale del binomiale viene usata solo con tre
- * argomenti interi crescenti; le frontiere costanti restano altri metodi. */
+/* La definizione fattoriale del binomiale viene usata solo con tre argomenti
+ * crescenti, interi lungo un indice; le frontiere costanti restano altri
+ * metodi. */
 static CkNear ck_lim_binomial(const CkNode *a,const CkNode *b) {
     const CkNode *rest=ck_pair(CK_SUB,a,b);
     CkNear top=ck_lim_factorial(a),left=ck_lim_factorial(b),right=ck_lim_factorial(rest);
     return ck_near_binary(CK_DIV,top,ck_near_binary(CK_MUL,left,right));
+}
+
+/* 14h-4. LE FASI SU UNA CLASSE DI RESTI
+ *
+ * Lungo un indice intero n un'espressione può oscillare, e avere uno sviluppo
+ * su ogni classe di resti n = r (mod q): con q pari (-1)^{n} vale (-1)^{r},
+ * \sin(\pi n) vale 0 e \lfloor n/2 \rfloor vale (n - r)/2 + \lfloor r/2
+ * \rfloor. Il fatto che lo permette è uno solo.
+ *
+ * LEMMA. Sia u(n) = c_1 n + ... + c_d n^{d} con i c_j razionali, e h un intero
+ * positivo tale che q c_j / h sia un intero per ogni j. Se gli interi n e r
+ * danno lo stesso resto nella divisione per q, u(n) - u(r) è un multiplo
+ * intero di h.
+ *
+ * Dimostrazione. u(n) - u(r) è la somma dei c_j (n^{j} - r^{j}). Per ogni j,
+ * n^{j} - r^{j} = (n - r) (n^{j-1} + n^{j-2} r + ... + r^{j-1}) è un multiplo
+ * intero di n - r, e quindi di q: n^{j} - r^{j} = q m_j con m_j intero.
+ * Allora c_j (n^{j} - r^{j}) = h (q c_j / h) m_j, che è h per un intero, e
+ * così la somma.
+ *
+ * Di u(r) serve solo il valore a meno di multipli di h, e r^{j} si può
+ * sostituire con il resto della sua divisione per q: la differenza,
+ * moltiplicata per c_j, è c_j q per un intero, un multiplo di h.
+ *
+ * Il valore di un sottoalbero si scrive g u(n) + c + s, con g = 1 o g = \pi,
+ * u come nel lemma, c una costante senza L e s che tende a 0: g u(n) sono i
+ * termini con un esponente negativo di t = 1/n. Sulla classe di r, u(n) =
+ * u(r) + h m con m intero:
+ *
+ *   14h-4a. seno e coseno, con g = \pi e h = 2: l'argomento è \pi u(r) + c +
+ *           s più 2 \pi m, e il periodo toglie 2 \pi m. Tangente e
+ *           cotangente hanno periodo \pi: basta h = 1. Se il seno di
+ *           \pi u(r) + c non si sa scrivere (14e-5) vale quello che si sa
+ *           per ogni n: il seno è limitato;
+ *   14h-4b. la parte intera, con g = 1 e h = 1: \lfloor u(n) + c + s \rfloor
+ *           = u(n) - u(r) + \lfloor y + s \rfloor con y = u(r) + c, perché
+ *           u(n) - u(r) è un intero. Se k < y < k + 1 con k intero, anche y +
+ *           s sta tra k e k + 1 per n grande, e la sua parte intera è k. Se y
+ *           è un intero, è y quando s è zero o positiva, e y - 1 quando s è
+ *           negativa;
+ *   14h-4c. a^{b} con a negativa e b = u(n) + c + s ha valori dove b è un
+ *           intero, cioè, con h = 2, dove lo è y + s: con y intero e s
+ *           esattamente zero. Lì b ha la parità di y, e a^{b} = (-1)^{y}
+ *           (-a)^{b} = (-1)^{y} e^{b \ln(-a)}. Con a esattamente zero e b un
+ *           polinomio in n a coefficienti razionali conta il segno di b per n
+ *           grande, quello del suo termine di grado più alto: a^{b} vale 0 se
+ *           b è positivo, 1 se è zero, e non ha valori se è negativo;
+ *   14h-4d. (root b a) con b che tende a +infinito, intero come in 14h-4c:
+ *           e^{(\ln a)/b} se a è positiva e 0 se è esattamente zero (basta h
+ *           = 1); con a negativa -e^{(\ln(-a))/b} se b è dispari, e nessun
+ *           valore se è pari (h = 2).
+ *
+ * Con n = e^{1/t} una potenza negativa di t è una potenza di \ln n, non di
+ * n: \sin(\pi \ln n) = \sin(\pi/t) non è una fase, e prenderla per una
+ * fase darebbe 0. Lì u si legge dal sottoalbero calcolato di nuovo con n =
+ * 1/t, e solo se quello vale esattamente g u(n) + c: un'uguaglianza tra
+ * funzioni di n, che non dipende dalla sostituzione.
+ *
+ * Dove le condizioni mancano la fase non c'è, e non si conclude nulla dalla
+ * classe. Una base negativa ha valori anche con un esponente intero di cui
+ * non si sa la parità, come (-1)^{n!}: lì il certificato non è controllabile.
+ *
+ * Con una lettera reale il lemma non c'è, ma con u = 0 non serve: 14h-4b vale
+ * per ogni valore c + s, come \lfloor x \rfloor a destra e a sinistra di 2. */
+
+/* Il valore g u(n) + c + s di un sottoalbero sulla classe in corso. */
+typedef struct {
+    CkSeries growing;  /* g u(n), in potenze di 1/n */
+    CkNum at;          /* u(r), a meno di un multiplo di h */
+    CkRat constant;    /* c */
+    CkSeries rest;     /* s */
+} CkPhase;
+
+/* Mette in *out il valore v del sottoalbero node come g u(n) + c + s, con g la
+ * costante unit e h l'intero del lemma; h = 0 vuol dire che di u serve solo
+ * che abbia i coefficienti razionali. Ritorna 0 se v non ha questa forma, con
+ * u = 0 per una lettera reale, o se il modulo della classe non basta: il
+ * tentativo con n = 1/t, se non riesce, lascia lo stato del controllo com'era. */
+static int ck_lim_phase(const CkNode *node, CkNear v, CkRat unit, int h, CkPhase *out) {
+    if (v.undefined || ck_status != CK_ACCEPTED) return 0;
+    CkNear w = v;
+    CkSeries s = ck_ser_trim(v.series);
+    int again = ck_lim_discrete && ck_near_grows(ck_lim_value) && (ck_near_grows(v) || s.low < 0);
+    if (again) {
+        CkNear index = ck_lim_value;
+        ck_lim_value = ck_near_series(ck_ser_shift(ck_ser_const(ck_c_num(ck_num_int(1))), -1));
+        w = ck_lim_eval(node);
+        ck_lim_value = index;
+        if (ck_status != CK_ACCEPTED) { ck_status = CK_ACCEPTED; ck_reason = ""; return 0; }
+        s = ck_ser_trim(w.series);
+    }
+    if (w.undefined || ck_near_grows(w) || s.end <= 0) return 0;
+    ck_ser_split(s, &out->growing, &out->constant, &out->rest);
+    if (ck_c_has_ell(out->constant) || (again && (!out->rest.exact || out->rest.count))) return 0;
+    if (!ck_lim_discrete && out->growing.count) return 0;
+
+    /* u(r), con la condizione del lemma su ogni coefficiente; power è r^{j}
+     * modulo q, per quadrati ripetuti. */
+    CkSeries u = out->growing;
+    out->at = ck_num_int(0);
+    for (int i = 0; i < u.count; i++) {
+        int e = -(u.low + i);
+        long long power = 1, square = ck_lim_residue;
+        CkNum c;
+        if (!u.coef[i].num.count) continue;
+        if (e % u.den || !ck_c_rational(ck_c_mul(u.coef[i], ck_c_inv(unit)), &c)) return 0;
+        if (h && !ck_num_is_int(ck_num_mul(c, ck_num_make(ck_lim_modulus, h)))) return 0;
+        for (int j = e / u.den; j; j /= 2, square = square * square % ck_lim_modulus)
+            if (j % 2) power = power * square % ck_lim_modulus;
+        out->at = ck_num_add(out->at, ck_num_mul(c, ck_num_int(power)));
+    }
+    return ck_status == CK_ACCEPTED;
+}
+
+/* Ritorna il segno di y - k, con y una costante senza L; 2 se 14b non lo sa. */
+static int ck_c_side(CkRat y, CkNum k) {
+    CkLead lead = ck_lead(ck_c_add(y, ck_c_num(k), 1));
+    return ck_status != CK_ACCEPTED || !lead.known ? 2 : lead.zero ? 0 : lead.side;
+}
+
+/* Mette in *k la parte intera della costante y, senza L, e in *integer 1 se y
+ * è un intero. Ritorna 0 se 14b non dà uno dei segni che servono. Per un
+ * razionale è una divisione. Per gli altri si raddoppia step finché -step <= y
+ * < step; poi k sale da -step di step, step/2, ..., 1, ogni volta che resta
+ * al più y, e prima di ogni passo k <= y < k + 2 step: alla fine k <= y < k +
+ * 1. Sono circa 3 \log_2 |y| confronti, ognuno con un segno provato. */
+static int ck_c_floor(CkRat y, CkNum *k, int *integer) {
+    CkNum step = ck_num_int(1), half = ck_num_make(1, 2);
+    int above, below = 0;
+    if (ck_c_rational(y, k)) {
+        *integer = ck_num_is_int(*k);
+        *k = ck_num_floor(*k);
+        return ck_status == CK_ACCEPTED;
+    }
+    while ((above = ck_c_side(y, step)) != -1 || (below = ck_c_side(y, ck_num_neg(step))) == -1) {
+        if (above == 2) return 0;
+        step = ck_num_mul(step, ck_num_int(2));
+    }
+    if (below == 2) return 0;
+    for (*k = ck_num_neg(step); ck_num_is_int(step); step = ck_num_mul(step, half)) {
+        CkNum next = ck_num_add(*k, step);
+        int side = ck_c_side(y, next);
+        if (side == 2) return 0;
+        if (side >= 0) *k = next;
+    }
+    *integer = ck_c_side(y, *k) == 0;
+    return ck_status == CK_ACCEPTED;
+}
+
+/* 14h-4b. Mette in *k la parte intera di u(r) + c + s per n grande, e in
+ * *integer 1 se quella somma è proprio k. Ritorna 0 se non si sa. */
+static int ck_phase_floor(const CkPhase *p, CkNum *k, int *integer) {
+    CkSeries rest = p->rest;
+    CkLead lead;
+    if (!ck_c_floor(ck_c_add(ck_c_num(p->at), p->constant, 0), k, integer)) return 0;
+    if (!*integer) return 1;
+    int found = ck_ser_settle(&rest, &lead);
+    if (found < 0) return rest.exact;
+    if (found == 0) return 0;
+    *integer = 0;
+    if (lead.side < 0) *k = ck_num_add(*k, ck_num_int(-1));
+    return 1;
+}
+
+/* 14h-4b. La parte intera del sottoalbero argument. */
+static CkNear ck_lim_floor(const CkNode *argument) {
+    CkNear v = ck_lim_eval(argument);
+    CkPhase p;
+    CkNum k;
+    int integer;
+    if (ck_lim_phase(argument, v, ck_c_num(ck_num_int(1)), 1, &p) && ck_phase_floor(&p, &k, &integer)) {
+        /* u(n) con la sostituzione in corso: dove n non è 1/t è v - c. */
+        CkNear u = ck_near_series(p.growing);
+        if (ck_near_grows(ck_lim_value) && p.growing.count) u = ck_near_binary(CK_SUB, v, ck_near_const(p.constant));
+        return ck_near_binary(CK_ADD, u, ck_near_const(ck_c_num(ck_num_add(k, ck_num_neg(p.at)))));
+    }
+
+    /* 14h-1. La definizione di pavimento da' -1 < floor(u)-u <= 0.
+     * Sommiamo un resto O(1), mai zero: solo l'algebra dei resti
+     * puo' poi eliminarlo dal limite, conservando il dominio di u. */
+    return ck_near_binary(CK_ADD, v, ck_near_series(ck_ser_bounded()));
+}
+
+/* 14h-4a. Il seno, il coseno, la tangente o la cotangente di node->a. */
+static CkNear ck_lim_trig(const CkNode *node) {
+    CkNear v = ck_lim_eval(node->a);
+    if (ck_lim_discrete) {
+        CkRat pi = ck_c_var(ck_const_var('q', 0, 1));
+        CkPhase p;
+        if (ck_lim_phase(node->a, v, pi, node->kind == CK_TAN || node->kind == CK_COT ? 1 : 2, &p)) {
+            CkRat angle = ck_c_add(ck_c_mul(pi, ck_c_num(p.at)), p.constant, 0);
+            CkNear value = ck_near_trig(ck_near_series(ck_ser_add(ck_ser_const(angle), p.rest, 0)), node->kind);
+            if (ck_status != CK_UNSUPPORTED) return value;
+            ck_status = CK_ACCEPTED;
+            ck_reason = "";
+        }
+    }
+    return ck_near_trig(v, node->kind);
+}
+
+/* 14h-4c. a^{b} con a negativa, o esattamente zero se negative è 0, e b il
+ * valore del sottoalbero exponent, che non è una costante razionale. */
+static CkNear ck_lim_class_power(const CkNode *exponent, CkNear a, CkNear b, int negative) {
+    CkPhase p;
+    CkNum k;
+    int integer, known = ck_lim_phase(exponent, b, ck_c_num(ck_num_int(1)), negative ? 2 : 0, &p);
+    if (!negative) {
+        CkLead lead;
+        if (!known || !p.rest.exact || p.rest.count || !ck_c_rational(p.constant, &k)) {
+            ck_unsupported("a power of zero whose exponent is not a polynomial with rational coefficients");
+            return ck_near_nowhere();
+        }
+        int side = ck_ser_settle(&p.growing, &lead) > 0 ? lead.side : ck_num_sign(k);
+        return side < 0 ? ck_near_nowhere() : ck_near_const(ck_c_num(ck_num_int(side == 0)));
+    }
+    if (!known || !ck_phase_floor(&p, &k, &integer)) {
+        ck_unsupported("the parity of the exponent of a negative base is not established on the class");
+        return ck_near_nowhere();
+    }
+    if (!integer) return ck_near_nowhere();
+    CkNear size = ck_near_exp(ck_near_binary(CK_MUL, b, ck_near_ln(ck_near_opposite(a))));
+    return ck_num_is_int(ck_num_mul(k, ck_num_make(1, 2))) ? size : ck_near_opposite(size);
+}
+
+/* 14h-4d. (root b a), con l'indice b che contiene n. */
+static CkNear ck_lim_class_root(const CkNode *node) {
+    CkNear b = ck_lim_eval(node->a), a = ck_lim_eval(node->b);
+    CkSeries radicand = a.series;
+    CkLead lead;
+    CkPhase p;
+    CkNum k;
+    int integer;
+    if (b.undefined) return b;
+    if (a.undefined) return a;
+    int found = ck_ser_settle(&radicand, &lead), negative = found > 0 && lead.side < 0;
+    if (!ck_lim_positive_infinite(b) || !ck_lim_phase(node->a, b, ck_c_num(ck_num_int(1)), negative ? 2 : 1, &p) ||
+        !ck_phase_floor(&p, &k, &integer)) {
+        ck_unsupported("the index of a root is not established as a growing integer on the class");
+        return ck_near_nowhere();
+    }
+    if (!integer || (negative && ck_num_is_int(ck_num_mul(k, ck_num_make(1, 2))))) return ck_near_nowhere();
+    if (found < 0 && radicand.exact) return ck_near_const(ck_c_num(ck_num_int(0)));
+    CkNear size = ck_near_exp(ck_near_binary(CK_DIV, ck_near_ln(negative ? ck_near_opposite(a) : a), b));
+    return negative ? ck_near_opposite(size) : size;
+}
+
+/* Ritorna 1 se n contiene una lettera del limite. */
+static int ck_lim_lettered(const CkNode *n) {
+    return ck_mentions(n, ck_lim_x) || (ck_lim_y && ck_mentions(n, ck_lim_y));
+}
+
+/* 14h-5. LA RADICE DI INDICE REALE
+ *
+ * Ritorna l'esponente (\ln a)/b di (root b a) = a^{1/b} = e^{(\ln a)/b}, con
+ * una lettera reale nell'indice b: definita dove a è positiva e b non è zero,
+ * come la potenza a^{1/b}. Con a negativa, o zero, la radice può avere valori
+ * dove b è un intero, come 2 \lfloor x \rfloor + 1: lì non si conclude nulla,
+ * nemmeno che non ci siano valori, e il certificato non è controllabile. */
+static CkNear ck_lim_root_exponent(const CkNode *node) {
+    CkNear b = ck_lim_eval(node->a), a = ck_lim_eval(node->b);
+    CkSeries radicand = a.series;
+    CkLead lead;
+    if (a.undefined) return a;
+    int found = ck_ser_settle(&radicand, &lead);
+    if (found > 0 ? lead.side < 0 : found < 0 && radicand.exact) {
+        ck_unsupported("a root whose index is a real letter needs a positive radicand");
+        return a;
+    }
+    return ck_near_binary(CK_DIV, ck_near_ln(a), b);
+}
+
+/* 14h-6. UNA BASE CHE NON È POSITIVA, CON UNA LETTERA REALE
+ *
+ * a^{b} con b che varia è e^{b \ln a}, e dove a è negativa o zero non ha
+ * valori. Ne ha invece dove b resta uguale a un intero, che sia scritto come
+ * 3, come \sin^{2} x + \cos^{2} x + 2, o come \lfloor 1/x \rfloor, un intero
+ * diverso in ogni intervallo. Uno sviluppo troncato non distingue i due casi:
+ * della seconda scrittura sa che è 3 + O(t^{k}), della terza che è 1/t + O(1).
+ *
+ * Ritorna una funzione senza valori se di certo b, vicino al punto, non è un
+ * intero in nessun intervallo:
+ *
+ *   - b tende a un numero da cui vicino al punto è diverso: se è un intero,
+ *     gli altri interi ne distano almeno 1; se non lo è, b non lo è nemmeno;
+ *   - b tende a un numero che non è un intero. Non basta per una base zero,
+ *     perché 0^{1/2} vale 0;
+ *   - b tende a un infinito e non contiene una parte intera. Le altre
+ *     funzioni di 14h sono analitiche dove hanno uno sviluppo, e |u| in un
+ *     intervallo è u oppure -u, con lo stesso sviluppo a meno del segno: se
+ *     b restasse uguale a un numero in un intervallo, per il principio di
+ *     identità lo farebbe fino al punto, e non tenderebbe a un infinito.
+ *
+ * Altrimenti il certificato non è controllabile. b è il valore dell'esponente
+ * exponent, negative dice che la base non è zero. */
+static CkNear ck_lim_power_outside(const CkNode *exponent, CkNear b, int negative) {
+    CkSeries s = b.series;
+    CkLead lead;
+    CkNum k;
+    int integer, varies = ck_ser_settle(&s, &lead) > 0;
+    if (varies && (ck_near_grows(b) || s.low < 0 || ck_num_sign(lead.degree) > 0)) {
+        varies = !ck_uses_kind(exponent, CK_FLOOR);
+    } else if (varies && !s.low && !ck_num_sign(lead.degree)) {
+        CkSeries rest = ck_near_binary(CK_SUB, b, ck_near_const(lead.value)).series;
+        varies = (negative && ck_c_floor(lead.value, &k, &integer) && !integer) || ck_ser_settle(&rest, &lead) > 0;
+    }
+    if (!varies) ck_unsupported("the exponent of a base that is not positive may be a constant integer");
+    return ck_near_nowhere();
 }
 
 /* Ritorna il valore di node vicino al punto, dal lato in corso. Se outer_exp
@@ -18096,12 +18500,9 @@ static CkNear ck_lim_eval_node(const CkNode *node, int *outer_exp) {
     case CK_PI:
         return ck_near_const(ck_c_var(ck_const_var('q', 0, 1)));
     case CK_NEG:
-        return ck_near_binary(CK_SUB, ck_near_const(ck_c_num(ck_num_int(0))), ck_lim_eval(node->a));
+        return ck_near_opposite(ck_lim_eval(node->a));
     case CK_FLOOR:
-        /* 14h-1. La definizione di pavimento da' -1 < floor(u)-u <= 0.
-         * Sommiamo un resto O(1), mai zero: solo l'algebra dei resti
-         * puo' poi eliminarlo dal limite, conservando il dominio di u. */
-        return ck_near_binary(CK_ADD, ck_lim_eval(node->a), ck_near_series(ck_ser_bounded()));
+        return ck_lim_floor(node->a);
     case CK_ADD: case CK_SUB: case CK_MUL: case CK_DIV:
         a = ck_lim_eval(node->a);
         b = ck_lim_eval(node->b);
@@ -18115,7 +18516,7 @@ static CkNear ck_lim_eval_node(const CkNode *node, int *outer_exp) {
         b = ck_lim_eval(node->b);
         a = ck_lim_eval(node->a);
         CkSeries e = ck_ser_trim(b.series);
-        int lettered = ck_lim_y && (ck_mentions(node->b, ck_lim_x) || ck_mentions(node->b, ck_lim_y));
+        int lettered = ck_lim_y && ck_lim_lettered(node->b);
         int constant = !lettered && !b.undefined && !ck_near_grows(b) && e.exact && (e.count == 0 || (e.count == 1 && e.low == 0));
         if (constant && ck_c_rational(e.count ? e.coef[0] : ck_c_num(ck_num_int(0)), &q)) {
             if (!ck_num_is_int(q)) return ck_near_power(a, q, 0);
@@ -18124,13 +18525,29 @@ static CkNear ck_lim_eval_node(const CkNode *node, int *outer_exp) {
         }
         if (a.undefined) return a;
         if (b.undefined) return b;
+        /* Una base negativa, o nulla, può avere valori anche così: con un
+         * indice intero (14h-4c), o se l'esponente è costante (14h-6). */
+        CkSeries base = a.series;
+        CkLead lead;
+        int found = ck_ser_settle(&base, &lead);
+        if ((found > 0 && lead.side < 0) || (found < 0 && base.exact)) {
+            if (ck_lim_discrete) return ck_lim_class_power(node->b, a, b, found > 0);
+            return lettered ? ck_near_nowhere() : ck_lim_power_outside(node->b, b, found > 0);
+        }
         CkNear exponent = ck_near_binary(CK_MUL, b, ck_near_ln(a));
         if (outer_exp) { *outer_exp = 1; return exponent; }
         return ck_near_exp(exponent);
     }
     case CK_RADICAL:
-        /* (root m a): l'indice m è un intero scritto, da 2 in su, come nel
-         * capitolo 13. */
+        /* (root m a): m contiene l'indice intero del limite (14h-4d) o una
+         * sua lettera reale (14h-5), oppure è un intero scritto, da 2 in su,
+         * come nel capitolo 13. */
+        if (ck_lim_lettered(node->a)) {
+            if (ck_lim_discrete) return ck_lim_class_root(node);
+            a = ck_lim_root_exponent(node);
+            if (outer_exp) { *outer_exp = 1; return a; }
+            return ck_near_exp(a);
+        }
         if (node->a->kind != CK_NUMBER || node->a->value < 2 || node->a->value > CK_MAX_EXPONENT) {
             ck_unsupported("root with an index that the checker does not handle");
             return ck_near_nowhere();
@@ -18147,7 +18564,7 @@ static CkNear ck_lim_eval_node(const CkNode *node, int *outer_exp) {
     case CK_ABS:
         return ck_near_abs(ck_lim_eval(node->a));
     case CK_SIN: case CK_COS: case CK_TAN: case CK_COT:
-        return ck_near_trig(ck_lim_eval(node->a), node->kind);
+        return ck_lim_trig(node);
     case CK_ATAN:
         return ck_near_arctan(ck_lim_eval(node->a));
     case CK_ARCSIN: case CK_ARCCOS: {
@@ -18780,8 +19197,9 @@ static CkNear ck_joint_eval(CkJoint *j, const CkNode *node) {
         break;
     case CK_POW: {
         /* Le potenze intere usano l'inverso congiunto. Per esponenti
-         * non interi si ammette la regola ordinaria, oppure exp(b ln a)
-         * se il logaritmo della base originale e' certificabile. */
+         * non interi, e per una base negativa, si ammette la regola
+         * ordinaria, oppure exp(b ln a) se il logaritmo della base
+         * originale e' certificabile. */
         a = ck_joint_eval(j, node->a);
         b = ck_joint_eval(j, node->b);
         if (a.undefined || b.undefined || ck_status != CK_ACCEPTED) return ck_near_nowhere();
@@ -18803,7 +19221,8 @@ static CkNear ck_joint_eval(CkJoint *j, const CkNode *node) {
             break;
         }
         CkNear log = ck_joint_ln(j, a);
-        if (log.undefined || ck_status != CK_ACCEPTED) return log;
+        if (ck_status != CK_ACCEPTED) return log;
+        if (log.undefined) { out = ck_lim_eval(node); break; }
         if (ck_near_grows(log)) { ck_unsupported("growth outside the joint expansion"); return log; }
         out = ck_joint_exp(j, ck_near_series(ck_ser_mul(b.series, log.series)));
         break;
@@ -18855,12 +19274,39 @@ static CkSideLimit ck_joint_side(const CkNode *node) {
     }
 }
 
+/* 14i-7. UNA COSTANTE CHE NON SI SA SCRIVERE
+ *
+ * Il logaritmo di una costante positiva c è un numero anche quando 14e-3 non
+ * ne ha la forma esatta, come per la \sqrt{2 \pi} della formula di Stirling. La
+ * 14f-2 dà allora ln s = -e L + O(1), e l'O(1) non conta dove il resto del
+ * calcolo lo divide per un infinito: \sqrt[n]{n!} = e^{(\ln n!)/n} tende a
+ * +infinito, e \sqrt[n]{n!}/n a 1/e. Il segno di c è già stato stabilito,
+ * perché 14f-2 lo vuole prima. Lo stesso vale per il seno, il coseno e
+ * l'arcotangente vicino a una costante che 14e-5 e 14e-6 non sanno trattare:
+ * sono limitati, O(1); non per la tangente, che lì può non avere valori.
+ *
+ * Lo si prova solo dopo una di quelle mancanze. Se il limite dipende dal
+ * numero ignoto un ordine più alto non servirebbe, e resta la risposta di
+ * prima: il certificato non è controllabile. */
+
 /* Le vie 14i-2 e 14i-3 restano prioritarie. Il 14i-4 riprende la funzione
  * originale soltanto per una perdita di scala o di termine principale,
  * mai per un errore di sintassi o un limite di risorse. Se non chiude,
  * resta il verdetto precedente (in particolare i rifiuti di dominio). */
 static CkSideLimit ck_lim_side(const CkNode *node) {
     CkSideLimit out = ck_lim_side_ordinary(node);
+    if (ck_constant_unwritten()) {
+        const char *unwritten = ck_reason;
+        ck_status = CK_ACCEPTED;
+        ck_reason = "";
+        ck_rough = 1;
+        CkSideLimit rough = ck_lim_side_ordinary(node);
+        ck_rough = 0;
+        if (ck_status == CK_ACCEPTED) return rough;
+        ck_status = CK_UNSUPPORTED;
+        ck_reason = unwritten;
+        return out;
+    }
     if (ck_status != CK_UNSUPPORTED || (ck_reason != ck_log_exp_unwritten &&
         ck_reason != ck_joint_log_unwritten)) return out;
     if (ck_reason == ck_log_exp_unwritten) {
@@ -18891,9 +19337,12 @@ static CkSideLimit ck_lim_side(const CkNode *node) {
  * Con i limiti dei lati, ciò che claim dice si decide come in testa al
  * capitolo: due limiti finiti sono uguali se la loro differenza è zero (14a),
  * diversi se 14b lo prova; un infinito non è un numero, +infinito non è
- * -infinito. Se la verità che ne viene non è quella dichiarata il
- * certificato è respinto; se dipende da un confronto che non si sa fare non
- * è controllabile. */
+ * -infinito. Un limite diverso da quello affermato, o per none diverso dal
+ * primo dei lati, decide da solo; che siano tutti uguali decide solo se i
+ * lati ci sono tutti: di un indice si possono elencare solo alcune classi, e
+ * su quelle taciute il limite può essere un altro. Se la verità che ne viene
+ * non è quella dichiarata il certificato è respinto; se dipende da un
+ * confronto che non si sa fare non è controllabile. */
 
 /* Ritorna 1 se i limiti a e b sono uguali, 0 se sono diversi, -1 se non si
  * sa. */
@@ -18909,14 +19358,23 @@ static const struct { const char *word; int side; int moved; } ck_substitutions[
     {"e^(-1/t)", 1, 1}, {"-e^(-1/t)", -1, 1}, {"e^(1/t)", 2, 1}, {"-e^(1/t)", -2, 1},
 };
 
+/* Una riga side: da dove la variabile arriva al punto, e come. */
+typedef struct {
+    int side;           /* il lato, come in ck_substitutions[] */
+    long long residue;  /* la classe di resti dell'indice; 0 senza la voce classes */
+    int kind;           /* la sostituzione, un posto di ck_substitutions[] */
+    int goal;           /* l'ordine */
+    CkSideLimit limit;  /* il limite, calcolato qui */
+} CkLimitSide;
+
 /* Legge e controlla un certificato limit, dalla riga dopo l'intestazione
  * fino a "end" compreso. */
 static void ck_check_limit(void) {
     static const char *const claims[] = {"value", "plus", "minus", "unsigned", "none"};
     const CkNode *point = NULL, *function, *value = NULL;
-    int infinity = 0, side = 0, claim = -1, truth, sides = 0, wanted[2], kinds[2] = {0, 0}, goals[2] = {1, 1};
+    int infinity = 0, side = 0, claim = -1, truth, sides = 0;
+    long long classes = 0;
     CkRat at = {{0, NULL}, {0, NULL}}, number = at;
-    CkSideLimit limit[2] = {{CK_SIDE_NOWHERE, at}, {CK_SIDE_NOWHERE, at}};
     ck_var_count = 0;
     ck_sign_var = -1;
     ck_lim_y = 0;
@@ -18938,6 +19396,12 @@ static void ck_check_limit(void) {
         side = ck_word("right") ? 1 : ck_word("left") ? -1 : 0;
     }
     ck_next_line();
+    if (ck_word("classes")) {
+        if (!ck_lim_discrete) { ck_reject("malformed certificate: only an index, point +infinity sequence, has classes"); return; }
+        if (!ck_read_integer(&classes) || classes < 1 || classes > CK_MAX_CLASSES) { ck_reject("malformed certificate: the modulus of the classes is missing, not positive or too large"); return; }
+        ck_lim_modulus = classes;
+        ck_next_line();
+    }
     if (!ck_word("function")) { ck_reject("malformed certificate: the function is missing"); return; }
     function = ck_read();
     ck_next_line();
@@ -18949,24 +19413,31 @@ static void ck_check_limit(void) {
     truth = ck_read_truth();
     if (ck_status != CK_ACCEPTED) return;
 
-    /* I lati: quelli che il punto vuole, in quest'ordine. */
-    wanted[0] = infinity ? 2 * infinity : side ? side : 1;
-    wanted[1] = -1;
-    int needed = infinity || side ? 1 : 2;
+    /* I lati: quelli che il punto vuole, in quest'ordine, oppure delle classi
+     * tutte diverse, che quindi non sono mai più di needed. */
+    int needed = classes ? (int)classes : infinity || side ? 1 : 2;
+    CkLimitSide *row = ck_alloc((size_t)needed * sizeof *row);
+    if (ck_status != CK_ACCEPTED) return;
     for (ck_next_line(); ck_status == CK_ACCEPTED && ck_word("side"); ck_next_line()) {
-        int kind = -1;
+        CkLimitSide here = {.side = infinity ? 2 * infinity : side ? side : sides ? -1 : 1, .kind = -1};
         long long goal = 0;
-        int named_side = ck_word("right") ? 1 : ck_word("left") ? -1 : ck_word("infinity") ? 2 * infinity : 0;
-        for (int i = 0; i < (int)(sizeof ck_substitutions / sizeof *ck_substitutions) && kind < 0; i++)
-            if (ck_word(ck_substitutions[i].word)) kind = i;
-        if (sides == needed || !named_side || named_side != wanted[sides]) { ck_reject("malformed certificate: the sides are not those of the point"); return; }
-        if (kind < 0 || !ck_read_integer(&goal) || goal < 1 || goal > CK_MAX_GOAL) { ck_reject("malformed certificate: a side wants the substitution and the order"); return; }
-        kinds[sides] = kind;
-        goals[sides++] = (int)goal;
+        if (classes) {
+            int fresh = ck_word("class") && ck_read_integer(&here.residue) && here.residue >= 0 && here.residue < classes;
+            for (int i = 0; i < sides && fresh; i++) fresh = row[i].residue != here.residue;
+            if (!fresh) { ck_reject("malformed certificate: a side wants a class of the index that is not listed yet, below the modulus"); return; }
+        } else {
+            int named_side = ck_word("right") ? 1 : ck_word("left") ? -1 : ck_word("infinity") ? 2 * infinity : 0;
+            if (sides == needed || named_side != here.side) { ck_reject("malformed certificate: the sides are not those of the point"); return; }
+        }
+        for (int i = 0; i < (int)(sizeof ck_substitutions / sizeof *ck_substitutions) && here.kind < 0; i++)
+            if (ck_word(ck_substitutions[i].word)) here.kind = i;
+        if (here.kind < 0 || !ck_read_integer(&goal) || goal < 1 || goal > CK_MAX_GOAL) { ck_reject("malformed certificate: a side wants the substitution and the order"); return; }
+        here.goal = (int)goal;
+        row[sides++] = here;
     }
     if (ck_status != CK_ACCEPTED) return;
     if (!ck_word("end")) { ck_reject("malformed certificate: unknown entry or \"end\" missing"); return; }
-    if (sides != needed) { ck_reject("malformed certificate: the sides are not those of the point"); return; }
+    if (classes ? !sides : sides != needed) { ck_reject("malformed certificate: the sides are not those of the point"); return; }
 
     /* I numeri del certificato: il punto e il valore. */
     if (point && !ck_lim_number(point, &at)) return;
@@ -18975,12 +19446,13 @@ static void ck_check_limit(void) {
     /* Ogni lato: la sostituzione deve portare quel lato del punto in t ->
      * 0^{+}; quella che sale di un piano, in un punto finito, vuole lo 0. */
     for (int i = 0; i < sides && ck_status == CK_ACCEPTED; i++) {
-        int k = kinds[i], sign = ck_substitutions[k].side;
-        if (sign != wanted[i] || (ck_substitutions[k].moved && point && ck_c_equal(at, ck_c_num(ck_num_int(0))) != 1)) {
+        int k = row[i].kind, sign = ck_substitutions[k].side;
+        if (sign != row[i].side || (ck_substitutions[k].moved && point && ck_c_equal(at, ck_c_num(ck_num_int(0))) != 1)) {
             ck_reject("the substitution does not bring that side of the point to t -> 0+");
             return;
         }
-        ck_goal = goals[i];
+        ck_goal = row[i].goal;
+        ck_lim_residue = row[i].residue;
         if (ck_substitutions[k].moved) {
             /* x = \pm e^{\pm 1/t}: e^{G} per \pm 1, con G = \pm t^{-1}. */
             CkSeries g = ck_ser_make(1, -1, 1, CK_FLAT, 1);
@@ -18998,33 +19470,33 @@ static void ck_check_limit(void) {
             s.coef[1] = ck_c_num(ck_num_int(sign));
             ck_lim_value = ck_near_series(ck_ser_trim(s));
         }
-        limit[i] = ck_lim_side(function);
+        row[i].limit = ck_lim_side(function);
     }
     if (ck_status != CK_ACCEPTED) return;
 
-    /* La verità di claim: dai lati con valori (14j). */
-    int defined = 0, all = 1, some = 0, unknown = 0;
+    /* La verità di claim: dai lati con valori (14j). Un lato dice di sì se il
+     * suo limite è quello affermato; per none, se è quello del primo. */
+    int first = -1, differs = 0, unknown = 0;
     for (int i = 0; i < sides; i++) {
-        if (limit[i].kind == CK_SIDE_NOWHERE) continue;
-        defined++;
-        int here = claim == 0 ? (limit[i].kind == CK_SIDE_FINITE ? ck_c_equal(limit[i].value, number) : 0)
-                 : claim == 1 ? limit[i].kind == CK_SIDE_PLUS
-                 : claim == 2 ? limit[i].kind == CK_SIDE_MINUS
-                 : claim == 3 ? limit[i].kind != CK_SIDE_FINITE : 1;
+        CkSideLimit limit = row[i].limit;
+        if (limit.kind == CK_SIDE_NOWHERE) {
+            if (!classes) continue;
+            ck_reject("the function has no values on a class of the index");
+            return;
+        }
+        if (first < 0) first = i;
+        int here = claim == 0 ? (limit.kind == CK_SIDE_FINITE ? ck_c_equal(limit.value, number) : 0)
+                 : claim == 1 ? limit.kind == CK_SIDE_PLUS
+                 : claim == 2 ? limit.kind == CK_SIDE_MINUS
+                 : claim == 3 ? limit.kind != CK_SIDE_FINITE
+                 : i == first ? 1 : ck_sides_equal(row[first].limit, limit);
         if (here < 0) unknown = 1;
-        all = all && here == 1;
-        some = some || here == 0;
+        if (here == 0) differs = 1;
     }
-    if (!defined) { ck_reject("on neither side does the function have values: the limit makes no sense"); return; }
-    int holds = all ? 1 : some ? 0 : -1;
-    if (claim == 4) {
-        int same = sides == 2 && defined == 2 ? ck_sides_equal(limit[0], limit[1]) : 1;
-        holds = same < 0 ? -1 : !same;
-    } else if (unknown && !some) {
-        holds = -1;
-    }
-    if (holds < 0) { ck_unsupported("the computed limit cannot be compared with the one in the claim"); return; }
-    if (holds != truth) ck_reject("the computed limits do not give what the certificate claims");
+    if (first < 0) { ck_reject("on neither side does the function have values: the limit makes no sense"); return; }
+    if (!differs && unknown) { ck_unsupported("the computed limit cannot be compared with the one in the claim"); return; }
+    if (!differs && sides < needed) { ck_reject("the listed classes do not decide what the certificate claims"); return; }
+    if ((claim == 4 ? differs : !differs) != truth) ck_reject("the computed limits do not give what the certificate claims");
 }
 
 /* 14k. I LIMITI IN DUE VARIABILI
@@ -42446,6 +42918,8 @@ static void ck_begin(const char *text, long long steps) {
     ck_sequence_model=NULL;
     ck_ordered[0] = ck_ordered[1] = 0;
     ck_lim_discrete = 0;
+    ck_lim_modulus = 1;
+    ck_lim_residue = 0;
     ck_eval_limit = steps > 0 ? steps : CK_MAX_EVAL;
     ck_finite_work=0;
     ck_m_sparse = ck_m_has_point = ck_m_block_power = 0;
@@ -183845,11 +184319,6 @@ static const CkNode *ck_prim_normal_roots(const CkNode *n) {
     copy->b = ck_prim_normal_roots(n->b);
     copy->c = ck_prim_normal_roots(n->c);
     return copy;
-}
-
-/* 1 se in n compare un nodo di specie kind. */
-static int ck_uses_kind(const CkNode *n, CkKind kind) {
-    return n && (n->kind == kind || ck_uses_kind(n->a, kind) || ck_uses_kind(n->b, kind) || ck_uses_kind(n->c, kind));
 }
 
 /* 1 se n è un polinomio di grado al più 1 nella x, con coefficienti senza x. */
