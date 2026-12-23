@@ -437,6 +437,16 @@ Outside the reach of the declaration `F_{n}` and `H_{n}` keep their meaning:
 `F_{3} = 2 \land \forall F \in \mathbb{N}\ (F \ge 0)` is proved. Of a sequence
 `F \in \mathbb{R}^{\mathbb{N}}` the text `F_{3}` is a value.
 
+A letter with a number as its subscript is a name like any other, as in
+`\forall x_{1}, x_{2} \in \mathbb{R}\ (x_{1}^{2} + x_{2}^{2} \ge 2 x_{1} x_{2})`,
+and `x` is another name. When a method writes `x_{1}` as one letter, the verdict says
+which (`bound letters renamed: x_{1} = a, x_{2} = b`), and the proof, the
+certificate and a counterexample use that letter. Each name needs its own
+quantifier: where `F_{1}` is declared, an undeclared `F_{2}` is refused, and is not
+the Fibonacci number. The letter of `\exists!` cannot have a subscript. Some forms of section 5 read
+single letters only: if the answer is `UNSUPPORTED` or `NOT PROVED`, try the same
+statement with another letter.
+
 In front of a letter do not write `\nexists`; write `\lnot \exists` instead (in an
 answer the program writes `\nexists x \in \mathbb{R}` when no `x` satisfies the
 condition). In front of a limit or of a series `\nexists` says that it has neither a

@@ -206,6 +206,7 @@
  *       7.33a6 test_quantifier_reach
  *       7.33a7 test_letters_outside
  *       7.33a8 test_fixed_names
+ *       7.33a9 test_letters_with_a_number
  *       7.33 test_normal_form_text
  *       7.34 test_multiprecision_intervals
  *       7.34fz test_interval_products_fz
@@ -15297,7 +15298,7 @@ static int test_adjacent_numbers_paths(void) {
         {RELATION, NULL, "2\\frac{1}{2} x = 1", UNSUPPORTED},
         {RELATION, NULL, "2 \\cdot \\frac{1}{2} x = 1", SOLVED},
     };
-    test_bound_names_block("adjacent_numbers_paths", "AAAPAAAPAAAPAAAPAPAAAPAPAAASASANPAPAPNPPPAPAAPAP", parts);
+    test_bound_names_block("adjacent_numbers_paths", "AAAPAAAPAAAPAAAPAPAAAPAPAAASASANPAPAPNPpPAPAAPAP", parts);
     check_entries(cases, sizeof cases / sizeof *cases, "next to each other", "next to a number");
     return failures != 0;
 }
@@ -15406,7 +15407,7 @@ static int test_bare_scripts(void) {
         {"x^12 = 1", "x = -1 \\lor x = 1"}, {"x^1.5 = 8", "x = 4"}, {"log_10 100 = x", "x = 2"}, {"sqrt 16 = x", "x = 4"},
         {"\\frac12x = 3", "x = 6"}, {"\\frac34 x = 3", "x = 4"}, {"\\sqrt 16 = x", "x = 6"}, {"\\sqrt 2.25 = x", "x = \\frac{3}{2}"},
     };
-    test_bound_names_block("bare_scripts", "PFPPPFPPFPPPPPPPPFAPNPNPNPNPNPNPNPFPFPNNPNPNFNPNNPNPNPNPNPNPNPNPFPNPNPPNPNPFNFNPNPNPNPNPNPPNFNSPPPPPDDDDDDPDPDD", parts);
+    test_bound_names_block("bare_scripts", "PFPPPFPPFpPPPPPPPFAPNPNPNPNPNPNPNPFPFPNNPNPNFNPNNPNPNPNPNPNPNPNPFPNPNPPNPNPFNFNPNPNPNPNPNPPNFNSPPPPPDDDDDDPDPDD", parts);
     check_entries(cases, sizeof cases / sizeof *cases, decimal, "an integer power is required");
     check_typed(typed, sizeof typed / sizeof *typed, "a relation typed in the chat keeps whole exponents and subscripts, and one digit for the argument of a LaTeX command");
     return failures != 0;
@@ -15447,7 +15448,7 @@ static int test_several_readings(void) {
         {"2*x = 6", "x = 3"}, {"x*2 = 6", "x = 3"}, {"x = 2^3*4", "x = 32"}, {"x = 3 * (-2)", "x = -6"}, {"\\frac12*3x = 3", "x = 2"},
         {"\\frac12 3x = 3", NULL}, {"x^-1 = 2", NULL}, {"x = \\pm 2", NULL}, {"x = 1{,}5", NULL},
     };
-    test_bound_names_block("several_readings", "AAAAAAAAPPPPPPPFPPPPFEEEPPPIIIIPPPPMMMMMPMPMPMPNPNPNPNPNPNPNPNPNSPVVGGGGCGPPPGHHP", parts);
+    test_bound_names_block("several_readings", "AAAAAAAAPPPPPPPFPPPpFEEEPPPIIIIPPPPMMMMMPMPMPMPNPNPNPNPNPNPNPNPNSPVVGGGGCGPPPGHHP", parts);
     check_entries(scripts, sizeof scripts / sizeof *scripts, "one exponent and one subscript", "one exponent and one subscript");
     check_entries(doors, sizeof doors / sizeof *doors, "needs parentheses", "the inverse function in some books");
     check_typed(typed, sizeof typed / sizeof *typed, "a relation typed in the chat reads * as a product, and refuses what has more than one reading");
@@ -15677,8 +15678,8 @@ static int test_padded_subscripts(void) {
         {"$\\displaystyle \\operatorname{uCFA}_{01}\\left(((\\mathbf{fn}\\ x \\Rightarrow x^{1})^{2}\\ (\\mathbf{fn}\\ y \\Rightarrow y^{3})^{4})^{5}\\right)$", UNSUPPORTED},
     };
     test_bound_names_block("padded_subscripts",
-                           "PNPNSNSNPNPNPNPNPNPNPNPNPNPNSNSNPNPNPNPNPNPNPNPNPNSNPNFNFNFNPNPNPNPNPNPNPNFN"
-                           "PNPNPNPNSNSNPNPFPFPFPPPPPPPPPPPP", parts);
+                           "pNpNSNSNPNPNPNPNPNPNPNPNPNPNSNSNPNPNPNPNPNPNPNPNPNSNPNFNFNFNPNPNPNPNPNPNPNFN"
+                           "PNPNPNPNSNSNpNPFPFPFPPPPPPPPPPPP", parts);
     check_typed(typed, sizeof typed / sizeof *typed, "a base typed in the chat is written without a leading zero");
     for (size_t i = 0; i < sizeof programs / sizeof *programs; i++) {
         CsVerdict v = cs_decide_item(programs[i].text, programs[i].text + strlen(programs[i].text));
@@ -15918,9 +15919,45 @@ static int test_fixed_names(void) {
         check_statement(texts[i].reason ? reason && !strncmp(reason, texts[i].reason, strlen(texts[i].reason)) : !reason, (int)i + 1,
                         "a letter declared as a number is refused where the text needs the fixed meaning of its name");
     }
-    test_bound_names_block("fixed_names", "QQQQQQQQQQQQQQQQQQQQQQQPPPPPPPFSFFP", (const char *const[]){"\\{2\\}"});
+    test_bound_names_block("fixed_names", "QQQQQQQQQQQQQQQQQQQQQQQPPPPPPPfSfFP", (const char *const[]){"\\{2\\}"});
     check_entries_refuse("\\forall F \\in \\mathbb{N}\\ (F_{3} = 2)", "as a number, so F_{3}");
     check_direct_entries_refuse("\\forall F \\in \\mathbb{N}\\ (F_{3} = 2)", "x > 1 \\land \\forall F \\in \\mathbb{N}\\ (F_{3} = 2)", "as a number, so F_{3}");
+    return failures != 0;
+}
+
+/* 7.33a9. Una lettera con un numero per pedice è un nome come gli altri
+ * (17b-1): x, x_{1}, x_{2} e x_{12} sono quattro nomi, e F_{2} dopo \forall non è
+ * più il numero di Fibonacci. Il blocco chiede l'esito giusto e la nota; qui si
+ * guarda che la nota e la prima riga della dimostrazione dicano le lettere
+ * scelte, anche quando il testo usa già la prima dell'alfabeto, quando un altro
+ * nome cambia (59i) e quando le lettere erano greche (31t-2). */
+static int test_letters_with_a_number(void) {
+    static const struct { const char *text, *names, *note; } cases[] = {
+        {"\\forall x_{1}, x_{2} \\in \\mathbb{R}\\ (x_{1}^{2} + x_{2}^{2} \\ge 2 x_{1} x_{2})", "x_{1} = a, x_{2} = b",
+         "bound letters renamed: x_{1} = a, x_{2} = b"},
+        {"\\forall a, x_{1} \\in \\mathbb{R}\\ (a^{2} + x_{1}^{2} \\ge 2 a x_{1})", "x_{1} = b", "bound letters renamed: x_{1} = b"},
+        {"\\forall e, x_{1} \\in \\mathbb{R}\\ (e^{2} + x_{1}^{2} \\ge 2 e x_{1})", "x_{1} = a",
+         "bound letters renamed: x_{1} = a; bound letters renamed: e = y"},
+        {"\\forall \\alpha_{1}, \\alpha_{2} \\in \\mathbb{R}\\ (\\alpha_{1}^{2} + \\alpha_{2}^{2} \\ge 2 \\alpha_{1} \\alpha_{2})", "x_{1} = a, x_{2} = b",
+         "bound letters renamed: x_{1} = a, x_{2} = b; Greek parameters renamed: alpha = x"},
+        {"\\forall \\varepsilon, x_{1} \\in \\mathbb{R}\\ (\\varepsilon^{2} + x_{1}^{2} \\ge 2 \\varepsilon x_{1})", "x_{1} = a",
+         "bound letters renamed: x_{1} = a; Greek parameters renamed: varepsilon = y"},
+    };
+    test_bound_names_block("letters_with_a_number", "ppppppppppppPppppffffffffffffNNNNNNNNNR", NULL);
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        char first[128];
+        snprintf(first, sizeof first, "Each letter with a subscript is written as one letter: $%s$.", cases[i].names);
+        Verdict v = prove(cases[i].text, 'n', 0, 0);
+        check_statement(v.outcome == PROVED && v.note && !strcmp(v.note, cases[i].note) && v.proof && !strncmp(v.proof, first, strlen(first)), (int)i + 1,
+                        "the verdict and its proof say which letter stands for each name with a subscript");
+    }
+
+    /* Una richiesta: le soluzioni si rileggono fino in fondo alla riga, quindi
+     * la lettera la dice solo la dimostrazione. */
+    static const char named[] = "Each letter with a subscript is written as one letter: $x_{1} = a$.";
+    Verdict v = prove("\\{x \\in \\mathbb{R} \\mid \\exists x_{1} \\in \\mathbb{R}\\ (x_{1}^{2} = x)\\}", 'n', 0, 0);
+    check(v.outcome == SOLVED && v.detail && !strcmp(v.detail, "x \\ge 0") && !(v.note && strstr(v.note, "renamed")) &&
+          v.proof && !strncmp(v.proof, named, sizeof named - 1), "the proof of a request says which letter stands for a name with a subscript");
     return failures != 0;
 }
 
@@ -302307,6 +302344,7 @@ static const Test tests[] = {
     {"engine/test_quantifier_reach", WITH_ENGINE, IN_ENGINE(test_quantifier_reach)},
     {"engine/test_letters_outside", WITH_ENGINE, IN_ENGINE(test_letters_outside)},
     {"engine/test_fixed_names", WITH_ENGINE, IN_ENGINE(test_fixed_names)},
+    {"engine/test_letters_with_a_number", WITH_ENGINE, IN_ENGINE(test_letters_with_a_number)},
     {"engine/test_several_angles", WITH_ENGINE, IN_ENGINE(test_several_angles)},
     {"engine/test_angle_zero_exponents", WITH_ENGINE, IN_ENGINE(test_angle_zero_exponents)},
     {"engine/test_notation_hints", WITH_ENGINE, IN_ENGINE(test_notation_hints)},

@@ -754,7 +754,8 @@
  *       le funzioni per casi, \lfloor u \rfloor e \begin{cases}; 9n-1: il
  *       valore principale, \operatorname{PV}\int; 9o: valori algebrici ed estremi)
  *   14. Insiemi: notazione e albero
- *   17. Quantificatori: notazione e albero (17z-1: domini intervallo)
+ *   17. Quantificatori: notazione e albero (17b-1: lettere con un numero per
+ *       pedice; 17z-1: domini intervallo)
  *   31. Matrici: notazione e albero (31t: parametri greci, 31t-2 adattatore comune; 31u: dimensione simbolica)
  *   21. Lettura degli enunciati da un file .tex (21c: le parentesi attorno a
  *       tutta la formula; 21h: i suggerimenti di correzione)
@@ -6754,7 +6755,8 @@ static int rat_affine_in(Rat e, int x, Frac *alpha, Frac *beta) {
  *    8. Albero sintattico
  *    9. Parsing: dal LaTeX all'albero
  *   14. Insiemi: notazione e albero
- *   17. Quantificatori: notazione e albero (17z-1: domini intervallo)
+ *   17. Quantificatori: notazione e albero (17b-1: lettere con un numero per
+ *       pedice; 17z-1: domini intervallo)
  *   31. Matrici: notazione e albero (31t: parametri greci, 31t-2 adattatore comune; 31u: dimensione simbolica)
  *   21. Lettura degli enunciati, delle ricorrenze e delle etichette da un file .tex
  *       (21h: i suggerimenti di correzione degli errori di notazione)
@@ -7044,6 +7046,24 @@ static Map *map_find(int name) {
         if (maps[i].name == name) return &maps[i];
     return NULL;
 }
+
+/* Una lettera con un numero per pedice, x_{1}, dichiarata da un
+ * quantificatore (17b-1). È un nome come x; ma nell'albero un nome è una
+ * lettera sola, e allora il lettore gliene dà una che l'enunciato non usa,
+ * la stessa per ogni x_{1} del testo. */
+typedef struct {
+    int letter;  /* la lettera scritta, x */
+    int index;   /* il numero scritto sotto, da 0 in su */
+    int name;    /* la lettera che sta per lei nell'albero */
+    int open;    /* quanti quantificatori che la dichiarano si stanno
+                    leggendo: 0 dove non è in vista */
+} IndexedLetter;
+
+/* Le lettere con un pedice dichiarate dall'enunciato in corso, nell'ordine
+ * del testo; le svuota unfolding_reset(). Ognuna occupa una lettera
+ * dell'alfabeto di fresh_letter(), quindi 52 posti bastano sempre. */
+static IndexedLetter indexed_letters[52];
+static int indexed_letter_count;
 
 /* Come sono messi in relazione i due membri di un enunciato. */
 typedef enum { REL_EQ, REL_GE, REL_LE, REL_GT, REL_LT } Relation;
@@ -7681,6 +7701,45 @@ static void parser_restore(ParserState state) {
     cursor = state.cursor;
     token = state.token;
     syntax_error = state.syntax_error;
+}
+
+/* 17b-1. Il pedice di un nome. Se il token corrente è un trattino basso e
+ * ciò che segue è un numero naturale scritto in cifre, _{12} o _1, ma non _{01}
+ * (8a), lo supera e lo ritorna; altrimenti ritorna -1 e il lettore resta
+ * dov'era. */
+static int number_subscript(void) {
+    if (!is_char('_')) return -1;
+    ParserState here = parser_save();
+    const char *here_consumed = consumed;
+    next_token();
+    int braces = script_open(), index = -1;
+    if (token.kind == T_NUM && token.value <= INT_MAX) {
+        index = (int)token.value;
+        next_token();
+        if (braces && !is_char('}')) index = -1;
+        else if (braces) next_token();
+    }
+    if (index < 0) {
+        parser_restore(here);
+        consumed = here_consumed;
+    }
+    return index;
+}
+
+/* 17b-1. Il token corrente è il trattino basso dopo la lettera letter. Se i
+ * due insieme sono un nome in vista supera il pedice e ritorna quel nome;
+ * altrimenti ritorna NULL. Accanto a un x_{1} dichiarato, un x_{2} che
+ * nessuno dichiara, o x_{n}, è un errore: letto come il termine di una
+ * successione, F_{2} sarebbe un numero di Fibonacci e F_{1} una variabile. */
+static const IndexedLetter *indexed_letter_here(int letter) {
+    int beside = 0;
+    for (int i = 0; i < indexed_letter_count; i++) beside = beside || (indexed_letters[i].letter == letter && indexed_letters[i].open);
+    if (!beside) return NULL;
+    int index = number_subscript();
+    for (int i = 0; i < indexed_letter_count; i++)
+        if (indexed_letters[i].letter == letter && indexed_letters[i].index == index && indexed_letters[i].open) return &indexed_letters[i];
+    syntax("a letter with a subscript that no quantifier declares stands beside one with the same letter that is declared");
+    return NULL;
 }
 
 /* Se il token corrente è uno dei simboli di operation_symbols[] ritorna il
@@ -8723,7 +8782,8 @@ static Node *parse_primary(void) {
     }
 
     /* 9b. Lettera: un'applicazione dichiarata dall'enunciato, che vuole il suo
-     * argomento tra parentesi, oppure una variabile, con eventuale pedice. */
+     * argomento tra parentesi, oppure una variabile, anche una con un numero
+     * per pedice (17b-1), o il termine di una successione. */
     if (token.kind == T_LETTER) {
         int name = token.ch;
         next_token();
@@ -8755,8 +8815,14 @@ static Node *parse_primary(void) {
             if (token.kind == T_CLOSE) next_token();
             else syntax(is_char(',') ? "a map is written with more arguments than its declaration gives it" : "the closing parenthesis is missing");
         } else if (is_char('_')) {
-            next_token();
-            node = node_new(N_SEQ, parse_group(), NULL);
+            const IndexedLetter *own = indexed_letter_here(name);
+            if (own) {
+                name = own->name;
+                node = node_new(N_VAR, NULL, NULL);
+            } else {
+                next_token();
+                node = node_new(N_SEQ, parse_group(), NULL);
+            }
         } else {
             node = node_new(N_VAR, NULL, NULL);
         }
@@ -11367,9 +11433,9 @@ static void parts_reindex(SetNode *root, int *free_map) {
  *     disjunction := conjunction { \lor conjunction }
  *     conjunction := unary { \land unary }
  *     unary       := \lnot unary
- *                  | (\forall | \exists) lettera { ',' lettera } [\in numbers] unary
- *                  | (\forall | \exists) lettera { ',' lettera } \in pairs unary  (17t)
- *                  | (\forall | \exists) lettera { ',' lettera } \in lettera unary  (17t-4)
+ *                  | (\forall | \exists) bound { ',' bound } [\in numbers] unary
+ *                  | (\forall | \exists) bound { ',' bound } \in pairs unary  (17t)
+ *                  | (\forall | \exists) bound { ',' bound } \in lettera unary  (17t-4)
  *                  | \exists '!' lettera \in numbers unary
  *                  | lettera \colon (numbers | pairs) \to (numbers | pairs)
  *                                    (a valori in coppie: 17s)
@@ -11389,6 +11455,7 @@ static void parts_reindex(SetNode *root, int *free_map) {
  *                  | \begin{cases} formula { \\ formula } \end{cases}
  *                  | expr relation expr { relation expr }
  *                  | '(' formula ')'
+ *     bound       := lettera [ '_' numero ]                          (17b-1)
  *     relation    := '=' | \neq | '<' | '>' | \le | \ge
  *     pairs       := side \times side | side '^' 2
  *     side        := numbers | '(' numbers ')'
@@ -11851,8 +11918,49 @@ static char letter_taken[128];
 static int fresh_letter(void) {
     for (const char *c = "abcdfghjkmnpqrstuvwxyzABCDFGHJKLMNPQRSTUVWXYZ"; *c; c++)
         if (!letter_taken[(int)*c]) { letter_taken[(int)*c] = 1; return *c; }
-    syntax("the letters are not enough to expand the definitions of the statement");
+    syntax("the letters are not enough for the names with a subscript and for the expansion of the definitions of the statement");
     return 'a';
+}
+
+/* 17b-1. UNA LETTERA CON UN NUMERO PER PEDICE
+ *
+ * \forall x_{1}, x_{2} \in \mathbb{R}\ (x_{1}^{2} + x_{2}^{2} \ge 2x_{1}x_{2}) dice
+ * ciò che dice con x e y: x_{1} è un nome, diverso da x, da x_{2} e da
+ * x_{12}. Il lettore lo porta nell'albero come una lettera che il testo non
+ * usa, e da lì in poi ogni regola la tratta come le altre. Il testo citato
+ * dalle dimostrazioni ha ancora x_{1}, i passaggi e i certificati hanno la
+ * lettera nuova: per questo la corrispondenza va detta accanto al verdetto
+ * (indexed_letters_explained()), e chi non sa dirla non riceve questi nomi.
+ *
+ * Che cosa non c'è. Il pedice è un numero scritto in cifre: con una lettera,
+ * x_{n}, il nome cambierebbe con n, ed è una successione. L'incognita di una
+ * richiesta, la lettera di \exists! e i nomi delle dichiarazioni (un'applicazione,
+ * una relazione e le sue due componenti) sono lettere sole.
+ *
+ * 1 mentre legge chi sa dire la corrispondenza (logic_indexed_statement()). */
+static int indexed_letters_wanted;
+
+/* 17b-1. La lettera che un quantificatore dichiara: il token corrente, con il
+ * suo pedice, che supera. Ritorna il suo nome nell'albero. */
+static int declared_letter(void) {
+    int letter = token.ch;
+    next_token();
+    if (!indexed_letters_wanted || !is_char('_')) return letter;
+    int index = number_subscript();
+    if (index < 0) { syntax("the subscript of a letter after a quantifier is a number written in digits, as in x_{1}"); return letter; }
+    for (int i = 0; i < indexed_letter_count; i++)
+        if (indexed_letters[i].letter == letter && indexed_letters[i].index == index) return indexed_letters[i].name;
+    int name = fresh_letter();
+    if (!syntax_error) indexed_letters[indexed_letter_count++] = (IndexedLetter){letter, index, name, 0};
+    return name;
+}
+
+/* 17b-1. Mette in vista (step 1), o toglie (step -1), i nomi con un pedice
+ * tra le names lettere di un quantificatore. */
+static void indexed_letters_open(const int *name, int names, int step) {
+    for (int i = 0; i < names; i++)
+        for (int k = 0; k < indexed_letter_count; k++)
+            if (indexed_letters[k].name == name[i]) indexed_letters[k].open += step;
 }
 
 /* Un nome latino riservato dal testo sorgente. index e zero senza pedice,
@@ -12028,6 +12136,7 @@ static void draft_rewrite(const char *start, const char *end, const int *from, c
         for (int i = 0; i < count && !verbatim; i++)
             if (token.kind == T_LETTER && token.ch == from[i]) replacement = to[i];
         next_token();  /* ora `consumed` è la fine del token appena esaminato */
+        if (is_char('_')) replacement = NULL;   /* x_{1} è un altro nome (17b-1), non x */
         draft_add(copied, replacement ? first : consumed);
         if (replacement) draft_word(replacement);
         copied = consumed;
@@ -12845,6 +12954,23 @@ static void pairs_note_write(void) {
     }
 }
 
+/* 17b-1. I nomi con un pedice dell'enunciato in corso e le loro lettere,
+ * "x_{1} = a, x_{2} = b", da riportare accanto al verdetto; NULL se non ce ne
+ * sono. Li scrive indexed_names_write(), li libera prove_quantified_input(). */
+static char *indexed_names;
+
+/* Scrive in indexed_names i nomi con un pedice dell'enunciato appena letto. Va
+ * chiamata prima di leggerne un altro, che svuota indexed_letters[]. */
+static void indexed_names_write(void) {
+    if (!indexed_letter_count) return;
+    size_t size = (size_t)indexed_letter_count * 24 + 1, used = 0;
+    indexed_names = malloc(size);
+    if (!indexed_names) { work_allocation_failed = 1; fail(OUT_OF_MEMORY); return; }
+    for (int i = 0; i < indexed_letter_count; i++)
+        used += (size_t)snprintf(indexed_names + used, size - used, "%s%c_{%d} = %c", i ? ", " : "", indexed_letters[i].letter,
+                                 indexed_letters[i].index, indexed_letters[i].name);
+}
+
 /* 17t-3. Prova a leggere "((s_1, s_2), (t_1, t_2)) \in R", o con \notin,
  * con R una relazione tra coppie; al posto di una coppia ci può essere la
  * lettera di una coppia (17t-2). Il token corrente è la parentesi aperta.
@@ -13239,6 +13365,7 @@ static Formula *logic_iterate(int name, Node *times, const char *start) {
  * lettere che il testo usa. Il lettore resta dov'era. */
 static void unfolding_reset(const char *text) {
     pair_set_count = guard_count = scope_count = pair_variable_count = pairs_seen_count = complex_set_count = 0;
+    indexed_letter_count = 0;
     unfolded = 0;
     memset(letter_taken, 0, sizeof letter_taken);
 
@@ -13288,8 +13415,8 @@ static int uses_interval_domains(const char *text) {
         if (is_command("forall") || is_command("exists") || is_char(ESCAPED+'{')) {
             next_token();
             if (token.kind!=T_LETTER) continue;
-            next_token();
-            while (is_char(',')) { next_token(); if (token.kind!=T_LETTER) break; next_token(); }
+            next_token(); (void)number_subscript();
+            while (is_char(',')) { next_token(); if (token.kind!=T_LETTER) break; next_token(); (void)number_subscript(); }
             if (is_command("in")) { next_token(); if (token.kind==T_OPEN || is_char('[')) return 1; }
         } else next_token();
     }
@@ -13396,8 +13523,7 @@ static Formula *logic_unary(void) {
             if (!work_reserve((void **)&name, &name_capacity, (size_t)names + 1, sizeof *name)) {
                 free(name); return formula_node(F_EQUAL, NULL, NULL, start);
             }
-            name[names++] = token.ch;
-            next_token();
+            name[names++] = declared_letter();
         } while (is_char(','));
 
         /* L'insieme, lo stesso per tutte le lettere. Se manca (17m) ogni
@@ -13449,7 +13575,9 @@ static Formula *logic_unary(void) {
         /* La condizione, letta con le lettere in vista. */
         int outer = scope_count;
         for (int i = 0; i < names; i++) if (!scope_push((Bound){name[i], &numbers[i]})) break;
+        indexed_letters_open(name, names, 1);
         Formula *node = logic_unary();
+        indexed_letters_open(name, names, -1);
         scope_count = outer;
 
         /* 17m. Senza insieme, il quantificatore ha senso solo se la
@@ -13627,6 +13755,8 @@ static Formula *logic_unary(void) {
             }
             letters[count++] = token.ch;
             next_token();
+            const IndexedLetter *own = is_char('_') ? indexed_letter_here(letters[count - 1]) : NULL;
+            if (own) letters[count - 1] = own->name;
         }
         if (!is_command("in")) { syntax("after letters separated by commas \\in and a numeric set are needed"); free(letters); return logic_nothing(start); }
         next_token();
@@ -13836,6 +13966,15 @@ static Formula *logic_statement(void) {
     node->numbers = numbers;
     expect_char(ESCAPED + '}', "\\} is missing");
     return node;
+}
+
+/* 17h. Come logic_statement(), con le lettere con un pedice (17b-1): la
+ * chiama solo chi sa dire accanto al verdetto come sono state chiamate. */
+static Formula *logic_indexed_statement(void) {
+    indexed_letters_wanted = 1;
+    Formula *read = logic_statement();
+    indexed_letters_wanted = 0;
+    return read;
 }
 
 /* 17h. Prefisso di parametri reali di una richiesta. Le dichiarazioni
@@ -104681,7 +104820,7 @@ static void residue_table_recheck(const char *formula, Verdict *verdict) {
     map_count = statement_parameter_count = pair_set_count = 0;
     cursor = formula;
     next_token();
-    Formula *thesis = logic_statement();
+    Formula *thesis = logic_indexed_statement();
     if (!syntax_error && !failure && token.kind == T_END && !map_count && !statement_parameter_count && !pair_set_count)
         residue_table_certify(thesis, verdict);
     failure = syntax_error = NULL;
@@ -116946,15 +117085,17 @@ static Verdict decide_quantified(const char *formula, int *rational_solution, in
     } else {
         cursor = formula;
         next_token();
-        thesis = logic_statement();
+        thesis = logic_indexed_statement();
         if (token.kind != T_END) syntax("unexpected text after the statement");
     }
     *rational_solution = !syntax_error && requests_rational_solution(thesis);
     if (!syntax_error && !failure && binds_non_integer(thesis, induction_var)) induction_var = 0;
 
-    /* Come si sono lette le lettere di coppie (17t-2), per il verdetto:
-     * subito, prima che una rilettura ne aggiunga altre. */
+    /* Come si sono lette le lettere di coppie (17t-2) e quelle con un pedice
+     * (17b-1), per il verdetto: subito, prima che una rilettura ne aggiunga
+     * altre. */
     pairs_note_write();
+    indexed_names_write();
 
     /* 27j. I segni di derivata dentro le espressioni diventano derivate,
      * prima di ogni altro conto. */
@@ -117730,6 +117871,58 @@ static Verdict decide_quantified(const char *formula, int *rational_solution, in
     return verdict;
 }
 
+/* Toglie al verdetto la sua dimostrazione per metterle davanti un testo:
+ * azzera il deposito e ritorna la copia di ciò che c'era, da rimettere in
+ * coda con proof_continued(). Senza memoria il verdetto diventa NON
+ * DIMOSTRATO, e ritorna NULL. */
+static char *proof_reopened(Verdict *verdict) {
+    const char *prior = verdict->proof ? verdict->proof : "";
+    size_t size = strlen(prior) + 1;
+    char *kept = malloc(size);
+    if (!kept) {
+        verdict->outcome = NOT_PROVED; verdict->reason = OUT_OF_MEMORY;
+        verdict->proof = NULL; verdict->certificate = NULL;
+        return NULL;
+    }
+    memcpy(kept, prior, size);
+    proof_reset();
+    return kept;
+}
+
+/* Rimette in coda la dimostrazione kept, e la libera. Se il tutto non entra
+ * nel deposito il verdetto diventa NON DIMOSTRATO, con il motivo too_long. */
+static void proof_continued(Verdict *verdict, char *kept, const char *too_long) {
+    proof_add("%s", kept);
+    free(kept);
+    if (!proof_broken) { verdict->proof = proof_text; return; }
+    verdict->outcome = NOT_PROVED;
+    verdict->reason = too_long;
+    verdict->proof = NULL; verdict->certificate = NULL;
+}
+
+/* 17b-1. Dice nella nota del verdetto, e in testa alla sua dimostrazione, con
+ * quali lettere sono scritti i nomi con un pedice. La nota ha la forma di 59i
+ * e vale fino al verdetto dopo, come le altre stringhe di un verdetto. */
+static void indexed_letters_explained(Verdict *verdict) {
+    static char *held;
+    if (!indexed_names || (verdict->outcome != PROVED && verdict->outcome != REFUTED && verdict->outcome != SOLVED)) return;
+    if (verdict->proof) {
+        char *kept = proof_reopened(verdict);
+        if (!kept) return;
+        proof_add("Each letter with a subscript is written as one letter: $%s$.\n\n", indexed_names);
+        proof_continued(verdict, kept, "the proof with the names of its letters is too long to be written" RESOURCE_LIMIT(RESOURCE_LENGTH));
+        if (!verdict->proof) return;
+    }
+    if (verdict->outcome == SOLVED) return;   /* le soluzioni si rileggono fino in fondo alla riga: la nota non va dopo di loro */
+    const char *before = verdict->note ? verdict->note : "";
+    size_t size = strlen(before) + strlen(indexed_names) + 40;
+    char *note = malloc(size);
+    if (!note) { *verdict = (Verdict){.outcome = NOT_PROVED, .reason = OUT_OF_MEMORY}; return; }
+    snprintf(note, size, "%s%sbound letters renamed: %s", before, *before ? "; " : "", indexed_names);
+    free(held);
+    verdict->note = held = note;
+}
+
 /* Decide l'enunciato con quantificatori scritto in formula e ne ritorna il
  * verdetto, con la dimostrazione scritta.
  *
@@ -117751,8 +117944,8 @@ static Verdict prove_quantified_input(const char *formula, int real_relation) {
     memset(&integer_search, 0, sizeof integer_search);
     quantified_notation = NULL;
     quantified_thesis = NULL;
-    char *outer_original = quantified_original, *outer_quotients = quantified_quotients;   /* di una chiamata più esterna */
-    quantified_original = quantified_quotients = NULL;
+    char *outer_original = quantified_original, *outer_quotients = quantified_quotients, *outer_names = indexed_names;   /* di una chiamata più esterna */
+    quantified_original = quantified_quotients = indexed_names = NULL;
     residue_refusal = NULL;
     int rational_solution = 0;
     int letter = induction_var;   /* decide_quantified() la mette a 0 per una n reale: qui torna com'era */
@@ -117787,6 +117980,9 @@ static Verdict prove_quantified_input(const char *formula, int real_relation) {
     quantified_quotients = outer_quotients;
     integer_diagnostic_finish(formula, &verdict, failed_checks);
     logical_proof(&verdict);
+    indexed_letters_explained(&verdict);
+    free(indexed_names);
+    indexed_names = outer_names;
     if (--logical_call_depth) {
         logical_normalization = saved;
         integer_search = saved_search;
@@ -118573,28 +118769,14 @@ static int logical_prepare(const char *text, const Formula *written, Formula **n
  * ha lavorato sull'originale. Si antepone solo l'equivalenza controllata. */
 static void logical_proof(Verdict *verdict) {
     if (!logical_normalization.active) return;
-    const char *prior = verdict->proof ? verdict->proof : "";
-    size_t size = strlen(prior) + 1;
-    char *kept = malloc(size);
-    if (!kept) {
-        verdict->outcome = NOT_PROVED; verdict->reason = OUT_OF_MEMORY;
-        verdict->proof = NULL; verdict->certificate = NULL;
-        return;
-    }
-    memcpy(kept, prior, size);
-    proof_reset();
+    char *kept = proof_reopened(verdict);
+    if (!kept) return;
     proof_add("\\textbf{Logical normalization (18p-37).} The statement, with the negation moved inside, is "
               "$%s$. The domains and scopes of all letters are unchanged. "
               "The rewritten text was read back and agreed with the original on %d finite domains "
-              "(%d exact atomic evaluations); this checks the rewriting, not truth over an infinite domain.\n\n%s",
-              logical_normalization.rewritten, logical_normalization.checks, logical_normalization.comparisons, kept);
-    free(kept);
-    if (!proof_broken) verdict->proof = proof_text;
-    else {
-        verdict->outcome = NOT_PROVED;
-        verdict->reason = "the proof with its logical normalization is too long to be written" RESOURCE_LIMIT(RESOURCE_LENGTH);
-        verdict->proof = NULL; verdict->certificate = NULL;
-    }
+              "(%d exact atomic evaluations); this checks the rewriting, not truth over an infinite domain.\n\n",
+              logical_normalization.rewritten, logical_normalization.checks, logical_normalization.comparisons);
+    proof_continued(verdict, kept, "the proof with its logical normalization is too long to be written" RESOURCE_LIMIT(RESOURCE_LENGTH));
 }
 
 /* 18p-38. PICCOLI TESTIMONI INTERI, CON UN RESIDUO DECISO COMPLETAMENTE
@@ -119924,7 +120106,7 @@ static int recast_written_fails(const char *formula, const Recast *rw, const Fra
     env_count = map_count = statement_parameter_count = 0;
     cursor = formula;
     next_token();
-    const Formula *f = logic_statement();
+    const Formula *f = logic_indexed_statement();
     if (syntax_error || failure || token.kind != T_END) { failure = syntax_error = NULL; return 0; }
     for (int i = 0; i < rw->originals; i++, f = f->a)
         if (f->kind != F_FORALL || f->variable != rw->original[i]) return 0;
@@ -315353,6 +315535,17 @@ static Formula *closed_statement(const char *text, unsigned long long *parameter
     return read_closed_statement(text, parameters, 0);
 }
 
+/* 17b-1. La stessa lettura, senza parametri e con le lettere che hanno un
+ * numero per pedice. È per chi dell'albero guarda la forma, o vi prende i
+ * testi delle parti, e poi fa decidere un testo: come sono state chiamate le
+ * lettere lo dice chi decide. */
+static Formula *closed_indexed_statement(const char *text) {
+    indexed_letters_wanted = 1;
+    Formula *read = closed_statement(text, NULL);
+    indexed_letters_wanted = 0;
+    return read;
+}
+
 /* =============================================================================
  * 28aa-1. FATTORI PRIMI DEGLI INTERI E QUANTIFICAZIONE SUI DIVISORI
  * =============================================================================
@@ -400265,7 +400458,7 @@ static int prove_conjunction(const Item *item, Verdict *verdict) {
     static char part[MAX_CONJUNCTION_PARTS][MAX_FORMULA];
     static Joined method, proof, certificate, reason, note;
     if (strlen(item->formula) >= MAX_FORMULA || uses_interval_domains(item->formula)) return 0;
-    Formula *thesis = closed_statement(item->formula, NULL);
+    Formula *thesis = closed_indexed_statement(item->formula);
 
     /* 20a-4. Sotto i \forall in testa, il corpo: se è una congiunzione, ogni
      * sua parte prende il testo che la circonda nell'enunciato, cioè i
@@ -400422,7 +400615,7 @@ static int greek_numeric_not_tensor(const char *formula,const GreekRead *r) {
         next_token();if(reserved&&is_char('_')) return 0;
     }
     if(syntax_error) return 0;
-    return closed_statement(r->text,NULL)!=NULL;
+    return closed_indexed_statement(r->text)!=NULL;
 }
 
 /* =============================================================================
