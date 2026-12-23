@@ -29304,6 +29304,66 @@ Items 15, 25 and 62 use exponential calculus or real analysis. The last five sta
 \item $\displaystyle \forall e \in \mathbb{R}^{\mathbb{N}_{0}}\ (e_{0} = 0 \land (\forall n \in \mathbb{N}_{0}\ (e_{n+1} = \frac{e_{n}+3}{2})) \implies \forall n \in \mathbb{N}_{0}\ (n \ge 4 \implies e_{n} \ge 2))$
 \end{enumerate}
 
+% FILE: recursive_scopes_nu
+\subsection{The scopes of names, conditions and theses in the estimates by induction (44)}
+Chapter 454 is asked directly, without the check that refuses a repeated name
+beforehand, and then the whole program is. Items 1 to 8 are false and declare a
+name twice. Items 9 to 13 are false: beside a sequence $x$ they declare a number $x_{1}$,
+which is not the term of the sequence. In items 14 to 16 the letter $a$ is used after the
+bracket in which it was declared: they have no truth value. Items 17 to 23 are false conjunctions
+whose false part would follow from the condition of the other part: the interval of $a$
+is empty, or its condition was once taken for a thesis. Items 24 to 28 are true
+because a quantifier ends before an implication, and the hypothesis is false. The chapter takes none of
+these, nor items 29 and 30, true conjunctions whose second part has a condition of its own.
+It decides the last fourteen. Twelve hold; in item 41 the second of the two comparisons fails, and
+item 44 fails for a negative $x_{0}$, which is another letter because $x$ is a number.
+\begin{enumerate}
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall y \in \mathbb{R}\ \forall x \in \mathbb{R}\ (x \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall x, y \in \mathbb{R}\ (x \ge 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall n \in \mathbb{R}\ (n^{2} \ge n)$
+\item $\displaystyle \forall x \in \mathbb{N}_{0}\ \forall x \in \mathbb{R}\ (x \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall x \in [0, 1]\ (x \ge 1)$
+\item $\displaystyle \forall y \in \mathbb{R}\ \forall x \in \mathbb{N}\ (\forall x \in \mathbb{R}\ (x + y^{2} \ge 1))$
+\item $\displaystyle \forall n \in \mathbb{N}\ ((\forall n \in \mathbb{R}\ (n \ge 1)) \land n \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ ((\forall k \in \mathbb{N}_{0}\ (x_{k} \ge 2)) \implies \forall x_{1} \in \mathbb{N}\ (x_{1} \ge 2))$
+\item $\displaystyle \forall x_{1} \in \mathbb{N}\ \forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ ((\forall k \in \mathbb{N}_{0}\ (x_{k} \ge 2)) \implies x_{1} \ge 2)$
+\item $\displaystyle \forall a_{0} \in \mathbb{R}\ \forall a \in \mathbb{R}^{\mathbb{N}_{0}}\ (a_{0} = 1 \land (\forall n \in \mathbb{N}_{0}\ (a_{n+1} = 2a_{n})) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = 2^{n}))$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall a_{0} \in \mathbb{R}\ (a_{0} = 1 \land (\forall n \in \mathbb{N}_{0}\ (a_{n+1} = 2a_{n})) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = 2^{n}))$
+\item $\displaystyle \forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ ((\forall k \in \mathbb{N}_{0}\ (x_{k} \ge 2)) \implies \forall n \in \mathbb{N}_{0}\ (\sum_{x_{1}=0}^{n} x_{1} \ge 2(n+1)))$
+\item $\displaystyle \forall a \in (1, 2)\ (\forall n \in \mathbb{N}\ (a^{n} \ge 1)) \land (\forall n \in \mathbb{N}\ (a \ge n))$
+\item $\displaystyle \forall a \in (0, 1)\ (\forall n \in \mathbb{N}\ (n \ge a)) \land (\forall n \in \mathbb{N}\ (n + a \ge 1))$
+\item $\displaystyle \forall a \in (0, 1)\ (\forall n \in \mathbb{N}\ (a^{n} \le 1)) \land (\forall n \in \mathbb{N}\ (a \le n))$
+\item $\displaystyle (\forall n \in \mathbb{N}\ (n \ge 5)) \land (\forall a \in \mathbb{R}_{\ge 0}\ (\forall n \in \mathbb{N}\ ((1 + a)^{n} \ge 1 + n a)))$
+\item $\displaystyle (\forall n \in \mathbb{N}\ (2^{n} \ge n^{2})) \land (\forall a \in (0, +\infty)\ (\forall n \in \mathbb{N}\ ((1 + a)^{n} \ge 1 + n a)))$
+\item $\displaystyle (\forall n \in \mathbb{N}\ (2^{n} \ge n + 2)) \land (\forall a \in (0, +\infty)\ (\forall n \in \mathbb{N}\ ((1 + a)^{n} \ge 1 + n a)))$
+\item $\displaystyle (\forall n \in \mathbb{N}\ (2^{n} \ge n^{2})) \land (\forall b \in (0, +\infty)\ \forall a \in (-b, +\infty)\ (\forall n \in \mathbb{N}\ ((1 + b)^{n} \ge 1 + n b)))$
+\item $\displaystyle \forall a \in (1, 0)\ (\forall n \in \mathbb{N}\ (a^{n} \ge 0)) \land (\forall n \in \mathbb{N}\ (n \ge 5))$
+\item $\displaystyle (\forall n \in \mathbb{N}\ (n \ge 5)) \land (\forall a \in (1, 0)\ (\forall n \in \mathbb{N}\ (a^{n} \ge 0)))$
+\item $\displaystyle \forall b \in \mathbb{R}\ ((\forall n \in \mathbb{N}\ (n \ge 5)) \land (\forall a \in (b, b)\ (\forall n \in \mathbb{N}\ (a^{n} \ge 0))))$
+\item $\displaystyle \forall n \in \mathbb{N}\ n \ge 5 \implies 1 \le 0$
+\item $\displaystyle \forall n \in \mathbb{N}\ 2^{n} \ge 5 \implies 1 \le 0$
+\item $\displaystyle \forall n \in \mathbb{N}\ n \ge 5 \implies \forall x \in \mathbb{R}\ (x \ge 5)$
+\item $\displaystyle \forall a \in (0, 1)\ a \ge \frac{1}{2} \implies \forall n \in \mathbb{N}\ (a \ge 0 \implies n \ge 5)$
+\item $\displaystyle \forall a \in (0, 1)\ a \ge \frac{1}{2} \implies \forall n \in \mathbb{N}\ (n \ge 5)$
+\item $\displaystyle (\forall n \in \mathbb{N}\ (2^{n} \ge n)) \land (\forall a \in (0, +\infty)\ (\forall n \in \mathbb{N}\ ((1 + a)^{n} \ge 1 + n a)))$
+\item $\displaystyle (\forall n \in \mathbb{N}\ (2^{n} \ge n)) \land (\forall a \in \mathbb{R}_{\ge 0}\ (\forall n \in \mathbb{N}\ ((1 + a)^{n} \ge 1 + n a)))$
+\item $\displaystyle \forall a \in \mathbb{R}_{\ge 0}\ ((\forall n \in \mathbb{N}\ (2^{n} \ge n)) \land (\forall n \in \mathbb{N}\ ((1 + a)^{n} \ge 1 + n a)))$
+\item $\displaystyle \forall a \in (0, 1)\ ((\forall n \in \mathbb{N}\ (n \ge a)) \land (\forall n \in \mathbb{N}\ (n + a \ge 1)))$
+\item $\displaystyle (\forall n \in \mathbb{N}\ (2^{n} \ge n)) \land (\forall a \in \mathbb{R}\ (\forall n \in \mathbb{N}\ (a^{2n} \ge 0)))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in (1, 2)\ (a^{n} \ge 1)$
+\item $\displaystyle \forall a \in \mathbb{R}_{\ge 0}\ \forall n \in \mathbb{N}\ ((1 + a)^{n} \ge 1 + n a)$
+\item $\displaystyle \forall a \in \mathbb{R}_{\ge 0}\ \forall n \in \mathbb{N}\ (1 + a)^{n} \ge 1 + n a$
+\item $\displaystyle \forall a \in \mathbb{R}_{\ge 0}\ \forall n \in \mathbb{N}\ ((1 + a)^{n} \ge 1 + n a \land (1 + a)^{n} \ge 1)$
+\item $\displaystyle \forall a \in (0, 1)\ (a \ge \frac{1}{2} \implies \forall n \in \mathbb{N}\ (n \ge a))$
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall y \in \mathbb{R}\ (x \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}\ (\forall y \in \mathbb{R}\ (x + y^{2} \ge 1))$
+\item $\displaystyle \forall a \in \mathbb{R}_{\ge 0}\ \forall n \in \mathbb{N}\ ((1 + a)^{n} \ge 1 + n a \land (1 + a)^{n} \ge 2)$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall b_{0} \in \mathbb{R}\ (a_{0} = 1 \land (\forall n \in \mathbb{N}_{0}\ (a_{n+1} = 2a_{n})) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = 2^{n}))$
+\item $\displaystyle \forall x \in \mathbb{R}_{\ge 0}\ \forall x_{0} \in \mathbb{R}_{\ge 0}\ \forall n \in \mathbb{N}\ ((1 + x)^{n} + x_{0} \ge 1 + n x)$
+\item $\displaystyle \forall x \in \mathbb{R}_{\ge 0}\ \forall x_{0} \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((1 + x)^{n} + x_{0} \ge 1 + n x)$
+\end{enumerate}
+
 % FILE: linear_stability_nu
 \subsection{Linear stability (75)}
 Each statement is about every complex number $z$ of a half plane or a disc, or about every zero of a polynomial.
@@ -33047,6 +33107,73 @@ cycles of permutations, and a number after a power keep their meaning.
 \item $\displaystyle \forall A \in \mathcal{F}\ (\Pr(A) \le 1\,1)$
 \item $\displaystyle \forall X \colon \Omega \to \{1, 2, 3\}\ (\mathbb{E}[2\frac{1}{2} X] = \mathbb{E}[X])$
 \item $\displaystyle \forall X \colon \Omega \to \{1, 2, 3\}\ (\mathbb{E}[2 \cdot \frac{1}{2} X] = \mathbb{E}[X])$
+\end{enumerate}
+
+% FILE: repeated_names
+\subsection*{A quantifier that declares a name again (49)}
+The innermost declaration of a name is the one that counts, so a reader that
+keeps the first one proves another statement. Items 1 to 24 declare a name
+where it is already declared, and no bracket separates the two declarations, or
+the reach of the second is not certain, or its name cannot change: they are
+refused before any method reads them, always with the same reason. Items 25 to 28
+are refused in the same way: $x$ is a sequence or a map, so that $x_{1}$ is already
+the name of one of its values. In items 29 to
+32 the inner quantifier stands in a bracket of its own and has a bracketed body:
+its letter gets a new name. Items 33 to 36 stay without a verdict, because the
+certificate of the method that answers quotes the statement with the new name;
+only item 34 is true. The last thirteen declare a name in separate places, or
+distinct names, and keep their answers: in items 48 and 49 $x$ is a vector, and
+$x_{1}$ a number beside it.
+\begin{enumerate}
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x > 0)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall y \in \mathbb{R}\ \forall x \in \mathbb{R}\ (x \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall x, y \in \mathbb{R}\ (x \ge 1)$
+\item $\displaystyle \forall y \in \mathbb{R}\ \forall x \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x + y^{2} \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x \ge 1 \land x^{2} \ge 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall n \in \mathbb{R}\ (n^{2} \ge n)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x \ge 0 \implies x \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}_{0}\ \forall x \in \mathbb{R}\ (x \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall x \in [0, 1]\ (x \ge 1)$
+\item $\displaystyle \forall x_{1} \in \mathbb{N}\ \forall x_1 \in \mathbb{R}\ (x_{1} \ge 1)$
+\item $\displaystyle \forall \varepsilon \in \mathbb{N}\ \forall \varepsilon \in \mathbb{R}\ (\varepsilon \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \exists x \in \mathbb{R}\ (x < 0)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \exists! x \in \mathbb{R}\ (x = 0)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \nexists x \in \mathbb{R}\ (x < 1)$
+\item $\displaystyle \forall x, x \in \mathbb{N}\ (x \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}\ (x \ge 1 \land \forall x \in \mathbb{R}\ x \ge 1)$
+\item $\displaystyle \forall d \in \mathbb{N}\ (d \ge 1 \land \forall d \in \mathbb{R}\ (d \ge 1))$
+\item $\displaystyle \{x \in \mathbb{R} \mid \forall x \in \mathbb{R}\ (x > 0)\}$
+\item $\displaystyle \forall x \in (0, 1)\ \forall x \in (0, x)\ (x > 1)$
+\item $\displaystyle \forall y \in C^{2}([0, \infty))\ \forall t \in [0, \infty)\ \forall t \in [0, \infty)\ (y(t) - y(t) = 0)$
+\item $\displaystyle \operatorname{galois}\left(\mathit{A} = \{a\},\ \gamma_{\mathit{N}}(\emptyset) = [0, 5],\ \gamma_{\mathit{N}}(\{a\}) = [0, 3]\right) \models \exists \alpha\ \forall l \in \mathit{Interval}\ \forall l \in \mathcal{P}(\mathit{A})\ (\alpha(l) \sqsubseteq l \iff l \sqsubseteq \gamma_{\mathit{N}}(l))$
+\item $\displaystyle \exists G\ \exists \ast \colon G \times G \to G\ (\exists e \in G\ (\forall x \in G\ (e \ast x = x) \land \forall G \in G\ \exists y \in G\ (G \ast y = e)))$
+\item $\displaystyle \forall G \in \mathbf{Grp}\ (|G| = 4 \implies \exists G \le G\ (|G| = 2))$
+\item $\displaystyle \forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ ((\forall k \in \mathbb{N}_{0}\ (x_{k} \ge 2)) \implies \forall x_{1} \in \mathbb{N}\ (x_{1} \ge 2))$
+\item $\displaystyle \forall a_{0} \in \mathbb{R}\ \forall a \in \mathbb{R}^{\mathbb{N}_{0}}\ (a_{0} = 1 \land (\forall n \in \mathbb{N}_{0}\ (a_{n+1} = 2a_{n})) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = 2^{n}))$
+\item $\displaystyle \forall f \colon \mathbb{N} \to \mathbb{R}\ ((\forall n \in \mathbb{N}\ (f(n) = 2)) \implies \forall f_{1} \in \mathbb{R}\ (f_{1} = 2))$
+\item $\displaystyle \forall x_{0} \in \mathbb{R}\ (x_{0} = 1 \implies \forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ (x_{0} \ge 1))$
+\item $\displaystyle \forall y \in \mathbb{R}\ \forall x \in \mathbb{N}\ (\forall x \in \mathbb{R}\ (x + y^{2} \ge 1))$
+\item $\displaystyle \forall n \in \mathbb{N}\ ((\forall n \in \mathbb{R}\ (n \ge 1)) \land n \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}\ (x \ge 1 \land \forall x \in \mathbb{R}\ (x^{2} \ge 0) \land \forall x \in \mathbb{R}\ (x^{2} \ge x))$
+\item $\displaystyle \forall x \in \mathbb{N}\ (x \ge 1 \land \forall x \in \mathbb{R}\ (x^{2} \ge 0))$
+\item $\displaystyle \forall x \in \mathbb{N}\ (x \ge 1 \implies \forall x \in \mathbb{R}\ (x \ge 1))$
+\item $\displaystyle \forall x \in \mathbb{N}\ (x \ge 1 \implies \forall x \in \mathbb{R}\ (x^{2} \ge 0))$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a \ge 1 \implies \forall n \in \mathbb{N}\ (\forall a \in \mathbb{R}\ (a^{n} \ge 1)))$
+\item $\displaystyle \forall a \in (1, 2)\ (\forall n \in \mathbb{N}\ (\forall a \in (0, 1)\ (a^{n} \ge 1)))$
+\item $\displaystyle (\forall x \in \mathbb{N}\ (x \ge 1)) \land (\forall x \in \mathbb{R}\ (x^{2} \ge 0))$
+\item $\displaystyle \forall x \in \mathbb{N}\ (x \ge 1) \land \forall x \in \mathbb{R}\ (x^{2} \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{N}\ (x \ge 1) \land \forall x \in \mathbb{R}\ (x \ge 1)$
+\item $\displaystyle \forall k \in \mathbb{N}\ (\sum_{k=1}^{3} k = 6)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} x\,dx = \frac{1}{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in (1, 2)\ (a^{n} \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall y \in \mathbb{R}\ (y \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall y \in [0, 1]\ (y \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall y \in \mathbb{R}\ (x \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \exists y \in \mathbb{R}\ (y < 0)$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}_{0}}\ \forall b_{0} \in \mathbb{R}\ (a_{0} = 1 \land (\forall n \in \mathbb{N}_{0}\ (a_{n+1} = 2a_{n})) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = 2^{n}))$
+\item $\displaystyle \forall x \in \mathbb{R}^{2}\ \forall x_{1}, x_{2} \in \mathbb{R}\ (x = (x_{1}, x_{2}) \land x_{1} = 0 \land x_{2} = 0 \implies x = 0)$
+\item $\displaystyle \forall x \in \mathbb{R}^{2}\ (x = 0 \implies \forall x_{1} \in \mathbb{R}\ (x_{1} = 0))$
 \end{enumerate}
 
 % FILE: normal_form_diagnostics

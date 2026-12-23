@@ -192,6 +192,7 @@
  *       7.32 test_normal_form_diagnostics
  *       7.32ws test_bound_constants
  *       7.33ws test_adjacent_numbers
+ *       7.33a3 test_repeated_names
  *       7.33 test_normal_form_text
  *       7.34 test_multiprecision_intervals
  *       7.34fz test_interval_products_fz
@@ -423,6 +424,7 @@
  *       14.9nu test_error_functionals_nu
  *       14.10nu test_method_orders_nu
  *       14.11nu test_recursive_bounds_nu
+ *       14.11nu3 test_recursive_scopes_nu
  *       14.12nu test_linear_stability_nu
  *       14.9 test_linear_algebra_domains
  *       14.10 test_typed_rank, test_typed_rank_figures
@@ -15046,9 +15048,11 @@ static int test_normal_form_diagnostics(void) {
 
 /* Gli enunciati del blocco block, uno per carattere di outcomes: P
  * dimostrato, F falso, S risolto con la risposta che contiene il frammento,
- * N senza verdetto, A rifiutato perché accosta due numeri. Minuscolo se
- * l'enunciato lega una lettera che altrove è una costante: allora la nota
- * deve dire il nome nuovo, altrimenti non deve parlarne. Un certificato, se c'è, deve essere accettato da solo. */
+ * N senza verdetto, A rifiutato perché accosta due numeri, R rifiutato perché
+ * un quantificatore dichiara un nome già dichiarato. Minuscolo se
+ * l'enunciato lega una lettera che altrove è una costante, o la dichiara due
+ * volte: allora la nota deve dire il nome nuovo, altrimenti non deve parlarne.
+ * Un certificato, se c'è, deve essere accettato da solo. */
 static int test_bound_names_block(const char *block, const char *outcomes, const char *const *fragments) {
     engine_init();
     char *data = read_domain_file(block);
@@ -15060,6 +15064,7 @@ static int test_bound_names_block(const char *block, const char *outcomes, const
         int renamed = islower(outcomes[i]) != 0, code = toupper(outcomes[i]);
         const char *at = v.certificate, *why = NULL;
         int ok = code == 'A' ? v.outcome == UNSUPPORTED && v.reason && (strstr(v.reason, "next to each other") || strstr(v.reason, "next to a number"))
+                 : code == 'R' ? v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, "same letter has two meanings")
                  : code == 'N' ? (v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED) && !v.certificate
                                : v.outcome == (code == 'P' ? PROVED : code == 'F' ? REFUTED : SOLVED) &&
                                  (v.note && strstr(v.note, "bound letters renamed") ? 1 : 0) == renamed &&
@@ -15090,6 +15095,43 @@ static int test_bound_constants(void) {
 static int test_adjacent_numbers(void) {
     static const char *const parts[] = {"0", "k = -\\sqrt{2} \\lor k = \\sqrt{2}"};
     return test_bound_names_block("mspectral_adjacent", "PAAPAASASAAANAAAAPAPPAAP", parts);
+}
+
+/* 7.33a3. Un quantificatore che dichiara un nome già dichiarato (59j): conta
+ * la dichiarazione più interna, e l'enunciato si rifiuta, oppure riceve un nome
+ * nuovo, prima che un metodo lo legga. Il capitolo 454 teneva la prima, e
+ * leggeva x_{1} come un termine della successione x: diceva dimostrati i primi
+ * dodici enunciati e i numeri 25, 26, 29 e 30, tutti falsi, con certificati
+ * accettati. Gli ingressi che non passano da prove_item() e prove() rifiutano
+ * sempre. */
+static int test_repeated_names(void) {
+    static const char refusal[] = "same letter has two meanings";
+    static const char *const twice[] = {
+        "\\forall x \\in \\mathbb{N}\\ \\forall x \\in \\mathbb{R}\\ (x \\ge 1)",
+        "\\forall x \\in \\mathbb{N}\\ (x \\ge 1 \\implies \\forall x \\in \\mathbb{R}\\ (x \\ge 1))",
+    };
+    test_bound_names_block("repeated_names", "RRRRRRRRRRRRRRRRRRRRRRRRRRRRfffpNNNNPPFPPPFFPPPPF", NULL);
+    for (size_t i = 0; i < sizeof twice / sizeof *twice; i++) {
+        char item[256];
+        snprintf(item, sizeof item, "$\\displaystyle %s$", twice[i]);
+        AtPoint point;
+        const char *why = NULL;
+        check(!at_read("x = 2", &point) && at_decide_item(item, item + strlen(item), &point, &why) == AT_UNDECIDED && why && strstr(why, refusal),
+              "a statement that declares a name twice is not decided at a point");
+        CpQuery query = {.ask = CP_ASK_PROVE, .text = twice[i], .parent = -1};
+        const CpPartial *partial = cp_contract_ask("methods", &query);
+        check(!partial || !partial->gives, "a contract does not answer a statement that declares a name twice");
+    }
+    /* --method: un metodo da solo legge il testo con il nome nuovo, o niente. */
+    char first[256];
+    snprintf(first, sizeof first, "$\\displaystyle %s$", twice[0]);
+    cp_method_name = "methods";
+    Verdict alone = prove_item(first, first + strlen(first));
+    cp_method_name = NULL;
+    check(alone.outcome == UNSUPPORTED && alone.reason && strstr(alone.reason, refusal), "a method asked alone does not read a name declared twice");
+    Verdict solved = solve_real_relation("\\{x \\in \\mathbb{R} \\mid \\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0)\\}");
+    check(solved.outcome == UNSUPPORTED && solved.reason && strstr(solved.reason, refusal), "the direct entry of the relations in one unknown refuses a name declared twice");
+    return failures != 0;
 }
 
 /* Se text ha un atomo da solo tra parentesi: una lettera o un numero,
@@ -36787,6 +36829,39 @@ static int test_method_orders_nu(void) {
 static int test_recursive_bounds_nu(void) {
     check_decided_block("recursive_bounds_nu","PPPPPPPPPPPPPPEPPPPPPPPPAPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFFFFAPFNNNNN","certificate recursive-bound\n",NULL,"certificate epsilon\n");
     return failures?1:0;
+}
+
+/* -----------------------------------------------------------------------------
+ * 14.11nu3 test_recursive_scopes_nu
+ * -----------------------------------------------------------------------------
+ *
+ * Le portate nel capitolo 454, chiamato da solo: senza il rifiuto di 59j, e
+ * con ogni condizione valida solo per le tesi del suo congiunto. own: P
+ * dimostrato, F falso, - se il capitolo non prende l'enunciato. truth: t vero,
+ * f falso, e il programma non risponde il contrario; x se una lettera è fuori
+ * dalla sua portata, e il programma non risponde. Il controllo di checker.c non
+ * basta: un certificato costruito a mano per le voci 17-20 era accettato. */
+static int test_recursive_scopes_nu(void) {
+    static const char own[] = "------------------------------PPPPPPPPPPFPPF", truth[] = "fffffffffffffxxxffffffftttttttttttttttttfttf";
+    char *data = read_domain_file("recursive_scopes_nu");
+    const char *at = data, *item, *end;
+    size_t i = 0;
+    engine_init();
+    for (; data && next_item(&at, &item, &end) && own[i]; i++) {
+        Item statement;
+        Verdict v;
+        int taken = !read_item(item, end, &statement) && prove_recursive_bound(statement.formula, 1, &v);
+        check_statement(own[i] == '-' ? !taken : taken && v.outcome == (own[i] == 'P' ? PROVED : REFUTED) && v.certificate && checker_answer(v.certificate) == CK_ACCEPTED,
+                        (int)i + 1, "the chapter takes only the statements whose scopes it reads, and decides them");
+        v = prove_item(item, end);
+        check_statement(v.outcome != (truth[i] == 't' ? REFUTED : PROVED) && (truth[i] != 'x' || v.outcome != REFUTED),
+                        (int)i + 1, "no answer contradicts the scopes of the statement");
+        check_statement(!unjustified_steps, (int)i + 1, "no certificate is built that the checker rejects");
+        unjustified_steps = 0;
+    }
+    check(data && i == strlen(own) && i == strlen(truth) && !next_item(&at, &item, &end), "every statement of the block was read");
+    free(data);
+    return failures ? 1 : 0;
 }
 
 /* -----------------------------------------------------------------------------
@@ -296923,6 +296998,7 @@ static const Test tests[] = {
     {"engine/test_normal_form_diagnostics", WITH_ENGINE, IN_ENGINE(test_normal_form_diagnostics)},
     {"engine/test_bound_constants", WITH_ENGINE, IN_ENGINE(test_bound_constants)},
     {"engine/test_adjacent_numbers", WITH_ENGINE, IN_ENGINE(test_adjacent_numbers)},
+    {"engine/test_repeated_names", WITH_ENGINE, IN_ENGINE(test_repeated_names)},
     {"engine/test_several_angles", WITH_ENGINE, IN_ENGINE(test_several_angles)},
     {"engine/test_angle_zero_exponents", WITH_ENGINE, IN_ENGINE(test_angle_zero_exponents)},
     {"engine/test_notation_hints", WITH_ENGINE, IN_ENGINE(test_notation_hints)},
@@ -297237,6 +297313,7 @@ static const Test tests[] = {
     {"numerical_calculus/test_error_functionals_nu", WITH_ENGINE, IN_ENGINE(test_error_functionals_nu)},
     {"numerical_calculus/test_method_orders_nu", WITH_ENGINE, IN_ENGINE(test_method_orders_nu)},
     {"numerical_calculus/test_recursive_bounds_nu", WITH_ENGINE, IN_ENGINE(test_recursive_bounds_nu)},
+    {"numerical_calculus/test_recursive_scopes_nu", WITH_ENGINE, IN_ENGINE(test_recursive_scopes_nu)},
     {"numerical_calculus/test_linear_stability_nu", WITH_ENGINE, IN_ENGINE(test_linear_stability_nu)},
     {"checker/test_numerical_calculus_certificates", CHECKER_ONLY, IN_CHECKER(test_numerical_calculus_certificates)},
     {"checker/test_transform_certificates", CHECKER_ONLY, IN_CHECKER(test_transform_certificates)},

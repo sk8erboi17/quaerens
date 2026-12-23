@@ -339,6 +339,22 @@ A quantifier binds **what immediately follows it**, so put its body in
 parentheses: `\forall x \in A\ (P \lor Q)`. The `\ ` after the set is only a
 space, but it makes the formula readable.
 
+A quantifier must not declare a name that is already declared where it stands:
+`\forall x \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x \ge 1)` is `UNSUPPORTED`,
+and the reason names the letter. If a parenthesis opens between the two
+declarations and the second quantifier has its body in parentheses, as in
+`\forall x \in \mathbb{N}\ (x \ge 1 \land \forall x \in \mathbb{R}\ (x^{2} \ge 0))`,
+the inner `x` is another letter: the program gives it a new name and writes it
+in the verdict (`bound letters renamed: x = y`). It refuses this form too when
+the certificate quotes the statement, because it would quote the new name, and
+always with `--at`. Quantifiers in separate parentheses can share a letter.
+
+Beside a sequence `x \in \mathbb{R}^{\mathbb{N}}` or a map `x \colon I \to A`, the
+name `x_{1}` is already the name of a value of `x`: declaring it with a quantifier
+is refused in the same way, before or after `x`. When `x` is a number, `x_{0}` is
+another letter; when `x` is a vector, `x_{1}` is a number that you declare, as in
+`x = (x_{1}, x_{2})`.
+
 Do not write `\nexists`; write `\lnot \exists` instead. Do not use `\to` as
 implication: `\to` is only the arrow of a map, as in `f \colon A \to B`.
 
@@ -14603,6 +14619,13 @@ quantifier is not clear, and the statement is refused.
 **The conclusion** is one or more comparisons for every index. A condition on the
 index may stand before it, as in `nu < 1 \implies \ldots`. The index may also be
 declared at the start, when no sequence is needed.
+
+**Scopes.** A quantifier governs only what follows it: another quantifier, a group in
+parentheses or one comparison. After that its letters mean nothing, so put the whole
+implication or conjunction in parentheses when they are needed in all of it. A
+condition on the letters, such as `a \in (0, 1)`, must hold for every comparison of the
+conclusion. A conjunction in which only one part has such a condition is not read here:
+other methods decide it one part at a time.
 
 **The expressions** use `+`, `-`, products, quotients, `|\ldots|`, natural powers,
 powers with exponent `n`, `n+1`, `2n` or `2^{n}`, `e^{\ldots}`, and
