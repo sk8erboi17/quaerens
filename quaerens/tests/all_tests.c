@@ -17527,16 +17527,22 @@ static int test_other_forms_memory(void) {
  * -----------------------------------------------------------------------------
  *
  * Il quantificatore che dichiara un nome già in vista (59j di main.c) si cerca
- * con un indice dei nomi, e la portata di una fila di quantificatori si calcola
- * una volta sola. Qui alla stessa domanda risponde anche la definizione, che
- * confronta ogni nome con tutti quelli in vista e rifà ogni volta la strada: su
- * testi a caso le due risposte devono essere uguali in ogni campo.
+ * con un indice dei nomi, quello che dichiara un nome usato anche fuori con un
+ * altro indice, e la portata di una fila di quantificatori si calcola una volta
+ * sola. Qui alle stesse domande risponde anche la definizione, che confronta ogni
+ * nome con tutti gli altri e rifà ogni volta la strada: su testi a caso le due
+ * risposte devono essere uguali in ogni campo.
  *
  * I testi hanno poche lettere, perché i nomi si ripetano, con pedici e apici;
- * successioni e funzioni, elenchi, coppie, insiemi, confronti prima del corpo,
- * domini che contengono altre dichiarazioni. A uno su quattro manca un segno:
- * la domanda si fa anche a chi scrive male. Che il tempo resti lineare lo mostra
- * test_stack_budget, con un elenco di 270000 lettere.
+ * successioni e funzioni, elenchi, coppie, insiemi, somme, confronti prima del
+ * corpo, domini che contengono altre dichiarazioni. A uno su quattro manca un
+ * segno: la domanda si fa anche a chi scrive male.
+ *
+ * La definizione usa lo stesso lettore delle portate, e non ne vede gli sbagli: per
+ * quelli ci sono una condizione su dove una portata può finire e alcuni enunciati
+ * con la risposta scritta a mano. Gli ultimi sono lunghi un milione di caratteri:
+ * con un tempo che cresce come il quadrato della lunghezza ognuno chiedeva minuti,
+ * adesso un decimo di secondo.
  */
 
 /* Un numero a caso da 0 a below - 1. */
@@ -17565,15 +17571,25 @@ static void names_domain(Built *d, unsigned *seed, int depth) {
     built_add(d, "\\}");
 }
 
+/* Aggiunge un nome, o una somma che ne lega uno. */
+static void names_term(Built *d, unsigned *seed) {
+    if (names_pick(seed, 6) == 0) {
+        built_add(d, "\\sum_{");
+        names_name(d, seed);
+        built_add(d, "=1}^{3} ");
+    }
+    names_name(d, seed);
+}
+
 /* Aggiunge una formula a caso, alta al più depth. */
 static void names_formula(Built *d, unsigned *seed, int depth) {
     static const char *const quantifier[] = {"\\forall ", "\\exists ", "\\nexists ", "\\exists! "};
     static const char *const joint[] = {" \\land ", " \\lor ", " \\implies "};
     unsigned kind = names_pick(seed, depth > 0 ? 10 : 1);
     if (kind == 0) {
-        names_name(d, seed);
+        names_term(d, seed);
         built_add(d, " = ");
-        names_name(d, seed);
+        names_term(d, seed);
     } else if (kind < 7) {
         int pair = names_pick(seed, 6) == 0, closed = names_pick(seed, 5) < 2;
         built_add(d, quantifier[names_pick(seed, 4)]);
@@ -17605,8 +17621,9 @@ static int names_binder(NfReader *r, size_t p, NfBinder *s) {
     return nf_binder(r, p, s);
 }
 
-/* La definizione di nf_name_twice(). */
-static size_t names_twice(NfReader *r, NfBinder *here, unsigned char outside[256]) {
+/* La definizione di nf_name_twice(). Accende outside[p] se nel token p un nome è
+ * usato fuori da ogni dichiarazione. */
+static size_t names_twice(NfReader *r, NfBinder *here, unsigned char *outside) {
     NfBinder *open = calloc(r->count + 1, sizeof *open);
     size_t count = 0, name = 0;
     for (size_t p = 0; open && !name && p < r->count; p = nf_literal_next(r, p)) {
@@ -17615,7 +17632,7 @@ static size_t names_twice(NfReader *r, NfBinder *here, unsigned char outside[256
             size_t k = count;
             if (nf_binder_name(r, p, r->count) == p) continue;
             while (k && ((p >= open[k - 1].to && p < open[k - 1].body) || !nf_declares(r, &open[k - 1], p, NULL))) k--;
-            if (!k) outside[nf_initial(r, p)] = 1;
+            outside[p] = !k;
             continue;
         }
         open[count] = *here;
@@ -17639,15 +17656,62 @@ static size_t names_twice(NfReader *r, NfBinder *here, unsigned char outside[256
     return name;
 }
 
+/* La definizione di nf_name_outside(), con i nomi usati fuori dati da
+ * names_twice(). */
+static size_t names_outside(NfReader *r, NfBinder *here, const unsigned char *outside) {
+    for (size_t p = 0; p < r->count; p = nf_literal_next(r, p)) {
+        if (r->token[p].kind == NF_OPEN || !names_binder(r, p, here) || !here->closed) continue;
+        for (size_t a = here->from, a_end; a < here->to && (a_end = nf_binder_name(r, a, here->to)) > a; a = a_end + 1) {
+            size_t use = 0;
+            while (use < r->count && !(outside[use] && nf_same_name(r, use, NULL, a, here))) use++;
+            if (use < r->count) here->other = nf_free_use(r, here, a, 0, r->count, 0, 0);
+            if (use < r->count && here->other < r->count) return a;
+        }
+    }
+    return 0;
+}
+
 /* Vero se le due dichiarazioni sono uguali in ogni campo. */
 static int names_equal(const NfBinder *a, const NfBinder *b) {
-    return a->from == b->from && a->to == b->to && a->domain == b->domain && a->body == b->body && a->end == b->end && a->closed == b->closed && a->other == b->other;
+    return a->from == b->from && a->to == b->to && a->domain == b->domain && a->body == b->body && a->end == b->end && a->closed == b->closed && a->family == b->family && a->other == b->other;
+}
+
+/* Vero se una portata può finire prima del token end: alla fine del testo, di un
+ * gruppo o di una riga (\\ si ottiene togliendo un segno a \ \forall), oppure dopo
+ * un corpo tra parentesi, davanti a un connettivo. */
+static int names_scope_end(const NfReader *r, size_t end) {
+    return end == r->count || r->token[end].kind == NF_CLOSE || nf_char(r, end, 256 + '\\') || (r->token[end - 1].ch == ')' && nf_joint(r, end));
+}
+
+/* Vero se text si rifiuta per il motivo reason, o si accetta se reason è NULL. */
+static int names_answer(const char *text, const char *reason) {
+    const char *found = nf_name_refusal(text);
+    int passed = reason ? found && strstr(found, reason) : !found;
+    printf("%s%.100s (%zu characters): %.60s\n", passed ? "" : "FAIL: ", text, strlen(text), found ? found : "accepted");
+    return passed;
+}
+
+/* names_answer() del testo fatto di head, di count volte piece e di tail, con un
+ * nome numerato al posto di ogni #. */
+static int names_long(const char *head, const char *piece, const char *tail, int count, const char *reason) {
+    Built d = built_new(strlen(head) + strlen(tail) + (strlen(piece) + 64) * (size_t)count);
+    built_add(&d, head);
+    for (int k = 1; k <= count; k++)
+        for (const char *p = piece; *p; p++) {
+            char text[16] = {*p};
+            if (*p == '#') snprintf(text, sizeof text, "x_{%d}", k);
+            built_add(&d, text);
+        }
+    built_add(&d, tail);
+    int passed = names_answer(d.text, reason);
+    free(d.text);
+    return passed;
 }
 
 static int test_declared_names(void) {
     enum { CASES = 40000 };
     unsigned seed = 20261223;
-    int read = 0, twice = 0, longer = 0, separated = 0, chained = 0, wrong = 0;
+    int read = 0, twice = 0, longer = 0, separated = 0, chained = 0, outside = 0, wrong = 0;
     for (int n = 0; n < CASES && wrong < 5; n++) {
         Built d = built_new(1 << 17);
         names_formula(&d, &seed, 2 + (int)names_pick(&seed, 4));
@@ -17659,9 +17723,17 @@ static int test_declared_names(void) {
         if (nf_lex(&r) && nf_delimiters(&r) && nf_environment(&r)) {
             read++;
             NfBinder here = {0}, wanted = {0}, one, other;
-            unsigned char outside[256] = {0}, marked[256] = {0};
-            size_t name = nf_name_twice(&r, &here, outside);
-            int same = name == names_twice(&r, &wanted, marked) && !memcmp(outside, marked, sizeof outside) && (!name || names_equal(&here, &wanted));
+            NfSymbols index = {0};
+            unsigned char *used = calloc(r.count + 1, 1);
+            size_t name = nf_name_twice(&r, &here, &index);
+            int same = used && name == names_twice(&r, &wanted, used) && (!name || names_equal(&here, &wanted));
+            if (same && !name) {
+                size_t found = nf_name_outside(&r, &here, &index);
+                same = found == names_outside(&r, &wanted, used) && (!found || names_equal(&here, &wanted));
+                outside += found != 0;
+            }
+            nf_symbols_free(&index);
+            free(used);
 
             /* La portata di ogni quantificatore, letta nell'ordine del testo. */
             size_t kept = r.chain = 0;
@@ -17672,7 +17744,7 @@ static int test_declared_names(void) {
                 kept = r.chain;
                 size_t end = r.chain_end;
                 int closed = r.chain_closed;
-                same = binds == names_binder(&r, p, &other) && (!binds || names_equal(&one, &other));
+                same = binds == names_binder(&r, p, &other) && (!binds || (names_equal(&one, &other) && names_scope_end(&r, one.end)));
                 r.chain_end = end;
                 r.chain_closed = closed;
             }
@@ -17684,11 +17756,23 @@ static int test_declared_names(void) {
         free(r.token);
         free(d.text);
     }
-    printf("%d texts read of %d, %d with a name declared twice (%d in brackets of its own, %d written in another way), %d quantifiers in a chain\n",
-           read, CASES, twice, separated, longer, chained);
+    printf("%d texts read of %d, %d with a name declared twice (%d in brackets of its own, %d written in another way), %d with a name used outside, %d quantifiers in a chain\n",
+           read, CASES, twice, separated, longer, outside, chained);
     int passed = check_result(!wrong, "the index finds the declarations that the definition finds");
-    return check_result(read > CASES / 2 && twice > CASES / 5 && read - twice > CASES / 10 && separated > 500 && longer > 500 && chained > CASES / 10,
-                        "the random texts reach every case") && passed ? 0 : 1;
+    passed &= check_result(read > CASES / 2 && twice > CASES / 5 && read - twice > CASES / 10 && separated > 500 && longer > 500 && outside > 500 && chained > CASES / 10,
+                           "the random texts reach every case");
+    int read_back = names_answer("(\\forall x \\in S\\ (x = x)) \\land \\{x^{2} \\mid x \\in S\\} = A", NULL);
+    read_back &= names_answer("\\nexists x \\in S\\ \\nexists x_{1} \\in A^{\\mathbb{N}}\\ (x_{1} = x)", NULL);
+    read_back &= names_answer("\\forall x \\in S\\ x = 0 \\implies y \\in A^{\\mathbb{N}} \\land (\\forall x_{1} \\in S\\ (x_{1} = x))", NULL);
+    read_back &= names_answer("\\forall (x, x_{1}) \\in A^{\\mathbb{N}} \\times S\\ (x = x)", "a quantifier declares x_{1} where x is already declared");
+    passed &= check_result(read_back, "a sequence is known by its own domain, and a set binds its letter");
+    enum { LONG = 25000 };
+    int quick = names_long("0 = 0", " \\land (\\forall # \\in S\\ (# = #))", " \\land x = x", LONG, NULL);
+    quick &= names_long("0 = 0", " \\land (\\forall # \\in S\\ (# = #))", " \\land x_{7} = x_{7}", LONG, "the letter x_{7} is used outside");
+    quick &= names_long("0 = 0", " \\land (\\forall k \\in S\\ (k = #))", " \\land \\sum_{k=1}^{3} k = 6", LONG, NULL);
+    quick &= names_long("", "\\forall # \\in S\\ # = 0 \\implies ", "x = x", LONG, NULL);
+    quick &= names_long("(\\forall x \\in S\\ (x = x)) \\land 0 = 0", " + x", "", 10 * LONG, "the letter x is used outside");
+    return check_result(quick, "long texts are read to the end") && passed ? 0 : 1;
 }
 
 #endif

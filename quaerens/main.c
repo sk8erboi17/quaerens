@@ -42105,6 +42105,7 @@ typedef struct {
     int opened, closed;  /* Le graffe tolte che si aprono subito prima e si chiudono subito dopo, quelle vuote a parte (59a-4). */
     int cut;             /* 1 se subito prima c'era una graffa tolta, anche vuota. */
     size_t at, end, mate;
+    size_t stop;         /* Dove finisce la sua cella: il primo token, da lui in poi e allo stesso livello, che chiude un gruppo o un ambiente o separa due celle; count se non c'è. Lo mette nf_environment(); non vale più se 59a-4 toglie delle graffe. */
 } NfToken;
 typedef struct {
     const char *text;
@@ -42446,7 +42447,16 @@ static int nf_environment(NfReader *r) {
     }
     if (r->shape.status==NF_SHAPE_VALID && count)
         nf_problem(r,NF_SHAPE_MALFORMED,r->length,r->length,r->token[stack[count-1]].at,"a matching end","the closing \\end of the environment is missing");
-    free(stack); return r->shape.status==NF_SHAPE_VALID;
+    free(stack);
+    if (r->shape.status!=NF_SHAPE_VALID) return 0;
+
+    /* Le celle, da destra: un gruppo o un ambiente si salta. */
+    for (size_t i=r->count;i-->0;) {
+        size_t next=r->token[i].kind==NF_OPEN||nf_word(r,i,"begin")?r->token[i].mate+1:i+1;
+        int stops=r->token[i].kind==NF_CLOSE||nf_char(r,i,'&')||nf_char(r,i,256+'\\')||nf_word(r,i,"end");
+        r->token[i].stop=stops?i:next<r->count?r->token[next].stop:r->count;
+    }
+    return 1;
 }
 static int nf_negation(const NfReader *r,size_t i) { return nf_word(r,i,"neg")||nf_word(r,i,"lnot"); }
 static int nf_quantifier(const NfReader *r,size_t i) { return nf_word(r,i,"forall")||nf_word(r,i,"exists"); }
@@ -45321,6 +45331,7 @@ typedef struct {
     size_t domain;      /* il primo token dopo il segno che li segue, \in di solito */
     size_t body, end;   /* la portata: [body, end) */
     int closed;         /* 1 se il corpo è una formula tra parentesi, o la condizione di un insieme */
+    int family;         /* 1 se i nomi sono successioni o funzioni, e x_{1} è un valore di x */
     size_t other;       /* il nome già dichiarato con cui uno dei suoi si confonde (nf_name_twice()) */
 } NfBinder;
 
@@ -45367,6 +45378,20 @@ static size_t nf_binder_names(NfReader *r, size_t p, size_t limit, size_t *from,
     return nf_relation(r, q) ? q + 1 : q;
 }
 
+/* Vero se il dominio che comincia nel token i, dopo \in o da \colon, è di
+ * successioni o di funzioni: x \in A^{\mathbb{N}}, x \colon I \to A. Senza
+ * parentesi non si sa dove finisce: di certo prima di un connettivo, di una
+ * negazione, di un altro quantificatore o del \mid di un insieme. */
+static int nf_family(const NfReader *r, size_t i) {
+    if (nf_char(r, i, ':') || nf_word(r, i, "colon")) return 1;
+    size_t stop = i < r->count ? r->token[i].stop : i;
+    for (; i < stop && !nf_joint(r, i) && !nf_negation(r, i) && !nf_quantifier(r, i) && !nf_word(r, i, "nexists") && !nf_word(r, i, "mid"); i++) {
+        if (nf_char(r, i, '^') && (nf_word(r, i + 1, "mathbb") || nf_word(r, i + 2, "mathbb"))) return 1;
+        if (r->token[i].kind == NF_OPEN) i = r->token[i].mate;
+    }
+    return 0;
+}
+
 /* Vero se il quantificatore nel token p sta nella fila che r ricorda: tra
  * l'inizio della fila e lui ci sono solo negazioni. */
 static int nf_chained(const NfReader *r, size_t p) {
@@ -45390,6 +45415,7 @@ static int nf_binder(NfReader *r, size_t p, NfBinder *s) {
     size_t limit = set ? r->token[p].mate : r->count, i = nf_binder_names(r, p, limit, &s->from, &s->to);
     if (!i || (set && !nf_word(r, i - 1, "in") && !nf_word(r, i, "mid"))) return 0;
     s->domain = i;
+    s->family = nf_family(r, i);
     if (set) {
         /* La condizione, dopo \mid. Senza, è un elenco: non lega nulla. */
         for (; i < limit && !nf_word(r, i, "mid"); i++) if (r->token[i].kind == NF_OPEN) i = r->token[i].mate;
@@ -45399,11 +45425,12 @@ static int nf_binder(NfReader *r, size_t p, NfBinder *s) {
     }
 
     /* Il corpo: si cammina allo stesso livello, saltando i gruppi. Dopo un
-     * confronto fuori dalle parentesi (loose) la portata arriva alla fine del
-     * gruppo, qualunque cosa segua. */
+     * confronto fuori dalle parentesi (loose) la portata arriva alla fine della
+     * cella, qualunque cosa segua: trovato il corpo, si va lì. */
     size_t domain = i < limit && r->token[i].kind == NF_OPEN ? r->token[i].mate + 1 : i;
+    size_t stop = i < limit ? r->token[i].stop : limit;
     int chained = nf_chained(r, p), chain = 0;
-    for (int loose = 0; i < limit && r->token[i].kind != NF_CLOSE && !nf_char(r, i, '&') && !nf_char(r, i, 256 + '\\') && !nf_word(r, i, "end"); i++) {
+    for (int loose = 0; i < stop; i++) {
         int quantifier = nf_quantifier(r, i) || nf_word(r, i, "nexists");
         if ((quantifier || nf_negation(r, i)) && !s->body) {
             s->body = i;
@@ -45421,6 +45448,7 @@ static int nf_binder(NfReader *r, size_t p, NfBinder *s) {
             continue;
         }
         loose |= nf_relation(r, i);
+        if (loose && s->body) { i = stop; break; }
         if ((r->token[i].kind != NF_OPEN && !nf_word(r, i, "begin")) || r->token[i].mate >= limit) continue;
         size_t after = r->token[i].mate + 1;
         if (!loose && r->token[i].ch == '(' && (after >= limit || r->token[after].kind == NF_CLOSE || nf_joint(r, after))) {
@@ -45454,17 +45482,6 @@ static int nf_declares_numbers(const NfReader *r, const NfBinder *s) {
     return nf_char(r, script, '+') || (r->token[s->from - 1].kind == NF_OPEN && r->token[s->from - 1].ch == '(');
 }
 
-/* Vero se s dichiara successioni o funzioni: x \in A^{\mathbb{N}}, x \colon I
- * \to A. */
-static int nf_family(const NfReader *r, const NfBinder *s) {
-    if (nf_char(r, s->to, ':') || nf_word(r, s->to, "colon")) return 1;
-    for (size_t i = s->to; i < s->end && !nf_quantifier(r, i); i++) {
-        if (nf_char(r, i, '^') && (nf_word(r, i + 1, "mathbb") || nf_word(r, i + 2, "mathbb"))) return 1;
-        if (r->token[i].kind == NF_OPEN) i = r->token[i].mate;
-    }
-    return 0;
-}
-
 /* Vero se i nomi che cominciano in a e in b si confondono: sono lo stesso,
  * oppure uno è x_{k} e l'altro una successione o una funzione x, dichiarata da
  * a_in o da b_in (NULL se il nome lì non è dichiarato). Si confrontano senza
@@ -45477,8 +45494,8 @@ static int nf_same_name(NfReader *r, size_t a, const NfBinder *a_in, size_t b, c
         while (q < q_end && strchr("{} ", *q)) q++;
         if (p == p_end || q == q_end || *p != *q) break;
     }
-    if (p == p_end) return q == q_end || (*q == '_' && a_in && nf_family(r, a_in));
-    return q == q_end && *p == '_' && b_in && nf_family(r, b_in);
+    if (p == p_end) return q == q_end || (*q == '_' && a_in && a_in->family);
+    return q == q_end && *p == '_' && b_in && b_in->family;
 }
 
 /* Vero se here dichiara il nome nel token use, dichiarato lì da use_in (NULL se
@@ -45489,19 +45506,17 @@ static int nf_declares(NfReader *r, const NfBinder *here, size_t use, const NfBi
     return 0;
 }
 
-/* L'iniziale del nome nel token q: x per x, x_{1} e x'. Quella di un comando ha
- * un altro codice: \land non si confonde con una lettera l. */
-static unsigned char nf_initial(const NfReader *r, size_t q) {
-    int command = r->token[q].kind == NF_COMMAND;
-    return (unsigned char)(r->text[r->token[q].at + command] | (command ? 128 : 0));
-}
-
 /* Un nome letto da sinistra, senza graffe e spazi, un pezzo alla volta: di
  * x_{i_{1}} prima x, poi x_i, poi x_i_1, che è il nome intero. */
 typedef struct {
     const char *at, *end;      /* il testo ancora da leggere */
     unsigned long long hash;   /* l'impronta FNV-1a di ciò che è già letto */
 } NfStem;
+
+/* Il nome nel token q, ancora da leggere; limit è dove deve finire. */
+static NfStem nf_stem(NfReader *r, size_t q, size_t limit) {
+    return (NfStem){r->text + r->token[q].at, r->text + r->token[nf_binder_name(r, q, limit) - 1].end, 14695981039346656037ULL};
+}
 
 /* Aggiunge a *s il pezzo che arriva al prossimo pedice. Ritorna 1 se il nome
  * continua, 2 se è finito, 0 se era già finito prima. */
@@ -45514,18 +45529,21 @@ static int nf_stem_next(NfStem *s) {
     return s->at < s->end ? 1 : 2;
 }
 
-/* Un nome dichiarato, nell'indice dei nomi in vista. Con x_{1} entrano due voci,
+/* Una voce di un indice di nomi. Tra i nomi in vista con x_{1} entrano due voci,
  * una per il nome intero e una per x: serve alla successione x che venga
- * dichiarata dopo (nf_same_name()). */
+ * dichiarata dopo (nf_same_name()). Tra i nomi usati fuori da ogni dichiarazione
+ * con x_{1} entrano tre voci: una per chi dichiara x_{1} come numero, e una per
+ * chi dichiara come successione x_{1}, oppure x. */
 typedef struct {
-    unsigned long long key;    /* l'impronta del nome, o il suo complemento a uno se è un inizio */
-    size_t name;               /* il token del nome */
-    size_t binder;             /* la sua dichiarazione, in NfSymbols.open */
+    unsigned long long key;    /* l'impronta del nome; il suo complemento a uno se è un inizio, o se lo cerca una successione */
+    size_t name;               /* il token del nome; tra quelli usati, del nome dichiarato che si è cercato per ultimo, invano, o 0 */
+    size_t binder;             /* tra i nomi in vista, la sua dichiarazione in NfSymbols.open */
     size_t before;             /* la voce di prima nella stessa casella, più uno; 0 se non c'è */
 } NfSymbol;
 
-/* Le dichiarazioni in corso in un punto del testo, con un indice dei loro nomi.
- * È la tabella dei simboli di un compilatore: si entra in una portata
+/* Un indice di nomi: quelli dichiarati che si vedono in un punto del testo, con
+ * le loro dichiarazioni, oppure quelli usati fuori da ogni dichiarazione, senza.
+ * Il primo è la tabella dei simboli di un compilatore: si entra in una portata
  * aggiungendo voci in fondo, e se ne esce togliendole. Un quantificatore può
  * elencare centomila lettere: confrontarle a coppie chiedeva minuti. */
 typedef struct {
@@ -45536,18 +45554,28 @@ typedef struct {
     size_t opens, room, slots; /* i posti di open, entry e slot; slots è una potenza di due */
 } NfSymbols;
 
+/* Libera la memoria di s. */
+static void nf_symbols_free(NfSymbols *s) {
+    free(s->open);
+    free(s->entry);
+    free(s->slot);
+}
+
+/* Aggiunge a s una voce. Ritorna 0 se manca la memoria. */
+static int nf_symbol_put(NfSymbols *s, unsigned long long key, size_t name, size_t binder) {
+    if (!work_reserve((void **)&s->entry, &s->room, s->entries + 1, sizeof *s->entry)) return 0;
+    size_t *slot = &s->slot[key & (s->slots - 1)];
+    s->entry[s->entries++] = (NfSymbol){key, name, binder, *slot};
+    *slot = s->entries;
+    return 1;
+}
+
 /* Mette nell'indice il nome nel token name dell'ultima dichiarazione di s.
  * Ritorna 0 se manca la memoria. */
 static int nf_symbol_add(NfReader *r, NfSymbols *s, size_t name) {
-    const NfBinder *in = &s->open[s->count - 1];
-    NfStem stem = {r->text + r->token[name].at, r->text + r->token[nf_binder_name(r, name, in->to) - 1].end, 14695981039346656037ULL};
-    for (int part; (part = nf_stem_next(&stem)) != 0;) {
-        if (!work_reserve((void **)&s->entry, &s->room, s->entries + 1, sizeof *s->entry)) return 0;
-        unsigned long long key = part == 2 ? stem.hash : ~stem.hash;
-        size_t *slot = &s->slot[key & (s->slots - 1)];
-        s->entry[s->entries++] = (NfSymbol){key, name, s->count - 1, *slot};
-        *slot = s->entries;
-    }
+    NfStem stem = nf_stem(r, name, s->open[s->count - 1].to);
+    for (int part; (part = nf_stem_next(&stem)) != 0;)
+        if (!nf_symbol_put(s, part == 2 ? stem.hash : ~stem.hash, name, s->count - 1)) return 0;
     return 1;
 }
 
@@ -45568,11 +45596,11 @@ static void nf_symbols_leave(NfSymbols *s, size_t p) {
  * fuori dalla sua portata, e in un elenco ogni nome vede quelli prima di lui. */
 static size_t nf_symbol_find(NfReader *r, const NfSymbols *s, size_t name, const NfBinder *in, size_t p, size_t *other) {
     size_t found = 0;
-    NfStem stem = {r->text + r->token[name].at, r->text + r->token[nf_binder_name(r, name, in ? in->to : r->count) - 1].end, 14695981039346656037ULL};
+    NfStem stem = nf_stem(r, name, in ? in->to : r->count);
     for (int part; (part = nf_stem_next(&stem)) != 0;)
         /* I nomi uguali a questo pezzo; e se il nome è finito ed è una
          * successione, anche quelli di cui è l'inizio. */
-        for (int longer = 0; longer <= (part == 2 && in && nf_family(r, in)); longer++) {
+        for (int longer = 0; longer <= (part == 2 && in && in->family); longer++) {
             unsigned long long key = longer ? ~stem.hash : stem.hash;
             for (size_t e = s->slot[key & (s->slots - 1)]; e && s->entry[e - 1].binder + 1 >= found; e = s->entry[e - 1].before) {
                 const NfSymbol *d = &s->entry[e - 1];
@@ -45584,19 +45612,40 @@ static size_t nf_symbol_find(NfReader *r, const NfSymbols *s, size_t name, const
     return found;
 }
 
+/* La voce di s con la chiave key, NULL se non c'è. */
+static NfSymbol *nf_symbol_key(const NfSymbols *s, unsigned long long key) {
+    size_t e = s->slot[key & (s->slots - 1)];
+    while (e && s->entry[e - 1].key != key) e = s->entry[e - 1].before;
+    return e ? &s->entry[e - 1] : NULL;
+}
+
+/* Mette in outside, una volta sola, il nome usato nel token name. Ritorna 0 se
+ * manca la memoria. */
+static int nf_outside_add(NfReader *r, NfSymbols *outside, size_t name) {
+    NfStem stem = nf_stem(r, name, r->count);
+    for (int part; (part = nf_stem_next(&stem)) != 0;)
+        for (int number = 0; number < part; number++) {
+            unsigned long long key = number ? stem.hash : ~stem.hash;
+            if (!nf_symbol_key(outside, key) && !nf_symbol_put(outside, key, 0, 0)) return 0;
+        }
+    return 1;
+}
+
 /* Cerca in r il primo quantificatore che dichiara un nome con un significato
  * già dato nel punto in cui sta. Ritorna il token del nome, e in *here la
  * dichiarazione, con closed acceso solo nel caso j1; 0 se non ce n'è,
- * (size_t)-1 se manca la memoria. In outside segna le iniziali dei nomi usati
- * fuori da ogni dichiarazione, che servono al caso j3. */
-static size_t nf_name_twice(NfReader *r, NfBinder *here, unsigned char outside[256]) {
+ * (size_t)-1 se manca la memoria. In *outside, che all'inizio è vuoto e che chi
+ * chiama libera, mette i nomi usati fuori da ogni dichiarazione, per il caso
+ * j3. */
+static size_t nf_name_twice(NfReader *r, NfBinder *here, NfSymbols *outside) {
     NfSymbols s = {0};
     size_t name = 0, other = 0;
-    int room = work_reserve((void **)&s.slot, &s.slots, r->count, sizeof *s.slot);
+    int room = work_reserve((void **)&s.slot, &s.slots, r->count, sizeof *s.slot) &&
+               work_reserve((void **)&outside->slot, &outside->slots, r->count, sizeof *outside->slot);
     for (size_t p = 0; room && !name && p < r->count; p = nf_literal_next(r, p)) {
         nf_symbols_leave(&s, p);
         if (!nf_binder(r, p, here)) {
-            if (nf_binder_name(r, p, r->count) > p && !nf_symbol_find(r, &s, p, NULL, p, &other)) outside[nf_initial(r, p)] = 1;
+            if (nf_binder_name(r, p, r->count) > p && !nf_symbol_find(r, &s, p, NULL, p, &other)) room = nf_outside_add(r, outside, p);
             continue;
         }
         room = work_reserve((void **)&s.open, &s.opens, s.count + 1, sizeof *s.open);
@@ -45621,9 +45670,7 @@ static size_t nf_name_twice(NfReader *r, NfBinder *here, unsigned char outside[2
         }
         here->closed &= separated;
     }
-    free(s.open);
-    free(s.entry);
-    free(s.slot);
+    nf_symbols_free(&s);
     return room ? name : (size_t)-1;
 }
 
@@ -45679,8 +45726,8 @@ static int nf_operator_index(const NfReader *r, size_t p) {
     return p > 1 && nf_char(r, p - 1, '_') && !nf_name_start(r, p - 2);
 }
 
-/* Vero se nel token q della parte [from, to) il nome è legato, o può esserlo:
- * nel dubbio l'enunciato non si rifiuta. */
+/* Vero se nel token q della parte [from, to) il nome è legato, o può esserlo, da
+ * ciò che gli sta accanto: nel dubbio l'enunciato non si rifiuta. */
 static int nf_name_bound(NfReader *r, size_t q, size_t from, size_t to) {
     size_t after = nf_names_after(r, q, to);
     if (nf_word(r, after, "mapsto") || nf_definition_slot(r, q, from, to) || nf_operator_index(r, q)) return 1;
@@ -45692,29 +45739,36 @@ static int nf_name_bound(NfReader *r, size_t q, size_t from, size_t to) {
         size_t power = r->token[q - 1].kind == NF_OPEN ? q - 2 : q - 1;
         if ((strchr("CL", r->token[q].ch) && nf_word(r, sign, "in")) || (r->token[q].ch == 'T' && nf_char(r, power, '^'))) return 1;
     }
-    /* Ciò che sta intorno: un quantificatore o un insieme che dichiara il nome,
-     * un insieme \{x^{2} \mid x \in A\}, che lo dichiara dopo, l'indice di un
-     * operatore, la coppia di (x, y) \mapsto u. */
-    for (size_t p = q; p-- > from;) {
-        NfBinder inner;
-        size_t close = r->token[p].mate;
-        if (nf_binder(r, p, &inner)) { if (q >= inner.from && q < inner.to) return 1; }
-        else if (r->token[p].kind == NF_OPEN && close > q && (r->token[p].ch == 256 + '{' || nf_operator_index(r, p) || nf_word(r, close + 1, "mapsto"))) return 1;
-    }
     return 0;
+}
+
+/* Il primo token dopo quelli in cui il token p lega i nomi, o può legarli; 0 se
+ * non ne lega: i nomi di un quantificatore o di un insieme, tutto l'insieme
+ * \{x^{2} \mid x \in A\}, che li dichiara dopo, l'indice di un operatore, la
+ * coppia di (x, y) \mapsto u. */
+static size_t nf_names_bound(NfReader *r, size_t p) {
+    NfBinder inner;
+    if (nf_binder(r, p, &inner)) return inner.to;
+    int group = r->token[p].kind == NF_OPEN && (r->token[p].ch == 256 + '{' || nf_operator_index(r, p) || nf_word(r, r->token[p].mate + 1, "mapsto"));
+    return group ? r->token[p].mate : 0;
 }
 
 /* Il primo uso libero, nella parte [from, to) senza connettivi, del nome nel
  * token name che of dichiara: r->count se non c'è, o se la parte lega il nome.
  * Con given la parte è un'ipotesi: se dichiara il nome, a, b \in \mathbb{Z},
- * ritorna NF_GIVEN. */
+ * ritorna NF_GIVEN. Fino al token seen si è già guardato quali token legano, e i
+ * nomi prima di bound sono legati: una somma di centomila x si legge una volta. */
 #define NF_GIVEN ((size_t)-1)
 static size_t nf_part_use(NfReader *r, const NfBinder *of, size_t name, size_t from, size_t to, int given) {
-    size_t used = r->count, list = nf_names_after(r, from, to);
+    size_t used = r->count, list = nf_names_after(r, from, to), seen = from, bound = from;
     for (size_t q = from; q < to; q = nf_literal_next(r, q)) {
         if ((r->token[q].kind != NF_NAME && r->token[q].kind != NF_COMMAND) || nf_binder_name(r, q, to) == q || !nf_same_name(r, q, NULL, name, of)) continue;
         if (given && q < list && nf_word(r, list, "in")) return NF_GIVEN;
-        if (nf_name_bound(r, q, from, to)) return r->count;
+        for (; seen < q; seen++) {
+            size_t end = nf_names_bound(r, seen);
+            if (end > bound) bound = end;
+        }
+        if (q < bound || nf_name_bound(r, q, from, to)) return r->count;
         if (used == r->count) used = q;
     }
     return used;
@@ -45760,17 +45814,25 @@ static size_t nf_free_use(NfReader *r, const NfBinder *of, size_t name, size_t f
  * dichiarazione in *here e l'uso in here->other; 0 se non ce n'è (un nome
  * dichiarato non è mai il primo token). Fuori da un quantificatore e, i, I, d e
  * \pi sono costanti o segni, non parametri. Le definizioni di matrici in testa
- * si scrivono prima del quantificatore delle loro lettere (59i). Un testo lungo
- * dichiara migliaia di volte poche lettere: si cercano in tutto il testo solo i
- * nomi con un'iniziale che nf_name_twice() ha segnato in outside. */
-static size_t nf_name_outside(NfReader *r, NfBinder *here, const unsigned char outside[256]) {
+ * si scrivono prima del quantificatore delle loro lettere (59i).
+ *
+ * Ogni ricerca legge tutto il testo, e un testo lungo ha migliaia di
+ * dichiarazioni: si cercano solo i nomi che nf_name_twice() ha messo in
+ * outside, e ognuno una volta. La risposta dipende infatti solo da come il nome è
+ * scritto e dall'essere una successione, cioè dalla sua chiave. */
+static size_t nf_name_outside(NfReader *r, NfBinder *here, NfSymbols *outside) {
     size_t head = nf_matrix_definitions(r);
     for (size_t p = 0; p < r->count; p = nf_literal_next(r, p)) {
         if (r->token[p].kind == NF_OPEN || !nf_binder(r, p, here) || !here->closed) continue;
         for (size_t a = here->from, a_end; a < here->to && (a_end = nf_binder_name(r, a, here->to)) > a; a = a_end + 1) {
-            if (!outside[nf_initial(r, a)] || nf_word(r, a, "pi") || (a_end == a + 1 && r->token[a].kind == NF_NAME && strchr("eiId", r->token[a].ch))) continue;
+            if (nf_word(r, a, "pi") || (a_end == a + 1 && r->token[a].kind == NF_NAME && strchr("eiId", r->token[a].ch))) continue;
+            NfStem stem = nf_stem(r, a, here->to);
+            while (nf_stem_next(&stem) == 1) {}
+            NfSymbol *used = nf_symbol_key(outside, here->family ? ~stem.hash : stem.hash);
+            if (!used || (used->name && nf_same_name(r, a, NULL, used->name, NULL))) continue;
             here->other = nf_free_use(r, here, a, head, r->count, 0, 0);
             if (here->other < r->count) return a;
+            used->name = a;
         }
     }
     return 0;
@@ -45796,7 +45858,7 @@ static const char *nf_twice_reason(NfReader *r, const NfBinder *here, size_t nam
  * nf_name_twice(). In \forall x \in \mathbb{R}\ (x = x) (x = x) la portata è
  * certa, ma manca il segno tra le due parti: allora il motivo è quello della
  * forma malformata (59a). Vale fino alla chiamata successiva. */
-static const char *nf_outside_reason(NfReader *r, const unsigned char outside[256]) {
+static const char *nf_outside_reason(NfReader *r, NfSymbols *outside) {
     static char reason[sizeof ((NormalShape *)0)->reason];
     NfBinder here;
     size_t name = nf_name_outside(r, &here, outside);
@@ -45867,11 +45929,12 @@ static const char *nf_fixed_reason(NfReader *r) {
 static const char *nf_name_refusal(const char *text) {
     NfReader r = {.text = text, .length = strlen(text), .shape = {.status = NF_SHAPE_VALID}, .mixed = 1};
     NfBinder here;
-    unsigned char outside[256] = {0};
+    NfSymbols outside = {0};
     int read = nf_lex(&r) && nf_delimiters(&r) && nf_environment(&r);
-    size_t name = read ? nf_name_twice(&r, &here, outside) : 0;
-    const char *reason = name == (size_t)-1 ? OUT_OF_MEMORY : name ? nf_twice_reason(&r, &here, name) : read ? nf_outside_reason(&r, outside) : NULL;
+    size_t name = read ? nf_name_twice(&r, &here, &outside) : 0;
+    const char *reason = name == (size_t)-1 ? OUT_OF_MEMORY : name ? nf_twice_reason(&r, &here, name) : read ? nf_outside_reason(&r, &outside) : NULL;
     if (read && !reason) reason = nf_fixed_reason(&r);
+    nf_symbols_free(&outside);
     free(r.token);
     return reason;
 }
@@ -429713,12 +429776,13 @@ static int bound_names(const char *formula, int variable, BoundNames *out) {
     /* Un nome cambiato può averne coperti altri, più dentro: da capo. */
     NfBinder here;
     int status = 0;
-    unsigned char outside[256] = {0};
-    for (size_t name; status >= 0 && (name = nf_name_twice(&r, &here, outside)) != 0;) {
+    NfSymbols outside = {0};
+    for (size_t name; status >= 0 && (name = nf_name_twice(&r, &here, &outside)) != 0;) {
         status = name == (size_t)-1 ? -1 : here.closed ? bound_names_replace(&r, &here, name, used, out) : -2;
         if (status == -2) out->refusal = nf_twice_reason(&r, &here, name);
     }
-    if (status >= 0 && ((out->refusal = nf_outside_reason(&r, outside)) != NULL || (out->refusal = nf_fixed_reason(&r)) != NULL)) status = -2;
+    if (status >= 0 && ((out->refusal = nf_outside_reason(&r, &outside)) != NULL || (out->refusal = nf_fixed_reason(&r)) != NULL)) status = -2;
+    nf_symbols_free(&outside);
     size_t definitions = nf_matrix_definitions(&r);
     for (int k = 0; constants && fixed[k] && status >= 0; k++) {
         size_t until = variable == fixed[k] ? r.count : 0;
