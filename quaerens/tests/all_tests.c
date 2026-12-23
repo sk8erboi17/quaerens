@@ -29347,9 +29347,11 @@ static int test_index_limits(void) {
         {"\\lim_{n \\to +\\infty} \\cos(2 \\pi n) = 1", "\npoint +infinity sequence\nfunction "},
         {"\\lim_{m \\to +\\infty} \\frac{(-1)^{m}}{m!} = 0", "\npoint +infinity sequence\nclasses 2\n"},
         {"\\lim_{m \\to +\\infty} \\frac{m!}{m^{m}} = 0", "\npoint +infinity\nfunction "},
+        {"\\lim_{m \\to +\\infty} \\frac{(-1)^{m + \\lfloor m \\rfloor}}{m} = 0", "\npoint +infinity sequence\n"},
         {"\\lim_{x \\to 0} \\sqrt[x]{1 + 2x} = e^{2}", "\npoint 0\nfunction "},
     };
-    int ok = !test_bound_names_block("index_limits", "PFPFPPFFPPPPFPNFPNFPPPPFPPFPPPNNPNPPFPPPPPFFPPNPPPNPPPPFPPPPPFFUUNNNSSSSSNN", answers);
+    int ok = !test_bound_names_block("index_limits", "PFPFPPFFPPPPFPNFPFFPPPPFPPFPPPNNPNPPFPPPPPFFPPNPPPNPPPPFPPPPPFFUUNNNSSSSSNN"
+                                                     "UUUUUUUUUUUUPPN" "FNNPNF", answers);
     for (size_t i = 0; i < sizeof certified / sizeof *certified; i++) {
         Verdict v = prove(certified[i].statement, 'n', 0, 0);
         ok &= check_result((v.outcome == PROVED || v.outcome == REFUTED) && v.certificate && strstr(v.certificate, certified[i].point) &&
@@ -29373,7 +29375,7 @@ static int test_limit_power_domain(void) {
 static int test_index_limits_independent(void) {
     static const char *const answers[] = {"= \\frac{1}{4}", "= 0", "= \\frac{1}{2}"};
     return test_bound_names_block("index_limits_independent",
-                                  "FPFFPFPSPFPFFPFPFPFFPFPPFPFPFPFPPFPFPFNNPFNNNPF"          /* potenze di numeri negativi */
+                                  "FPFFPFPSPFPFFPFPFPFFPFPPFPFPFPFPPFPFPFNNPFPNNPF"          /* potenze di numeri negativi */
                                   "FSPFPPFPFPFPFPFPFFPFPFFPFTFFPFPFPFTUTUPPFPFPFTUPFPFPFPFF" /* seni, coseni, tangenti */
                                   "PSPFFFFFPFPFPFPFPFPFPFPFPFPFPFPFPFPPF"                    /* parti intere */
                                   "TUTTUTUTUTU"                                              /* resti */
@@ -279254,6 +279256,7 @@ struct QaLimitTest { const char *input; int expected; };
 static const struct QaLimitTest qa_limit_cases[] = {
     {"\\nexists \\lim_{x\\to0}\\sin(1/x)", PROVED},
     {"\\nexists \\lim_{x\\to2}\\sin(1/(x-2))", PROVED},
+    {"\\nexists \\lim_{x\\to+\\infty}(\\cos x+\\sin x\\cdot(x-\\lfloor x\\rfloor))", PROVED},   /* un pezzo limitato senza limite */
     {"\\lim_{x\\to0^+}\\lfloor x\\rfloor/x=0", PROVED},
     {"\\lim_{x\\to0^-}\\lfloor x\\rfloor/x=+\\infty", PROVED},
     {"\\lim_{x\\to0}\\begin{cases}x^2 & x\\ge0\\\\-x & x<0\\end{cases}=0", PROVED},
@@ -279279,7 +279282,7 @@ static const struct QaLimitTest qa_limit_cases[] = {
     {"\\lim_{n\\to+\\infty}\\frac{\\sum_{k=1}^n\\sqrt{k}}{n^{3/2}}=1", REFUTED},
     {"\\lim_{x\\to0}\\begin{cases}1 & x>0\\\\2 & x>0\\end{cases}=1", QA_UNDECIDED},
     {"\\lim_{x\\to0}\\begin{cases}1 & x>1\\end{cases}=1", QA_UNDECIDED},
-    {"\\lim_{x\\to0}\\lfloor\\sin(1/x)\\rfloor=0", QA_UNDECIDED},
+    {"\\lim_{x\\to0}\\lfloor\\sin(1/x)\\rfloor=0", REFUTED},   /* 1 dove sin(1/x) = 1, 0 dove vale 1/2 */
     {"\\lim_{n\\to+\\infty}\\frac{(n/2)!}{n^n}=0", QA_UNDECIDED},
     {"\\lim_{n\\to+\\infty}\\sum_{k=1}^n\\frac{1}{2k-n}=0", QA_UNDECIDED},
     {"\\lim_{n\\to+\\infty}\\sum_{k=1}^n\\frac{(2k-n)}{n(2k-n)}=1", QA_UNDECIDED},
@@ -279498,9 +279501,11 @@ static int test_analysis_state_independent_recurrences(void) {
 
 /* I tentativi di fase possiedono il proprio scratch, ma il lavoro speso
  * appartiene al budget comune. Un limite non deciso e una memoria piena
- * non devono lasciare alberi temporanei ai metodi di ripiego. */
+ * non devono lasciare alberi temporanei ai metodi di ripiego. Nel primo caso
+ * la radice non ha valore a nessun livello della fase, nel secondo la funzione
+ * ha a ogni livello lo stesso limite: la ricerca prova livelli fino al budget. */
 static int test_analysis_phase_scratch(void) {
-    const char *cases[]={"\\lim_{x\\to0}\\lfloor\\sin(1/x)\\rfloor=0",
+    const char *cases[]={"\\lim_{x\\to0}\\sqrt{-1-\\sin(1/x)^2}=0",
         "\\lim_{x\\to0}(\\sin(1/x)^2+\\cos(1/x)^2)=1"};
     unsigned long long search=qa_search_limit;long long steps=model_step_limit;
     int passed=1;engine_init();qa_search_limit=0;model_step_limit=250000;

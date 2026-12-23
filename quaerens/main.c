@@ -9150,6 +9150,24 @@ static int side_suffix(const char *point, const char **end) {
  *     e dell'o esclusivo;
  *   - l'esponente di un numero negativo, come (-2)^{m}.
  *
+ * Uno di questi posti parla solo se, con la lettera reale, vi starebbe un
+ * intero soltanto in punti isolati. In (-1)^{0 \cdot x}, in (-1)^{2x - 2x} e in
+ * \sum_{k=1}^{3 + x - x} l'intero c'è per ogni x reale, e il posto non dice
+ * niente: se lo dicesse, \lim_{x \to +\infty} (-1)^{0 \cdot x} \sin(\pi x) sarebbe
+ * 0, e non esiste. Per saperlo l'espressione si scrive come polinomio nella
+ * lettera, \sum c_{d} x^{d} (place_polynomial()). Una parte intera, un'altra
+ * lettera e una costante non razionale stanno nei coefficienti, che allora non
+ * si conoscono ma sono costanti tra un salto di parte intera e il successivo:
+ *
+ *   a. un c_{d} con d \ge 1 si conosce e non è zero: tra due salti il polinomio
+ *      non è costante, e prende un valore dato solo in punti isolati. La lettera
+ *      è un indice;
+ *   b. ogni c_{d} con d \ge 1 è zero: l'espressione non cambia con la lettera, o
+ *      cambia solo ai salti, e il posto non dice niente;
+ *   c. altrimenti non si sa, come per x (\lfloor x \rfloor - 2 \lfloor x/2 \rfloor),
+ *      che è 0 su metà degli intervalli, e per 2^{m}, che non è un polinomio. Se
+ *      nessun altro posto parla il testo si rifiuta, e chiede la lettera n.
+ *
  * In ogni altro caso è un numero reale: \lim_{m \to +\infty} \sin(\pi m) non
  * esiste, e \lim_{n \to +\infty} \sin(\pi n) è 0. Non dicono niente:
  *
@@ -9191,23 +9209,118 @@ static int written_sign(const Node *n) {
     }
 }
 
-/* Ritorna 1 se nel sotto-albero n la lettera, libera, sta in un posto che
- * soltanto un intero può riempire (9i-0). */
-static int index_evidence(const Node *n, int letter) {
-    if (!n) return 0;
-    int integer = 0;
+#define PLACE_DEGREE 8  /* il grado massimo di un'espressione che sta in un posto da interi (9i-0) */
+
+/* Un'espressione come polinomio nella lettera di un limite (9i-0): il
+ * coefficiente di x^{d} è coef[d] se known[d] è 1. Se è 0 non si conosce, ma tra
+ * due salti di una parte intera è costante. Sta nell'arena. */
+typedef struct {
+    Frac coef[PLACE_DEGREE + 1];
+    int known[PLACE_DEGREE + 1];
+} PlacePolynomial;
+
+/* Il polinomio costante value, o una costante che non si conosce se known è 0.
+ * Ritorna NULL se l'arena è piena. */
+static PlacePolynomial *place_constant(Frac value, int known) {
+    PlacePolynomial *p = arena_alloc(sizeof *p);
+    for (int d = 0; p && d <= PLACE_DEGREE; d++) { p->coef[d] = frac_int(0); p->known[d] = 1; }
+    if (p) { p->coef[0] = value; p->known[0] = known; }
+    return p;
+}
+
+/* Il prodotto di a e b, NULL se uno dei due è NULL o se il grado supera
+ * PLACE_DEGREE. Zero per un coefficiente che non si conosce fa zero. */
+static PlacePolynomial *place_product(const PlacePolynomial *a, const PlacePolynomial *b) {
+    PlacePolynomial *p = a && b ? place_constant(frac_int(0), 1) : NULL;
+    for (int i = 0; p && i <= PLACE_DEGREE; i++)
+        for (int j = 0; j <= PLACE_DEGREE; j++) {
+            if ((a->known[i] && frac_is_zero(a->coef[i])) || (b->known[j] && frac_is_zero(b->coef[j]))) continue;
+            if (i + j > PLACE_DEGREE) return NULL;
+            p->known[i + j] &= a->known[i] && b->known[j];
+            p->coef[i + j] = frac_add(p->coef[i + j], frac_mul(a->coef[i], b->coef[j]));
+        }
+    return p;
+}
+
+/* L'espressione n come polinomio nella lettera, o NULL se non lo è. */
+static PlacePolynomial *place_polynomial(const Node *n, int letter) {
+    PlacePolynomial *a, *b;
     switch (n->kind) {
-    case N_BIGOP: integer = letter_outside_floor(n->a, letter) || letter_outside_floor(n->b, letter); break;
-    case N_SEQ: integer = letter_outside_floor(n->a, letter); break;
-    case N_POW: integer = written_sign(n->a) < 0 && letter_outside_floor(n->b, letter); break;
+    case N_NUM: return place_constant(frac_int(n->value), 1);
+    case N_NEG: return place_product(place_constant(frac_int(-1), 1), place_polynomial(n->a, letter));
+    case N_MUL: return place_product(place_polynomial(n->a, letter), place_polynomial(n->b, letter));
+    case N_VAR:
+        if (n->name != letter) break;
+        a = place_constant(frac_int(0), 1);
+        if (a) a->coef[1] = frac_int(1);
+        return a;
+    case N_ADD: case N_SUB:
+        a = place_polynomial(n->a, letter);
+        b = place_polynomial(n->b, letter);
+        if (n->kind == N_SUB) b = place_product(place_constant(frac_int(-1), 1), b);
+        for (int d = 0; a && b && d <= PLACE_DEGREE; d++) {
+            a->coef[d] = frac_add(a->coef[d], b->coef[d]);
+            a->known[d] &= b->known[d];
+        }
+        return b ? a : NULL;
+    case N_DIV:
+        /* Si divide solo per una costante; se non si conosce, neppure il suo
+         * inverso si conosce. */
+        b = place_polynomial(n->b, letter);
+        for (int d = 1; b && d <= PLACE_DEGREE; d++) if (!b->known[d] || !frac_is_zero(b->coef[d])) b = NULL;
+        if (!b || (b->known[0] && frac_is_zero(b->coef[0]))) return NULL;
+        if (b->known[0]) b->coef[0] = frac_div(frac_int(1), b->coef[0]);
+        return place_product(place_polynomial(n->a, letter), b);
+    case N_POW:
+        if (n->b->kind != N_NUM || n->b->value < 0 || n->b->value > PLACE_DEGREE) break;
+        a = place_constant(frac_int(1), 1);
+        b = place_polynomial(n->a, letter);
+        for (long long k = 0; k < n->b->value; k++) a = place_product(a, b);
+        return b ? a : NULL;
+    default: break;
+    }
+    return letter_outside_floor(n, letter) ? NULL : place_constant(frac_int(0), 0);
+}
+
+/* Che cosa dice della lettera l'espressione n, che sta in un posto da interi: 1
+ * che è un indice, 0 niente, -1 che non si sa. Sono i casi a, b, c di 9i-0. */
+static int place_evidence(const Node *n, int letter) {
+    if (!n || !letter_outside_floor(n, letter)) return 0;
+    const PlacePolynomial *p = place_polynomial(n, letter);
+    int open = !p;
+    for (int d = 1; p && d <= PLACE_DEGREE; d++) {
+        if (!p->known[d]) open = 1;
+        else if (!frac_is_zero(p->coef[d])) return 1;
+    }
+    return open ? -1 : 0;
+}
+
+/* Che cosa dicono della lettera, libera nel sotto-albero n, i posti che
+ * soltanto un intero può riempire (9i-0): 1 se uno dice che è un indice; se no
+ * -1 se di uno non si sa, e 0 se nessuno dice niente. */
+static int index_evidence(const Node *n, int letter) {
+    const Node *first = NULL, *second = NULL;  /* ciò che riempie i posti di questo nodo */
+    if (!n) return 0;
+    switch (n->kind) {
+    case N_BIGOP: first = n->a; second = n->b; break;
+    case N_SEQ: first = n->a; break;
+    case N_POW: if (written_sign(n->a) < 0) first = n->b; break;
     case N_CALL:
-        if (n->op == FN_DOUBLE_FACT || n->op == FN_GCD || n->op == FN_LCM || n->op == FN_DIV || n->op == FN_MOD || n->op == FN_XOR)
-            integer = letter_outside_floor(n->a, letter) || letter_outside_floor(n->b, letter);
+        if (n->op == FN_DOUBLE_FACT || n->op == FN_GCD || n->op == FN_LCM || n->op == FN_DIV || n->op == FN_MOD || n->op == FN_XOR) {
+            first = n->a;
+            second = n->b;
+        }
         break;
     default: break;
     }
-    return integer || index_evidence(n->a, letter) || index_evidence(n->b, letter) ||
-           (!(n->kind == N_BIGOP && n->name == letter) && index_evidence(n->c, letter));
+    const int says[] = {place_evidence(first, letter), place_evidence(second, letter), index_evidence(n->a, letter), index_evidence(n->b, letter),
+                        n->kind == N_BIGOP && n->name == letter ? 0 : index_evidence(n->c, letter)};
+    int found = 0;
+    for (size_t i = 0; i < sizeof says / sizeof *says; i++) {
+        if (says[i] > 0) return 1;
+        found |= says[i];
+    }
+    return found;
 }
 
 /* Analizza text come enunciato su un limite (vedi LimitStatement) e lo
@@ -9329,7 +9442,10 @@ static int parse_limit_statement(const char *text, LimitStatement *out) {
     if (syntax_error) return 0;
 
     /* 9i-0. La lettera: con la funzione letta si sa se è un indice. */
-    out->sequence |= !two && index_evidence(out->function, out->variable);
+    int evidence = two || out->sequence ? 0 : index_evidence(out->function, out->variable);
+    if (evidence < 0) syntax("the letter of this limit stands where only an integer can, in an expression that is not known to change with it: "
+                             "it may be a real number or an index. Write the letter n, which is always an index");
+    out->sequence |= evidence > 0;
     if (unsigned_infinity && !out->sequence) syntax("\\infty without a sign: write +\\infty or -\\infty");
     if (out->sequence && out->infinity != 1) syntax("the letter of this limit is a natural number, and tends only to +\\infty");
     return syntax_error == NULL;
@@ -144094,9 +144210,11 @@ static int qa_lhas(const Node *n,NodeKind kind,int op) {
 static const char *const NOT_AFFINE = "an exponent that is not k n + j with integers k and j";
 
 /* Ritorna 1 se sulla classe in corso n è noto modulo divisor; altrimenti
- * annota in lim_modulus_needed le classi che servono, se non sono troppe. */
+ * annota in lim_modulus_needed le classi che servono, se non sono troppe. Senza
+ * classi (lim_modulus è 0) di una lettera reale si sa solo ciò che vale per tutti
+ * i valori, cioè modulo 1. */
 static int class_modulus_fits(long long divisor) {
-    if (lim_modulus % divisor == 0) return 1;
+    if (lim_modulus ? lim_modulus % divisor == 0 : divisor == 1) return 1;
     long long needed = lcm_small(lim_modulus_needed, divisor);
     if (needed <= MAX_INDEX_MODULUS) lim_modulus_needed = (int)needed;
     return 0;
@@ -147909,6 +148027,7 @@ static int limit_along_index(const LimitStatement *st, Rat claimed, Verdict *out
     static char answer[MAX_FORMULA], undefined[256];
     int pair = st->claim == LIMIT_NONE || st->claim == LIMIT_ASKED;
     int modulus = 1, count = 0, decided = 0;
+    int missing = 0;          /* 1 se su una classe la successione non ha valori: allora undefined dice perché */
     const char *open = NULL;  /* perché una classe non ha dato risposta */
     SideResult *sides = NULL;
     Scratch start = scratch_mark();
@@ -147919,7 +148038,7 @@ static int limit_along_index(const LimitStatement *st, Rat claimed, Verdict *out
     for (int residue = 0; residue < modulus && !decided; residue++) {
         if (!residue) {
             scratch_drop(start);
-            count = 0;
+            count = missing = 0;
             open = NULL;
             sides = arena_alloc((size_t)modulus * sizeof *sides);
         }
@@ -147930,10 +148049,12 @@ static int limit_along_index(const LimitStatement *st, Rat claimed, Verdict *out
         lim_residue = residue;
         limit_side(st->function, 0, side);
         lim_modulus = lim_residue = 0;
+        /* Una classe senza valori non dà un limite, ma le altre possono già
+         * smentire l'enunciato, o avere due limiti diversi: si va avanti. */
         if (side->limit.kind == V_UNDEFINED) {
             snprintf(undefined, sizeof undefined, "the sequence has no value for infinitely many indices: %s", side->limit.why);
-            out->reason = undefined;
-            return 0;
+            missing = 1;
+            continue;
         }
         if (side->limit.kind != V_LIMIT) {
             if (lim_modulus_needed > modulus) { modulus = lim_modulus_needed; residue = -1; }
@@ -147950,7 +148071,7 @@ static int limit_along_index(const LimitStatement *st, Rat claimed, Verdict *out
         else if (count >= INDEX_CLASSES_SHOWN) scratch_drop(mark);
         count++;
     }
-    if (!decided && open) { out->reason = open; return 0; }
+    if (!decided && (missing || open)) { out->reason = missing ? undefined : open; return 0; }
 
     /* La dimostrazione. */
     int exists = !(pair && decided), truth = st->claim == LIMIT_ASKED || (st->claim == LIMIT_NONE ? !exists : !decided), sound = 1;
@@ -344309,6 +344430,38 @@ static Node *qa_osc_replace(const Node *n,const Node *phase,Node *angle,int *use
     if(a==n->a&&b==n->b&&c==n->c)return (Node *)n;
     Node *copy=node_new(n->kind,a,b);copy->c=c;copy->name=n->name;copy->op=n->op;copy->value=n->value;return copy;
 }
+/* Ritorna 1 se n contiene un seno o un coseno della fase. */
+static int qa_osc_uses(const Node *n,const Node *phase){
+    if(!n)return 0;
+    if(n->kind==N_CALL&&(n->op==FN_SIN||n->op==FN_COS)&&node_equal(n->a,phase))return 1;
+    return qa_osc_uses(n->a,phase)||qa_osc_uses(n->b,phase)||qa_osc_uses(n->c,phase);
+}
+/* Ritorna 1 se il capitolo 29 conosce n vicino al punto: ha un limite, o non lo
+ * ha ma lo ha 0 \cdot n, come per x - \lfloor x \rfloor, che e' limitato. */
+static int qa_osc_known(const Node *n,int side,QaLimitContext context){
+    Scratch mark=scratch_mark();
+    Node *zero=node_new(N_MUL,node_num(0),(Node *)n);
+    int known=failure!=NULL;   /* un conto interrotto non dice niente di n */
+    const Node *tries[]={n,zero};
+    for(int i=0;i<2&&!known;i++){
+        qa_limit_restore(context);SideResult r;limit_side(tries[i],side,&r);
+        known=r.limit.kind==V_LIMIT||r.limit.why==OUT_OF_MEMORY;
+    }
+    scratch_drop(mark);qa_limit_restore(context);
+    return known;
+}
+/* Ritorna 1 se nessun livello puo' dare un limite, perche' il capitolo 29 non
+ * conosce un pezzo di n che non cambia con il livello: un pezzo senza la fase, o
+ * una somma o una successione, che non si calcolano mai. Cio' che non si conosce
+ * resta sconosciuto in ogni conto che lo usa (limit_eval()). Senza questa domanda
+ * di \lim_{x \to +\infty} (-1)^{0 \cdot x} \sin(\pi x) si proverebbe ogni livello
+ * del budget, circa un minuto, per non concludere niente. */
+static int qa_osc_blocked(const Node *n,const Node *phase,int side,QaLimitContext context){
+    if(!n||!qa_work(1))return 0;
+    if(!qa_osc_uses(n,phase))return !qa_osc_known(n,side,context);
+    if(n->kind==N_CALL&&(n->op==FN_SIN||n->op==FN_COS)&&node_equal(n->a,phase))return 0;
+    return n->kind==N_BIGOP||n->kind==N_SEQ||qa_osc_blocked(n->a,phase,side,context)||qa_osc_blocked(n->b,phase,side,context);
+}
 /* Senza --search-work la ricerca dei controesempi di fase eredita il
  * budget gia' configurabile --model-steps. Conta visite e allocazioni;
  * non introduce una soglia di tentativi o una lista chiusa di angoli. */
@@ -344331,6 +344484,7 @@ static int qa_compositional_oscillation(const LimitStatement *st,Verdict *out){
     if(st->second||st->integral||st->sequence)return 0;
     QaLimitContext context=qa_limit_context();int side=st->infinity?0:st->side?st->side:1;
     const Node *phase=qa_osc_phase(st->function,st->variable,side,context);qa_limit_restore(context);if(!phase)return 0;
+    if(qa_osc_blocked(st->function,phase,side,context))return 0;
     long long first_numerator=0,first_denominator=1,second_numerator=0,second_denominator=1;
     Value prior=value_failed(V_UNKNOWN,"no oscillation witness yet");int found=0,different=0,exhausted=0;
     Scratch scope=scratch_mark();unsigned long long started=work_units,visits=0;

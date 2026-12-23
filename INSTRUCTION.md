@@ -2142,7 +2142,13 @@ sequence: the letter takes only the values 1, 2, 3, ... and tends only to
   sequence, the arguments of `\gcd`, `\operatorname{lcm}`, `\operatorname{div}`,
   `\bmod` and `\operatorname{xor}`, the exponent of a negative number, as in
   `(-1)^{m}`. What stands inside an integer part does not count, because
-  `\lfloor x \rfloor` is an integer for every real `x`;
+  `\lfloor x \rfloor` is an integer for every real `x`. The expression in that place
+  must change with the letter: `(-1)^{0 \cdot x}`, `(-1)^{2x - 2x}` and
+  `\sum_{k=1}^{3 + x - x} k` say nothing about `x`. The program writes it as a
+  polynomial in the letter, and looks for a power of the letter with a known
+  coefficient different from zero, as in `\frac{m(m+1)}{2}` and in
+  `m + \lfloor m \rfloor`. If it cannot tell, as for `(-1)^{2^{m}}`, the statement is
+  refused: write it with the letter `n`;
 - in every other case it is a real number. Then `u!` and `\binom{u}{v}` are
   `\Gamma(u+1)` and the quotient of three `\Gamma` (section 5.41),
   `\sqrt[u]{v}` with the letter in `u` is `v^{\frac{1}{u}}`, defined where `v > 0`, and
@@ -2172,8 +2178,13 @@ leave the same remainder modulo a suitable `q`, the values of `(-1)^{u(n)}`,
 only on `s`. A sequence tends to `L` exactly when it tends to `L` along each of the
 `q` classes, and has no limit when two classes have different limits. The program
 takes a `q` that serves every such piece of the term, up to 1024, and computes one
-limit for each class. A sequence without a value for infinitely many indices, as
-`\sqrt[n]{-2}`, has no verdict. A piece outside the rule, as `\sin n`, is only known
+limit for each class. The limit of a sequence without a value for infinitely many
+indices, as `\sqrt[n]{-2}`, is never proved. It is refuted if a class with a value has
+another limit, and there is none if two of them have different limits:
+`\lim_{n \to +\infty} (-1)^{\frac{n}{2}} = 1` is false, because of `n = 2, 6, 10, ...`.
+Also along an index `\sqrt[u]{v}` is `v^{\frac{1}{u}}` where `v > 0`, whether `u` is an
+integer or not, as in `\sqrt[\frac{n}{2}]{3}`; where `v < 0` it exists for an odd integer
+`u`. A piece outside the rule, as `\sin n`, is only known
 to be bounded. In the certificate `limit` the point is `+infinity sequence`; if `q > 1`
 the line `classes q` follows, and each class has its line, `side class r 1/t ORDER`.
 
