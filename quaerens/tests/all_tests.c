@@ -881,6 +881,7 @@
  *       25.1123 test_lie_exponential_certificates
  *       25.1124 test_source_scope_certificates
  *       25.943 test_source_signs_certificates
+ *       25.944 test_source_scripts_certificates
  *       25.1090 test_switch_minimum_certificates
  *       25.1091 test_pin_wiring_certificates
  *       25.1092 test_process_system_certificates
@@ -150306,6 +150307,12 @@ static int test_source_signs_certificates(void) {
         {"2\\frac12 = 1",NULL},
         {"0.5\\frac{1}{2} = \\frac{1}{4}",NULL},
         {"2{\\frac{1}{2}} = 1",NULL},
+        {"x^2.5 = 1",NULL},
+        {"x_ 1.5 = 1",NULL},
+        {"\\frac{1}2.5 = 0.4",NULL},
+        {"\\frac1.5{2} = 0.75",NULL},
+        {"\\binom{5}2.0 = 10",NULL},
+        {"\\frac{1}0.\\overline{3} = 3",NULL},
         {"|2|x| - 5| = 1",NULL},
         {"|x|y|| = 1",NULL},
         {"|3|x||y| - 1| = 1",NULL},
@@ -150323,6 +150330,8 @@ static int test_source_signs_certificates(void) {
         {"2\\frac{1 + 1}{2} = 2","2\\frac{1 + 1}{2} = 2"},
         {"3\\sqrt{4} 5 = 30","3\\sqrt{4} 5 = 30"},
         {"\\sqrt 4 3 = 6","\\sqrt 4 3 = 6"},
+        {"\\sqrt 2.25 = 1.5","\\sqrt 2.25 = 1.5"},
+        {"\\sqrt[3]3.375 x^{0.5} = 1.5","\\sqrt[3]3.375 x^{0.5} = 1.5"},
         {"3! 2 = 12","3! 2 = 12"},
         {"|2| 3 = 6","|2| 3 = 6"},
         {"1, 2 \\in \\{1, 2\\}","1, 2 \\in \\{1, 2\\}"},
@@ -150596,6 +150605,200 @@ static int test_source_signs_certificates(void) {
         if (got==asked[i].want) continue;
         fprintf(stderr,"request %zu of the source signs: answer %d, %s\n",i,(int)got,why?why:"");
         passed=0;
+    }
+    return passed?0:1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.944 test_source_scripts_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Un indice o un esponente senza graffe è un segno solo: x^10 è x^{1}0, x_12 è x_{1}2 e
+ * x^02 è x^{0}2 (INSTRUCTION.md, 4.4). Ogni riga ha un certificato giusto, il posto di un
+ * indice o di un esponente nella sua sorgente (%s, al più tre volte) e due modi di
+ * scriverlo: con il primo il certificato resta giusto; con il secondo la sorgente dice
+ * un'altra cosa, o non dice niente, e il certificato non passa. Una volta passavano quasi
+ * tutti: il lettore prendeva l'intero numero, o tutto ciò che segue. Dopo una cifra sola,
+ * dove c'è posto, il segno che segue è un fattore: ((3n)!)^21 è un quadrato. Lo stesso
+ * vale per un argomento, ma non per il radicando: \sqrt 2.25 è \sqrt{2.25}.
+ */
+static int test_source_scripts_certificates(void) {
+    static const struct { const char *family; int version; const char *source, *right, *wrong, *body; } scripts[]={
+        {"absolute-polynomial-integral",1,"\\int_%s^{2}\\left|x-1\\right|\\,dx","{0}","00",
+            "\nvariable x\npolynomial polynomial 1\nentry -1 1 0 1\nentry 1 1 0 1\npolynomial partition 1\nentry -1 1 0 1\nentry 1 1 0 1\npolynomial squarefree 1\nentry -1 1 0 1\nen"
+            "try 1 1 0 1\npolynomial gcd 0\nentry 1 1 0 1\npolynomial derivative-quotient 0\nentry 1 1 0 1\npolynomial bezout-u -1\npolynomial bezout-v 0\nentry 1 1 0 1\nroots 1\nro"
+            "ot 0 scalar 1\nentry 1 1 0 1\ncells 2\ncell 0 -1\nentry 1 2 0 1\ncell 1 1\nentry 3 2 0 1\nresult value\nanswer-bytes 1\n1\nend\n"},
+        {"constant-order",1,"\\pi>(3+2^%s-4)","{2}","2.0",
+            "result true\norder 1\nprecision 128\nend\n"},
+        {"constant-order",1,"\\pi>(3+\\frac{1}%s-\\frac{2}{5})","{2.5}","2.5",
+            "result true\norder 1\nprecision 128\nend\n"},
+        {"constant-order",1,"\\pi>(3+\\sqrt %s-1.5)","2.25","{2}2.5",
+            "result true\norder 1\nprecision 128\nend\n"},
+        {"curve-samples",1,"\\forall w:\\mathbb{R}\\to\\mathbb{R}^2\\ (w=(s\\mapsto(s^%s,2s^4))\\implies (w'(2),w''(-1))=((4,64),(2,24)))","{2}","02",
+            "sample 1 4098 2 0\nsample 2 4095 2 0\nclaim true\nend\n"},
+        {"curve-samples",1,"\\forall r:\\mathbb{R}\\to\\mathbb{R}^2\\ (r=(t\\mapsto(2t,2\\sin(\\pi t/4)))\\implies (r(j))_{j=0}^%s=((0,0),(2,\\sqrt{2}),(4,2),(6,\\sqrt{2}),(8,0))\\land\\forall t\\"
+            "in\\{1,2,3\\}\\ (r'(t)=(2,(\\pi/2)\\cos(\\pi t/4))\\land r''(t)=(0,-(\\pi^2/8)\\sin(\\pi t/4))))","{4}","04",
+            "sample 0 4096 2 0\nsample 0 4097 2 0\nsample 0 4098 2 0\nsample 0 4099 2 0\nsample 0 4100 2 0\nsample 1 4097 2 0\nsample 2 4097 2 0\nsample 1 4098 2 0\nsample 2 4098 2 "
+            "0\nsample 1 4099 2 0\nsample 2 4099 2 0\nclaim true\nend\n"},
+        {"error-functional",1,"\\forall f \\in C^%s(\\mathbb{R})\\ \\exists \\xi \\in \\mathbb{R}\\ (\\int_{0}^{1} f(x)\\,dx = \\frac{f(0)+f(1)}{2}+\\frac{1}{12}(f'(0)-f'(1))+\\frac{1}{720}f^{(4)}(\\"
+            "xi))","{4}"," 04",
+            "answer 4 74727565\nmethod instance\nscale 0 0\npoint 0\ncuts 0\nmixes 0\nend\n"},
+        {"error-functional",1,"\\forall a,b \\in \\mathbb{R}\\ (a<b \\implies \\forall f \\in C^{2}([a,b])\\ \\forall M \\in \\mathbb{R}\\ ((\\forall t \\in [a,b]\\ (|f''(t)| \\le M)) \\implies |\\in"
+            "t_{a}^{b} f(x)\\,dx-\\frac{b-a}{2}(f(a)+f(b))| \\le \\frac{M(b-a)^%s}{12}))","{3}"," 03",
+            "answer 4 74727565\nmethod uniform\nscale 1 0\npoint 0\ncuts 0\nmixes 1\nmix 2 1 1 0 1\nend\n"},
+        {"exponential-bounds",1,"\\forall t\\in[0,+\\infty)\\ (t^%se^{-t}\\le 27e^{-3})","{3}","03",
+            "tangent 3\nclaim true\nend\n"},
+        {"exponential-tails",1,"\\forall a\\in(0,+\\infty)\\ (\\int_%s^{+\\infty}|e^{ax}|^2\\,dx=+\\infty)","{0}","00",
+            "comparisons 1\nclaim true\nend\n"},
+        {"factorial-products",1,"\\forall m\\in\\mathbb{N}_0\\ (\\operatorname{Multiplicity}((m^2,m+1))=\\frac{(1+m+m^2)!}{(m+1)!(m^%s)!})","{2}","02",
+            "cancel 6\nclaim true\nend\n"},
+        {"factorial-products",1,"\\forall n\\in\\mathbb{N}\\ (n>0\\implies\\frac{\\operatorname{Multiplicity}((2n,2n,2n))}{\\operatorname{Multiplicity}((3n,3n))}=\\frac{((3n)!)^%s}{((2n)!)^3})","{2}","02",
+            "cancel 9\nclaim true\nend\n"},
+        {"factorial-products",1,"\\forall n\\in\\mathbb{N}\\ (n>0\\implies\\frac{\\operatorname{Multiplicity}((2n,2n,2n))}{\\operatorname{Multiplicity}((3n,3n))}=\\frac{((3n)!)^%s}{((2n)!)^3})","21","{21}",
+            "cancel 9\nclaim true\nend\n"},
+        {"finite-image",1,"\\{r^%s\\mid r\\in\\mathbb{Z}\\land r^2<9\\}\\cap\\{9,7\\}=\\emptyset","{2}","02",
+            "cuts 2\ncut 1 1 0 -2\ncut 1 1 1 2\ndistinct 0\nclaim true\nend\n"},
+        {"finite-image",1,"\\{(i,j)\\in\\mathbb{N}^%s\\mid i^2j^2\\le4\\}=\\{(1,1),(2,1),(1,2)\\}","{2}","02",
+            "cuts 2\ncut 1 1 1 2\ncut 1 2 1 2\ndistinct 3\nclaim true\nend\n"},
+        {"graph-coordinates",1,"\\operatorname{Homeomorphism}((a,b)\\mapsto(b,0),\\{(a,b)\\in\\mathbb{R}^%s\\mid b=1\\},\\mathbb{R}^1\\times\\{0\\})","{2}","02",
+            "graph 2\nobstruction 1\nclaim false\nend\n"},
+        {"graph-coordinates",1,"\\operatorname{Homeomorphism}((x,y)\\mapsto(3x+1,0),\\{(x,y)\\in\\mathbb{R}^2\\mid y=x^%s\\},\\mathbb{R}^1\\times\\{0\\})","{2}","02",
+            "graph 2\neliminate 1 1\nobstruction 0\nclaim true\nend\n"},
+        {"indexed-orders",1,"\\min\\{j\\in\\mathbb{N}\\mid j^%s>10\\}=4","{2}","02",
+            "range 1 4\nsigns 96 -\nsigns 96 -\nsigns 96 -\nsigns 96 +\nclaim true\nend\n"},
+        {"indexed-orders",1,"\\min\\{j\\in\\mathbb{N}\\mid j^%s>10\\}=4","{2}","2.0",
+            "range 1 4\nsigns 96 -\nsigns 96 -\nsigns 96 -\nsigns 96 +\nclaim true\nend\n"},
+        {"interval-fibres",1,"\\forall n\\in\\mathbb{N}\\ \\forall h\\in C(\\mathbb{R}^n,(0,+\\infty))\\ \\operatorname{Homeomorphism}((s,x)\\mapsto(sh(x)^%s,x),I\\times\\mathbb{R}^n,\\{(s,x)\\in \\"
+            "mathbb{R}\\times\\mathbb{R}^n\\mid 0\\le s\\le h(x)^%s\\})","{2}","02",
+            "fibres 0 1 1 0\nclaim true\nend\n"},
+        {"lexicographic-totals",1,"\\operatorname{LexMin}(\\{(s,\\sum_{i=1}^{2}x_i,-x_%s,-x_2)\\mid x\\in\\mathbb{N}_0^2,s\\in\\mathbb{N}_0,s=(5,3)\\cdot x,s\\ge 7\\})=(9,3,0,-3)","{1}","01",
+            "minimum 8 2 -1 -1\nclaim false\nend\n"},
+        {"lexicographic-totals",1,"\\operatorname{LexMin}(\\{(s,\\sum_{i=1}^{2}x_i,-x_1,-x_2)\\mid x\\in\\mathbb{N}_0^%s,s\\in\\mathbb{N}_0,s=(5,3)\\cdot x,s\\ge 7\\})=(9,3,0,-3)","{2}","02",
+            "minimum 8 2 -1 -1\nclaim false\nend\n"},
+        {"lie-algebra",1,"\\dim(\\{A \\in \\mathbb{R}^{4 \\times 4} \\mid A I_%s = I_%s A^{T}\\}) = 10","{4}","2^{2}",
+            "answer true\nend\n"},
+        {"lie-algebra",1,"\\dim(\\{A \\in \\mathbb{R}^{4 \\times 4} \\mid A I_%s = I_%s A^{T}\\}) = 10","{4}","04",
+            "answer true\nend\n"},
+        {"lie-algebra",1,"\\dim(\\{A \\in \\mathbb{R}^{4 \\times 4} \\mid A I_%s = I_%s A^{T}\\}) = 10","{4}","{0}",
+            "answer true\nend\n"},
+        {"lie-algebra",1,"\\dim(\\{A \\in \\mathbb{R}^{4 \\times 4} \\mid A I_%s = I_%s A^{T}\\}) = 10","41","{41}",
+            "answer true\nend\n"},
+        {"linear-algebra\nfamily numerical-v1",0,"\\left\\|\\begin{pmatrix}1&2\\\\-3&4\\end{pmatrix}\\right\\|_%s","{1}","01",
+            "domain R\noperation scalar\nsteps 1\nstep 0 literal\nvalue matrix 2 2\nentry 1 1 0 1\nentry 2 1 0 1\nentry -3 1 0 1\nentry 4 1 0 1\nendstep\narithmetic scalar binary64 "
+            "53 RN-even\nroundings 0\nend-arithmetic\nscalar-nodes 1\nscalar-node 0 norm\nnorm 1\nnumerical modulus-low 2 2\nentry 1 1 0 1\nentry 2 1 0 1\nentry 3 1 0 1\nentry 4 1 0"
+            " 1\nnumerical modulus-high 2 2\nentry 1 1 0 1\nentry 2 1 0 1\nentry 3 1 0 1\nentry 4 1 0 1\nnumerical enclosure 1 2\nentry 6 1 0 1\nentry 6 1 0 1\nend-scalar\nscalar-re"
+            "sult 0\nclaim answer\nanswer 1 36\nend\n\n"},
+        {"lifting-spaces",1,"\\forall E,X\\in\\mathbf{Top}\\ \\forall p\\in\\operatorname{Coverings}(E,X)\\ (\\operatorname{Connected}(X)\\land \\operatorname{Surjective}(p)\\implies \\forall f\\in"
+            " C(S^%s,X)\\ \\exists g\\in C(S^1,E)\\ (p\\circ g=f))","{1}","01",
+            "sheets 1\nargument circle 1\nclaim false\nend\n"},
+        {"linear-stability",1,"\\forall z\\in\\mathbb{C}\\ (\\frac{z^%s+1}{z-i}=0\\iff z=i)","{2}"," 02",
+            "answer 5 66616c7365\nroute point\n0 1 0 1 -1 1 0 1\nend\n"},
+        {"lower-limits",1,"\\operatorname{Paracompact}(\\operatorname{LowerLimit}(\\mathbb{R})^%s)","{3}","03",
+            "line 3 3 0 0\nclaim false\nend\n"},
+        {"matrix-calculus",1,"\\forall n \\in \\mathbb{N}\\ \\forall G \\in \\mathbb{R}^{n \\times n}\\ \\forall b \\in \\mathbb{R}^{n}\\ (\\|G\\| \\le \\frac{1}{2} \\implies \\|G^%sb\\| \\le 0)","20","{20}",
+            "result true\nproof\nexpand 1\nexpand 2\nexpand 3\nexpand 4\nexpand 6\nabsurd (+ #7)\nend\n"},
+        {"method-order",1,"\\forall f \\in C^{2}(\\mathbb{R}^{2})\\ \\forall x,y \\in \\mathbb{R}\\ (f(x+h,y) = f(x,y)+h\\partial_%sf(x,y)+O(h^{2})\\ (h \\to 0))","{1}"," 01",
+            "answer 4 74727565\nroute proof\nterms 2\nchoices 0\ncombine 0\nderive 0\nend\n"},
+        {"method-order",1,"\\forall f \\in C^{2}(\\mathbb{R}^%s)\\ \\forall x,y \\in \\mathbb{R}\\ (f(x+h,y) = f(x,y)+h\\partial_{1}f(x,y)+O(h^{2})\\ (h \\to 0))","{2}"," 02",
+            "answer 4 74727565\nroute proof\nterms 2\nchoices 0\ncombine 0\nderive 0\nend\n"},
+        {"method-order",1,"\\forall y \\in C^%s(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (\\exists C,D \\in (0,+\\infty)\\ \\forall h \\in (0,D)\\ (|y(x+h)-y(x)-hy'(x)| \\le Ch^{2}))","{2}"," 02",
+            "answer 4 74727565\nroute proof\nterms 2\nchoices 0\ncombine 0\nderive 0\nend\n"},
+        {"method-order",1,"\\forall y \\in C^{2}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ \\exists C,D \\in (0,+\\infty)\\ \\forall h \\in (0,D)\\ (|y(x+h)-y(x)-hy'(x)| \\le Ch^%s)","{2}"," 02",
+            "answer 4 74727565\nroute proof\nterms 2\nchoices 0\ncombine 0\nderive 0\nend\n"},
+        {"method-order",1,"\\{(a,b) \\in \\mathbb{R}^%s \\mid \\forall y \\in C^{2}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (y(x+h) = ay(x)+bhy'(x)+O(h^{2})\\ (h \\to 0))\\}","{2}"," 02",
+            "answer 9 5c7b28312c31295c7d\nroute proof\nterms 2\nchoices 1\nat 4 L 3 1 1 J 2 0 0 0 1 1 J 2 1 0 0 1 1 J 2 2 0 0 1 1\ncombine 2\nway 3 313b30\nway 3 303b31\nderive 2\np"
+            "ower 1\nway 4 2d313b30\npower 1\nway 4 303b2d31\nend\n"},
+        {"method-order",1,"\\forall y \\in C^{3}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (y(x+h) = y(x)+hy'(x)+\\frac{h^%s}{2}y''(x)+O(h^{3})\\ (h \\to 0))","{2}"," 02",
+            "answer 4 74727565\nroute proof\nterms 3\nchoices 0\ncombine 0\nderive 0\nend\n"},
+        {"normal-comparison",1,"\\Phi(-6) > 1/(10^%s + 1)","10","{10}",
+            "result false\norder -1\ndegree 0\nend\n"},
+        {"numeric-ranking",1,"\\operatorname{NearestPowerOfTen}(3)=10^%s","{0}","00",
+            "decade 0\nclaim true\nend\n"},
+        {"ode-expansion",1,"\\exists y_%s, y_2 \\in \\{y \\in C^{2}((0, \\frac{3}{4})) \\mid \\forall x \\in (0, \\frac{3}{4})\\ (x^{2}(3 + 4x)y'' + x(11 + 4x)y' - (3 + 4x)y = 0)\\}\\ (\\lim_{x \\"
+            "to 0^{+}} \\frac{y_%s(x) - (x^{\\frac{1}{3}}(1 + \\frac{32}{117}x - \\frac{28}{1053}x^{2} + \\frac{4480}{540189}x^{3}))}{x^{\\frac{10}{3}}} = 0 \\land \\lim_{x \\to 0^{"
+            "+}} \\frac{y_2(x) - (x^{-3}(1 + \\frac{32}{7}x + \\frac{48}{7}x^{2}))}{x^{-1}} = 0)","{1}","12",
+            "answer 0 -\nroots (/ 1 3) -3\nclaim true\nend\n\n"},
+        {"ode-power-series",1,"\\{y \\in C^{2}((-1, 1)) \\mid \\forall x \\in (-1, 1)\\ ((1 + x^{2})y'' + 6xy' + 6y = 0)\\} = \\{x \\mapsto c_%s\\sum_{m=0}^{\\infty} (-1)^{m}(2m + 1)x^{2m} + c_2\\sum"
+            "_{m=0}^{\\infty} (-1)^{m}(m + 1)x^{2m + 1} \\mid c_%s, c_2 \\in \\mathbb{R}\\}","{1}","12",
+            "answer 0 -\ncenter 0\nlate 0\nclaim true\nend\n\n"},
+        {"ode-source",1,"\\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y'' + 5y' - 6y = 0)\\} = \\{x \\mapsto c_%se^{-6x} + c_{2}e^{x} \\mid c_%s, c_{2} \\in \\mathbb{R}\\}","{1}","12",
+            "answer 0 -\ncertificate ode\nvariable x\nunknown A B F\ninterval -inf +inf\nequation (- (- (+ F (* 5 B)) (* 6 A)) 0)\nconstants G H\nfamily (+ (* G (exp (neg (* 6 x))))"
+            " (* H (exp x)))\nderivative 1 (+ (neg (* (* 6 G) (exp (neg (* 6 x))))) (* H (exp x)))\nderivative 2 (+ (* (* 36 G) (exp (neg (* 6 x)))) (* H (exp x)))\nclaim equal\nind"
+            "ependent 0 0 1\nend\nend\n\n"},
+        {"ode-system-source",1,"\\{(x, y) \\in C^{1}(\\mathbb{R})^{2} \\mid \\forall t \\in \\mathbb{R}\\ (x' = 2x \\land y' = x + 2y)\\} = \\{t \\mapsto (c_%s e^{2t}, (c_%s + c_{2} t) e^{2t}) \\mid c"
+            "_%s, c_{2} \\in \\mathbb{R}\\}","{1}","12",
+            "answer 0 -\ncertificate ode-system\nvariable t\nunknowns A B F G\ninterval -inf +inf\nequation (- B (* 2 A))\nequation (- G (+ A (* 2 F)))\nconstants H J\nfamily (* H ("
+            "exp (* 2 t)))\nfamily (* (+ H (* J t)) (exp (* 2 t)))\nslope (* (* 2 H) (exp (* 2 t)))\nslope (+ (* J (exp (* 2 t))) (* (* 2 (+ H (* J t))) (exp (* 2 t))))\nclaim not-e"
+            "qual\nresidual 2 0 1 0\nend\nend\n\n"},
+        {"ordered-pieces",1,"\\forall x,y,z\\in\\mathbb{Z}_{>0}\\ ((z\\ge x^%s+y^2)\\implies z\\ge 2\\min(x,y)^2)","{2}","02",
+            "cells 3\npieces 3\nclaim true\nend\n"},
+        {"parameter-calculus",1,"\\forall a,b\\in\\mathbb{R}_{>0}\\ (\\frac{d}{da}(a^%s/b)=a/b)","{2}","02",
+            "identities 0\nclaim false\nend\n"},
+        {"parameter-calculus",1,"\\forall t\\in\\mathbb{R}_{>0}\\ (\\int_t^{+\\infty}\\frac{4}{s^%s}\\,ds=1/t^4)","{5}","05",
+            "identities 1\nclaim true\nend\n"},
+        {"parameter-equations",1,"\\forall z\\in[0,1)\\ (\\frac{13-5z}{\\sqrt{1-z^%s}}\\ge12)","{2}","02",
+            "order 0 1\nclaim true\nend\n"},
+        {"parameter-limits",1,"\\forall m\\in\\mathbb{R}_{>0}\\ (\\lim_{k\\to0^+}\\frac{2mk-k^%s}{2k}=m)","{2}","02",
+            "sides 1 1\nclaim true\nend\n"},
+        {"power-integral",1,"\\int_%s^1\\frac{1}{\\sqrt{x}}\\,dx=2","{0}","0.0",
+            "variable x\nresult true\nendpoint-values 0 1\nend\n"},
+        {"product-nets",1,"\\operatorname{NetLimit}(\\mathbb{N}^2,\\le_{\\times},(u,v)\\mapsto v^%se^{-u})=0","{3}","03",
+            "section 2 0\nclaim false\nend\n"},
+        {"product-spaces",1,"|C(\\mathbb{R}^%s,\\mathbb{C})| = |\\mathbb{C}|","{3}","03",
+            "atoms 1\nclaim true\nend\n"},
+        {"recursive-bound",1,"\\forall n\\in\\mathbb{N}_%s\\ (\\prod_{k=5}^{n} 2=2^{n-4})","{0}","00",
+            "answer 5 66616c7365\nroute fails\nfails 0 0\nend\n"},
+        {"recursive-bound",1,"\\forall x,y \\in \\mathbb{R}^{\\mathbb{N}_%s}\\ ((\\forall n \\in \\mathbb{N}_{0}\\ (x_{n+1} \\le 2x_{n} \\land y_{n} = x_{n})) \\land x_{0} = 1 \\implies \\forall n "
+            "\\in \\mathbb{N}_{0}\\ (x_{n} \\le 2^{n}))","{0}","00",
+            "answer 4 74727565\nroute proof\nparts 1\nquantities 0\ndescend 0\nclaims 0\nby 1\nwhole\nsum 1\n1 1 1 h 2 0\nwhole\nsum 2\n1 1 1 h 0 0\n2 1 1 g 0 0\nend\n"},
+        {"rounded-integral",1,"\\operatorname{Sig}_%s(\\int_0^1 e^{x}\\,dx)=1.7183","{5}","05",
+            "panels 2 0\nrounded 17183 -4\nclaim true\nend\n"},
+        {"rounded-integral",1,"\\operatorname{Sig}_{3}(\\int_{0.15}^{1.2} e^{-2x^%s}\\,dx)=0.469","{2}","02",
+            "panels 4 0\nrounded 469 -3\nclaim true\nend\n"},
+        {"significant-digits",1,"\\operatorname{Sig}_%s(2.45)=2.4","{2}","02",
+            "cell 96 24 -1\nclaim true\nend\n"},
+        {"significant-digits",1,"\\operatorname{Sig}_{3}(\\frac{e^{-2}}{(\\pi\\cdot (0.0529)^%s)})=291","{3}","03",
+            "cell 96 291 0\nclaim true\nend\n"},
+        {"step-sequences",1,"b = 2 \\land s = \\operatorname{Sig}_%s(b^{9}) \\implies s = 512","{3}"," 03",
+            "answer 4 74727565\nbits 96\nlast 0\nend\n"},
+        {"step-sequences",1,"x_{0} = 2 \\land \\forall n \\in \\{0, \\ldots, 3\\}\\ (x_{n+1} = x_{n}^%s) \\implies x_{3} = 256","{2}"," 02",
+            "answer 4 74727565\nbits 96\nlast 3\nend\n"},
+        {"step-sequences",1,"f = (x \\mapsto x^%s+1) \\land g = (x \\mapsto x^{3}) \\land x_{0} = 1 \\land \\forall n \\in \\{0, \\ldots, 5\\}\\ (x_{n+1} = f(x_{n}) \\land y_{n} = g(x_{n})) \\impli"
+            "es x_{2} = 5","{2}"," 02",
+            "answer 4 74727565\nbits 96\nlast 2\nend\n"},
+        {"tensor-components",1,"\\forall r, \\theta \\in \\mathbb{R}\\ \\forall f \\in C^%s(\\mathbb{R}^{2})\\ (ds^{2} = dr^{2} + r^{2} d\\theta^{2} \\land r > 0 \\implies \\nabla^{i} \\nabla_{i} f(r,"
+            " \\theta))","{2}","02",
+            "answer 139 5c667261637b725e7b327d205c7061727469616c5f7b727d205c7061727469616c5f7b727d206628722c205c746865746129202b2072205c7061727469616c5f7b727d206628722c205c746865746"
+            "129202b205c7061727469616c5f7b5c74686574617d205c7061727469616c5f7b5c74686574617d206628722c205c7468657461297d7b725e7b327d7d\nroots 0\nunits 0\nfactors 0\nend\n"},
+        {"tuple-elimination",1,"\\{y\\in\\mathbb{R}^%s\\mid (1,0)=2y\\}=\\emptyset","{2}","02",
+            "branch 0\npivot 1 1 0\npivot 2 2 0\npoint\nclaim false\nend\n"},
+        {"vector-forms",1,"\\forall v,w\\in\\mathbb{R}^%s\\ (v\\times w=-(w\\times v)\\land v\\cdot(v\\times w)=0)","{3}","03",
+            "components 11\nclaim true\nend\n"},
+        {"vector-forms",1,"\\forall p\\in\\operatorname{ClosedLoop}([0,1],\\mathbb{R}^3)\\ \\int_%s^1 p(t)\\cdot p^\\prime(t)\\,dt=0","{0}","00",
+            "components 1\nclaim true\nend\n"},
+        {"vector-forms",1,"\\forall d\\in\\mathbb{R}^3\\ \\forall x\\in\\operatorname{ClosedLoop}([0,1],\\mathbb{R}^3)\\ \\int_0^1 (d\\cdot x(s))^%s(d\\cdot x^\\prime(s))\\,ds=0","{2}","02",
+            "components 1\nclaim true\nend\n"},
+    };
+    static char text[8192], source[2048], bare[8];
+    int passed=1;
+
+    for (size_t i=0;i<sizeof scripts/sizeof *scripts;i++) {
+        const char *right=scripts[i].right;
+        /* Una cifra tra graffe si legge anche senza. */
+        int alone=right[0]=='{' && isdigit((unsigned char)right[1]) && !strcmp(right+2,"}");
+        snprintf(bare,sizeof bare,"%c",right[1]);
+        for (int k=0;k<2+alone;k++) {
+            const char *at=text,*why=NULL,*script=k==1?scripts[i].wrong:k?bare:right;
+            snprintf(source,sizeof source,scripts[i].source,script,script,script);
+            snprintf(text,sizeof text,"certificate %s\n",scripts[i].family);
+            if (scripts[i].version) snprintf(text+strlen(text),sizeof text-strlen(text),"version %d\n",scripts[i].version);
+            if (strcmp(scripts[i].family,"absolute-polynomial-integral")) expectation_entry(text,sizeof text,"source",source);
+            else snprintf(text+strlen(text),sizeof text-strlen(text),"source-bytes %zu\n%s",strlen(source),source);
+            snprintf(text+strlen(text),sizeof text-strlen(text),"%s",scripts[i].body);
+            if ((ck_check(&at,&why,0)==CK_ACCEPTED)==(k!=1)) continue;
+            fprintf(stderr,"%s with the script %s: %s\n",scripts[i].family,script,why?why:"accepted");
+            passed=0;
+        }
     }
     return passed?0:1;
 }
@@ -152722,7 +152925,10 @@ static int test_ode_source_certificates(void) {
     ODE_BOUND_CHECK(ode_source_fixture(changed, NULL, child, NULL, 0) == CK_ACCEPTED);
     ODE_BOUND_CHECK(ode_source_fixture(changed, NULL, child, &expected, 0) == CK_REJECTED);
     ODE_BOUND_CHECK(ode_source_fixture("\\{u\\in C^{1}(\\mathbb{R})\\mid\\forall x\\in\\mathbb{R}(u^{\\prime}(x)=u(x))\\}="
-                                    "\\{t\\mapsto a_{12}\\exp(t)\\mid a_12\\in\\mathbb{R}\\}", NULL, child, NULL, 0) == CK_ACCEPTED);
+                                    "\\{t\\mapsto a_{12}\\exp(t)\\mid a_{12}\\in\\mathbb{R}\\}", NULL, child, NULL, 0) == CK_ACCEPTED);
+    /* a_12 è a_{1}2, e non dichiara la lettera della formula. */
+    ODE_BOUND_CHECK(ode_source_fixture("\\{u\\in C^{1}(\\mathbb{R})\\mid\\forall x\\in\\mathbb{R}(u^{\\prime}(x)=u(x))\\}="
+                                    "\\{t\\mapsto a_{12}\\exp(t)\\mid a_12\\in\\mathbb{R}\\}", NULL, child, NULL, 0) == CK_REJECTED);
     static const char *const wrong_sets[] = {
         "\\{y\\in C^{1}(\\mathbb{R})\\mid\\forall x\\in\\mathbb{R}(y'=2y)\\}",
         "\\{y\\in C^{1}((0,1))\\mid\\forall x\\in(0,1)(y'=y)\\}",
@@ -296020,6 +296226,11 @@ static int test_error_functional_certificates(void) {
 #define ORDER_NONE "\\{a \\in \\mathbb{R} \\mid \\forall y \\in C^{3}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (y(x+h) = y(x)+hy'(x)+ah^{2}y(x)+O(h^{3})\\ (h \\to 0))\\}"
 #define ORDER_OUTER "\\forall f \\in C^{2}(\\mathbb{R})\\ \\forall a \\in \\mathbb{R}\\ ((\\forall y \\in C^{1}(\\mathbb{R})\\ ((\\forall t \\in \\mathbb{R}\\ (y'(t) = f(y(t))+1)) \\implies y(h) = y(0)+h(f(y(0))+a)+O(h^{2})\\ (h \\to 0))) \\iff a = 1)"
 #define ORDER_TWO "route proof\nterms 2\nchoices 0\ncombine 0\nderive 0\n"
+#define ORDER_PAIR(terms) "\\{(a,b) \\in \\mathbb{R}^{2} \\mid \\forall y \\in C^{2}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (" terms " = O(h)\\ (h \\to 0))\\}"
+#define ORDER_LINE ORDER_PAIR("y(x+h)-ay(x)-by(x)")
+#define ORDER_PLANE ORDER_PAIR("ay(x+h)+by(x+h)-ay(x)-by(x)")
+#define ORDER_SUM "route proof\nterms 1\nchoices 1\nat 3 L 3 1 1 J 2 0 0 0 1 1 J 2 1 0 0 1 1\ncombine 1\nway 1 31\nderive 1\npower 1\nway 2 2d31\n"
+#define ORDER_FREE "route proof\nterms 1\nchoices 0\ncombine 0\nderive 0\n"
 #define ORDER_BOTH "route proof\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 1\nway 1 31\nderive 1\npower 1\nway 2 2d31\n"
 static int test_method_order_certificates(void) {
     static const struct { CkAnswer want; const char *source, *answer, *tail, *why; } cases[]={
@@ -296032,6 +296243,9 @@ static int test_method_order_certificates(void) {
         {CK_ACCEPTED,"\\forall a \\in \\mathbb{R}\\ ((" ORDER_WEIGHT ") \\iff a^{2} = a)","false","route fails\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 0\nderive 0\n","a condition that is not sufficient"},
         {CK_ACCEPTED,"\\forall a,b \\in \\mathbb{R}\\ ((" ORDER_WEIGHT ") \\iff a = 1 \\land b = 0)","false","route holds\nterms 2\nchoices 1\nat 2 L 0 1 1 L 1 1 1\ncombine 0\nderive 0\n","a condition that is not necessary"},
         {CK_ACCEPTED,"\\{a \\in \\mathbb{R} \\mid " ORDER_WEIGHT "\\}","\\{1\\}",ORDER_BOTH,"the weights of an order"},
+        {CK_ACCEPTED,ORDER_LINE,"\\{(a,b) \\in \\mathbb{R}^{2} \\mid a+b = 1\\}",ORDER_SUM,"the pairs of weights of an order"},
+        {CK_ACCEPTED,ORDER_PLANE,"\\mathbb{R}^{2}",ORDER_FREE,"every pair of weights"},
+        {CK_ACCEPTED,ORDER_PLANE,"\\mathbb{R}^2",ORDER_FREE,"a dimension without braces"},
         {CK_ACCEPTED,ORDER_NONE,"\\emptyset","route proof\nterms 3\nchoices 1\nat 1 J 1 2 0 0 1 1\ncombine 0\nderive 1\npower 1\nway 1 32\n","no weight at all"},
         {CK_ACCEPTED,ORDER_HIGHEST,"2","route proof\nterms 2\nchoices 1\nat 1 J 1 2 0 0 1 1\ncombine 0\nderive 0\n","the highest order"},
         {CK_ACCEPTED,"\\forall y \\in C^{2}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (\\exists C,d \\in (0,+\\infty)\\ \\forall h \\in (0,d)\\ (|\\frac{y(x+h)-y(x)}{h}-y'(x)| \\le Ch))","true",ORDER_TWO,"the two constants"},
@@ -296071,6 +296285,8 @@ static int test_method_order_certificates(void) {
         {CK_REJECTED,"\\{a \\in \\mathbb{R} \\mid " ORDER_WEIGHT "\\}","\\emptyset","route proof\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 0\nderive 1\npower 1\nway 1 31\n","no weight where there is one"},
         {CK_REJECTED,"\\{a \\in \\mathbb{R} \\mid " ORDER_WEIGHT "\\}","\\{a \\in \\mathbb{R} \\mid a^{2} = 1\\}","route proof\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 1\nway 1 31\nderive 1\npower 1\nway 4 2d612d31\n","a set with one weight too many"},
         {CK_REJECTED,"\\{a \\in \\mathbb{R} \\mid " ORDER_WEIGHT "\\}","false","route fails\nterms 2\nchoices 1\nat 1 J 1 1 0 0 1 1\ncombine 0\nderive 0\n","a request has no truth value"},
+        {CK_REJECTED,ORDER_LINE,"\\{(a,b) \\in \\mathbb{R}^02 \\mid a+b = 1\\}",ORDER_SUM,"a set of pairs whose dimension is 0 followed by 2"},
+        {CK_REJECTED,ORDER_PLANE,"\\mathbb{R}^02",ORDER_FREE,"a dimension that is 0 followed by 2"},
         {CK_REJECTED,ORDER_NONE,"\\{0\\}","route proof\nterms 3\nchoices 1\nat 1 J 1 0 0 0 1 1\ncombine 1\nway 1 31\nderive 1\npower 1\nway 2 2d31\n","a weight where there is none"},
         {CK_REJECTED,ORDER_HIGHEST,"3","route proof\nterms 3\nchoices 1\nat 1 J 1 2 0 0 1 1\ncombine 0\nderive 0\n","an order that is too high"},
         {CK_REJECTED,"\\displaystyle " ORDER_HIGHEST,"3","route proof\nterms 2\nchoices 1\nat 1 J 1 2 0 0 1 1\ncombine 0\nderive 0\n","an order that is too high, after a layout command"},
@@ -296123,6 +296339,11 @@ static int test_method_order_certificates(void) {
 #undef ORDER_HIGHEST
 #undef ORDER_NONE
 #undef ORDER_OUTER
+#undef ORDER_PAIR
+#undef ORDER_LINE
+#undef ORDER_PLANE
+#undef ORDER_SUM
+#undef ORDER_FREE
 #undef ORDER_TWO
 #undef ORDER_BOTH
 /* 25.766. Le stime per induzione (capitolo 454). Il certificato porta la prova,
@@ -297856,6 +298077,7 @@ static const Test tests[] = {
     {"checker/test_lie_exponential_certificates", CHECKER_ONLY, IN_CHECKER(test_lie_exponential_certificates)},
     {"checker/test_source_scope_certificates", CHECKER_ONLY, IN_CHECKER(test_source_scope_certificates)},
     {"checker/test_source_signs_certificates", CHECKER_ONLY, IN_CHECKER(test_source_signs_certificates)},
+    {"checker/test_source_scripts_certificates", CHECKER_ONLY, IN_CHECKER(test_source_scripts_certificates)},
     {"checker/test_curvature_certificates_cv", CHECKER_ONLY, IN_CHECKER(test_curvature_certificates_cv)},
     {"checker/test_curvature_facts_cv", CHECKER_ONLY, IN_CHECKER(test_curvature_facts_cv)},
     {"checker/test_curvature_points_cv", CHECKER_ONLY, IN_CHECKER(test_curvature_points_cv)},

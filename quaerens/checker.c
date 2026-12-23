@@ -2848,7 +2848,9 @@ static const char *ck_scope_twice(const char *source) {
  * gli spazi, né le graffe che raggruppano soltanto: {2}{3} è 2 3. Li separa ogni altro
  * segno: 2^{3} 5, x_1 2 e 2 (5) sono prodotti, e l'1 e il 2 di \frac12 sono due argomenti.
  * Anche il ciclo (1\,2\,3) di una permutazione si rifiuta: nessuna famiglia ne legge uno
- * dalla sorgente.
+ * dalla sorgente. Senza graffe un argomento è una cifra sola, e x^12 è x^{1} 2; ma x^2.5 e
+ * \frac{1}2.5 non dicono dove finisce l'argomento, e un decimale lì vuole le graffe. Fa
+ * eccezione il radicando: \sqrt 2.25 è \sqrt{2.25}.
  *
  * LE SBARRE. \left| apre e \right| chiude; una sbarra senza lato lo dice con il posto: in
  * un gruppo di parentesi, e in un tratto senza confronti, virgole e connettivi, chiude se
@@ -3009,6 +3011,13 @@ static void ck_sign_rest(CkSigns *q, CkSignBars bars[3]) {
 
 static int ck_sign_group(CkSigns *q, int kind, int *number);
 
+/* La lunghezza del numero scritto in p, cifre con al più un punto; 0 se non ce n'è uno. */
+static int ck_sign_number(const char *p) {
+    int n = 0, point = 0;
+    if (!isdigit((unsigned char)*p) && (*p != '.' || !isdigit((unsigned char)p[1]))) return 0;
+    while (isdigit((unsigned char)p[n]) || (p[n] == '.' && !point++)) n++;
+    return n;
+}
 /* Un indice, un esponente o un argomento: un gruppo tra graffe, o un segno solo con i suoi
  * argomenti. Ritorna 1 se è soltanto un numero scritto. */
 static int ck_sign_argument(CkSigns *q) {
@@ -3017,6 +3026,11 @@ static int ck_sign_argument(CkSigns *q) {
     if (*p == '{') { ck_sign_take(q, 1); return ck_sign_group(q, '{', &number); }
     if (ck_sign_side(p, n, 1, &length, &word)) return 0;
     ck_sign_take(q, n);
+    if (isdigit((unsigned char)*p) && *q->at == '.') {
+        /* La parte dopo il punto: cifre, o il periodo di 0.\overline{3}. */
+        const char *part = ck_sign_skip(q->at + 1);
+        if (isdigit((unsigned char)q->at[1]) || ck_scope_is(part, ck_sign_length(part), "\\overline")) ck_sign_stop(q, "an argument of the source without braces is one digit, and here it is a decimal");
+    }
     if (ck_scope_is(p, n, CK_SIGN_FRACTIONS)) (void)ck_sign_argument(q);
     if (ck_scope_is(p, n, CK_SIGN_FRACTIONS " \\sqrt \\mathbb \\mathbf \\mathrm \\mathcal \\mathfrak \\overline \\operatorname")) (void)ck_sign_argument(q);
     return isdigit((unsigned char)*p) != 0;
@@ -3072,9 +3086,8 @@ static int ck_sign_group(CkSigns *q, int kind, int *number) {
             ck_sign_take(q, n);
             if (closes && !bars[k].open && bars[k].wrapped) ck_sign_wrap(q, ')'), bars[k].wrapped = 0;
             continue;
-        } else if (isdigit((unsigned char)*p) || (*p == '.' && isdigit((unsigned char)p[1]))) {
-            while (isdigit((unsigned char)p[n]) || (p[n] == '.' && !memchr(p, '.', (size_t)n))) n++;
-            ck_sign_take(q, n);
+        } else if (ck_sign_number(p)) {
+            ck_sign_take(q, ck_sign_number(p));
             if (had) ck_sign_stop(q, "two numbers of the source stand next to each other");
             after = 1; numbers++; others--;
         } else if (ck_scope_is(p, n, "^ _")) {
@@ -3094,7 +3107,9 @@ static int ck_sign_group(CkSigns *q, int kind, int *number) {
             } else if (ck_scope_is(p, n, "\\sqrt")) {
                 int none = 0;
                 if (ck_sign_next(q) && *q->at == '[') { ck_sign_take(q, 1); (void)ck_sign_group(q, '(', &none); }
-                (void)ck_sign_argument(q);
+                (void)ck_sign_next(q);
+                if (isdigit((unsigned char)*q->at) && q->at[1] == '.') ck_sign_take(q, ck_sign_number(q->at));
+                else (void)ck_sign_argument(q);
             } else if (ck_scope_is(p, n, "\\mathbb \\mathbf \\mathrm \\mathcal \\mathfrak \\mathsf \\mathit \\mathscr \\boldsymbol \\text \\operatorname \\overline \\underline \\hat \\widehat \\tilde \\widetilde \\bar \\vec \\dot \\ddot \\pmod")) {
                 (void)ck_sign_argument(q);
             } else {
@@ -72832,6 +72847,17 @@ static int ck_la_take(CkLaSource *s, const char *text) {
     s->at += n;
     return ck_la_spend(s->work, 1);
 }
+/* Un esponente o un indice senza graffe: una cifra sola. x^10 è x^{1}0 e x_12 è x_{1}2
+ * (INSTRUCTION.md, 4.4), e la seconda cifra è il prossimo fattore: chi la prende come
+ * parte dell'esponente dimostra un altro enunciato. Dove un fattore non può stare, come
+ * dopo \mathbb{R}^31, il lettore si ferma lì e la famiglia non accetta. I decimali senza
+ * graffe, come in x^1.5, li rifiuta la regola 1b. */
+static int ck_la_digit(CkLaSource *s, int *digit) {
+    ck_la_space(s);
+    if (!isdigit((unsigned char)*s->at)) return 0;
+    *digit = *s->at++ - '0';
+    return ck_la_spend(s->work, 1);
+}
 
 /* 1 se il testo comincia con un numero scritto, una cifra o una frazione di
  * due numeri, qualunque esponente lo segua. Un lettore lo chiede prima di
@@ -86059,7 +86085,7 @@ static int ck_lnum_scalar_primary(CkLnumScalarQuery *q,int depth) {
         else if (ck_la_take(s,"F")) norm=4;
         else {
             long long index;
-            if (!ck_la_bound_integer(s,&index,0,0)||(index!=1&&index!=2)) { ck_reject("a matrix norm has an unsupported index"); return -1; }
+            if (!ck_la_bound_integer(s,&index,0,!braced)||(index!=1&&index!=2)) { ck_reject("a matrix norm has an unsupported index"); return -1; }
             norm=(int)index;
         }
         if (braced&&!ck_la_expect(s,"}")) return -1;
@@ -125306,7 +125332,8 @@ static int ck_ob_name(CkLaSource *s, char name[8]) {
     if (braced) s->at++;
     int n = 1;
     name[n++] = '_';
-    while (isdigit((unsigned char)*s->at)) {
+    /* Senza graffe l'indice è una cifra: c_12 è c_{1} seguito da 2. */
+    while (isdigit((unsigned char)*s->at) && (braced || n == 2)) {
         if (n == 6 || !ck_la_spend(s->work, 1)) return 0;
         name[n++] = *s->at++;
     }
@@ -138520,7 +138547,7 @@ static int ck_pc_integral_source(CkLaSource *s,CkPcIntegral *p) {
         if(bottom?lower:!ck_la_take(s,"^")||upper)return 0;
         CkNum bound;
         if(ck_la_take(s,"{")){if(!ck_pc_number(s,&bound)||!ck_la_expect(s,"}"))return 0;}
-        else{CkLaTerm term={0};if(!ck_la_primary(s,&term))return 0;bound=term.value.re;if(ck_num_sign(term.value.im))return 0;}
+        else{CkLaTerm term={0};if(!ck_la_group(s,&term))return 0;bound=term.value.re;if(ck_num_sign(term.value.im))return 0;}
         if(bottom){p->low=bound;lower=1;}else{p->high=bound;upper=1;}
     }
     int left=ck_la_take(s,"\\left");(void)left;
@@ -198100,6 +198127,17 @@ static CkLiNumber ck_li_dimension(CkLi *q) {
     return v;
 }
 
+/* Il valore di una lettera: un indice di riga o di colonna, o n. */
+static CkLiNumber ck_li_named(CkLi *q) {
+    CkLiNumber v = ck_li_number(0);
+    int name = ck_li_letter(q);
+    if (name && name == q->index_name[0]) v = ck_li_number(q->index_value[0]);
+    else if (name && name == q->index_name[1]) v = ck_li_number(q->index_value[1]);
+    else if (name && name == q->name) { if (q->universal) v.c[1] = ck_num_int(1); else v = ck_li_number(q->n); }
+    else ck_unsupported("the source is not a statement about concrete Lie algebras");
+    return v;
+}
+
 /* Una potenza di un numero, di una lettera, di una frazione, di una dimensione
  * o di una somma tra parentesi. */
 static CkLiNumber ck_li_power(CkLi *q) {
@@ -198117,13 +198155,7 @@ static CkLiNumber ck_li_power(CkLi *q) {
     } else if (ck_li_take(q, "(")) { v = ck_li_sum(q); ck_li_expect(q, ")"); }
     else if (ck_li_take(q, "\\dim") || ck_li_take(q, "\\operatorname{dim}")) v = ck_li_dimension(q);
     else if (isdigit((unsigned char)*q->in.at)) { if (ck_la_bound_integer(&q->in, &k, 0, 0)) v = ck_li_number(k); }
-    else {
-        int name = ck_li_letter(q);
-        if (name && name == q->index_name[0]) v = ck_li_number(q->index_value[0]);
-        else if (name && name == q->index_name[1]) v = ck_li_number(q->index_value[1]);
-        else if (name && name == q->name) { if (q->universal) v.c[1] = ck_num_int(1); else v = ck_li_number(q->n); }
-        else ck_unsupported("the source is not a statement about concrete Lie algebras");
-    }
+    else v = ck_li_named(q);
     if (ck_li_take(q, "^")) {
         int braces = ck_li_take(q, "{");
         if (!ck_la_bound_integer(&q->in, &k, 0, !braces) || (braces && !ck_li_expect(q, "}"))) return v;
@@ -198357,7 +198389,13 @@ static void ck_li_form_primary(CkLi *q, CkLiForm *out) {
             out->at[0] = ck_num_int(1);
             out->unit = 1;
             if (ck_li_take(q, "_")) {
-                int braces = ck_li_take(q, "{"), n = ck_li_small(braces ? ck_li_sum(q) : ck_li_power(q), 0, 2 * CK_LI_ORDER);
+                /* Senza graffe l'ordine è un segno solo: I_2^{2} è il quadrato di I_{2}. Un
+                 * ordine zero non si legge: per ck_li_fit() zero righe sono un multiplo di I
+                 * che non ha ancora una forma, e A I_{0} avrebbe un valore. */
+                int braces = ck_li_take(q, "{");
+                ck_la_space(&q->in);
+                CkLiNumber size = braces ? ck_li_sum(q) : isdigit((unsigned char)*q->in.at) ? ck_li_number(*q->in.at++ - '0') : ck_li_named(q);
+                int n = ck_li_small(size, 1, 2 * CK_LI_ORDER);
                 if (braces && !ck_li_expect(q, "}")) return;
                 ck_li_fit(q, out, n, n);
             }
@@ -206270,10 +206308,11 @@ static CkDgValue *ck_dg_argument(CkDg *d,CkDgList pair) {
  * Ogni componente è verificata prima dell'eventuale proiezione. */
 static CkDgList ck_dg_sum(CkDg *d);
 static int ck_dg_take(CkDg *d,const char *sym) { return ck_la_take(&d->scan,sym); }
-static int ck_dg_index(CkDg *d,int braces) {
-    int close=braces && ck_dg_take(d,"{");
+/* Un intero, o -1. Con script segue ^ o _: è tra graffe, oppure è una cifra sola. */
+static int ck_dg_index(CkDg *d,int script) {
+    int close=script && ck_dg_take(d,"{"),n=0;
+    if (script && !close) return ck_la_digit(&d->scan,&n)?n:-1;
     ck_la_space(&d->scan);
-    int n=0;
     if (!isdigit((unsigned char)*d->scan.at)) return -1;
     while (isdigit((unsigned char)*d->scan.at)) {
         if (n>1024 || !ck_la_spend(d->scan.work,1)) return -1;
@@ -206534,7 +206573,8 @@ static CkDgList ck_dg_factor(CkDg *d) {
             CkDgValue *scale=ck_dg_operation(d,'/',ck_dg_pi(d),ck_dg_constant(d,180));
             x=ck_dg_operation(d,'*',x,scale);
         } else {
-            CkDgValue *e=isdigit((unsigned char)*d->scan.at)?ck_dg_number(d):ck_dg_group(d);
+            int digit;
+            CkDgValue *e=ck_la_digit(&d->scan,&digit)?ck_dg_constant(d,digit):ck_dg_group(d);
             x=ck_dg_operation(d,'^',x,e);
         }
         a=ck_dg_unit(x);
@@ -206751,6 +206791,10 @@ static int ck_nu_integer(CkLaSource *s,int *out) {
     *out=n;
     return digits && n<=CK_NU_LAST;
 }
+/* Un esponente o un indice, dopo ^ o _: un intero tra graffe, o una cifra. */
+static int ck_nu_script(CkLaSource *s,int *out) {
+    return ck_la_take(s,"{")?ck_nu_integer(s,out) && ck_la_take(s,"}"):ck_la_digit(s,out);
+}
 static int ck_nu_lookup(const CkNuSystem *q,int letter) {
     int i=q->names;
     while (i-- && q->name[i].letter!=letter) continue;
@@ -206830,8 +206874,8 @@ static int ck_nu_value(CkDg *d,CkDgValue **out) {
         return 1;
     }
     if (ck_la_take(s,"\\operatorname{Sig}")) {
-        int digits=0,low=ck_la_take(s,"_"),braces=low && ck_la_take(s,"{");
-        if (!low || !ck_nu_integer(s,&digits) || digits<1 || digits>CK_NU_DIGITS || (braces && !ck_la_take(s,"}")) || !ck_la_take(s,"(")) return 1;
+        int digits=0;
+        if (!ck_la_take(s,"_") || !ck_nu_script(s,&digits) || digits<1 || digits>CK_NU_DIGITS || !ck_la_take(s,"(")) return 1;
         CkDgValue *x=ck_dg_scalar(ck_dg_sum(d));
         if (ck_la_take(s,")")) *out=ck_nu_round(d,x,1,digits);
         return 1;
@@ -206924,10 +206968,9 @@ static int ck_nu_total(const CkNuSystem *q,const CkNuName *f,CkNuSpan t) {
         if (*p=='/' || *p=='%') return 0;
         if (*p=='^' && !(p>t.from && p[-1]=='e')) {
             CkLaSource s=q->d.scan;
-            int k,braces;
+            int k;
             s.at=p+1;
-            braces=ck_la_take(&s,"{");
-            if (!ck_nu_integer(&s,&k) || !k || *s.at=='.' || (braces && !ck_la_take(&s,"}"))) return 0;
+            if (!ck_nu_script(&s,&k) || !k || *s.at=='.') return 0;
         }
         if (*p!='\\' || !isalpha((unsigned char)p[1])) continue;
         int known=0;
@@ -207659,7 +207702,7 @@ static CkNuLinear ck_nu_ef_factor(CkNuError *q) {
     }
     if (ck_la_take(s,"^")) {
         int braces=ck_la_take(s,"{"),minus=braces && ck_la_take(s,"-"),e;
-        if (!ck_nu_integer(s,&e) || e>CK_MAX_DEGREE || (braces && !ck_la_take(s,"}")) || a.size) return ck_nu_ef_no();
+        if (!(braces?ck_nu_integer(s,&e):ck_la_digit(s,&e)) || e>CK_MAX_DEGREE || (braces && !ck_la_take(s,"}")) || a.size) return ck_nu_ef_no();
         if (minus) a.rest=ck_nu_ef_divide(q,ck_rat_int(1),a.rest);
         a.rest=ck_rat_power(a.rest,e);
     }
@@ -207723,7 +207766,7 @@ static int ck_nu_ef_quantifier(CkNuError *q) {
         if (n>1 || q->function || ck_nu_ef_find(q,name[0])>=0) return 0;
         int braces=ck_la_take(s,"{");
         if (ck_la_take(s,"\\infty")) q->smooth=INT_MAX;
-        else if (!ck_nu_integer(s,&q->smooth)) return 0;
+        else if (!(braces?ck_nu_integer(s,&q->smooth):ck_la_digit(s,&q->smooth))) return 0;
         if ((braces && !ck_la_take(s,"}")) || !ck_la_take(s,"(") || !ck_nu_ef_interval(q,&q->domain)) return 0;
         /* f è continua fino agli estremi, dove può stare un nodo. */
         if (!q->domain.line && !q->domain.closed) return 0;
@@ -208894,11 +208937,6 @@ static CkNuExpansion ck_nu_or_apply(CkNuMethod *q,int f,const int *from,const Ck
 
 /* 453c. LE ESPRESSIONI. Leggere un'espressione è calcolarne lo sviluppo. */
 
-/* Un intero, tra graffe o no. */
-static int ck_nu_or_braced(CkLaSource *s,int *n) {
-    int braces=ck_la_take(s,"{");
-    return ck_nu_integer(s,n) && (!braces || ck_la_take(s,"}"));
-}
 static int ck_nu_or_find(const CkNuMethod *q,int name) {
     int i=q->frame?q->frame->limit:q->entries;
     while (i-- && !(q->entry[i].name==name && name)) continue;
@@ -209032,7 +209070,7 @@ static CkNuExpansion ck_nu_or_factor(CkNuMethod *q) {
         int from[CK_NU_OR_ARITY]={0},most=0;
         while (ck_la_take(s,"\\partial")) {
             int i=0;
-            if (!ck_la_take(s,"_") || !ck_nu_or_braced(s,&i) || i<1 || i>CK_NU_OR_ARITY || from[i-1]>CK_NU_OR_TERMS) return ck_nu_or_wrong();
+            if (!ck_la_take(s,"_") || !ck_nu_script(s,&i) || i<1 || i>CK_NU_OR_ARITY || from[i-1]>CK_NU_OR_TERMS) return ck_nu_or_wrong();
             from[i-1]++;
             if (i>most) most=i;
             ck_la_space(s);
@@ -209052,7 +209090,7 @@ static CkNuExpansion ck_nu_or_factor(CkNuMethod *q) {
     }
     if (!ck_nu_or_side(*s) && ck_la_take(s,"^")) {
         int braces=ck_la_take(s,"{"),minus=braces && ck_la_take(s,"-"),e;
-        if (!ck_nu_integer(s,&e) || e>CK_MAX_DEGREE || (braces && !ck_la_take(s,"}"))) return ck_nu_or_wrong();
+        if (!(braces?ck_nu_integer(s,&e):ck_la_digit(s,&e)) || e>CK_MAX_DEGREE || (braces && !ck_la_take(s,"}"))) return ck_nu_or_wrong();
         a=ck_nu_or_power(a,e);
         if (minus) a=ck_nu_or_ratio(q,ck_nu_or_number(1),a,q->bound>start);
     }
@@ -209174,11 +209212,11 @@ static int ck_nu_or_quantifier(CkNuMethod *q) {
         if (ck_la_take(s,"^")) {
             int braces=ck_la_take(s,"{");
             if (ck_la_take(s,"\\infty")) smooth=CK_NU_OR_EXACT;
-            else if (!ck_nu_integer(s,&smooth) || smooth>=CK_NU_OR_EXACT) return 0;
+            else if (!(braces?ck_nu_integer(s,&smooth):ck_la_digit(s,&smooth)) || smooth>=CK_NU_OR_EXACT) return 0;
             if (braces && !ck_la_take(s,"}")) return 0;
         }
         if (!ck_la_take(s,"(") || !ck_la_take(s,"\\mathbb{R}")) return 0;
-        if (ck_la_take(s,"^") && (!ck_nu_or_braced(s,&arity) || arity<1 || arity>CK_NU_OR_ARITY)) return 0;
+        if (ck_la_take(s,"^") && (!ck_nu_script(s,&arity) || arity<1 || arity>CK_NU_OR_ARITY)) return 0;
         if (!ck_la_take(s,")")) return 0;
         maps=1;
     }
@@ -209321,7 +209359,7 @@ static int ck_nu_or_constants(CkNuMethod *q) {
     (void)ck_la_take(s,"\\cdot");
     int bars=ck_la_take(s,"|");
     if (ck_nu_ef_name(s)!=h || (bars && !ck_la_take(s,"|")) || (around && (!bars || q->reached))) return 0;
-    if (ck_la_take(s,"^") && (!ck_nu_or_braced(s,&e) || e<1)) return 0;
+    if (ck_la_take(s,"^") && (!ck_nu_script(s,&e) || e<1)) return 0;
     return ck_la_take(s,")") && ck_nu_or_store(q,a,e,1);
 }
 /* A = B + O(h^{q})\ (h \to a). La lettera piccola si conosce solo in fondo. */
@@ -209443,7 +209481,7 @@ static int ck_nu_or_read(CkNuMethod *q,const char *source,int outer,int inner) {
         q->request='s';
         do if (ck_nu_or_real(q,ck_nu_ef_name(s))<0) return 0;else n++; while (tuple && ck_la_take(s,","));
         if ((tuple && !ck_la_take(s,")")) || !ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb{R}") ||
-            (tuple && !(ck_la_take(s,"^") && ck_nu_or_braced(s,&number) && number==n)) || !ck_la_take(s,"\\mid")) return 0;
+            (tuple && !(ck_la_take(s,"^") && ck_nu_script(s,&number) && number==n)) || !ck_la_take(s,"\\mid")) return 0;
     }
     if (!(q->request?ck_nu_or_inner(q):ck_nu_or_formula(q)) || (q->request && (q->both || !ck_la_take(s,"\\}")))) return 0;
     ck_la_space(s);
@@ -209536,7 +209574,7 @@ static int ck_nu_or_answer(CkNuMethod *q,const char *answer,int unknowns) {
     int n,tuple=unknowns>1;
     s->at=answer;q->frame=NULL;
     if (!strcmp(answer,"\\emptyset")) { q->goal[q->goals++]=ck_poly_number(ck_num_int(1));return 1; }
-    if (ck_la_take(s,"\\mathbb{R}")) return (!tuple || (ck_la_take(s,"^") && ck_nu_or_braced(s,&n) && n==unknowns)) && !*s->at;
+    if (ck_la_take(s,"\\mathbb{R}")) return (!tuple || (ck_la_take(s,"^") && ck_nu_script(s,&n) && n==unknowns)) && !*s->at;
     if (!ck_la_take(s,"\\{") || (tuple && !ck_la_take(s,"("))) return 0;
     CkPoly value[CK_NU_OR_NAMES];
     int same=1;
@@ -209548,7 +209586,7 @@ static int ck_nu_or_answer(CkNuMethod *q,const char *answer,int unknowns) {
     }
     if (tuple && !ck_la_take(s,")")) return 0;
     if (same) {
-        if (!ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb{R}") || (tuple && !(ck_la_take(s,"^") && ck_nu_or_braced(s,&n) && n==unknowns)) || !ck_la_take(s,"\\mid") || !ck_nu_or_goals(q)) return 0;
+        if (!ck_la_take(s,"\\in") || !ck_la_take(s,"\\mathbb{R}") || (tuple && !(ck_la_take(s,"^") && ck_nu_script(s,&n) && n==unknowns)) || !ck_la_take(s,"\\mid") || !ck_nu_or_goals(q)) return 0;
     } else for (int i=0;i<unknowns;i++) {
         if (value[i].count && !ck_poly_is_constant(value[i])) return 0;
         q->goal[q->goals++]=ck_poly_add(ck_poly_variable(q->real[i]-1),value[i],1);
@@ -210533,18 +210571,17 @@ static int ck_nu_rb_declare(CkNuBounds *q,int premise,int *letter,int *start) {
     } while (ck_la_take(s,","));
     if (!ck_la_take(s,"\\in")) return 0;
     if (ck_la_take(s,"\\mathbb{N}")) {
-        int braces;
         if (q->names!=first+1) return 0;
         *letter=q->told[--q->names].name;*start=1;
         if (*letter=='e') return 0;
-        if (ck_la_take(s,"_")) { braces=ck_la_take(s,"{");if (!ck_nu_integer(s,&zero) || zero || (braces && !ck_la_take(s,"}"))) return 0;*start=0; }
+        if (ck_la_take(s,"_")) { if (!ck_nu_script(s,&zero) || zero) return 0;*start=0; }
         return 1;
     }
     if (premise) return 0;
     CkLaSource look=*s;
     if (ck_la_take(&look,"\\mathbb{R}") && ck_la_take(&look,"^") && ck_la_take(&look,"{")) {
         if (!ck_la_take(&look,"\\mathbb{N}")) return 0;
-        if (ck_la_take(&look,"_")) { int braces=ck_la_take(&look,"{");if (!ck_nu_integer(&look,&zero) || zero || (braces && !ck_la_take(&look,"}"))) return 0; }
+        if (ck_la_take(&look,"_") && (!ck_nu_script(&look,&zero) || zero)) return 0;
         if (!ck_la_take(&look,"}")) return 0;
         *s=look;
         for (int i=first;i<q->names;i++) { q->told[i].kind='s';q->told[i].start=zero; }
@@ -211369,8 +211406,7 @@ static CkNuTerm ck_nu_st_factor(CkNuRegion *q) {
         a=ck_nu_st_plain(ck_poly_variable(v<3?v:CK_NU_ST_I));
     }
     if (ck_la_take(s,"^")) {
-        int braces=ck_la_take(s,"{");
-        if (!ck_nu_integer(s,&n) || n>CK_NU_ST_DEGREE/2 || (braces && !ck_la_take(s,"}")) || a.kind==2) return ck_nu_st_no();
+        if (!ck_nu_script(s,&n) || n>CK_NU_ST_DEGREE/2 || a.kind==2) return ck_nu_st_no();
         CkNuTerm r=ck_nu_st_plain(ck_poly_number(ck_num_int(1)));
         for (r.kind=a.kind;n>0;n--) r=ck_nu_st_product(q,r,a);
         a=r;
@@ -215104,7 +215140,7 @@ static int ck_ps_factor(CkDg *d,CkPs *out,int depth,int word) {
         ck_la_space(&d->scan);
         int n=0,rank=0;
         if (isdigit((unsigned char)*d->scan.at)) {
-            n=ck_dg_index(d,0);
+            n=ck_dg_index(d,!braced);
             if (n<1) return 0;
         } else {
             if (!braced || !ck_ps_parse(d,&b,depth+1,0)) return 0;
@@ -216335,7 +216371,7 @@ static int ck_lft_domain(CkLft *p,CkLftSpace *a) {
         long long d=1;
         if (ck_la_take(s,"^")) {
             int b=ck_la_take(s,"{");
-            if (!ck_la_bound_integer(s,&d,0,0) || d>1024 || (!b && d>9) || (b && !ck_la_take(s,"}"))) return 0;
+            if (!ck_la_bound_integer(s,&d,0,!b) || d>1024 || (b && !ck_la_take(s,"}"))) return 0;
         } else if (k==1 || k==3) return 0;
         a->kind[a->size]=k;a->dim[a->size++]=(int)d;
     } while (ck_la_take(s,"\\times"));
@@ -220890,9 +220926,7 @@ static int ck_vns_check(CkVns *p,int *truth) {
     if (!ck_dg_take(d,"\\{") || !(x=ck_topo_letter(s)) || !ck_dg_take(d,"\\in") ||
         !ck_dg_take(d,"\\mathbb{R}") || !ck_dg_take(d,"^")) return 0;
     int braces=ck_dg_take(d,"{");
-    ck_la_space(s);
-    if (!braces && isdigit((unsigned char)*s->at) && isdigit((unsigned char)s->at[1])) return 0;
-    p->n=ck_dg_index(d,0);
+    p->n=ck_dg_index(d,!braces);
     if (p->n<2 || p->n>8 || (braces && !ck_dg_take(d,"}")) || !ck_dg_take(d,"\\mid")) return 0;
     int norms=0,rows=0;
     do {
@@ -221463,7 +221497,7 @@ static int ck_ifb_expr(CkIfb *p,CkIfbList *e,int u,int x) {
             int k=1;
             if (ck_la_take(s,"^")) {
                 int braces=ck_la_take(s,"{");
-                if (!ck_ifb_int(s,&k,5) || !k || (braces && !ck_la_take(s,"}"))) return 0;
+                if (!(braces?ck_ifb_int(s,&k,5):ck_la_digit(s,&k)) || !k || (braces && !ck_la_take(s,"}"))) return 0;
             }
             if (v==u) a+=k;
             else b+=k;
@@ -223422,7 +223456,7 @@ static int ck_srg_dimension(CkLaSource *s,CkSrgScope env) {
         } else if (!ck_srg_interval(s,env)) return 0;
         if (ck_la_take(s,"^")) {
             int group=ck_la_take(s,"{");
-            if (!ck_ifb_int(s,&power,64) || !power || (group && !ck_la_take(s,"}"))) return 0;
+            if (!(group?ck_ifb_int(s,&power,64):ck_la_digit(s,&power)) || !power || (group && !ck_la_take(s,"}"))) return 0;
         }
         sum+=power*dimension;
         if (sum>64) return 0;
@@ -224454,7 +224488,7 @@ static int ck_pcl_factor(CkPcl *p,CkPclValue *v) {
         int power=1;
         if (p->wave && fn && fn!='e' && ck_dg_take(d,"^")) {
             int brace=ck_dg_take(d,"{");
-            power=ck_dg_index(d,0);
+            power=ck_dg_index(d,!brace);
             if (power<1 || power>64 || (brace && !ck_dg_take(d,"}"))) return 0;
         }
         if (!fn || !ck_dg_take(d,"(") || !ck_pcl_sum(p,&w) || w.size!=1 || !ck_dg_take(d,")")) return 0;
@@ -224469,7 +224503,7 @@ static int ck_pcl_factor(CkPcl *p,CkPclValue *v) {
     if (ck_dg_take(d,"^")) {
         const char *exponent=d->scan.at;
         int braces=ck_dg_take(d,"{"),neg=braces && ck_dg_take(d,"-");
-        int e=ck_dg_index(d,0),half=braces && ck_dg_take(d,"/2");
+        int e=ck_dg_index(d,!braces),half=braces && ck_dg_take(d,"/2");
         if (p->ordered && half) return 0;
         if (p->limits && braces && !half && ck_dg_take(d,"/3")) {
             if (!p->binding || ck_pcl_sign(p,v->item[0].num)!=1 ||
@@ -225019,7 +225053,7 @@ static int ck_vfo_linear(CkVfo *p,CkRat x) {
 }
 static int ck_vfo_edge(CkVfo *p,int expected) {
     int group=ck_dg_take(&p->d,"{");
-    return ck_dg_index(&p->d,0)==expected && (group?ck_dg_take(&p->d,"}"):expected<10);
+    return ck_dg_index(&p->d,!group)==expected && (!group || ck_dg_take(&p->d,"}"));
 }
 static int ck_vfo_line(CkVfo *p,CkVfoTerm *a) {
     CkLaSource *s=&p->d.scan;
@@ -225084,8 +225118,8 @@ static int ck_vfo_factor(CkVfo *p,CkVfoTerm *a) {
         }
     }
     if (ck_la_take(s,"^")) {
-        int brace=ck_la_take(s,"{"),n=ck_dg_index(&p->d,0);
-        if (a->line || a->size!=1 || n<1 || n>12 || (brace?!ck_la_take(s,"}"):n>9)) return 0;
+        int brace=ck_la_take(s,"{"),n=ck_dg_index(&p->d,!brace);
+        if (a->line || a->size!=1 || n<1 || n>12 || (brace && !ck_la_take(s,"}"))) return 0;
         a->a[0]=ck_rat_power(a->a[0],n);
     }
     if (negative) for (int i=0;i<a->size;i++) a->a[i]=ck_rat_mul(a->a[i],ck_rat_int(-1));
@@ -225679,7 +225713,7 @@ static int ck_fct_read(CkFct *f,int sign,int depth) {
         if (ck_la_take(s,"^")) {
             int br=ck_la_take(s,"{");
             long long x;
-            if (!ck_la_bound_integer(s,&x,0,0) || x<1 || x>16 || (!br && x>9) || (br && !ck_la_take(s,"}"))) return 0;
+            if (!ck_la_bound_integer(s,&x,0,!br) || x<1 || x>16 || (br && !ck_la_take(s,"}"))) return 0;
             for (int i=initial;i<f->n;i++) {
                 f->exponent[i]*=(int)x;
                 if (abs(f->exponent[i])>512) return 0;
@@ -226002,10 +226036,7 @@ static int ck_wtl_bound(CkPcl *p) {
     if (v) {
         int k=p->index[v];
         if (k<2 || p->nonreal[k]) return 0;
-    } else {
-        int n=ck_dg_index(d,0);
-        if (n<0 || (!braces && n>=10)) return 0;
-    }
+    } else if (ck_dg_index(d,!braces)<0) return 0;
     return !braces || ck_dg_take(d,"}");
 }
 static int ck_wtl_period(CkPcl *p,int *truth) {
@@ -227870,7 +227901,7 @@ static int ck_nrq_cell(CkPcl *p,int j,int *match) {
     if (!ck_dg_take(d,"\\operatorname{NearestPowerOfTen}") || !ck_dg_take(d,"(") ||
         !ck_pcl_sum(p,&v) || v.size!=1 || !ck_dg_take(d,")") || !ck_dg_take(d,"=") ||
         !ck_dg_take(d,"10") || !ck_dg_take(d,"^")) return 0;
-    int braces=ck_dg_take(d,"{"),neg=braces && ck_dg_take(d,"-"),goal=ck_dg_index(d,0);
+    int braces=ck_dg_take(d,"{"),neg=braces && ck_dg_take(d,"-"),goal=ck_dg_index(d,!braces);
     if (goal<0 || goal>64 || (braces && !ck_dg_take(d,"}")) || (wrap && !ck_dg_take(d,")"))) return 0;
     CkRat arg=v.item[0];
     if (p->bad || ck_pcl_sign(p,arg.num)*ck_pcl_sign(p,arg.den)!=1) return 0;
@@ -228170,7 +228201,7 @@ static int ck_cvs_range(CkCvs *c,int order,int name) {
         !ck_la_take(s,"}") || !ck_la_take(s,"^")) return 0;
     if (ck_la_take(s,"{")) {
         if (!ck_cvs_point(s,&b) || !ck_la_take(s,"}")) return 0;
-    } else if (!ck_ifb_int(s,&b,9)) return 0;
+    } else if (!ck_la_digit(s,&b)) return 0;
     if (b<a || b-a>=32 || !ck_la_take(s,"=") || !ck_la_take(s,"(")) return 0;
     for (int x=a;x<=b;x++) if ((x>a && !ck_la_take(s,",")) || !ck_cvs_sample(c,order,x)) return 0;
     return ck_la_take(s,")");
@@ -234497,7 +234528,7 @@ static void ck_lt_quantifiers(CkLt *q) {
             brace = ck_la_take(s, "{");
             if (!ck_la_take(s, "\\infty")) {
                 long long k;
-                if (!ck_la_bound_integer(s, &k, 0, 0)) return;
+                if (!ck_la_bound_integer(s, &k, 0, !brace)) return;
                 smooth = k > 100 ? 100 : (int)k;
             }
             if (brace) ck_lt_need(q, "}");
