@@ -284776,9 +284776,21 @@ static int test_physical_claims(void) {
         Verdict v = phy_decide(item.formula);
         if (v.outcome != expected[i]) { printf("claim %zu: ", i + 1); verdict_print(stdout, &v); puts(""); }
         check(v.outcome == expected[i], "physical claim has its expected status");
-        if (i == 12 || i == 13)
+        if (i == 12 || i == 13) {
             check(v.certificate && strstr(v.certificate, i == 12 ? "\nwitness 1 3\n" : "\nwitness 2 3\n"),
                   "a rational time witnesses the failure of a disequality");
+            PhyText report = {0};
+            if (phy_found.solved[0]) {
+                phy_doc_read(&report);
+                phy_doc_reference(&report, phy_aspect, phy_aspects);
+                phy_doc_comparisons(&report, phy_found.solved[0], 1);
+            }
+            check(report.text && strstr(report.text, "declares its laws directly") &&
+                  strstr(report.text, "no alternative fragments") &&
+                  strstr(report.text, i == 12 ? "\\frac{1}{3}" : "\\frac{2}{3}") &&
+                  strstr(report.text, i == 12 ? "2 \\stackrel{?}{\\ne} 2" : "4 \\stackrel{?}{\\ne} 4"),
+                  "the report shows both values at the certified time with the original relation");
+        }
         if (v.outcome == PROVED || v.outcome == REFUTED) {
             const char *cursor = v.certificate, *why = NULL;
             CkExpected bound = {item.formula, v.outcome == PROVED ? "true" : "false"};

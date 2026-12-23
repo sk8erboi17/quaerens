@@ -488562,11 +488562,14 @@ static void phy_doc_tolerance(PhyText *t) {
     phy_put(t, ". A simpler model gives the answer only when the difference of its value from the reference has a proved bound within the tolerance.\n\n");
 }
 
+/* I segni hanno l'ordine di PhyRelation. Si mantengono sia nella
+ * domanda sia nel confronto dei valori calcolati. */
+static const char *const phy_doc_relation[] = {"=", "\\ne", "<", "\\le", ">", "\\ge"};
+
 /* Le lettere del sistema con le sue condizioni, i componenti con i valori
  * dei parametri, i dati iniziali, le domande con il loro orizzonte e la
  * tolleranza. */
 static void phy_doc_read(PhyText *t) {
-    static const char *const relation[] = {"=", "\\ne", "<", "\\le", ">", "\\ge"};
     const PhyClass *system = &phy.system;
     PhyCoef h;
     if (system->parameters) {
@@ -488574,13 +488577,14 @@ static void phy_doc_read(PhyText *t) {
         for (int k = 0; k < system->parameters; k++) phy_put(t, "%s$%s$", k ? ", " : "", phy_name_text[system->parameter[k].name]);
         phy_put(t, system->parameters == 1 ? " is a real number" : " are real numbers");
         for (int k = 0; k < system->requires; k++)
-            phy_put(t, "%s$%s %s %s$", k ? ", " : " with ", phy_source(system->require[k].left), relation[system->require[k].relation], phy_source(system->require[k].right));
+            phy_put(t, "%s$%s %s %s$", k ? ", " : " with ", phy_source(system->require[k].left), phy_doc_relation[system->require[k].relation], phy_source(system->require[k].right));
         phy_put(t, ".\n\n");
     }
 
     /* Un componente per oggetto, dal sistema in giù; i parametri senza
      * valore si tacciono: P11 dice dove mancano. */
     phy_put(t, "\\textbf{Components.} ");
+    if (phy_objects == 1) phy_put(t, "The system declares its laws directly");
     for (int i = 1; i < phy_objects; i++) {
         const PhyObject *o = phy_object[i];
         int some = 0;
@@ -488603,7 +488607,7 @@ static void phy_doc_read(PhyText *t) {
     for (int i = 0; i < phy.goals; i++) phy_put(t, "%s$%s$", i ? ", " : "", phy_source(phy.goal[i]));
     for (int i = 0; i < phy.claims; i++)
         phy_put(t, "%s$%s %s %s$", i ? ", " : "", phy_source(phy.claim[i].left),
-                relation[phy.claim[i].relation], phy_source(phy.claim[i].right));
+                phy_doc_relation[phy.claim[i].relation], phy_source(phy.claim[i].right));
     int finite = phy_horizon(&h);
     phy_put(t, "; the questions read the system for $%s$.\n\n", phy_horizon_text(finite, h));
     if (phy.tolerance) phy_doc_tolerance(t);
@@ -488618,6 +488622,10 @@ static void phy_doc_read(PhyText *t) {
  * potuti usare, con il motivo. Gli aspetti sono quelli della voce, o di una
  * sua fase (P11e). */
 static void phy_doc_reference(PhyText *t, const PhyAspect *aspect, int aspects) {
+    if (!aspects) {
+        phy_put(t, "\\textbf{The model.} There are no alternative fragments to select.\n\n");
+        return;
+    }
     phy_put(t, "\\textbf{The model.} For each aspect the reference model takes the most accurate fragment that can be used: ");
     for (int i = 0; i < aspects; i++)
         phy_put(t, "%s$%s = %s$", i ? ", " : "", phy_aspect_text(&aspect[i]), phy_doc_fragment(phy_phenomenon(&aspect[i]), aspect[i].reference));
@@ -489009,6 +489017,31 @@ static void phy_doc_discards(PhyText *t) {
  * La voce
  */
 
+/* P13-2. Le due grandezze sostituite si leggono nello stesso confronto.
+ * Il punto interrogativo mostra la domanda anche quando è falsa. Per
+ * una smentita si usa il tempo esterno certificato: i valori già letti
+ * a istanti espliciti sono costanti e restano tali. */
+static void phy_doc_comparisons(PhyText *t, const PhySolution *s, int refuted) {
+    int a = phy_found.sample_top, b = a ? phy_found.sample_bottom : 1;
+    if (refuted) {
+        phy_put(t, "\\textbf{Counterexample.} At $t = ");
+        if (b == 1) phy_put(t, "%d", a);
+        else phy_put(t, "\\frac{%d}{%d}", a, b);
+        phy_put(t, "\\,\\mathrm{s}$ at least one of the following comparisons fails.\n");
+    } else phy_put(t, "\\textbf{Checked comparisons.} Substitution gives\n");
+    for (int i = 0; i < phy.claims && !failure; i++) {
+        const char *side[2];
+        for (int j = 0; j < 2; j++) {
+            int k = 2*i+j;
+            PhyAnswer value = s->answer[k];
+            if (refuted) value.value = phy_w_value(value.value, phy_c_frac(frac_make(a, b)));
+            side[j] = phy_answer_text(k, &value);
+        }
+        phy_put(t, "\\[%s %s%s%s %s\\]\n", side[0], refuted ? "\\stackrel{?}{" : "",
+                phy_doc_relation[phy.claim[i].relation], refuted ? "}" : "", side[1]);
+    }
+}
+
 /* P15-P19. Rende i passi del solo certificato già accettato. I numeri
  * delle righe partono da uno e si riferiscono alle equazioni nell'ordine
  * della voce. Le durate sono razionali di lunghezza arbitraria: si copiano
@@ -489056,8 +489089,10 @@ static void phy_doc_flow(PhyText *t) {
         else if (!strncmp(line, "jump\n", 5)) phy_put(t, "Check the guard and apply the simultaneous reset. ");
         else if (sscanf(line, "move %d", &i) == 1) {
             const char *a = strchr(line + 5, ' ') + 1, *b = strchr(a, ' ');
-            phy_put(t, "Follow the polynomial solution of degree at most %d for $\\frac{%.*s}{%.*s}$ seconds. ",
-                    i, (int)(b-a), a, (int)(end-b-1), b+1);
+            phy_put(t, "Follow the polynomial solution of degree at most %d for $", i);
+            if (end-b == 2 && b[1] == '1') phy_put(t, "%.*s", (int)(b-a), a);
+            else phy_put(t, "\\frac{%.*s}{%.*s}", (int)(b-a), a, (int)(end-b-1), b+1);
+            phy_put(t, "\\,\\mathrm{s}$. ");
         } else if ((!strncmp(line, "cut ", 4) || !strncmp(line, "goal ", 5)) &&
                    sscanf(line, "%11s %d %11s", action, &i, rule) == 3)
             phy_put(t, "For %s %d use %s. ", action, i, !strcmp(rule, "ghost") ? "a positive differential ghost" :
@@ -489183,12 +489218,11 @@ static void phy_document_item(Document *d, const char *formula, const Verdict *v
         phy_doc_equations(&t, &reference->system, 0);
         phy_doc_derivation(&t, &reference->motion);
         phy_doc_start(&t, &reference->motion);
-        phy_put(&t, "\\textbf{%s}", phy.tolerance && phy_found.solved[1] ? "Value of the reference model." : "Answer.");
+        if (phy.claims) phy_doc_comparisons(&t, reference, v->outcome == REFUTED);
+        else phy_put(&t, "\\textbf{%s}", phy.tolerance && phy_found.solved[1] ? "Value of the reference model." : "Answer.");
         for (int i = 0; i < phy.goals; i++)
             phy_put(&t, "\\[%s = %s\\]%s", phy_source(phy.goal[i]), phy_answer_text(i, &reference->answer[i]), i + 1 < phy.goals ? "," : ".");
         phy_put(&t, "\n");
-        for (int i = 0; i < 2 * phy.claims; i++)
-            phy_put(&t, "\\[%s = %s\\]", phy_source(phy_question(i)), phy_answer_text(i, &reference->answer[i]));
         if (phy_found.solved[1]) phy_doc_simpler(&t, phy_found.solved[1]);
         phy_doc_rejected(&t);
         if (phy.tolerance) phy_doc_discards(&t);
