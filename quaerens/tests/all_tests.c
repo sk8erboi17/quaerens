@@ -1226,6 +1226,7 @@
  *       25.913 test_gaussian_integral_certificates_fr
  *       25.914 test_arbitrary_function_certificates_fr
  *       25.940 test_epsilon_certificates
+ *       25.941 test_epsilon_reading_certificates
  *   35. Gruppi e algebre di Lie
  *       35.1 test_lie_form_groups
  *       35.2 test_lie_small_rotations
@@ -91497,6 +91498,252 @@ static int test_epsilon_certificates(void) {
     return failures ? 1 : 0;
 }
 
+/* Le formule a e b (nodi del capitolo 120 del verificatore) sono la stessa, a meno
+ * dei nomi delle lettere legate? letter[0][x] è la lettera di b che sta per la x
+ * di a, letter[1][y] il contrario. I generi si confrontano dove una lettera si
+ * lega: quello di un numero scritto non cambia la formula. */
+enum { EPSILON_READING_LETTERS = 64 };
+static int epsilon_reading_same(int a, int b, int letter[2][EPSILON_READING_LETTERS]) {
+    const CkMtNode x = ck_mt_node[a], y = ck_mt_node[b];
+    if (x.kind != y.kind || x.count != y.count) return 0;
+    if (x.kind == CK_MT_NUM) return ck_num_same(x.num, y.num);
+    if (x.kind == CK_MT_SYM) return x.a == y.a;
+    if (x.kind == CK_MT_VAR) return letter[0][x.a] == y.a && letter[1][y.a] == x.a;
+    if (x.kind == CK_MT_ALL || x.kind == CK_MT_EX || x.kind == CK_MT_LAM) {
+        const int here = x.kind == CK_MT_LAM ? ck_mt_node[ck_mt_k(a, 0)].a : x.a, there = x.kind == CK_MT_LAM ? ck_mt_node[ck_mt_k(b, 0)].a : y.a;
+        if (here >= EPSILON_READING_LETTERS || there >= EPSILON_READING_LETTERS || ck_mt_var_sort[here] != ck_mt_var_sort[there]) return 0;
+        letter[0][here] = there;
+        letter[1][there] = here;
+    }
+    for (int i = 0; i < x.count; i++) if (!epsilon_reading_same(ck_mt_k(a, i), ck_mt_k(b, i), letter)) return 0;
+    return 1;
+}
+
+/* 25.941. La lettura degli enunciati epsilon (650a, 650b, 650e del verificatore).
+ *
+ * I certificati di wrong sono quelli che il verificatore accettava fino al 23
+ * dicembre 2026 con la lettura sbagliata: il verdetto di quasi tutti è falso, e
+ * gli altri leggono una scrittura che non ha una lettura sola. Nessuno deve
+ * passare. Quelli di right dicono il vero sugli stessi enunciati, o su enunciati
+ * vicini, e i loro passi usano le condizioni che prima mancavano.
+ *
+ * reading dà l'albero di ogni scrittura, nella notazione dei passi, o NULL se
+ * l'enunciato si rifiuta. Gli alberi sono scritti a mano dalla regola: qui si
+ * vede quali condizioni si scrivono, in che ordine, e quali si tralasciano. */
+static int test_epsilon_reading_certificates(void) {
+    typedef struct { const char *source, *claim, *steps; } Case;
+    static const Case wrong[] = {
+        /* Un indice fuori dal dominio della successione. */
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ (a_{0} = a_{0})", "true", "close cc\n"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ \\forall n \\in \\mathbb{N}\\ (a_{n - 1} = a_{n - 1})", "true", "close cc\n"},
+        {"\\forall a \\colon \\mathbb{N} \\to \\mathbb{R}\\ \\forall n \\in \\mathbb{Z}\\ (a_{n} = a_{n})", "true", "close cc\n"},
+        {"\\exists a \\in \\mathbb{R}^{\\mathbb{N}}\\ (a_{0} = 1)", "true", "inst 0 (on v1 1)\nclose cc\n"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ \\lnot (a_{0} = a_{0})", "false", "inst 0 (on v1 1)\nclose cc\n"},
+        /* Lo zero elevato a un esponente negativo. */
+        {"\\forall x \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{Z}\\ (x^{n} = x^{n})", "true", "close cc\n"},
+        {"\\exists x \\in \\mathbb{R}\\ \\exists n \\in \\mathbb{Z}\\ \\lnot (x^{n} = x^{n})", "false", "close cc\n"},
+        /* Un dominio con un estremo che non esiste. */
+        {"\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall c \\in \\mathbb{R}\\ \\exists x \\in (-\\infty, \\frac{1}{c}]\\ (f(x) = f(x))", "true",
+         "inst 2 (app div 1 e1)\nsplit 3\nclose farkas 1 (f 4)\nclose cc\n"},
+        {"\\exists f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall x \\in (-\\infty, \\frac{1}{f(0)}]\\ (0 = 1)", "false",
+         "inst 1 (app div 1 (app e0 0))\nsplit 2\nclose farkas 1 (f 3)\nclose cc\n"},
+        {"\\forall c \\in \\mathbb{R}\\ \\exists f \\colon \\mathbb{R} \\to (-\\infty, \\frac{1}{c}]\\ (f(0) = f(0))", "true",
+         "inst 1 (on v9 (app div 1 e0))\nsplit 2\nclose farkas 1 (f 4)\nclose cc\n"},
+        /* I valori di una mappa per gli indici prima di 1. */
+        {"\\forall a \\colon \\mathbb{N}_{0} \\to \\mathbb{R}^{+}\\ (a_{0} > 0)", "false",
+         "inst 0 (on v6 (app real v6))\nsplit 1\nclose farkas 1 (one) 1 (f 3) 1 (f 4)\nclose farkas 1 (f 2)\n"},
+        {"\\exists f \\colon \\mathbb{Z} \\to \\mathbb{R}^{+}\\ (f(0) = 0)", "true",
+         "inst 0 (on v5 (app real v5))\nsplit 1\nclose farkas 1 (one) 1 (f 3) 1 (f 4)\nclose cc\n"},
+        /* Due numeri accanto. */
+        {"\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ (f(1\\,000) = f(0))", "true", "close cc\n"},
+        {"\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ (f(3\\frac{1}{2}) = f(\\frac{3}{2}))", "true", "close cc\n"},
+        /* Insiemi che non sono nella notazione. */
+        {"\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall x \\in \\mathbb{R}_{+}\\ (x > 0)", "true", "close farkas 1 (f 2) 1 (f 3)\n"},
+        {"\\exists x \\in \\mathbb{R}^{>0}\\ (x = 0)", "false", "close farkas 1 (f 1)\n"},
+        {"\\exists x \\in [0, +\\infty]\\ (x = 1)", "true", "inst 0 1\nsplit 1\nclose farkas 1 (one) 1 (f 2)\nclose cc\n"},
+        /* Una barra col suo verso letta senza. */
+        {"\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (\\left|f(0)\\left|x\\right|f(0)\\right| = |f(0)| x |f(0)|)", "true", "close cc\n"},
+        {"\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (x = -2 \\implies \\left|x\\left|x\\right|x\\right| \\ge f(0) - f(0))", "false",
+         "inst 0 (on v2 0) -2\nbounds (abs -2)\nsplit 1\nclose cc\nclose farkas 1 (one) 1/8 (f 4) 1/4 (p (f 2) (f 3))\n"},
+        /* Una somma senza termini, il cui termine non esiste. */
+        {"\\forall x \\in \\mathbb{R}\\ (\\sum_{k=1}^{0} \\frac{1}{x} = \\sum_{k=1}^{0} \\frac{1}{x})", "false", "inst 0 0\nclose cc\n"},
+        {"\\exists x \\in \\mathbb{R}\\ \\lnot (\\sum_{k=1}^{0} \\frac{1}{x} = \\sum_{k=1}^{0} \\frac{1}{x})", "true", "inst 0 0\nclose cc\n"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ \\forall x \\in \\mathbb{R}\\ (\\lim_{n \\to \\infty} \\sum_{k=n}^{1} \\frac{a_{1}}{x} = 0)", "false",
+         "inst 0 (on v6 0) 0\nsmall\ninst 1 e2\nsplit 4\nclose farkas 1 (f 2) 1 (f 5)\nlarge N ((app real e5) (one))\ninst 7 e8\n"
+         "split 10\nclose farkas 1 (n 11) 1 (f 9)\nclose cc\n"},
+        /* Un nome per due oggetti. */
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ \\forall a_{1} \\in \\mathbb{R}\\ (\\forall n \\in \\mathbb{N}\\ (a_{n} = 0) \\implies a_{1} = 0)", "false",
+         "inst 0 (on v4 0) 1\nsplit 1\nclose cc\nclose cc\n"},
+        {"\\exists a \\in \\mathbb{R}^{\\mathbb{N}}\\ \\exists a_{1} \\in \\mathbb{R}\\ (\\forall n \\in \\mathbb{N}\\ (a_{n} = 0) \\land a_{1} = 1)", "true",
+         "inst 0 (on v4 0) 1\nsplit 1\nclose cc\nclose cc\n"},
+        {"\\forall f \\colon \\mathbb{R} \\times \\mathbb{R} \\to \\mathbb{R}\\ \\forall x, y \\in \\mathbb{R}\\ (f_{x}(y) = f(x, y))", "true", "close cc\n"},
+        /* Un esponente dopo l'altro. */
+        {"\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (f(x^{2}^{3}) = f(x^{6}))", "true", "close cc\n"},
+    }, right[] = {
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ (a_{0} = a_{0})", "false", "inst 0 (on v1 1)\nclose farkas 1 (f 1)\n"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ \\lnot (a_{0} = a_{0})", "true", "close farkas 1 (f 1)\n"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}_{0}}\\ (a_{0} = a_{0})", "true", "close cc\n"},
+        {"\\forall x \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{Z}\\ (x^{n} = x^{n})", "false", "inst 0 0 -1\nsplit 1\nclose cc\nclose farkas 1 (f 3)\n"},
+        {"\\forall x \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{Z}\\ (x \\ne 0 \\implies x^{n} = x^{n})", "true", "split 3\nclose cc\nclose cc\n"},
+        {"\\forall c \\in \\mathbb{R}\\ \\exists x \\in (-\\infty, \\frac{1}{c}]\\ (x = x)", "false", "inst 0 0\nclose cc\n"},
+        {"\\forall c \\in \\mathbb{R}\\ \\forall x \\in (-\\infty, \\frac{1}{c}]\\ (c \\ne 0)", "true", "close cc\n"},
+        {"\\forall c \\in \\mathbb{R}\\ \\exists f \\colon \\mathbb{R} \\to (-\\infty, \\frac{1}{c}]\\ (f(0) = f(0))", "false", "inst 0 0\nclose cc\n"},
+        {"\\forall a \\colon \\mathbb{N}_{0} \\to \\mathbb{R}^{+}\\ (a_{0} > 0)", "true", "inst 1 0\nsplit 3\nclose farkas 1 (f 4)\nclose farkas 1 (f 2) 1 (f 4)\n"},
+        {"\\forall f \\colon \\mathbb{Z} \\to \\mathbb{R}^{+}\\ (f(-1) > 0)", "true", "inst 1 -1\nclose farkas 1 (f 2) 1 (f 3)\n"},
+        {"\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (\\left|f(0)\\left|x\\right|f(0)\\right| \\ge 0)", "true",
+         "bounds (abs (* (app e0 0) (abs e1) (app e0 0)))\nclose farkas 1 (f 2) 1/2 (f 3) 1/2 (f 4)\n"},
+        {"\\forall x \\in \\mathbb{R}\\ (\\sum_{k=1}^{0} \\frac{1}{x} \\in \\mathbb{R})", "true", "split 1\nclose farkas 1 (f 2)\nclose false 2\n"},
+        {"\\forall x \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{N}_{0}\\ (\\sum_{k=1}^{n} \\frac{0}{x} = 0)", "false",
+         "inst 0 0 1\nsplit 1\nclose farkas 1 (one) 1 (f 2)\nsplit 2\nclose farkas 1 (f 4)\nclose cc\n"},
+        {"\\forall x_{0} \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}^{\\mathbb{N}}\\ (x_{0} = x_{0})", "true", "close cc\n"},
+    };
+    static const struct { const char *source, *tree; } reading[] = {
+        /* L'indice: serve una condizione solo dove le dichiarazioni non bastano. */
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ (a_{0} = 0)", "(all v0 (map N R) (and (<= 1 0) (= (app v0 0) 0)))"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}_{0}}\\ (a_{0} = 0)", "(all v0 (map N R) (= (app v0 0) 0))"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}_0}\\ \\forall n \\in \\mathbb{Z}\\ (a_{n} = a_{0})", "(all v0 (map N R) (all v1 N (and (<= 0 v1) (= (app v0 v1) (app v0 0)))))"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ (a_{\\frac{1}{2}} = 0)", NULL},
+        {"\\forall a \\colon \\mathbb{Z} \\to \\mathbb{R}\\ (a_{-1} = 0)", "(all v0 (map N R) (= (app v0 -1) 0))"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ \\forall n \\in \\mathbb{N}\\ (a_{2n - 1} + a_{n + 3 - 3} = a_{n + 3 - 4})",
+         "(all v0 (map N R) (all v1 N (imp (<= 1 v1) (and (<= 1 (+ (+ v1 3) (* -1 4))) "
+         "(= (+ (app v0 (+ (* 2 v1) (* -1 1))) (app v0 (+ (+ v1 3) (* -1 3)))) (app v0 (+ (+ v1 3) (* -1 4))))))))"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ \\forall m, n \\in \\mathbb{N}\\ (a_{mn} = a_{m(n - 1)})",
+         "(all v0 (map N R) (all v1 N (imp (<= 1 v1) (all v2 N (imp (<= 1 v2) (and (<= 1 (* v1 (+ v2 (* -1 1)))) "
+         "(= (app v0 (* v1 v2)) (app v0 (* v1 (+ v2 (* -1 1)))))))))))"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ \\forall k \\in \\mathbb{N}^{\\mathbb{N}}\\ \\forall h \\in \\mathbb{N}_{0}^{\\mathbb{N}}\\ \\forall n \\in \\mathbb{N}\\ (a_{k_{n}} = a_{h_{n}})",
+         "(all v0 (map N R) (all v1 (map N N) (imp (all v2 N (imp (<= 1 v2) (<= 1 (app v1 v2)))) (all v3 (map N N) (imp (all v4 N (imp (<= 1 v4) (<= 0 (app v3 v4)))) "
+         "(all v5 N (imp (<= 1 v5) (and (<= 1 (app v3 v5)) (= (app v0 (app v1 v5)) (app v0 (app v3 v5)))))))))))"},
+        {"\\forall f \\colon \\mathbb{N} \\times \\mathbb{N}_{0} \\to \\mathbb{R}\\ \\forall m, n \\in \\mathbb{Z}\\ (f(m, n) = 0)",
+         "(all v0 (map N N R) (all v1 N (all v2 N (and (<= 1 v1) (and (<= 0 v2) (= (app v0 v1 v2) 0))))))"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ (\\lim_{n \\to \\infty} a_{n - 1} = 0)",
+         "(all v0 (map N R) (all v1 R (imp (< 0 v1) (ex v2 N (and (<= 1 v2) (all v3 N (imp (<= v2 v3) (and (<= 1 (+ v3 (* -1 1))) "
+         "(< (abs (+ (app v0 (+ v3 (* -1 1))) (* -1 0))) v1)))))))))"},
+        /* L'esponente: 0^{0} = 1, e una base che non è 0 non chiede nulla. */
+        {"\\forall x \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{N}_{0}\\ \\forall m \\in \\mathbb{Z}\\ (x^{n} = x^{m})",
+         "(all v0 R (all v1 N (imp (<= 0 v1) (all v2 N (and (or (not (= v0 0)) (<= 0 v2)) (= (app pow v0 v1) (app pow v0 v2)))))))"},
+        {"\\forall x \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{N}\\ (x^{n - 1} = x^{n - 2})",
+         "(all v0 R (all v1 N (imp (<= 1 v1) (and (or (not (= v0 0)) (<= 0 (+ v1 (* -1 2)))) (= (app pow v0 (+ v1 (* -1 1))) (app pow v0 (+ v1 (* -1 2))))))))"},
+        {"\\forall x \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{N}\\ (x^{-n} = x^{2n})",
+         "(all v0 R (all v1 N (imp (<= 1 v1) (and (or (not (= v0 0)) (<= 0 (* -1 v1))) (= (app pow v0 (* -1 v1)) (app pow v0 (* 2 v1)))))))"},
+        {"\\forall x \\in \\mathbb{R}\\ (x^{-1} = 1)", NULL},
+        {"\\forall m \\in \\mathbb{Z}\\ (2^{m} = 0^{m})", "(all v0 N (and (or (not (= 0 0)) (<= 0 v0)) (= (app pow 2 v0) (app pow 0 v0))))"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ \\forall m \\in \\mathbb{Z}\\ (a_{0}^{m} = 0)",
+         "(all v0 (map N R) (all v1 N (and (<= 1 0) (and (or (not (= (app v0 0) 0)) (<= 0 v1)) (= (app pow (app v0 0) v1) 0)))))"},
+        /* Gli estremi di un dominio: le condizioni stanno nel dominio, una copia per
+         * lettera, e la formula che segue scrive le sue. */
+        {"\\forall c \\in \\mathbb{R}\\ \\exists x \\in [\\frac{1}{c}, 1)\\ (x = \\frac{1}{c})",
+         "(all v0 R (ex v1 R (and (and (not (= v0 0)) (and (<= (app div 1 v0) v1) (< v1 1))) (and (not (= v0 0)) (= v1 (app div 1 v0))))))"},
+        {"\\forall c \\in \\mathbb{R}\\ \\forall x, y \\in (-\\infty, \\frac{1}{c}]\\ (x = y)",
+         "(all v0 R (all v1 R (imp (and (not (= v0 0)) (<= v1 (app div 1 v0))) (all v2 R (imp (and (not (= v0 0)) (<= v2 (app div 1 v0))) (= v1 v2))))))"},
+        {"\\forall c \\in \\mathbb{R}\\ \\forall f \\colon \\mathbb{R} \\to (0, \\frac{1}{c})\\ (f(0) = 0)",
+         "(all v0 R (all v1 (map R R) (imp (and (not (= v0 0)) (all v2 R (and (< 0 (app v1 v2)) (< (app v1 v2) (app div 1 v0))))) (= (app v1 0) 0))))"},
+        {"\\forall c \\in \\mathbb{R}\\ (c \\notin (0, \\frac{1}{c}))", "(all v0 R (and (not (= v0 0)) (not (and (< 0 v0) (< v0 (app div 1 v0))))))"},
+        /* I valori di una mappa, dal primo indice di ogni argomento. */
+        {"\\forall a \\colon \\mathbb{N}_{0} \\times \\mathbb{Z} \\times \\mathbb{N} \\to \\mathbb{R}^{+}\\ (a(0, 0, 1) = 1)",
+         "(all v0 (map N N N R) (imp (all v1 N (imp (<= 0 v1) (all v2 N (all v3 N (imp (<= 1 v3) (< 0 (app v0 v1 v2 v3))))))) (= (app v0 0 0 1) 1)))"},
+        /* I numeri accanto. */
+        {"1\\,000 = 0", NULL},
+        {"2 \\cdot 3 4 = 24", NULL},
+        {"3\\frac{1}{2} = 1", NULL},
+        {"3\\,\\dfrac{1}{2} = 1", NULL},
+        {"2(3) = 2 \\cdot 3", "(= (* 2 3) (* 2 3))"},
+        {"2^{3} 3^{2} = \\frac{1}{2} 3", "(= (* (* (* 2 2) 2) (* 3 3)) (* 1/2 3))"},
+        {"\\forall x \\in \\mathbb{R}\\ (x^{2} 3 = 3\\frac{x}{2})", "(all v0 R (= (* (* v0 v0) 3) (* 3 (* 1/2 v0))))"},
+        /* Gli insiemi. */
+        {"\\forall x \\in \\mathbb{R}^{+}\\ (x = 1)", "(all v0 R (imp (< 0 v0) (= v0 1)))"},
+        {"\\forall x \\in \\mathbb{R}^+\\ (x = 1)", "(all v0 R (imp (< 0 v0) (= v0 1)))"},
+        {"\\forall x \\in \\mathbb{R}_{>0}\\ (x = 1)", "(all v0 R (imp (< 0 v0) (= v0 1)))"},
+        {"\\forall x \\in \\mathbb{R}_{+}\\ (x = 1)", NULL},
+        {"\\forall x \\in \\mathbb{R}_+\\ (x = 1)", NULL},
+        {"\\forall x \\in \\mathbb{R}_>0\\ (x = 1)", NULL},
+        {"\\forall x \\in \\mathbb{R}^{>0}\\ (x = 1)", NULL},
+        {"\\forall n \\in \\mathbb{Z}^{+}\\ (n = 1)", NULL},
+        {"\\forall n \\in \\mathbb{N}^{+}\\ (n = 1)", NULL},
+        {"\\forall a \\in \\mathbb{R}^\\mathbb{N}\\ (a_{1} = 1)", NULL},
+        {"\\forall a \\in \\mathbb{N}^{\\mathbb{N}_{0}}\\ (a_{1} = 1)", NULL},
+        {"\\forall x \\in [0, +\\infty)\\ (x = 1)", "(all v0 R (imp (<= 0 v0) (= v0 1)))"},
+        {"\\forall x \\in (-\\infty, +\\infty)\\ (x = 1)", "(all v0 R (= v0 1))"},
+        {"\\forall x \\in [0, +\\infty]\\ (x = 1)", NULL},
+        {"\\forall x \\in [-\\infty, 0]\\ (x = 1)", NULL},
+        {"\\forall x \\in ]0, 1[\\ (x = 1)", NULL},
+        {"\\forall x \\in [0, 1[\\ (x = 1)", NULL},
+        /* Le barre: col verso sono parentesi, senza verso la seconda chiude la prima. */
+        {"\\forall x \\in \\mathbb{R}\\ (\\left|x\\left|x\\right|x\\right| = |x|x|x|)", "(all v0 R (= (abs (* (* v0 (abs v0)) v0)) (* (* (abs v0) v0) (abs v0))))"},
+        {"\\forall x \\in \\mathbb{R}\\ (\\bigl |2 | x | 3 \\bigr | = \\lvert x \\rvert \\lvert x \\rvert)", "(all v0 R (= (abs (* (* 2 (abs v0)) 3)) (* (abs v0) (abs v0))))"},
+        {"\\forall x \\in \\mathbb{R}\\ (\\big|x\\big| = ||x| - 1|)", "(all v0 R (= (abs v0) (abs (+ (abs v0) (* -1 1)))))"},
+        {"\\forall x \\in \\mathbb{R}\\ (\\left|x| = 1)", NULL},
+        {"\\forall x \\in \\mathbb{R}\\ (|x\\right| = 1)", NULL},
+        /* Le somme: la condizione del termine vale solo se c'è un termine. */
+        {"\\forall x \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{N}_{0}\\ (\\sum_{k=1}^{n} \\frac{k}{x} = \\sum_{k=0}^{n} \\frac{k}{x})",
+         "(all v0 R (all v1 N (imp (<= 0 v1) (and (or (< v1 1) (not (= v0 0))) (and (not (= v0 0)) "
+         "(= (app sum (lam v2 N (app div (app real v2) v0)) 1 v1) (app sum (lam v3 N (app div (app real v3) v0)) 0 v1)))))))"},
+        {"\\forall x \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{N}\\ (\\sum_{k=n}^{n} \\frac{1}{x} = 1)",
+         "(all v0 R (all v1 N (imp (<= 1 v1) (and (or (< v1 v1) (not (= v0 0))) (= (app sum (lam v2 N (app div 1 v0)) v1 v1) 1)))))"},
+        {"\\forall x \\in \\mathbb{R}\\ \\forall n \\in \\mathbb{N}_{0}\\ (\\sum_{j=1}^{n} \\sum_{k=2}^{1} \\frac{1}{x} = 1)",
+         "(all v0 R (all v1 N (imp (<= 0 v1) (and (or (< v1 1) (or (< 1 2) (not (= v0 0)))) (= (app sum (lam v2 N (app sum (lam v3 N (app div 1 v0)) 2 1)) 1 v1) 1)))))"},
+        {"\\forall a \\in \\mathbb{N}^{\\mathbb{N}}\\ (\\sum_{k=a_{0}}^{0} k = 1)",
+         "(all v0 (map N N) (imp (all v1 N (imp (<= 1 v1) (<= 1 (app v0 v1)))) (and (<= 1 0) (= (app sum (lam v2 N (app real v2)) (app v0 0) 0) 1))))"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ \\forall n \\in \\mathbb{N}\\ (\\sum_{k=2}^{n} a_{k - 1} = 0)",
+         "(all v0 (map N R) (all v1 N (imp (<= 1 v1) (= (app sum (lam v2 N (app v0 (+ v2 (* -1 1)))) 2 v1) 0))))"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ \\forall n \\in \\mathbb{N}\\ (\\sum_{k=1}^{n} a_{k - 1} = 0)", NULL},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ (\\sum_{k=1}^{\\infty} a_{k} = 0)",
+         "(all v0 (map N R) (all v1 R (imp (< 0 v1) (ex v2 N (and (<= 1 v2) (all v3 N (imp (<= v2 v3) (< (abs (+ (app sum (lam v4 N (app v0 v4)) 1 v3) (* -1 0))) v1))))))))"},
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ (\\sum_{k=0}^{\\infty} a_{k} = 0)", NULL},
+        /* I nomi: due oggetti in vista non possono avere la stessa scrittura. */
+        {"\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ \\forall a_{1} \\in \\mathbb{R}\\ (a_{1} = 1)", NULL},
+        {"\\forall a_{n} \\in \\mathbb{R}\\ \\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ (a_{1} = 1)", NULL},
+        {"\\forall x_{0} \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}^{\\mathbb{N}_{0}}\\ (x_{0} = 1)", NULL},
+        {"\\forall x_{0} \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}^{\\mathbb{N}}\\ (x_{0} = x_{1})", "(all v0 R (all v1 (map N R) (= v0 (app v1 1))))"},
+        {"(\\forall a \\in \\mathbb{R}^{\\mathbb{N}}\\ (a_{1} = 1)) \\land \\forall a_{1} \\in \\mathbb{R}\\ (a_{1} = 1)", "(and (all v0 (map N R) (= (app v0 1) 1)) (all v1 R (= v1 1)))"},
+        {"\\forall a_{1} \\in \\mathbb{R}^{\\mathbb{N}}\\ \\forall a_{1_{2}} \\in \\mathbb{R}\\ (a_{1_{2}} = a_{2})", NULL},
+        {"\\forall a_{1} \\in \\mathbb{R}^{\\mathbb{N}}\\ \\forall a_{1_{2}} \\in \\mathbb{R}\\ (a_{1_{2}} = 0)", "(all v0 (map N R) (all v1 R (= v1 0)))"},
+        {"\\forall f_{1} \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ (f_{1}(0) = f(1))", "(all v0 (map R R) (all v1 (map R R) (= (app v0 0) (app v1 1))))"},
+        {"\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ (f_{1} = 1)", NULL},
+        {"\\forall f \\colon \\mathbb{N} \\times \\mathbb{R} \\to \\mathbb{R}\\ (f_{1}(0) = f(1, 0))", "(all v0 (map N R R) (= (app v0 1 0) (app v0 1 0)))"},
+        /* Un esponente per ogni base. */
+        {"\\forall x \\in \\mathbb{R}\\ ((x^{2})^{2} = 1)", "(all v0 R (= (* (* v0 v0) (* v0 v0)) 1))"},
+        {"\\forall x \\in \\mathbb{R}\\ (x^{2}^{2} = 1)", NULL},
+    };
+
+    int failures = 0;
+    static char text[4096];
+    const int wrongs = (int)(sizeof wrong / sizeof *wrong), rights = (int)(sizeof right / sizeof *right);
+    for (int i = 0; i < wrongs + rights; i++) {
+        const Case *c = i < wrongs ? &wrong[i] : &right[i - wrongs];
+        snprintf(text, sizeof text, "certificate epsilon\nversion 1\nsource-bytes %d\n%s\nclaim %s\nproof\n%send\n", (int)strlen(c->source), c->source, c->claim, c->steps);
+        const char *at = text, *why = "";
+        const int accepted = ck_check(&at, &why, 0) == CK_ACCEPTED;
+        if (accepted == (i >= wrongs)) continue;
+        printf("FAIL: %s, claim %s: %s\n", c->source, c->claim, accepted ? "accepted" : why);
+        failures++;
+    }
+
+    const int readings = (int)(sizeof reading / sizeof *reading);
+    for (int i = 0; i < readings; i++) {
+        int letter[2][EPSILON_READING_LETTERS] = {{0}};
+        ck_begin(reading[i].source, 0);
+        ck_mt_free();
+        ck_mt_scope_count = ck_mt_bound_count = ck_mt_atom_count = ck_mt_statement = ck_mt_branch_count = 0;
+        ck_a1_symbols();
+        const int formula = ck_a1_statement(reading[i].source), read = formula >= 0 && ck_status == CK_ACCEPTED;
+        int same = !read && !reading[i].tree;
+        if (read && reading[i].tree) {
+            ck_cursor = reading[i].tree;
+            const int tree = ck_mt_read_node();
+            if (tree < 0 || ck_status != CK_ACCEPTED) printf("  the expected formula is malformed: %s\n", ck_reason);
+            else same = epsilon_reading_same(formula, tree, letter);
+        }
+        if (!same) {
+            printf("FAIL: the reading of %s: %s\n", reading[i].source, read ? "another formula" : ck_reason);
+            failures++;
+        }
+        ck_finish();
+        ck_mt_free();
+    }
+    printf("%s: %d wrong certificates, %d right ones, %d readings\n", failures ? "FAIL" : "PASS", wrongs, rights, readings);
+    return failures ? 1 : 0;
+}
+
 /* 33a del verificatore: le identita e le ipotesi si ricontrollano
  * anche quando si altera il testimone prodotto dal motore. */
 static int test_sequence_algebra_certificates(void) {
@@ -151437,7 +151684,7 @@ static int test_source_signs_certificates(void) {
 
     /* Nessuna famiglia entra nell'elenco senza una coppia dentro l'altra letta bene. */
     for (const char *p=CK_SIGN_SIDED;*p;) {
-        int length=(int)strcspn(p," "),seen=ck_scope_is(p,length,"statement"); /* il test 25.942 */
+        int length=(int)strcspn(p," "),seen=ck_scope_is(p,length,"epsilon statement"); /* i test 25.941 e 25.942 */
         for (size_t i=0;i<sizeof sided/sizeof *sided;i++) seen|=ck_scope_is(p,length,sided[i].family);
         for (size_t i=0;i<sizeof whole/sizeof *whole;i++) {
             int nested=0;
@@ -299642,6 +299889,7 @@ static const Test tests[] = {
     {"checker/test_ode_series_certificates_dq", CHECKER_ONLY, IN_CHECKER(test_ode_series_certificates_dq)},
     {"checker/test_ode_parameter_certificates", CHECKER_ONLY, IN_CHECKER(test_ode_parameter_certificates)},
     {"checker/test_epsilon_certificates", CHECKER_ONLY, IN_CHECKER(test_epsilon_certificates)},
+    {"checker/test_epsilon_reading_certificates", CHECKER_ONLY, IN_CHECKER(test_epsilon_reading_certificates)},
     {"checker/test_exact_root_certificates", CHECKER_ONLY, IN_CHECKER(test_exact_root_certificates)},
     {"checker/test_fourier_coefficient_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_coefficient_certificates)},
     {"checker/test_fourier_bilinear_certificates", CHECKER_ONLY, IN_CHECKER(test_fourier_bilinear_certificates)},
