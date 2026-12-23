@@ -742,7 +742,8 @@
  *     PARTE: LA LETTURA DEL LATEX
  *    8. Albero sintattico
  *    9. Parsing: dal LaTeX all'albero
- *       (9m: le serie numeriche, \sum_{n=n_0}^{\infty}; 9i-6: il limite in più
+ *       (9i-0: la lettera di un limite, un numero reale o un indice; 9m: le
+ *       serie numeriche, \sum_{n=n_0}^{\infty}; 9i-6: il limite in più
  *       variabili, \lim_{(x, y, z) \to (a, b, c)}; 9n: la parte intera e
  *       le funzioni per casi, \lfloor u \rfloor e \begin{cases}; 9n-1: il
  *       valore principale, \operatorname{PV}\int; 9o: valori algebrici ed estremi)
@@ -969,7 +970,7 @@
  *   29. Limiti (29q: in due variabili, lungo le curve per il punto;
  *       29q-1: le curve dal poligono di Newton; 29r: lo svolgimento nel
  *       documento, uno sviluppo alla volta; 29t: un'espressione costante su
- *       tutta la retta)
+ *       tutta la retta; 29u: lungo un indice, per classi di resti)
  *   30. Integrali: primitive, estremi, momenti beta e medie di Fourier
  *       (30c-9, 30c-11: i passi di ogni metodo nel documento, dalla
  *        traccia della ricerca; 30c-12: una primitiva data, derivata;
@@ -7010,7 +7011,7 @@ typedef struct {
     int variable;         /* la lettera x che tende al punto */
     int second;           /* con due variabili la lettera y; altrimenti 0 */
     Node *second_point;   /* con due variabili la coordinata b del punto; altrimenti NULL */
-    int sequence;         /* 1 se la lettera è n: un indice naturale, e il punto è +\infty */
+    int sequence;         /* 1 se la lettera è un indice, cioè un numero naturale (9i-0): allora il punto è +\infty */
     int infinity;         /* 0 per un punto finito, +1 per +\infty, -1 per -\infty */
     Node *point;          /* il punto finito, o NULL */
     int side;             /* +1 da destra (a^{+}), -1 da sinistra (a^{-}), 0 da tutte e due */
@@ -7204,8 +7205,8 @@ typedef struct {
  *     il numero di Nepero (9h).
  *   - In un limite la funzione è tutta l'espressione che segue \lim, fino
  *     al segno = o alla fine: `\lim_{x \to 0} f + g` è il limite di f + g.
- *     \infty senza segno si accetta come punto solo per la lettera n, che è
- *     l'indice di una successione e tende a +\infty (9i).
+ *     \infty senza segno si accetta come punto solo quando la lettera è un
+ *     indice, che tende a +\infty (9i-0).
  *   - In una serie il termine è il term che segue, come il corpo di una
  *     somma finita, ma dopo di lui può venire solo la relazione: in
  *     `\sum_{n=1}^{\infty} a_{n} + 1` non si sceglie tra la serie di
@@ -9086,6 +9087,79 @@ static int side_suffix(const char *point, const char **end) {
     return side;
 }
 
+/* 9i-0. LA LETTERA DI UN LIMITE: UN NUMERO REALE O UN INDICE
+ *
+ * \lim_{n \to +\infty} \frac{(-1)^{n}}{n} è il limite di una successione, e non
+ * quello di una funzione di un numero reale, che non avrebbe valori. Lo dice
+ * il testo, e solo il testo: la lettera è un indice se si chiama n, oppure se
+ * sta in un posto che soltanto un intero può riempire:
+ *
+ *   - gli estremi di \sum e \prod;
+ *   - l'argomento di !!, il pedice di una successione;
+ *   - gli argomenti di \gcd, \operatorname{lcm}, \operatorname{div}, \bmod
+ *     e dell'o esclusivo;
+ *   - l'esponente di un numero negativo, come (-2)^{m}.
+ *
+ * In ogni altro caso è un numero reale: \lim_{m \to +\infty} \sin(\pi m) non
+ * esiste, e \lim_{n \to +\infty} \sin(\pi n) è 0. Non dicono niente:
+ *
+ *   - il nome di un'altra lettera, e l'assenza del segno di \infty;
+ *   - un esponente x^{m}, che ha senso per ogni m reale se x > 0;
+ *   - u! e \binom{u}{v}, che per u reale sono \Gamma(u + 1) e il quoziente di
+ *     tre \Gamma (INSTRUCTION.md 5.41);
+ *   - l'indice di una radice, perché \sqrt[u]{v} con u reale è v^{1/u}. Se lo
+ *     fosse, \lim_{x \to +\infty} \sqrt[x]{2} \sin(\pi x) sarebbe 0, e non esiste;
+ *   - ciò che sta dentro una parte intera, che è un intero anche se la lettera
+ *     non lo è: \lim_{x \to +\infty} (-1)^{\lfloor x \rfloor}(x - \lfloor x \rfloor)
+ *     non esiste, e con x intero sarebbe 0. */
+
+/* Ritorna 1 se la lettera compare nel sotto-albero n, libera e fuori da ogni
+ * parte intera. */
+static int letter_outside_floor(const Node *n, int letter) {
+    if (!n || n->kind == N_FLOOR) return 0;
+    if (n->kind == N_VAR) return n->name == letter;
+    if (n->kind == N_BIGOP && n->name == letter) return letter_outside_floor(n->a, letter) || letter_outside_floor(n->b, letter);
+    return letter_outside_floor(n->a, letter) || letter_outside_floor(n->b, letter) || letter_outside_floor(n->c, letter);
+}
+
+/* Il segno di un numero come si vede da come è scritto: +1, -1, oppure 0 se
+ * per saperlo serve un conto (\sqrt{2} - 3) o se c'è una lettera. */
+static int written_sign(const Node *n) {
+    int a, b;
+    switch (n->kind) {
+    case N_NUM: return (n->value > 0) - (n->value < 0);
+    case N_VAR: return n->name == VAR_PI || n->name == 'e';
+    case N_NEG: return -written_sign(n->a);
+    case N_ADD: a = written_sign(n->a); b = written_sign(n->b); return a == b ? a : 0;
+    case N_SUB: a = written_sign(n->a); b = -written_sign(n->b); return a == b ? a : 0;
+    case N_MUL: case N_DIV: return written_sign(n->a) * written_sign(n->b);
+    case N_POW:
+        a = written_sign(n->a);
+        return a > 0 ? 1 : a < 0 && n->b->kind == N_NUM ? (n->b->value % 2 ? -1 : 1) : 0;
+    case N_CALL: return n->op == FN_ROOT && written_sign(n->a) > 0;
+    default: return 0;
+    }
+}
+
+/* Ritorna 1 se nel sotto-albero n la lettera, libera, sta in un posto che
+ * soltanto un intero può riempire (9i-0). */
+static int index_evidence(const Node *n, int letter) {
+    if (!n) return 0;
+    int integer = 0;
+    switch (n->kind) {
+    case N_BIGOP: integer = letter_outside_floor(n->a, letter) || letter_outside_floor(n->b, letter); break;
+    case N_SEQ: integer = letter_outside_floor(n->a, letter); break;
+    case N_POW: integer = written_sign(n->a) < 0 && letter_outside_floor(n->b, letter); break;
+    case N_CALL:
+        if (n->op == FN_DOUBLE_FACT || n->op == FN_GCD || n->op == FN_LCM || n->op == FN_DIV || n->op == FN_MOD || n->op == FN_XOR)
+            integer = letter_outside_floor(n->a, letter) || letter_outside_floor(n->b, letter);
+        break;
+    default: break;
+    }
+    return integer || index_evidence(n->a, letter) || index_evidence(n->b, letter) ||
+           (!(n->kind == N_BIGOP && n->name == letter) && index_evidence(n->c, letter));
+}
+
 /* Analizza text come enunciato su un limite (vedi LimitStatement) e lo
  * mette in *out:
  *
@@ -9157,12 +9231,12 @@ static int parse_limit_statement(const char *text, LimitStatement *out) {
 
     /* Il punto: un infinito, oppure un'espressione. Senza segno l'infinito
      * è ambiguo per una variabile reale (+\infty, -\infty, o |x| che
-     * cresce?), non per l'indice di una successione. */
+     * cresce?), non per un indice; che cosa sia la lettera lo dice la
+     * funzione, che viene dopo. */
     if (!two) out->infinity = infinity_text(point_text, point_text + strlen(point_text));
-    if (out->infinity == 2 && !out->sequence) { syntax("\\infty without a sign: write +\\infty or -\\infty"); return 0; }
-    if (out->infinity == 2) out->infinity = 1;
+    int unsigned_infinity = out->infinity == 2;
+    if (unsigned_infinity) out->infinity = 1;
     if (out->infinity && out->side) { syntax("+\\infty and -\\infty have no side to approach from"); return 0; }
-    if (out->sequence && out->infinity != 1) { syntax("a sequence has a limit only for n \\to +\\infty"); return 0; }
     if (!out->infinity && !two) {
         cursor = point_text;
         next_token();
@@ -9178,7 +9252,7 @@ static int parse_limit_statement(const char *text, LimitStatement *out) {
     cursor = close + 1;
     next_token();
     if (is_command("int")) {
-        if (!out->sequence || out->claim == LIMIT_NONE) {
+        if (!out->sequence || out->infinity != 1 || out->claim == LIMIT_NONE) {
             syntax("the limit of a sequence of integrals is written \\lim_{n \\to +\\infty} \\int_{a}^{b} f \\, dx, with the index n");
             return 0;
         }
@@ -9202,6 +9276,12 @@ static int parse_limit_statement(const char *text, LimitStatement *out) {
         }
     }
     if (token.kind != T_END) syntax("unexpected text after the statement");
+    if (syntax_error) return 0;
+
+    /* 9i-0. La lettera: con la funzione letta si sa se è un indice. */
+    out->sequence |= !two && index_evidence(out->function, out->variable);
+    if (unsigned_infinity && !out->sequence) syntax("\\infty without a sign: write +\\infty or -\\infty");
+    if (out->sequence && out->infinity != 1) syntax("the letter of this limit is a natural number, and tends only to +\\infty");
     return syntax_error == NULL;
 }
 
@@ -57856,20 +57936,20 @@ static Range node_range(const Node *node, int name, Range x, int *undefined) {
          * anche con base negativa. Gli altri passano da a^b = e^(b ln a),
          * che chiede una base positiva. Su base negativa certa il valore
          * reale manca quando l'esponente non può essere intero: lo dice
-         * la guardia sul dominio (l'esponente dipende dalla lettera name)
-         * oppure il fatto che l'intervallo di b stia strettamente tra due
-         * interi consecutivi k e k+1 (k = pavimento di b.low), dove
-         * nessun intero ci può stare: in entrambi i casi *undefined. Il
-         * salto a long long è sicuro sotto 2^52 in modulo; (long long)
-         * b.low trunca verso zero, e k > b.low implica k-- per il
-         * pavimento. Esponente chiuso: "non so", decide la valutazione
-         * esatta. */
+         * la guardia sul dominio (l'esponente contiene la lettera name
+         * fuori da una parte intera, INSTRUCTION.md 4.4) oppure il fatto che
+         * l'intervallo di b stia strettamente tra due interi consecutivi
+         * k e k+1 (k = pavimento di b.low), dove nessun intero ci può
+         * stare: in entrambi i casi *undefined. Il salto a long long è
+         * sicuro sotto 2^52 in modulo; (long long) b.low trunca verso zero,
+         * e k > b.low implica k-- per il pavimento. Con un esponente chiuso,
+         * o con una parte intera, "non so": decide la valutazione esatta. */
         const Node *exponent = node->b->kind == N_NEG ? node->b->a : node->b;
         a = node_range(node->a, name, x, undefined);
         if (exponent->kind == N_NUM) return range_power(a, node->b->kind == N_NEG ? -exponent->value : exponent->value);
         b = node_range(node->b, name, x, undefined);
         if (range_known(a) && a.high < 0) {
-            if (name && uses_free_letter(node->b, name, NULL)) *undefined = 1;
+            if (name && letter_outside_floor(node->b, name)) *undefined = 1;
             if (range_known(b) && -0x1p52 < b.low && b.low < 0x1p52) {
                 long long k = (long long)b.low;
                 if (k > b.low) k--;
@@ -141198,6 +141278,23 @@ static int prove_lexicographic(const char *formula,Verdict *verdict){
  * base deve essere positiva, tranne che per le radici di indice dispari,
  * scritte con \sqrt[n]{}.
  *
+ * 29f-1. DOVE f È NEGATIVA (INSTRUCTION.md 4.4). Una parte intera nell'esponente
+ * non è un numero reale qualunque: (-1)^{\lfloor x \rfloor} è un prodotto, e ha
+ * valori per ogni x. E un esponente con la variabile che poi si semplifica, come
+ * 3 + x - x o \sin^{2} x + \cos^{2} x, si può leggere nei due modi: il manuale chiede
+ * di scrivere il numero. Il conto quindi conclude che f^g, o la radice f^{1/g}, non
+ * ha valori solo se di certo vicino al punto g non resta uguale a un intero in
+ * nessun intervallo, e altrimenti si ferma:
+ *
+ *   - g tende a un numero che non è un intero;
+ *   - g tende a un numero, e vicino al punto ne è diverso: gli altri interi
+ *     distano da quello almeno 1;
+ *   - g tende a un infinito e non contiene parti intere. Le altre funzioni del
+ *     capitolo sono analitiche dove hanno uno sviluppo, e |u| in un intervallo è
+ *     u oppure -u: se g restasse uguale a un numero in un intervallo lo farebbe,
+ *     per il principio di identità, fino al punto, e non tenderebbe a un
+ *     infinito.
+ *
  * 29g. L'ALGEBRA DEI LIMITI
  *
  * Quando una funzione non ha una serie (e^{1/x} da destra di 0 cresce più
@@ -141248,7 +141345,8 @@ static int prove_lexicographic(const char *formula,Verdict *verdict){
  * valori non decide un limite; e un errore più piccolo di un fattore 16 nel
  * coefficiente principale, o nascosto da una convergenza lentissima, passa.
  * Per questo il controllo conferma e non dimostra: senza almeno un punto
- * che confermi il verdetto è NON DIMOSTRATO. Quando di f - L non si conosce
+ * che confermi (m! non si calcola per m = 2^{60}) il verdetto chiede un
+ * certificato accettato, altrimenti è NON DIMOSTRATO. Quando di f - L non si conosce
  * un termine principale ma solo il resto, O(t^{E}), o il fatto che è più
  * piccolo di ogni potenza (una funzione piatta, un fattore e^{G} che va a
  * zero), si chiede |f - L| <= 16 (1 + |L|) t^{B} nell'ultimo punto
@@ -141271,7 +141369,8 @@ static int prove_lexicographic(const char *formula,Verdict *verdict){
  *
  * Il limite di una successione, \lim_{n \to +\infty} a_n, si calcola come
  * quello della funzione con n reale: se questo esiste la successione ha lo
- * stesso limite (teorema ponte), ma se non esiste non si può dire nulla.
+ * stesso limite (teorema ponte), ma se non esiste non si può dire nulla, e
+ * si passa alle classi di resti (29u).
  *
  * 29k. LA SCALA DELLE CRESCITE
  *
@@ -141428,11 +141527,8 @@ static int prove_lexicographic(const char *formula,Verdict *verdict){
  * la lettura reale e^{(k n + j) ln c} non ce l'ha. Con c^{k} > 0 è
  * c^{j} e^{n ln c^{k}}; con c^{k} = 0 e k > 0 vale 0 da un certo n in poi;
  * con c^{k} < 0 è c^{j} (-1)^{n} |c^{k}|^{n}, e il conto si fa due volte,
- * sugli n pari e sugli n dispari (lim_parity). Le due sottosuccessioni
- * coprono tutti gli n: se hanno lo stesso limite la successione lo ha, se
- * hanno limiti diversi non ne ha nessuno. La riscrittura vale solo per n
- * intero, e solo in questo modo: il certificato dei limiti (29n), che legge
- * n reale, non la incontra mai.
+ * sugli n pari e sugli n dispari: è il caso q = 2 delle classi di resti
+ * (29u), che qui servono anche agli altri pezzi periodici.
  *
  * Il controllo con i numeri (29i) qui non si fa, perché x non è un numero:
  * lo fa il capitolo 48 in punti di ogni caso, con il conto ordinario e il
@@ -141444,6 +141540,51 @@ static int prove_lexicographic(const char *formula,Verdict *verdict){
  * limite c in ogni punto: l'identità la decide la tabella in t = tan(x/2),
  * con il certificato half-angle, dentro il certificato constant-limit
  * (214h di checker.c). Vedi il suo commento, accanto a 29o.
+ *
+ * 29u. LUNGO UN INDICE, PER CLASSI DI RESTI
+ *
+ * Quando la lettera è un indice (9i-0) la successione può avere un limite
+ * anche se la funzione con n reale non lo ha, o non ha valori: (-1)^{n}/n,
+ * \sqrt[n]{n}, \sin(\pi n). Alcuni pezzi infatti si conoscono esattamente sugli
+ * n che hanno lo stesso resto modulo un certo q.
+ *
+ * Il teorema. Le classi di resti modulo q sono q, e insieme contengono ogni
+ * n. Se a(n) tende a l, ci tende anche lungo ogni classe. Se ci tende lungo
+ * tutte, per ogni \varepsilon c'è in ogni classe un indice da cui vale
+ * |a(n) - l| < \varepsilon, e il più grande di questi q indici serve per
+ * tutti gli n: a(n) tende a l. Quindi una classe con un limite diverso da l
+ * smentisce "il limite è l", e due classi con limiti diversi dimostrano che
+ * il limite non esiste.
+ *
+ * Il lemma delle fasi. Sia v un polinomio con coefficienti razionali, e D il
+ * denominatore comune dei coefficienti dei suoi termini non costanti. Se D
+ * divide q, per ogni n \equiv r \pmod{q} la differenza v(n) - v(r) è un
+ * intero: è una somma di termini \frac{a}{D}(n^{j} - r^{j}), e n - r, che è un
+ * multiplo di q, divide n^{j} - r^{j}. Lungo la classe di r, con u un
+ * polinomio razionale, c una costante e s una quantità che tende a 0:
+ *
+ *   29u-1. \sin(\pi u(n) + c + s) = \sin(\pi u(r) + c + s), e così il coseno,
+ *          con v = \frac{u}{2}; per la tangente e la cotangente, che hanno
+ *          periodo \pi, basta v = u;
+ *   29u-2. \lfloor u(n) + c + s \rfloor = u(n) - u(r) + \lfloor u(r) + c + s \rfloor,
+ *          con v = u. Di s conta il segno, e solo se u(r) + c è un intero:
+ *          \lfloor n - \frac{1}{n} \rfloor = n - 1;
+ *   29u-3. (-1)^{u(n)} = (-1)^{u(r)}, con v = \frac{u}{2}, se u(r) è un intero;
+ *          se non lo è, lungo la classe la potenza di un numero negativo non
+ *          ha valori;
+ *   29u-4. la radice di indice u(n) di a > 0 è e^{(\ln a)/u(n)}; quella di
+ *          a < 0 esiste dove u(r) è dispari, ed è l'opposta di quella di |a|.
+ *
+ * Con u = 0 la 29u-2 non usa le classi, e vale anche per una lettera reale:
+ * \lfloor x \rfloor è 1 a sinistra di 2, e 2 a destra.
+ *
+ * Il conto di una classe è quello di 29a-29l, con un numero al posto del
+ * pezzo periodico. Quante classi servono lo dicono i pezzi stessi, con il
+ * loro D (class_modulus_fits()). Un pezzo fuori dal lemma, come \sin n o
+ * \lfloor n \sqrt{2} \rfloor, resta quello che era: limitato, o noto a meno di
+ * O(1), e il limite si trova lo stesso quando basta. Le classi servono ai
+ * limiti di una successione (limit_along_index()) e al limite puntuale del
+ * capitolo 48 (29s).
  */
 
 /* Il nome interno della lettera L = ln(1/t) (29d): non è un carattere. */
@@ -141530,6 +141671,17 @@ static Rat lim_point;
  * proprieta' del nome della lettera: un limite reale e un cambio di
  * coordinata continuo non ereditano il dominio discreto. */
 static int lim_integer_index;
+
+/* 29u. Le regole per un indice sono accese quando lim_modulus non è zero: il
+ * conto vale allora sugli n congrui a lim_residue modulo lim_modulus, e con 1 e
+ * 0 su tutti gli n. Le accendono limit_along_index() e param_limit(), con
+ * lim_integer_index e il punto +\infty, e le spengono prima di tornare.
+ *
+ * lim_modulus_needed è il multiplo di lim_modulus per cui i pezzi periodici
+ * incontrati da limit_side() sarebbero noti: se è più grande di lim_modulus il
+ * conto si può rifare su più classi. */
+#define MAX_INDEX_MODULUS 1024  /* lo stesso limite di checker.c */
+static int lim_modulus, lim_residue, lim_modulus_needed;
 
 /* Con due variabili (29q) la seconda coordinata del punto: lim_point è la
  * prima. */
@@ -141836,12 +141988,7 @@ static Range constant_range(Rat c) {
  * ognuno con il testo LaTeX con cui put_terms() la scrive: è il testo che
  * fa da chiave, perché è anche ciò che la tabella dei segni legge quando il
  * capitolo 48 divide gli x nei casi. Una quantità che non c'è tra i fatti
- * diventa la domanda param_query, e il conto si ferma ("non so").
- *
- * lim_parity vale +1 se il conto è sugli n pari, -1 sui dispari, 0 su
- * tutti: serve alle potenze intere di una base negativa (29s, in
- * limit_eval()). param_parity_needed diventa 1 quando il conto ne incontra
- * una con lim_parity = 0, e chi chiama rifà il conto due volte. */
+ * diventa la domanda param_query, e il conto si ferma ("non so"). */
 #define MAX_PARAM_FACTS 12
 typedef struct {
     char text[MAX_FORMULA / 4];  /* la quantità, scritta da put_terms() */
@@ -141851,7 +141998,6 @@ static int lim_param;
 static ParamFact param_facts[MAX_PARAM_FACTS];
 static int param_fact_count;
 static char param_query[MAX_FORMULA / 4];
-static int lim_parity, param_parity_needed;
 
 static int poly_has_letter(Poly p, int letter);
 static int constant_sign(Rat c, int *side);
@@ -141896,17 +142042,50 @@ static int param_text(Poly p, char *text, size_t size) {
     return fits;
 }
 
+/* Scrive p come *part per *constant, dove *part è il monomio degli atomi con
+ * la lettera del parametro e *constant non la contiene. Riesce, e ritorna 1,
+ * quando quel monomio è lo stesso in tutti i termini, come in
+ * x e^{i pi/3} / 2 + x e^{-i pi/3} / 2 = x cos(pi/3). */
+static int param_common_part(Poly p, Poly *part, Poly *constant) {
+    Mono common = {0};
+    Term *rest = terms_alloc(p.count);
+    if (!rest) return 0;
+    for (int i = 0; i < p.count; i++) {
+        Mono with = {0}, without = {0};
+        for (int f = 0; f < p.term[i].mono.count; f++) {
+            Factor factor = p.term[i].mono.factor[f];
+            Mono *side = atom_has_letter(factor.atom, lim_param) ? &with : &without;
+            side->factor[side->count++] = factor;
+        }
+        if (i == 0) common = with;
+        if (mono_cmp(&common, &with) != 0) return 0;
+        rest[i] = (Term){p.term[i].coef, without};
+    }
+    *part = poly_term((Term){num_int(1), common});
+    *constant = poly_finish(rest, p.count, p.count);
+    return 1;
+}
+
 /* Il segno del polinomio p secondo i fatti: 0 se è zero, 1 con il segno in
  * *side, -1 se non si sa. Si cerca p, o -p, tra i fatti; se p è un solo
  * termine c a_1^{e_1} ... a_k^{e_k}, il segno è quello di c per i segni dei
  * fattori, ognuno con il suo esponente: un fattore negativo cambia il segno
  * con un esponente intero dispari, non lo cambia con uno pari, e con un
  * esponente non intero non ha valore reale (non so). Un fattore zero con
- * esponente positivo fa zero. Se il segno non si trova, la domanda (il
- * primo fattore senza fatto, o p intero) va in param_query. */
+ * esponente positivo fa zero. Più termini con la stessa parte nella lettera
+ * sono quella parte per una costante, che ha un segno suo; si guarda prima
+ * dei fatti, perché una costante come e^{i pi/3} non ha un testo che la
+ * tabella dei segni legga. Se il segno non si trova, la domanda (il primo
+ * fattore senza fatto, o p intero) va in param_query. */
 static int param_sign(Poly p, int *side) {
     char text[MAX_FORMULA / 4], other[MAX_FORMULA / 4];
-    Poly minus = poly_add(poly_const(num_int(0)), p, 1);
+    Poly minus = poly_add(poly_const(num_int(0)), p, 1), part, constant;
+    if (p.count > 1 && param_common_part(p, &part, &constant)) {
+        int s, known = constant_sign((Rat){constant, poly_const(num_int(1))}, &s);
+        if (known == 1) known = param_sign(part, side);
+        if (known == 1) *side *= s;
+        return known;
+    }
     if (!param_text(p, text, sizeof text) || !param_text(minus, other, sizeof other)) return -1;
     for (int i = 0; i < param_fact_count; i++) {
         int flip = strcmp(param_facts[i].text, text) == 0 ? 1 : strcmp(param_facts[i].text, other) == 0 ? -1 : 0;
@@ -142939,13 +143118,261 @@ static Node *arcsin_by_arctan(Node *u, int cosine) {
     return node_new(N_SUB, node_new(N_DIV, pi, node_num(2)), value);
 }
 
+/* Ritorna 1 se nel sotto-albero n c'è un nodo di tipo kind, e con l'operatore
+ * op se op non è negativo. */
+static int qa_lhas(const Node *n,NodeKind kind,int op) {
+    return n && ((n->kind==kind && (op<0 || n->op==op)) ||
+        qa_lhas(n->a,kind,op) || qa_lhas(n->b,kind,op) || qa_lhas(n->c,kind,op));
+}
+
+/* 29u. I PEZZI PERIODICI, SU UNA CLASSE DI RESTI (vedi la testa del capitolo)
+ *
+ * Le regole che seguono valgono per un indice, e solo per lui: in ogni altro
+ * conto lim_modulus è 0 e i valori restano quelli di 29e-29g. */
+
+/* Il motivo di chi non ha niente da dire su una potenza: allora si legge nel
+ * modo ordinario (29f). */
+static const char *const NOT_AFFINE = "an exponent that is not k n + j with integers k and j";
+
+/* Ritorna 1 se sulla classe in corso n è noto modulo divisor; altrimenti
+ * annota in lim_modulus_needed le classi che servono, se non sono troppe. */
+static int class_modulus_fits(long long divisor) {
+    if (lim_modulus % divisor == 0) return 1;
+    long long needed = lcm_small(lim_modulus_needed, divisor);
+    if (needed <= MAX_INDEX_MODULUS) lim_modulus_needed = (int)needed;
+    return 0;
+}
+
+/* Il lemma delle fasi (29u). Se u / unit è un polinomio in n con coefficienti
+ * razionali, e la classe in corso basta perché v = u / (unit period) vi
+ * prenda valori che differiscono di un intero, mette in *at il valore di
+ * u / unit in lim_residue, a meno di un multiplo di period, e ritorna 1.
+ * Altrimenti ritorna 0, e class_modulus_fits() ha annotato le classi che
+ * servono. In u, scritta nella sostituzione n = 1/t, n^{j} è t^{-j}.
+ *
+ * Il termine (a/b) n^{j} vale (a/b) r^{j} a meno di multipli di period, e r^{j}
+ * si può ridurre modulo b period: i numeri restano piccoli. */
+static int class_phase(Series u, Rat unit, int period, Frac *at) {
+    long long divisor = 1;
+    *at = frac_int(0);
+    for (int i = 0; i < u.count; i++) {
+        int power = -(u.low + i);
+        Num c;
+        if (u.coef[i].num.count == 0) continue;
+        if (power % u.den || !rat_number(rat_div(u.coef[i], unit), &c) || !frac_is_zero(c.im)) return 0;
+        Frac turns = frac_div(c.re, frac_int(period));
+        if (failure || frac_is_big(c.re) || frac_is_big(turns) || frac_den(turns) > MAX_INDEX_MODULUS) return 0;
+        divisor = lcm_small(divisor, frac_den(turns));
+        if (divisor > MAX_INDEX_MODULUS) return 0;
+        Frac residue = frac_modular_power(frac_int(lim_residue), frac_int(power / u.den), frac_int(period * frac_den(c.re)));
+        *at = frac_add(*at, frac_mul(c.re, residue));
+    }
+    return !failure && class_modulus_fits(divisor);
+}
+
+/* Una quantità che vicino al punto è u(n) + c + s: u la parte che cresce,
+ * esatta e di fase nota (class_phase()), c una costante senza la lettera L, s
+ * un resto che tende a 0. */
+typedef struct {
+    Series growing;  /* u: i termini con t = 1/n a un esponente negativo */
+    Frac at;         /* u / unit in lim_residue, a meno di un multiplo del periodo */
+    Rat constant;    /* c */
+    Series rest;     /* s */
+} ClassSplit;
+
+/* Divide v in *out. Ritorna 0 se v non ha questa forma: non è una serie, ha un
+ * fattore e^{G}, il suo resto non tende a 0, c contiene L o la fase di u non è
+ * nota sulla classe. La fase viene prima del resto: con un parametro (29s) il
+ * segno di c sarebbe una domanda, e non va fatta se poi non serve. */
+static int class_split(Value v, Rat unit, int period, ClassSplit *out) {
+    Series rest;
+    if (v.kind != V_SERIES || value_grows(v) || v.series.end <= 0) return 0;
+    series_split_growth(v.series, &out->growing, &rest);
+    return class_phase(out->growing, unit, period, &out->at) && series_split(rest, &out->constant, &out->rest);
+}
+
+/* Il valore del sotto-albero node, che nel conto in corso vale v, con la
+ * sostituzione ordinaria n = 1/t: solo lì una potenza negativa di t è una
+ * potenza di n. Con n = e^{1/t} (29l) è una potenza di \ln n, e
+ * \sin(\pi \ln n) sembrerebbe 0. */
+static Value ordinary_value(const Node *node, Value v) {
+    if (!lim_moved) return v;
+    int logs = lim_logs, exponential = lim_exponential;
+    lim_moved = 0;
+    v = limit_eval(node);
+    lim_moved = 1;
+    lim_logs = logs;
+    lim_exponential = exponential;
+    return v;
+}
+
+/* Il segno di s vicino al punto: +1, -1, 0 se s è esattamente zero, 2 se non
+ * si sa. */
+static int series_side(Series s) {
+    Lead lead;
+    int found = series_settle(&s, &lead);
+    return found > 0 ? lead.side : found < 0 && s.exact ? 0 : 2;
+}
+
+/* Lo stesso per il valore v. */
+static int value_side(Value v) {
+    int side = 0;
+    if (v.kind == V_SERIES) return series_side(v.series);
+    if (v.kind != V_LIMIT) return 2;
+    if (v.infinite) return v.infinite;
+    if (!limit_sign(v, &side)) return 2;
+    return side ? side : v.approach ? v.approach : 2;
+}
+
+/* 29u-1. L'argomento a, il valore di argument, di seno e coseno (period = 2) o
+ * di tangente e cotangente (period = 1): dove vale \pi u(n) + c + s diventa
+ * \pi u(r) + c + s, che ha gli stessi seni e coseni; altrove resta a. */
+static Value class_angle(const Node *argument, Value a, int period) {
+    Rat pi = rat_atom(atom_var(VAR_PI));
+    ClassSplit w;
+    int ok;
+    if (!lim_modulus || !class_split(ordinary_value(argument, a), pi, period, &w) || !w.growing.count) return a;
+    /* Il resto s è in t = 1/n: con l'altra sostituzione serve che manchi. */
+    if (lim_moved && series_side(w.rest)) return a;
+    Series angle = series_add(w.rest, series_const(rat_add(w.constant, rat_mul(pi, rat_frac(w.at)), 0)), 0, &ok);
+    return ok ? value_series(angle, 0) : a;
+}
+
+/* Mette in *whole la parte intera di y + s, dove y è un numero e s un resto
+ * che tende a 0. Ritorna 0 se non la sa: y è un intero e il segno di s non si
+ * conosce, oppure y non è un numero razionale e il suo intervallo tocca un
+ * intero. */
+static int floor_near(Rat y, Series s, Frac *whole) {
+    Num q;
+    if (rat_number(y, &q) && frac_is_zero(q.im)) {
+        int side = frac_is_int(q.re) ? series_side(s) : 0;
+        *whole = frac_floor_exact(q.re);
+        if (side < 0) *whole = frac_add(*whole, frac_int(-1));
+        return side != 2 && !failure;
+    }
+    Range r = constant_range(y);
+    if (!range_known(r) || r.low < -1e15 || r.high > 1e15) return 0;
+    long long low = pl_floor(r.low);
+    *whole = frac_int(low);
+    return r.low > (double)low && r.high < (double)(low + 1);
+}
+
+/* 29u-2. La parte intera di a, il valore di argument: dove a = u(n) + c + s è
+ * u(n) - u(r) + \lfloor u(r) + c + s \rfloor. V_UNKNOWN se non si sa: allora
+ * resta a + O(1) (29g-1). */
+static Value class_floor(const Node *argument, Value a) {
+    Value unknown = value_failed(V_UNKNOWN, "an integer part that is not known on the class");
+    ClassSplit w;
+    Frac whole;
+    int ok;
+
+    /* Con l'altra sostituzione (29l) un argomento che tende a un numero si
+     * legge com'è; uno che cresce si legge in t = 1/n, e s deve mancare. */
+    Value l = lim_moved ? value_limit(a) : a;
+    int moved = lim_moved && (l.kind != V_LIMIT || l.infinite);
+    if (!class_split(moved ? ordinary_value(argument, a) : a, rat_int(1), 1, &w) || (!lim_modulus && w.growing.count) ||
+        (moved && series_side(w.rest)) || !floor_near(rat_add(w.constant, rat_frac(w.at), 0), w.rest, &whole)) return unknown;
+    Rat shift = rat_frac(frac_add(whole, frac_neg(w.at)));
+    if (moved) return value_binary(N_ADD, a, value_series(series_const(rat_add(shift, w.constant, 1)), 0));
+    Series value = series_add(w.growing, series_const(shift), 0, &ok);
+    return ok ? value_series(value, 0) : unknown;
+}
+
+/* L'indice di una radice o l'esponente di una potenza, il sotto-albero node
+ * che vale v: ritorna 1 se è un polinomio in n che sulla classe ha valori
+ * interi, e mette in *odd se sono dispari (*odd vuole period = 2); -1 se sulla
+ * classe non è mai un intero, per n grande; 0 se non si sa. In *growth il
+ * segno del suo termine principale, 0 se non cresce. */
+static int class_integer(const Node *node, Value v, int period, int *odd, int *growth) {
+    ClassSplit w;
+    Num c;
+    Lead lead;
+    Frac half, rest;
+    *odd = *growth = 0;
+    if (!class_split(ordinary_value(node, v), rat_int(1), period, &w) || !rat_number(w.constant, &c) || !frac_is_zero(c.im)) return 0;
+    if (w.growing.count && series_settle(&w.growing, &lead) == 1) *growth = lead.side;
+    int side = series_side(w.rest);
+    if (!frac_euclid(frac_add(w.at, c.re), frac_int(2), &half, &rest)) return -1;
+    *odd = !frac_is_zero(rest);
+    return side == 0 ? 1 : side == 2 ? 0 : -1;
+}
+
+/* 29u-3. La potenza a^{b}, dove b è il valore di exponent, con a negativa o
+ * zero vicino al punto. Se b è un polinomio u(n) a valori interi sulla classe,
+ * vale (-1)^{u(r)} |a|^{b}, e 0 se a è zero e b tende a +\infty. V_UNKNOWN con
+ * NOT_AFFINE se a non è negativa né zero: allora vale 29f. */
+static Value class_power(const Node *exponent, Value a, Value b) {
+    int side = lim_modulus ? value_side(a) : 1, odd, growth;
+    if (side > 0) return value_failed(V_UNKNOWN, NOT_AFFINE);
+    int integer = class_integer(exponent, b, 2, &odd, &growth);
+    if (side == 0 && integer == 1 && growth)
+        return growth > 0 ? value_series(series_const(rat_int(0)), 0) : value_failed(V_UNDEFINED, "a negative power of zero");
+    if (side < 0 && integer < 0) return value_failed(V_UNDEFINED, "a power of a negative number with an exponent that is not an integer");
+    if (side == 0) return value_failed(V_UNKNOWN, "a power of zero with an exponent that is not a polynomial in the index");
+    if (!integer) return value_failed(V_UNKNOWN, "a power of a negative number, whose sign is not known for every value of the index");
+    Value size = value_exp(value_binary(N_MUL, b, value_ln(value_binary(N_SUB, value_series(series_const(rat_int(0)), 0), a))));
+    return value_binary(N_MUL, value_series(series_const(rat_int(odd ? -1 : 1)), 0), size);
+}
+
+/* 29u-4. La radice di a con un indice che cresce con n, b il valore di index:
+ * se è un polinomio u(n) a valori interi sulla classe che tende a +\infty è
+ * e^{(\ln a)/u(n)} con a > 0, l'opposto della radice di |a| con a < 0 e u(r)
+ * dispari, 0 con a = 0. */
+static Value class_root(const Node *index, Value a, Value b) {
+    Value zero = value_series(series_const(rat_int(0)), 0);
+    int side = value_side(a), odd, growth;
+    if (side == 2) return value_failed(V_UNKNOWN, "a root of a number whose sign is not known");
+    int integer = class_integer(index, b, side < 0 ? 2 : 1, &odd, &growth);
+    if (integer < 0) return value_failed(V_UNDEFINED, "a root with an index that is not an integer");
+    if (!integer || growth <= 0) return value_failed(V_UNKNOWN, "a root whose index is not a polynomial that grows with the index of the sequence");
+    if (side == 0) return zero;
+    if (side < 0 && !odd) return value_failed(V_UNDEFINED, "an even-index root of a negative number");
+    Value size = value_exp(value_binary(N_DIV, value_ln(side < 0 ? value_binary(N_SUB, zero, a) : a), b));
+    return side < 0 ? value_binary(N_SUB, zero, size) : size;
+}
+
+/* 29f-1. a^{b}, o la radice a^{1/b}, con a negativa vicino al punto e b il valore
+ * del sotto-albero exponent, che contiene la variabile come numero reale o è una
+ * costante che non si sa essere razionale: V_UNDEFINED se di certo b non resta
+ * uguale a un intero in nessun intervallo, altrimenti V_UNKNOWN. */
+static Value power_of_negative(const Node *exponent, Value b) {
+    Value none = value_failed(V_UNDEFINED, "a power of a negative number with an exponent that is not an integer");
+    Value unknown = value_failed(V_UNKNOWN, "a power of a negative number with an exponent that may be an integer");
+    Value l = value_limit(b);
+    Num q;
+    Frac whole;
+    if (l.kind != V_LIMIT) return unknown;
+    if (l.infinite) return qa_lhas(exponent, N_FLOOR, -1) ? unknown : none;
+    int rational = rat_number(l.value, &q) && frac_is_zero(q.im);
+    if (rational ? !frac_is_int(q.re) : floor_near(l.value, series_const(rat_int(0)), &whole)) return none;
+    Value rest = value_binary(N_SUB, b, value_series(series_const(l.value), 0));
+    int side = value_side(rest);
+    return side == 1 || side == -1 ? none : precision_or(unknown, rest, rest);
+}
+
+/* e^{b ln a}, cioè a^{b} se op è N_MUL, e la radice a^{1/b} se op è N_DIV; b è il
+ * valore del sotto-albero exponent (29f). */
+static Value real_power(Value a, NodeKind op, const Node *exponent, Value b) {
+    Value logarithm = value_ln(a);
+    if (logarithm.kind == V_UNDEFINED && a.kind != V_UNDEFINED) return power_of_negative(exponent, b);
+    return value_exp(value_binary(op, logarithm, b));
+}
+
+/* Ritorna 1 se la variabile compare nell'esponente o nell'indice node come un
+ * numero reale: allora la potenza è e^{g ln f} anche se g si semplifica (29f-1). */
+static int real_exponent(const Node *node) {
+    return !lim_integer_index && letter_outside_floor(node, lim_x);
+}
+
 /* Il valore della chiamata di funzione node, con l'argomento che vale a. */
 static Value limit_call(const Node *node, Value a) {
     Rat c;
     Num index;
     switch ((Function)node->op) {
-    case FN_SIN: case FN_COS: case FN_TAN: case FN_COT:
-        return value_trig(a, (Function)node->op);
+    case FN_SIN: case FN_COS:
+        return value_trig(class_angle(node->a, a, 2), (Function)node->op);
+    case FN_TAN: case FN_COT:
+        return value_trig(class_angle(node->a, a, 1), (Function)node->op);
     case FN_ARCTAN:
         return value_arctan(a);
     case FN_ARCSIN: case FN_ARCCOS:
@@ -142957,27 +143384,28 @@ static Value limit_call(const Node *node, Value a) {
         return value_binary(N_DIV, value_ln(a), value_ln(limit_eval(node->b)));
     case FN_ABS:
         return value_abs(a);
-    case FN_ROOT:
-        if (!value_constant(limit_eval(node->b), &c) || !rat_number(c, &index) || !frac_is_zero(index.im) || !frac_is_int(index.re) || frac_part_cmp(index.re, 0, 2) < 0)
+    case FN_ROOT: {
+        /* Con la lettera nell'indice, \sqrt[u]{v} è v^{1/u}: definita per
+         * v > 0 e u diverso da 0 se la lettera è reale, e con un indice come
+         * dice 29u-4. */
+        Value b = limit_eval(node->b);
+        if (real_exponent(node->b) || !value_constant(b, &c)) return lim_modulus ? class_root(node->b, a, b) : real_power(a, N_DIV, node->b, b);
+        if (!rat_number(c, &index) || !frac_is_zero(index.im) || !frac_is_int(index.re) || frac_part_cmp(index.re, 0, 2) < 0)
             return value_failed(V_UNKNOWN, "a root with an index that is not an integer from 2 up");
         return value_power(a, frac_make(1, frac_num(index.re)), frac_num(index.re) % 2);
+    }
     default:
         return value_failed(V_UNKNOWN, "a function that the limits chapter does not handle");
     }
 }
 
-/* Il motivo di integer_power() quando l'esponente non è della forma
- * k n + j: allora la potenza si legge nel modo ordinario. */
-static const char *const NOT_AFFINE = "an exponent that is not k n + j with integers k and j";
-
 /* 29s. La potenza c^{k n + j} con n intero, c costante (a, senza n) e
  * l'esponente b uguale a k n + j con k e j interi, k diverso da zero:
  * c^{j} (c^{k})^{n}. Con c^{k} > 0 è c^{j} e^{n ln c^{k}}; con c^{k} = 0 e
  * k > 0 è 0 per ogni n abbastanza grande, perché k n + j > 0; con
- * c^{k} < 0 è c^{j} (-1)^{n} |c^{k}|^{n}, e (-1)^{n} è lim_parity: se
- * questa è 0 il conto chiede di essere rifatto su n pari e su n dispari
- * (param_parity_needed). Ritorna V_UNKNOWN con NOT_AFFINE se b non ha
- * quella forma. */
+ * c^{k} < 0 è c^{j} (-1)^{n} |c^{k}|^{n}, e (-1)^{n} si conosce sulle
+ * classi modulo un numero pari (29u). Ritorna V_UNKNOWN con NOT_AFFINE se b
+ * non ha quella forma. */
 static Value integer_power(Value a, Value b) {
     Rat base, k, j = rat_int(0), power;
     Num kn, jn;
@@ -142999,10 +143427,7 @@ static Value integer_power(Value a, Value b) {
     power = rat_pow_int(base, kk);
     known = constant_sign(power, &side);
     if (known != 1) return value_failed(V_UNKNOWN, "a power whose base has a sign that is not known");
-    if (side < 0 && !lim_parity) {
-        param_parity_needed = 1;
-        return value_failed(V_UNKNOWN, "a power of a negative number, whose sign alternates with n");
-    }
+    if (side < 0 && !class_modulus_fits(2)) return value_failed(V_UNKNOWN, "a power of a negative number, whose sign alternates with n");
 
     /* c^{j} (\pm 1) e^{n ln|c^{k}|}. */
     Series n = series_make(1, -1, 1, SERIES_FLAT, 1);
@@ -143010,7 +143435,7 @@ static Value integer_power(Value a, Value b) {
     n.coef[0] = rat_int(1);
     Value growth = value_exp(value_binary(N_MUL, value_series(n, 1), value_ln(value_series(series_const(side < 0 ? rat_add(rat_int(0), power, 1) : power), 1))));
     Rat front = rat_pow_int(base, jj);
-    if (side < 0) front = rat_mul(front, rat_int(lim_parity));
+    if (side < 0 && lim_residue % 2) front = rat_mul(front, rat_int(-1));
     return value_binary(N_MUL, value_series(series_const(front), 0), growth);
 }
 
@@ -143164,10 +143589,10 @@ static Value limit_sum_term(const Node *n,int index,Value upper,Value count) {
 }
 
 /* Legge il dominio della somma prima di costruirne il valore con resto.
- * Questa estensione e' usata nel limite di una successione n->+infinity. */
+ * Vale nel limite di una successione, qualunque sia il nome dell'indice. */
 static Value limit_finite_sum(const Node *n) {
     Frac lower;
-    if(lim_x!='n'||lim_infinity!=1||n->name==lim_x||!literal_fraction(n->a,&lower)||
+    if(!lim_integer_index||lim_infinity!=1||n->name==lim_x||!literal_fraction(n->a,&lower)||
        !frac_is_int(lower)||frac_cmp(lower,frac_int(1))<0||!limit_sum_integer(n->b,lim_x))
         return value_failed(V_UNKNOWN,"the finite sum needs a positive integer lower index and an integer upper polynomial");
     Value upper=limit_eval(n->b),destination=value_limit(upper);
@@ -143181,15 +143606,22 @@ static Value limit_finite_sum(const Node *n) {
  * coefficienti. Le somme finite conservano il loro controllo precedente. */
 static int qa_factorial_integer(const Node *n,int index);
 
-/* 29g-4. Stirling con resto esplicito: per un intero U->+infinity,
- * ln(U!)=(U+1/2)ln U-U+ln(2*pi)/2+O(1/U). Il resto di Robbins
- * 0<r<1/(12U) giustifica il termine O(1/U); e^r=1+O(1/U).
- * Le cancellazioni fra fattoriali usano quindi l'algebra dei resti.
- * Si applica soltanto nel contesto di un indice intero, con argomento
- * polinomiale a valori interi che tende a +infinito; il nome dell'indice e' libero.
- * Il dominio dal primo indice di una serie resta a carico di 244. */
+/* 29g-4. Stirling con resto esplicito: per U -> +\infty
+ *
+ *     \ln(U!) = (U + \frac{1}{2}) \ln U - U + \frac{1}{2} \ln(2\pi) + \rho,   0 < \rho < \frac{1}{12U}.
+ *
+ * Il resto giustifica il termine O(1/U), e e^{\rho} = 1 + O(1/U): le
+ * cancellazioni tra fattoriali usano quindi l'algebra dei resti. Per U intero
+ * è il resto di Robbins. Per U reale U! è \Gamma(U + 1), e il resto è quello
+ * di Binet, \rho = 2 \int_{0}^{+\infty} \frac{\arctan(s/U)}{e^{2\pi s} - 1} ds: è
+ * positivo, e minore di \frac{1}{12U} perché \arctan(s/U) < s/U e
+ * \int_{0}^{+\infty} \frac{s}{e^{2\pi s} - 1} ds = \frac{1}{24}.
+ *
+ * Con un indice l'argomento deve essere un polinomio a valori interi: un
+ * fattoriale come (n/2)! non si completa con la \Gamma. Il dominio dal primo
+ * indice di una serie resta a carico di 244. */
 static Value limit_factorial(const Node *argument) {
-    if (!lim_integer_index || lim_infinity!=1 || !qa_factorial_integer(argument,lim_x))
+    if (lim_integer_index && (lim_infinity!=1 || !qa_factorial_integer(argument,lim_x)))
         return value_failed(V_UNKNOWN,"a factorial asymptotic requires an integer-valued polynomial argument");
     Value u=limit_eval(argument), destination=value_limit(u);
     if (destination.kind!=V_LIMIT || destination.infinite!=1)
@@ -143201,9 +143633,9 @@ static Value limit_factorial(const Node *argument) {
     return value_binary(N_MUL,value_binary(N_MUL,prefactor,leading),value_binary(N_ADD,one,error));
 }
 
-/* Un binomiale con entrambi i lati crescenti viene normalizzato con la
- * sua definizione fattoriale; tutti e tre i fattoriali richiedono
- * lo stesso contesto discreto e i rispettivi argomenti interi crescenti. */
+/* Un binomiale con entrambi i lati crescenti viene normalizzato con la sua
+ * definizione, il quoziente di tre fattoriali (di tre \Gamma, con una lettera
+ * reale), e ognuno vuole il suo argomento crescente. */
 static Value limit_binomial(const Node *a,const Node *b) {
     Node *rest=node_new(N_SUB,(Node *)a,(Node *)b);
     Value top=limit_factorial(a),left=limit_factorial(b),right=limit_factorial(rest);
@@ -143221,9 +143653,12 @@ static Value limit_eval(const Node *node) {
     if (node->kind==N_SEQ && qa_sequence_model) return qa_sequence_model(node);
     /* 29g-1. floor(u)=u+O(1) su tutto il dominio reale di u.
      * Il resto non e' una costante scelta: la serie mantiene O(1),
-     * che prodotti e quozienti possono trasformare in o(1). */
+     * che prodotti e quozienti possono trasformare in o(1). Con un indice
+     * il valore esatto può essere noto (29u-2). */
     if (node->kind == N_FLOOR) {
         a = limit_eval(node->a);
+        b = class_floor(node->a, a);
+        if (b.kind != V_UNKNOWN) return b;
         return precision_or(value_binary(N_ADD, a, value_series(series_bounded(), 0)), a, a);
     }
     if (node->kind == N_BIGOP) return limit_finite_sum(node);
@@ -143273,7 +143708,7 @@ static Value limit_eval(const Node *node) {
         if (b.kind == V_UNDEFINED || b.kind == V_UNKNOWN) return b;
 
         /* Un esponente costante razionale: una potenza (29f). */
-        if (value_constant(b, &c) && rat_number(c, &number) && frac_is_zero(number.im))
+        if (!real_exponent(node->b) && value_constant(b, &c) && rat_number(c, &number) && frac_is_zero(number.im))
             return precision_or(frac_is_int(number.re) ? value_power_int(a, frac_num(number.re)) : value_power(a, number.re, 0), a, a);
 
         /* 29s. Con n intero, una base senza n e un esponente k n + j. */
@@ -143282,10 +143717,16 @@ static Value limit_eval(const Node *node) {
             if (power.kind != V_UNKNOWN || power.why != NOT_AFFINE) return power;
         }
 
+        /* 29u-3. Con un indice anche una base negativa o nulla ha potenze. */
+        if (lim_modulus && node_has_variable(node->b, lim_x)) {
+            Value power = class_power(node->b, a, b);
+            if (power.kind != V_UNKNOWN || power.why != NOT_AFFINE) return precision_or(power, a, b);
+        }
+
         /* f^g = e^{g ln f}, definita dove f > 0. La dimostrazione lo dice
          * quando conta, cioè quando la base dipende dalla variabile. */
         lim_exponential |= node_has_variable(node->b, lim_x) && node_has_variable(node->a, lim_x);
-        return precision_or(value_exp(value_binary(N_MUL, b, value_ln(a))), a, b);
+        return precision_or(real_power(a, N_MUL, node->b, b), a, b);
     case N_CALL:
         a = limit_eval(node->a);
         return precision_or(limit_call(node, a), a, a);
@@ -143311,6 +143752,8 @@ typedef struct {
     int first, last;   /* i k dei punti x = a \pm 2^{-k} o x = \pm 2^{k} che il controllo ha usato */
     int moved;         /* 1 se il conto è fatto con la sostituzione di 29l */
     int goal;          /* la precisione del conto ritornato, lim_goal: l'ordine del certificato (29n) */
+    int modulus, residue; /* 29u: il conto vale per gli n congrui a residue modulo modulus; modulus è 0
+                             se la lettera è trattata come un numero reale */
 } SideResult;
 
 /* Calcola in *r il limite di f dal lato side (29a), con precisioni via via
@@ -143325,6 +143768,9 @@ static void limit_side(const Node *f, int side, SideResult *r) {
     const char *first = NULL;
     memset(r, 0, sizeof *r);
     r->side = side;
+    r->modulus = lim_modulus;
+    r->residue = lim_residue;
+    lim_modulus_needed = lim_modulus ? lim_modulus : 1;
     for (int moved = 0; moved < moves; moved++) {
         /* Se anche il secondo piano non arriva a un limite, il motivo da
          * dire è quello del primo, il conto dei libri. */
@@ -143775,7 +144221,8 @@ static int put_value_series(Value v, int shown) {
 static int put_side_proof(const LimitStatement *st, const SideResult *r) {
     static const char *const names[] = {"From the left", "At $+\\infty$", "From the right"};
     const char *name = lim_infinity ? (lim_infinity > 0 ? "At $+\\infty$" : "At $-\\infty$") : names[r->side + 1];
-    proof_add("\\item \\emph{%s}, with $%c = ", name, st->variable);
+    if (r->modulus > 1) proof_add("\\item \\emph{Along $%c \\equiv %d \\pmod{%d}$}, with $%c = ", st->variable, r->residue, r->modulus, st->variable);
+    else proof_add("\\item \\emph{%s}, with $%c = ", name, st->variable);
     if (r->moved) proof_add("%se^{%s\\frac{1}{t}}", (lim_infinity ? lim_infinity : r->side) < 0 ? "-" : "", lim_infinity ? "" : "-");
     else if (lim_infinity) proof_add(lim_infinity > 0 ? "\\frac{1}{t}" : "-\\frac{1}{t}");
     else if (st->point->kind == N_NUM && st->point->value == 0) proof_add(r->side > 0 ? "t" : "-t");
@@ -143893,6 +144340,8 @@ static const char *limit_start(const char *formula, LimitStatement *st, Rat *cla
  * l'enunciato, falso; per RISOLTO la risposta riletta dal testo scritto
  * (29j), vera. Per una successione il certificato parla della funzione con
  * n reale: se questa ha limite la successione ha lo stesso (teorema ponte).
+ * Se il conto è lungo un indice (29u) parla invece della successione, e ha
+ * una riga per ogni classe di resti calcolata.
  * Il certificato per serie può escludere un limite confrontando due lati.
  * All'infinito il metodo delle due successioni ha una prova distinta e
  * dichiara che questa notazione non la certifica.
@@ -144017,8 +144466,10 @@ static int limit_discrete_source(const Node *n) {
 
 /* Scrive in certificate_text il certificato del limite st, calcolato nei
  * lati sides[0..count-1], che afferma claim (con il valore value se è
- * LIMIT_VALUE) con la verità truth. */
+ * LIMIT_VALUE) con la verità truth. Se i lati sono classi di resti (29u), il
+ * punto è quello di una successione e ogni riga nomina la sua classe. */
 static void limit_certificate(const LimitStatement *st, const SideResult *sides, int count, LimitClaim claim, const Node *value, int truth) {
+    int modulus = sides[0].modulus;
     certificate_length = 0;
     certificate_broken = claim == LIMIT_ASKED;
     cert_add("certificate limit\nvariable ");
@@ -144026,7 +144477,8 @@ static void limit_certificate(const LimitStatement *st, const SideResult *sides,
     cert_add("\npoint ");
     if (st->infinity) {
         cert_add(st->infinity > 0 ? "+infinity" : "-infinity");
-        if (st->sequence && st->infinity > 0 && limit_discrete_source(st->function)) cert_add(" sequence");
+        if (modulus || (st->sequence && st->infinity > 0 && limit_discrete_source(st->function))) cert_add(" sequence");
+        if (modulus > 1) cert_add("\nclasses %d", modulus);
     } else {
         limit_cert_node(st->point, 0, 0);
         if (st->side) cert_add(st->side > 0 ? " right" : " left");
@@ -144046,7 +144498,8 @@ static void limit_certificate(const LimitStatement *st, const SideResult *sides,
         int toward = st->infinity ? st->infinity : r->side;
         const char *substitution = st->infinity ? (r->moved ? (toward > 0 ? "e^(1/t)" : "-e^(1/t)") : (toward > 0 ? "1/t" : "-1/t"))
                                                 : (r->moved ? (toward > 0 ? "e^(-1/t)" : "-e^(-1/t)") : (toward > 0 ? "a+t" : "a-t"));
-        cert_add("\nside %s %s %d", st->infinity ? "infinity" : toward > 0 ? "right" : "left", substitution, r->goal);
+        if (modulus > 1) cert_add("\nside class %d %s %d", r->residue, substitution, r->goal);
+        else cert_add("\nside %s %s %d", st->infinity ? "infinity" : toward > 0 ? "right" : "left", substitution, r->goal);
     }
     cert_add("\nend\n");
 }
@@ -145415,6 +145868,70 @@ static void explain_limit(const LimitStatement *st, const SideResult *sides, int
     scratch_drop(mark);
 }
 
+/* Ritorna 1 se il limite l (V_LIMIT) è quello che dice claim, 0 se di certo non
+ * lo è, -1 se non si sa. claimed è il numero di LIMIT_VALUE. "Non esiste" e una
+ * richiesta non parlano di un limite calcolato: per loro ritorna 0. */
+static int limit_claim_holds(LimitClaim claim, Rat claimed, Value l) {
+    int side, known;
+    switch (claim) {
+    case LIMIT_PLUS: return l.infinite > 0;
+    case LIMIT_MINUS: return l.infinite < 0;
+    case LIMIT_UNSIGNED: return l.infinite != 0;
+    case LIMIT_VALUE:
+        if (l.infinite) return 0;
+        known = constant_sign(rat_add(l.value, claimed, 1), &side);
+        return known < 0 ? -1 : known == 0;
+    default: return 0;
+    }
+}
+
+/* 29j. La risposta alla richiesta st: l'enunciato con il suo limite l, o con
+ * \nexists se exists è 0, scritto in answer (lungo al più size) e riletto in
+ * *reread. Aggiunge alla dimostrazione "The limit is ...". Ritorna 1 se il testo
+ * riletto dice ciò che il conto ha dato, -1 se dice altro, 0 se non si riesce a
+ * scriverlo, e allora *why dice perché. */
+static int limit_answer(const LimitStatement *st, int exists, Value l, char *answer, size_t size, LimitStatement *reread, const char **why) {
+    const char *from = st->from, *to = st->to;
+    char value[MAX_FORMULA] = "";
+    int length;
+    while (to > from && isspace((unsigned char)to[-1])) to--;
+    if (exists) {
+        Span span;
+        proof_add("The limit is $");
+        if (!put_limit(l, &span)) { *why = "the limit is a number that the program cannot write"; return 0; }
+        proof_add("$. ");
+        span_copy(span, value, sizeof value);
+        length = snprintf(answer, size, "%.*s = %s", (int)(to - from), from, value);
+    } else {
+        length = snprintf(answer, size, "\\nexists %.*s", (int)(to - from), from);
+    }
+    if (length < 0 || (size_t)length >= size) { *why = "the limit answer is too long to write" RESOURCE_LIMIT(RESOURCE_LENGTH); return 0; }
+    int read = parse_limit_statement(answer, reread);
+    syntax_error = NULL;
+    if (!read) return -1;
+    if (!exists) return reread->claim == LIMIT_NONE ? 1 : -1;
+    return reread->claim != LIMIT_NONE && reread->claim != LIMIT_ASKED && limit_reread(value, l) ? 1 : -1;
+}
+
+/* Ritorna 1 se nel sotto-albero n l'indice di una radice contiene x. */
+static int root_index_has(const Node *n, int x) {
+    return n && ((n->kind == N_CALL && n->op == FN_ROOT && node_has_variable(n->b, x)) ||
+                 root_index_has(n->a, x) || root_index_has(n->b, x) || root_index_has(n->c, x));
+}
+
+/* Scrive nella dimostrazione i fatti che gli sviluppi di f, nella lettera x,
+ * usano senza dimostrarli (29g-3, 29g-4) e il significato di una radice con x
+ * nell'indice: solo quelli che la riguardano. */
+static void put_expansion_facts(const Node *f, int x) {
+    if (qa_lhas(f, N_CALL, FN_FACT) || qa_lhas(f, N_CALL, FN_BINOM))
+        proof_add("For every $z > 0$, $\\ln(z!) = (z + \\frac{1}{2}) \\ln z - z + \\frac{1}{2} \\ln(2\\pi) + \\rho$ with $0 < \\rho < \\frac{1}{12z}$ "
+                  "(Stirling's formula with Binet's remainder; $z!$ is $\\Gamma(z + 1)$ when $z$ is not an integer). ");
+    if (qa_lhas(f, N_BIGOP, -1))
+        proof_add("For a finite sum of a monotone term, the comparison with the integral of the term gives the leading part and a bound for the rest. ");
+    if (root_index_has(f, x) && !lim_integer_index)
+        proof_add("The root $\\sqrt[u]{v}$ with the variable in $u$ means $v^{\\frac{1}{u}}$, defined where $v > 0$ and $u \\neq 0$. ");
+}
+
 /* 29j. Prova a dimostrare, smentire o risolvere l'enunciato sul limite
  * scritto in formula (vedi la testa del capitolo). Svuota l'arena e la
  * tabella degli atomi: i risultati di chiamate precedenti non sono più
@@ -145435,7 +145952,10 @@ static Verdict prove_limit_core(const char *formula) {
         limit_check(st.function, &sides[i]);
     }
 
-    /* Ogni lato deve essere calcolato e confermato dai numeri. */
+    /* Ogni lato deve essere calcolato, e i numeri non devono smentirlo. Se non
+     * lo confermano (m! in 2^{60} non si valuta) decide il certificato, che
+     * allora serve. */
+    int confirmed = 1;
     verdict.outcome = NOT_PROVED;
     for (int i = 0; i < count; i++) {
         if (sides[i].limit.kind == V_UNKNOWN) {
@@ -145455,8 +145975,9 @@ static Verdict prove_limit_core(const char *formula) {
             verdict.reason = "the numeric check contradicts the limit computed";
             return verdict;
         }
-        if (sides[i].check != CHECK_CONFIRMED) { verdict.reason = "the numeric check does not confirm the limit computed"; return verdict; }
+        if (sides[i].check != CHECK_CONFIRMED) confirmed = 0;
     }
+    if (!confirmed) failure = NULL;
 
     /* Il limite: da un lato solo, o dai due. Un lato senza valori non conta
      * (29a); se nessuno ne ha, il punto non è di accumulazione. */
@@ -145491,57 +146012,35 @@ static Verdict prove_limit_core(const char *formula) {
         proof_add("A factor $e^{G}$, with $G$ a finite sum of negative powers of $t$, is larger or smaller than every power of $t$ and of "
                   "$\\ln\\frac{1}{t}$, according to the sign of the leading term of $G$ (the scale of growth: exponentials beat powers, "
                   "which beat logarithms); in a sum the smaller factor becomes a remainder smaller than every power of $t$. ");
+    put_expansion_facts(st.function, st.variable);
     proof_add("Each one-sided limit is computed with expansions in powers of a variable $t \\to 0^{+}$, with exact coefficients "
               "(Taylor's theorem with Peano's remainder)%s; the limit is given by the leading term.\n\\begin{itemize}\n",
               logs ? ", where $L = \\ln\\frac{1}{t}$" : "");
     for (int i = 0; i < count; i++) sound = put_side_proof(&st, &sides[i]) && sound;
-    proof_add("\\item \\emph{Check with numbers.} ");
-    for (int i = 0; i < count; i++) put_check(&sides[i]);
+    if (confirmed) {
+        proof_add("\\item \\emph{Check with numbers.} ");
+        for (int i = 0; i < count; i++) put_check(&sides[i]);
+    }
     proof_add("\n\\end{itemize}\n");
     if (count == 2 && undefined) proof_add("Only one side of the point is in the domain, so the limit is the one from that side. ");
     else if (count == 2 && exists) proof_add("The two one-sided limits are equal, so they are the limit. ");
     else if (count == 2) proof_add("The two one-sided limits are different, so the limit does not exist. ");
 
-    /* Il verdetto, confrontando il limite con ciò che l'enunciato dice. */
-    int side = 0, holds = 0;
-    switch (st.claim) {
-    case LIMIT_ASKED: holds = 1; break;
-    case LIMIT_NONE: holds = !exists; break;
-    case LIMIT_PLUS: holds = exists && l.infinite > 0; break;
-    case LIMIT_MINUS: holds = exists && l.infinite < 0; break;
-    case LIMIT_UNSIGNED: holds = exists ? l.infinite != 0 : sides[0].limit.infinite && sides[1].limit.infinite; break;
-    case LIMIT_VALUE:
-        if (!exists || l.infinite) break;
-        int known = constant_sign(rat_add(l.value, claimed, 1), &side);
-        if (known < 0) { verdict.reason = "it is not known whether the limit computed is the value of the statement"; return verdict; }
-        holds = known == 0;
-        break;
-    }
+    /* Il verdetto, confrontando il limite con ciò che l'enunciato dice. Con
+     * due lati diversi "|f| tende a +\infty" vale se lo dicono tutti e due. */
+    int holds = exists ? limit_claim_holds(st.claim, claimed, l) : st.claim == LIMIT_UNSIGNED && sides[0].limit.infinite && sides[1].limit.infinite;
+    if (st.claim == LIMIT_ASKED) holds = 1;
+    if (st.claim == LIMIT_NONE) holds = !exists;
+    if (holds < 0) { verdict.reason = "it is not known whether the limit computed is the value of the statement"; return verdict; }
     /* Ciò che il certificato afferma (29n): l'enunciato, oppure la risposta
      * riletta. */
     LimitStatement reread = st;
     int truth = holds;
     if (st.claim == LIMIT_ASKED) {
-        /* La risposta: l'enunciato con il valore, scritto e riletto. Deve
-         * rileggersi come un enunciato sul limite, e il valore come quello
-         * calcolato. */
-        const char *from = st.from, *to = st.to;
-        char value[MAX_FORMULA];
-        while (to > from && isspace((unsigned char)to[-1])) to--;
-        if (!exists) {
-            snprintf(answer, sizeof answer, "\\nexists %.*s", (int)(to - from), from);
-            verdict.note = "the limits from the right and from the left are different";
-        } else {
-            Span span;
-            proof_add("The limit is $");
-            if (!put_limit(l, &span)) { verdict.reason = "the limit is a number that the program cannot write"; return verdict; }
-            proof_add("$. ");
-            span_copy(span, value, sizeof value);
-            { int text_length = snprintf(answer, sizeof answer, "%.*s = %s", (int)(to - from), from, value); if (text_length < 0 || (size_t)text_length >= (size_t)(sizeof answer)) { verdict.outcome = NOT_PROVED; verdict.reason = "the limit answer is too long to write" RESOURCE_LIMIT(RESOURCE_LENGTH); return verdict; } }
-        }
-        int read = parse_limit_statement(answer, &reread);
-        syntax_error = NULL;
-        sound = sound && read && (exists ? reread.claim != LIMIT_NONE && reread.claim != LIMIT_ASKED && limit_reread(value, l) : reread.claim == LIMIT_NONE);
+        int written = limit_answer(&st, exists, l, answer, sizeof answer, &reread, &verdict.reason);
+        if (!written) return verdict;
+        sound = sound && written > 0;
+        if (!exists) verdict.note = "the limits from the right and from the left are different";
         verdict.outcome = SOLVED;
         verdict.method = "by truncated series";
         verdict.detail = answer;
@@ -145570,6 +146069,8 @@ static Verdict prove_limit_core(const char *formula) {
     if (explanations_wanted) explain_limit(&st, sides, count, exists, l, truth);
     limit_certify(&st, sides, count, reread.claim, reread.value, truth, &verdict);
     if (!verdict.certificate) explanation.steps = 0;
+    if (!confirmed && !verdict.certificate && verdict.outcome != NOT_PROVED)
+        verdict = (Verdict){.outcome = NOT_PROVED, .reason = "the numeric check does not confirm the limit computed"};
     return verdict;
 }
 
@@ -145618,10 +146119,6 @@ static Node *qa_lcopy(const Node *n,Node *a,Node *b,Node *c) {
     Node *r=node_new(n->kind,a,b);
     r->c=c; r->name=n->name; r->op=n->op; r->value=n->value;
     return r;
-}
-static int qa_lhas(const Node *n,NodeKind kind,int op) {
-    return n && ((n->kind==kind && (op<0 || n->op==op)) ||
-        qa_lhas(n->a,kind,op) || qa_lhas(n->b,kind,op) || qa_lhas(n->c,kind,op));
 }
 static int qa_lconversion_failed;
 static int qa_lfraction(const Node *n,Frac *q) {
@@ -146408,22 +146905,133 @@ static int qa_lpublish(const LimitStatement *st,Rat claimed,QaLimitResult *sides
     return 1;
 }
 
-/* 29g-3. Il calcolo con resti delle somme non dispone di campionamento
- * numerico per estremi enormi. Il suo risultato e' consegnato soltanto
- * quando il checker ricalcola l'intero enunciato originale e lo accetta. */
-static int qa_lcertified_discrete(const LimitStatement *st, Rat claimed, Verdict *out) {
-    if (!st->sequence || st->infinity != 1 || !limit_discrete_source(st->function)) return 0;
-    SideResult side;
-    limit_side(st->function, 0, &side);
-    if (side.limit.kind != V_LIMIT || failure) { failure=NULL; return 0; }
-    QaLimitResult result={.known=1, .changed=1, .value=side.limit,
-        .rule="integral comparisons and Stirling bounds with propagated remainders"};
-    if (!qa_lpublish(st, claimed, &result, 1, out)) return 0;
-    LimitStatement claim=*st;
-    if (st->claim==LIMIT_ASKED && (!out->detail || !parse_limit_statement(out->detail,&claim))) return 0;
-    limit_certificate(st, &side, 1, claim.claim, claim.value, out->outcome!=REFUTED);
-    limit_certify_written(out);
-    return out->certificate!=NULL;
+/* 29u-5. IL LIMITE LUNGO UN INDICE
+ *
+ * Il calcolo di un limite di successione, una classe di resti alla volta
+ * (vedi la testa del capitolo). Le classi sono quelle che i pezzi periodici
+ * dell'espressione chiedono: si comincia da una sola, tutti gli n, e quando
+ * un conto si ferma perché gliene servono di più si ricomincia con quelle.
+ * Un conto che arriva al limite non ne chiede, anche se non conosce ogni
+ * pezzo: \lfloor \frac{n}{2} \rfloor / n tende a \frac{1}{2} perché la parte
+ * intera è \frac{n}{2} + O(1), senza dividere i pari dai dispari.
+ *
+ * Quante classi servono lo dice l'enunciato:
+ *
+ *   - "il limite è l" (o +\infty, -\infty, \infty) è falso appena una classe
+ *     ha un altro limite, ed è vero quando tutte lo confermano;
+ *   - "non esiste", e una richiesta, si decidono appena due classi hanno
+ *     limiti diversi, o quando tutte hanno lo stesso.
+ *
+ * Il risultato non passa dal controllo con i numeri di 29i, che valuta la
+ * funzione in 2^{60} e non saprebbe farlo con un fattoriale: è consegnato solo
+ * se checker.c rifà il conto di ogni classe e lo accetta. */
+
+#define INDEX_CLASSES_SHOWN 12  /* classi scritte per esteso, al più, in una dimostrazione */
+
+/* Scrive i fatti sulla successione f, nella lettera letter, che le righe delle
+ * classi usano: il teorema, il lemma delle fasi se f ha un pezzo periodico, e
+ * quelli di put_expansion_facts(). */
+static void put_index_facts(const Node *f, int letter, int modulus) {
+    if (modulus > 1)
+        proof_add("The residue classes modulo $%d$ are finitely many and contain every natural number: the sequence has a limit exactly when it has "
+                  "that same limit along each of them. ", modulus);
+    if (modulus > 1 || qa_lhas(f, N_FLOOR, -1) || qa_lhas(f, N_CALL, FN_SIN) || qa_lhas(f, N_CALL, FN_COS) || qa_lhas(f, N_CALL, FN_TAN) || qa_lhas(f, N_CALL, FN_COT))
+        proof_add("Let $v$ be a polynomial with rational coefficients, and $q$ a multiple of the denominators of its non-constant coefficients. "
+                  "For $%c \\equiv r \\pmod{q}$ the difference $v(%c) - v(r)$ is an integer, because $%c - r$ divides $%c^{j} - r^{j}$. Hence, along a class, "
+                  "$(-1)^{u(%c)}$, $\\sin(\\pi u(%c))$ and $\\cos(\\pi u(%c))$ are constant (take $v = \\frac{u}{2}$), and so are $\\tan(\\pi u(%c))$ and "
+                  "$u(%c) - \\lfloor u(%c) \\rfloor$ (take $v = u$). ", letter, letter, letter, letter, letter, letter, letter, letter, letter, letter);
+    put_expansion_facts(f, letter);
+}
+
+/* Decide l'enunciato st, sul limite di una successione che vale claimed se
+ * claim è LIMIT_VALUE. Mette il verdetto in *out e ritorna 1 se il certificato
+ * è accettato; altrimenti ritorna 0, con il perché in out->reason. */
+static int limit_along_index(const LimitStatement *st, Rat claimed, Verdict *out) {
+    static char answer[MAX_FORMULA], undefined[256];
+    int pair = st->claim == LIMIT_NONE || st->claim == LIMIT_ASKED;
+    int modulus = 1, count = 0, decided = 0;
+    const char *open = NULL;  /* perché una classe non ha dato risposta */
+    SideResult *sides = NULL;
+    Scratch start = scratch_mark();
+    if (!st->sequence || st->infinity != 1) return 0;
+
+    /* Le classi, dalla prima. sides[0..count-1] sono quelle con un limite che
+     * non decide ancora; se decided, solo quelle che decidono. */
+    for (int residue = 0; residue < modulus && !decided; residue++) {
+        if (!residue) {
+            scratch_drop(start);
+            count = 0;
+            open = NULL;
+            sides = arena_alloc((size_t)modulus * sizeof *sides);
+        }
+        if (!sides || !qa_work(1)) { failure = NULL; out->reason = "the budget ended before every residue class of the index was computed" RESOURCE_LIMIT(RESOURCE_WORK); return 0; }
+        SideResult *side = &sides[count];
+        Scratch mark = scratch_mark();
+        lim_modulus = modulus;
+        lim_residue = residue;
+        limit_side(st->function, 0, side);
+        lim_modulus = lim_residue = 0;
+        if (side->limit.kind == V_UNDEFINED) {
+            snprintf(undefined, sizeof undefined, "the sequence has no value for infinitely many indices: %s", side->limit.why);
+            out->reason = undefined;
+            return 0;
+        }
+        if (side->limit.kind != V_LIMIT) {
+            if (lim_modulus_needed > modulus) { modulus = lim_modulus_needed; residue = -1; }
+            else open = side->limit.why;
+            continue;
+        }
+
+        /* Ciò che la classe dice: 1 come le altre, 0 il contrario, -1 non si sa. */
+        int agrees = !pair ? limit_claim_holds(st->claim, claimed, side->limit) : count ? limits_equal(sides[0].limit, side->limit) : 1;
+        if (agrees < 0) { open = "it is not known whether two limits, or the limit and the value of the statement, are equal"; continue; }
+        decided = !agrees;
+        if (decided) { sides[pair] = *side; count = pair; }
+        /* Di una classe che non si scrive restano solo il resto e l'ordine. */
+        else if (count >= INDEX_CLASSES_SHOWN) scratch_drop(mark);
+        count++;
+    }
+    if (!decided && open) { out->reason = open; return 0; }
+
+    /* La dimostrazione. */
+    int exists = !(pair && decided), truth = st->claim == LIMIT_ASKED || (st->claim == LIMIT_NONE ? !exists : !decided), sound = 1;
+    proof_reset();
+    proof_add("\\textbf{Proof.} The letter $%c$ takes only natural values. ", st->variable);
+    put_index_facts(st->function, st->variable, modulus);
+    proof_add("The expression is expanded in powers of a variable $t \\to 0^{+}$, with exact coefficients (Taylor's theorem with Peano's remainder); "
+              "the limit is given by the leading term.\n\\begin{itemize}\n");
+    for (int i = 0; i < count && i < INDEX_CLASSES_SHOWN; i++) sound = put_side_proof(st, &sides[i]) && sound;
+    proof_add("\\end{itemize}\n");
+    if (count > INDEX_CLASSES_SHOWN) proof_add("Along the other %d classes the same computation gives %s. ", count - INDEX_CLASSES_SHOWN, pair ? "the same limit" : "a limit as in the statement");
+    if (!exists) proof_add("The two limits are different, so the sequence has no limit. ");
+    else if (modulus > 1 && !decided) proof_add("The %d classes agree, so this holds for the whole sequence. ", modulus);
+
+    /* Il verdetto, e ciò che il certificato afferma: l'enunciato, oppure la
+     * risposta riletta. */
+    LimitStatement reread = *st;
+    *out = (Verdict){.outcome = truth ? PROVED : REFUTED, .method = modulus > 1 ? "by truncated series along residue classes" : "by truncated series",
+                     .proof = proof_text};
+    if (!exists) out->note = "along two residue classes the limits are different";
+    if (st->claim == LIMIT_ASKED) {
+        int written = limit_answer(st, exists, sides[0].limit, answer, sizeof answer, &reread, &out->reason);
+        if (!written) { out->outcome = NOT_PROVED; return 0; }
+        sound = sound && written > 0;
+        out->outcome = SOLVED;
+        out->detail = answer;
+    } else if (truth) proof_add("This is what the statement says.");
+    else {
+        proof_add("The statement says otherwise, so it is false.");
+        out->note = "the limit computed is a different one";
+    }
+    proof_add(" $\\Box$");
+    explanation.steps = 0;
+    if (!sound) {
+        unjustified_steps++;
+        *out = (Verdict){.outcome = NOT_PROVED, .reason = "a value written in the proof, read back from the text, is not the one computed"};
+        return 0;
+    }
+    limit_certify(st, sides, count, reread.claim, reread.value, truth, out);
+    return out->certificate != NULL;
 }
 
 /* 29n. Per un esponenziale esterno con logaritmi e limite 0 o +infinito,
@@ -146533,8 +147141,9 @@ static Verdict prove_limit(const char *formula) {
      * riusato dopo che un metodo ha ripristinato la propria arena.
      * qa_lstart non azzera il lavoro consumato dal budget comune. */
     if (!qa_work(1) || qa_lstart(formula,&st,&claimed)) return base;
-    Verdict certified_sum={.outcome=NOT_PROVED};
-    if (qa_lcertified_discrete(&st,claimed,&certified_sum)) return certified_sum;
+    Verdict along={.outcome=NOT_PROVED};
+    if (limit_along_index(&st,claimed,&along)) return along;
+    if (along.reason && base.outcome==NOT_PROVED) { snprintf(why,sizeof why,"%s",along.reason); base.reason=why; }
     if (!qa_work(1) || qa_lstart(formula,&st,&claimed)) return base;
     QaLimitContext context=qa_limit_context();
     QaLimitResult r[2]={{0},{0}};
@@ -146964,13 +147573,13 @@ static Verdict limit_curves_verdict(const LimitStatement *st, const LimitCurves 
 
 /* 29s. Il limite per n -> +\infty della successione f, con la lettera
  * letter come parametro (0: nessun parametro, il conto ordinario) e i fatti
- * già in param_facts, sugli n della parità lim_parity. Mette in *r il lato
- * calcolato da limit_side(), senza il controllo con i numeri. Ritorna 1 se
- * il conto è arrivato a una risposta, V_LIMIT o V_UNDEFINED; 0 se no, e
- * allora param_query o param_parity_needed dicono che cosa manca, se manca
- * qualcosa, oppure r->limit.why perché non si arriva. Svuota il testo della
- * domanda precedente, non l'arena. */
-static int param_limit(const Node *f, int letter, SideResult *r) {
+ * già in param_facts, sugli n congrui a residue modulo modulus (29u). Mette
+ * in *r il lato calcolato da limit_side(), senza il controllo con i numeri.
+ * Ritorna 1 se il conto è arrivato a una risposta, V_LIMIT o V_UNDEFINED; 0
+ * se no, e allora param_query dice che cosa manca, oppure lim_modulus_needed
+ * è più grande di modulus, oppure r->limit.why dice perché non si arriva.
+ * Svuota il testo della domanda precedente, non l'arena. */
+static int param_limit(const Node *f, int letter, int modulus, int residue, SideResult *r) {
     lim_param = letter;
     lim_x = 'n';
     lim_integer_index = 1;
@@ -146978,9 +147587,10 @@ static int param_limit(const Node *f, int letter, SideResult *r) {
     lim_exponential = lim_moved = lim_logs = 0;
     lim_point = rat_int(0);
     param_query[0] = 0;
-    param_parity_needed = 0;
+    lim_modulus = modulus;
+    lim_residue = residue;
     limit_side(f, 0, r);
-    lim_param = 0;
+    lim_param = lim_modulus = lim_residue = 0;
     return r->limit.kind == V_LIMIT || r->limit.kind == V_UNDEFINED;
 }
 
@@ -212306,16 +212916,14 @@ static Verdict prove_series(const char *formula) {
  * tra numeri semplici dentro l'insieme che la tabella ha scritto: si
  * sostituisce x0 nella definizione (nel caso che il conto ha scelto, dopo
  * aver controllato che sia quello che vale in x0 per n grande) e si chiede
- * il limite al capitolo 29 nel modo ordinario, con il controllo con i
- * numeri e il certificato. Il capitolo 29 legge n reale: le potenze di una
- * base nulla o negativa, che per lui non hanno valori, si riscrivono prima
- * con uguaglianze vere per ogni intero n grande (fs_fold(): 0^{2 n} = 0,
- * (-\frac{1}{2})^{2 n} = |-\frac{1}{2}|^{2 n}, (-\frac{9}{10})^{n} =
- * \cos(\pi n) |-\frac{9}{10}|^{n}), e il suo limite vale per la
- * successione. Se nemmeno così il modo ordinario sa decidere, il controllo
- * si fa con i conti esatti in n = 20, 21, 30, 31: è un controllo, non una
- * prova, e il verdetto lo dice. Un controllo smentito è un errore del
- * programma, e il verdetto è NON DIMOSTRATO.
+ * al capitolo 29, nel modo ordinario e con il certificato, il limite che il
+ * conto ha trovato, o \nexists \lim se il limite non c'è. La successione
+ * passa com'è scritta: il capitolo 29 sa che n è un intero, e segue lungo
+ * le classi di resto anche una base nulla o negativa (29u). Se il modo
+ * ordinario non sa decidere, il controllo si fa con i numeri in n = 20, 21,
+ * 30 e 31: è un controllo, non una prova, e il verdetto lo dice. Un
+ * controllo smentito è un errore del programma, e il verdetto è NON
+ * DIMOSTRATO.
  *
  * 48d. LA RISPOSTA E IL CONFRONTO. I casi con lo stesso limite si uniscono
  * (la tabella riscrive l'unione), e la risposta è il limite per casi,
@@ -212387,6 +212995,7 @@ typedef enum {
 typedef struct {
     char solution[MAX_FORMULA / 2];  /* l'insieme degli x, scritto come una condizione */
     int kind;                        /* FsLimitKind */
+    int modulus;                     /* FS_ABSENT: le due classi di n con limiti diversi sono modulo questo numero */
     char value[MAX_FORMULA / 4];     /* FS_FINITE: il limite, un'espressione in x */
     int piece;                       /* il caso della definizione di f_n che vale per n grande */
     char point[MAX_FORMULA / 8];     /* il punto del controllo di 48c */
@@ -212404,9 +213013,9 @@ static const char *fs_why;
  * param_query, oppure non si arriva (e fs_why dice perché). */
 typedef enum { FS_RUN_DONE, FS_RUN_QUERY, FS_RUN_FAILED } FsRun;
 
-/* Il motivo con cui fs_side() dice che le due sottosuccessioni, n pari e n
+/* Il motivo con cui fs_side() dice che due sottosuccessioni, come n pari e n
  * dispari, hanno limiti diversi: allora la successione non ha limite. */
-static const char *const FS_TWO_LIMITS = "the terms with n even and with n odd have different limits";
+static const char *const FS_TWO_LIMITS = "the terms along two residue classes of n have different limits";
 
 /* Legge l'enunciato formula in *st, ripartendo da zero con l'arena e la
  * tabella degli atomi: va chiamata dopo ogni domanda a un altro metodo, che
@@ -212420,33 +213029,36 @@ static int fs_read(const char *formula, FsStatement *st) {
     return parse_function_sequence(formula, st);
 }
 
-/* Il limite di f per n -> +\infty con la lettera letter (29s), anche sulle
- * due parità quando il conto lo chiede. In *r il lato; il limite è
- * V_UNKNOWN con FS_TWO_LIMITS se le due parità hanno limiti diversi. */
+/* Il limite di f per n -> +\infty con la lettera letter (29s), sulle classi di
+ * resti che il conto chiede (29u): di solito nessuna, o n pari e n dispari. In
+ * *r il lato; il limite è V_UNKNOWN con FS_TWO_LIMITS se due classi hanno
+ * limiti diversi. */
 static FsRun fs_side(const Node *f, int letter, SideResult *r) {
-    SideResult odd;
-    lim_parity = 0;
-    if (param_limit(f, letter, r)) return FS_RUN_DONE;
-    if (param_query[0]) return FS_RUN_QUERY;
-    if (!param_parity_needed) { fs_why = r->limit.why; return FS_RUN_FAILED; }
-
-    /* n pari, poi n dispari. */
-    lim_parity = 1;
-    int even_done = param_limit(f, letter, r);
-    lim_parity = -1;
-    int odd_done = even_done && param_limit(f, letter, &odd);
-    lim_parity = 0;
-    if (param_query[0]) return FS_RUN_QUERY;
-    if (!odd_done || r->limit.kind != V_LIMIT || odd.limit.kind != V_LIMIT) {
-        fs_why = "the terms with n even or with n odd have no limit that the program can compute";
-        return FS_RUN_FAILED;
+    int modulus = 1;
+    for (int residue = 0; residue < modulus; residue++) {
+        SideResult other, *side = residue ? &other : r;
+        int done = param_limit(f, letter, modulus, residue, side);
+        if (!done && param_query[0]) return FS_RUN_QUERY;
+        if (!done && lim_modulus_needed > modulus) {
+            /* Si ricomincia, con le classi che servono. */
+            modulus = lim_modulus_needed;
+            residue = -1;
+            continue;
+        }
+        if (modulus > 1 && side->limit.kind != V_LIMIT) {
+            fs_why = "the terms along a residue class of n have no limit that the program can compute";
+            return FS_RUN_FAILED;
+        }
+        if (!done) { fs_why = side->limit.why; return FS_RUN_FAILED; }
+        if (!residue) continue;
+        param_query[0] = 0;
+        lim_param = letter;
+        int same = limits_equal(r->limit, other.limit);
+        lim_param = 0;
+        if (param_query[0]) return FS_RUN_QUERY;
+        if (same < 0) { fs_why = "the limits along two residue classes of n cannot be compared"; return FS_RUN_FAILED; }
+        if (!same) { r->limit = value_failed(V_UNKNOWN, FS_TWO_LIMITS); return FS_RUN_DONE; }
     }
-    lim_param = letter;
-    int same = limits_equal(r->limit, odd.limit);
-    lim_param = 0;
-    if (param_query[0]) return FS_RUN_QUERY;
-    if (same < 0) { fs_why = "the limits with n even and with n odd cannot be compared"; return FS_RUN_FAILED; }
-    if (!same) r->limit = value_failed(V_UNKNOWN, FS_TWO_LIMITS);
     return FS_RUN_DONE;
 }
 
@@ -212454,8 +213066,7 @@ static FsRun fs_side(const Node *f, int letter, SideResult *r) {
  * termine principale del suo sviluppo, oppure 0 se d è esattamente zero. */
 static FsRun fs_eventual_sign(const Node *d, int letter, int *sign) {
     SideResult r;
-    lim_parity = 0;
-    param_limit(d, letter, &r);
+    param_limit(d, letter, 1, 0, &r);
     lim_param = letter;
     int known = 0;
     if (r.value.kind == V_SERIES) {
@@ -212521,7 +213132,7 @@ static FsRun fs_cell_run(const FsStatement *st, FsCell *cell) {
     if (run == FS_RUN_DONE) run = fs_side(st->sequence.value[cell->piece], st->variable, &r);
     if (run != FS_RUN_DONE) return run;
     if (r.limit.kind == V_UNDEFINED) cell->kind = FS_UNDEFINED;
-    else if (r.limit.kind != V_LIMIT) cell->kind = FS_ABSENT;
+    else if (r.limit.kind != V_LIMIT) cell->kind = FS_ABSENT, cell->modulus = r.modulus;
     else if (r.limit.infinite) cell->kind = r.limit.infinite > 0 ? FS_PLUS : FS_MINUS;
     else cell->kind = FS_FINITE;
     if (cell->kind == FS_FINITE && !rat_latex(r.limit.value, cell->value, sizeof cell->value)) {
@@ -212714,124 +213325,6 @@ static int fs_at(const Node *tree, int letter, const char *point, char *text, si
     return node_latex(node_replace(tree, letter, value), text, size);
 }
 
-/* La parità dell'esponente e, per ogni intero n: 0 o 1 se e è un
- * polinomio in n a coefficienti interi in cui i termini con n hanno
- * coefficiente pari (2 n + 1 è sempre dispari), 2 se è un polinomio a
- * coefficienti interi di parità variabile (n, n + 1: e(n) è comunque un
- * intero), -1 altrimenti. */
-static int fs_parity(Rat e) {
-    int parity = 0, varies = 0;
-    if (!poly_is_one(e.den)) return -1;
-    for (int t = 0; t < e.num.count; t++) {
-        const Term *term = &e.num.term[t];
-        if (!frac_is_zero(term->coef.im) || !frac_is_int(term->coef.re) || frac_is_big(term->coef.re)) return -1;
-        for (int f = 0; f < term->mono.count; f++) {
-            const Factor *factor = &term->mono.factor[f];
-            if (atoms[factor->atom].kind != ATOM_VAR || atoms[factor->atom].id != 'n' || !frac_is_int(factor->exp) ||
-                frac_sign(factor->exp) < 0)
-                return -1;
-        }
-        int odd = frac_num(term->coef.re) % 2 != 0;
-        if (term->mono.count == 0) parity = odd;
-        else if (odd) varies = 1;
-    }
-    return varies ? 2 : parity;
-}
-
-/* 1 se e è un polinomio in n di grado almeno 1 con il coefficiente
- * direttore positivo: allora e(n) > 0 per ogni n grande. */
-static int fs_grows(Rat e) {
-    int degree = 0, sign = 0;
-    if (!poly_is_one(e.den)) return 0;
-    for (int t = 0; t < e.num.count; t++) {
-        const Term *term = &e.num.term[t];
-        if (!frac_is_zero(term->coef.im)) return 0;
-        long long d = 0;
-        for (int f = 0; f < term->mono.count; f++) {
-            const Factor *factor = &term->mono.factor[f];
-            if (atoms[factor->atom].kind != ATOM_VAR || atoms[factor->atom].id != 'n' || !frac_is_int(factor->exp) ||
-                frac_is_big(factor->exp) || frac_sign(factor->exp) < 0)
-                return 0;
-            d += frac_num(factor->exp);
-        }
-        if (d > degree) { degree = (int)d; sign = frac_sign(term->coef.re); }
-    }
-    return degree >= 1 && sign > 0;
-}
-
-/* Ritorna una copia di tree in cui le potenze di una base b senza n con
- * un esponente e che tende a +\infty, o che è un intero per ogni intero n
- * (fs_parity()), sono riscritte:
- *
- *   0^{e} = 0                     con e \to +\infty,
- *   b^{e} = |b|^{e}               con e pari,
- *   b^{e} = b |b|^{e - 1}         con e dispari,
- *   b^{e} = \cos(\pi e) |b|^{e}    con e intero di parità variabile e
- *                                 b < 0 razionale,
- *
- * vero per ogni intero n grande: la prima perché e(n) > 0 da un certo n
- * in poi, e 0 elevato a un esponente positivo è 0; le altre per ogni
- * intero n (con b \ne 0 se e può essere negativo, e allora nessuno dei due
- * lati ha valore in b = 0), perché per k intero b^{k} = (-1)^{k} |b|^{k}
- * e (-1)^{k} = \cos(\pi k). Il limite dipende solo dagli n grandi, quindi
- * la riscrittura non lo cambia. Serve due volte. Il capitolo 29 prende n
- * reale, e scrive b^{e} come e^{e \ln b}: (-\frac{1}{2})^{2 n} per lui non
- * ha valori, mentre |-\frac{1}{2}|^{2 n} sì, 0^{2 n} chiede \ln 0, e
- * n (-\frac{9}{10})^{n} non ha valori, mentre n \cos(\pi n)
- * |-\frac{9}{10}|^{n} tende a 0 con le sue regole (48c).
- * Gli intervalli del capitolo 24, con n già un numero, danno un valore a
- * (-2)^{2 \cdot 20} solo con l'esponente scritto come numero, e oltre
- * MAX_UNI non moltiplicano più: lì l'esponente costante si scrive come
- * numero, e |b| sostituisce b oltre MAX_UNI. */
-static Node *fs_fold(const Node *tree) {
-    if (!tree) return NULL;
-    Node *copy = node_new(tree->kind, fs_fold(tree->a), fs_fold(tree->b));
-    copy->value = tree->value;
-    copy->name = tree->name;
-    copy->op = tree->op;
-    copy->c = tree->c;
-    if (tree->kind != N_POW || node_has_variable(tree->a, 'n')) return copy;
-
-    /* L'esponente; con la base 0 e l'esponente che cresce, lo 0. */
-    env_count = 0;
-    Rat e = eval(tree->b);
-    if (failure) { failure = NULL; return copy; }
-    Num base;
-    if (fs_grows(e)) {
-        Rat b = eval(tree->a);
-        int zero = !failure && rat_number(b, &base) && num_is_zero(base);
-        failure = NULL;
-        if (zero) return node_num(0);
-    }
-
-    /* La parità dell'esponente; se varia, il segno della base. */
-    int parity = fs_parity(e);
-    if (parity < 0) return copy;
-    if (parity == 2) {
-        Rat b = eval(tree->a);
-        int negative = !failure && rat_number(b, &base) && frac_is_zero(base.im) && frac_sign(base.re) < 0;
-        failure = NULL;
-        if (!negative) return copy;
-        Node *pi = node_new(N_VAR, NULL, NULL);
-        pi->name = VAR_PI;
-        Node *sign = node_call(FN_COS, node_new(N_MUL, pi, copy->b), NULL);
-        return node_new(N_MUL, sign, node_new(N_POW, node_call(FN_ABS, copy->a, NULL), copy->b));
-    }
-    Num k;
-    Node *less = node_new(N_SUB, copy->b, node_num(1));
-    if (rat_number(e, &k)) {
-        long long whole = frac_num(k.re);
-        copy->b = whole < 0 ? node_new(N_NEG, node_num(-whole), NULL) : node_num(whole);
-        less = whole - 1 < 0 ? node_new(N_NEG, node_num(1 - whole), NULL) : node_num(whole - 1);
-        if (whole <= MAX_UNI && whole >= -MAX_UNI) return copy;
-    }
-
-    /* La base non negativa. */
-    Node *magnitude = node_call(FN_ABS, copy->a, NULL);
-    if (parity == 0) return node_new(N_POW, magnitude, copy->b);
-    return node_new(N_MUL, copy->a, node_new(N_POW, magnitude, less));
-}
-
 /* 48c. Il controllo con i numeri, quando il modo ordinario non decide: la
  * successione term (in n soltanto) calcolata in n = 20, 21, 30 e 31 con gli
  * intervalli del capitolo 24 o, dove questi non danno valori (una potenza
@@ -212850,7 +213343,7 @@ static int fs_numeric(const Node *term, int kind, const Node *value) {
     }
     for (int i = 0; i < 4; i++) {
         int undefined = 0;
-        at[i] = node_range(fs_fold(node_replace(term, 'n', node_num(steps[i]))), 'n', (Range){0, 0}, &undefined);
+        at[i] = node_range(node_fold(node_replace(term, 'n', node_num(steps[i])), &(int){1}), 'n', (Range){0, 0}, &undefined);
         if (!undefined && range_known(at[i])) continue;
         env_count = 0;
         if (!env_push('n', rat_int(steps[i]))) return 0;
@@ -212872,7 +213365,8 @@ static int fs_numeric(const Node *term, int kind, const Node *value) {
 /* Il testo dell'enunciato ordinario sul limite in n di term, che il caso
  * cell afferma (value, già calcolato nel punto, per FS_FINITE). */
 static void fs_limit_text(const char *term, const FsCell *cell, const char *value, char *text, size_t size) {
-    snprintf(text, size, "\\lim_{n \\to +\\infty} %s = %s", term, cell->kind == FS_PLUS ? "+\\infty" : cell->kind == FS_MINUS ? "-\\infty" : value);
+    if (cell->kind == FS_ABSENT) snprintf(text, size, "\\nexists \\lim_{n \\to +\\infty} %s", term);
+    else snprintf(text, size, "\\lim_{n \\to +\\infty} %s = %s", term, cell->kind == FS_PLUS ? "+\\infty" : cell->kind == FS_MINUS ? "-\\infty" : value);
 }
 
 /* 48c. Il controllo del caso cell nel suo punto: ritorna 1 se il limite
@@ -212881,11 +213375,8 @@ static void fs_limit_text(const char *term, const FsCell *cell, const char *valu
  * confermato, -1 se nel punto non vale il caso della definizione che il
  * conto ha scelto (un errore del programma).
  *
- * Perché il modo ordinario vale solo in un verso. Il capitolo 29 prende n
- * reale: se la funzione di n reale tende a L, ci tende anche la
- * successione, ma se non ha limite la successione può averlo (\sin(\pi n)
- * vale 0 su ogni intero). Per questo un "non ha limite" (FS_ABSENT) e una
- * smentita del modo ordinario non decidono nulla, e passano ai numeri. */
+ * Una smentita del modo ordinario passa ai numeri come una risposta che
+ * manca: se il conto con la lettera è sbagliato, lo smentiscono anche loro. */
 static int fs_check(const char *formula, FsCell *cell) {
     char term[MAX_FORMULA], value[MAX_FORMULA / 2] = "", question[2 * MAX_FORMULA];
     FsStatement st;
@@ -212906,34 +213397,25 @@ static int fs_check(const char *formula, FsCell *cell) {
         if (!holds) return -1;
     }
 
-    /* Il limite nel punto, nel modo ordinario, con le potenze di base
-     * nulla o negativa riscritte (fs_fold()): se la riscrittura cambia il
-     * testo, il certificato è di un'altra successione, uguale sugli interi
-     * grandi, e il controllo conta come fatto con le regole del capitolo
-     * 29. */
-    const Node *piece = st.sequence.value[cell->piece];
+    /* Il limite nel punto, nel modo ordinario. */
     cell->certified = 0;
-    if (cell->kind != FS_ABSENT) {
-        char plain[MAX_FORMULA];
-        Node *x0 = parse_expression(cell->point);
-        if (syntax_error || !x0) { syntax_error = NULL; return 0; }
-        Node *at = node_replace(piece, letter, x0);
-        if (!node_latex(at, plain, sizeof plain) || !node_latex(fs_fold(at), term, sizeof term)) return 0;
-        if (cell->kind == FS_FINITE) {
-            Node *v = parse_expression(cell->value);
-            if (syntax_error || !v) { syntax_error = NULL; return 0; }
-            if (!fs_at(v, letter, cell->point, value, sizeof value)) return 0;
-        }
-        fs_limit_text(term, cell, value, question, sizeof question);
-        size_t mark = proof_length;
-        Verdict v = ask_method(prove_limit, question, "", 1);
-        proof_cut(mark);
-        if (v.outcome == PROVED) { cell->certified = v.certificate && strcmp(plain, term) == 0 ? 2 : 1; return 1; }
-        if (!fs_read(formula, &st)) return 0;
+    Node *x0 = parse_expression(cell->point), *limit = NULL;
+    if (syntax_error || !x0) { syntax_error = NULL; return 0; }
+    if (!node_latex(node_replace(st.sequence.value[cell->piece], letter, x0), term, sizeof term)) return 0;
+    if (cell->kind == FS_FINITE) {
+        Node *v = parse_expression(cell->value);
+        if (syntax_error || !v) { syntax_error = NULL; return 0; }
+        if (!fs_at(v, letter, cell->point, value, sizeof value)) return 0;
     }
+    fs_limit_text(term, cell, value, question, sizeof question);
+    size_t mark = proof_length;
+    Verdict ordinary = ask_method(prove_limit, question, "", 1);
+    proof_cut(mark);
+    if (ordinary.outcome == PROVED) { cell->certified = ordinary.certificate ? 2 : 1; return 1; }
 
     /* I numeri, se il modo ordinario non decide. */
-    Node *x0 = parse_expression(cell->point), *limit = NULL;
+    if (!fs_read(formula, &st)) return 0;
+    x0 = parse_expression(cell->point);
     if (syntax_error) { syntax_error = NULL; return 0; }
     if (cell->kind == FS_FINITE) {
         limit = parse_expression(cell->value);
@@ -212949,7 +213431,8 @@ static void fs_put_cell(const FsCell *cell) {
     if (cell->kind == FS_FINITE) proof_add("the limit is $%s$", cell->value);
     else if (cell->kind == FS_PLUS) proof_add("the limit is $+\\infty$");
     else if (cell->kind == FS_MINUS) proof_add("the limit is $-\\infty$");
-    else if (cell->kind == FS_ABSENT) proof_add("there is no limit (the terms with $n$ even and with $n$ odd have different limits)");
+    else if (cell->kind == FS_ABSENT && cell->modulus == 2) proof_add("there is no limit (the terms with $n$ even and with $n$ odd have different limits)");
+    else if (cell->kind == FS_ABSENT) proof_add("there is no limit (the terms along two residue classes of $n$ modulo $%d$ have different limits)", cell->modulus);
     else proof_add("the terms have no value for $n$ large");
 }
 
@@ -213251,9 +213734,8 @@ static Verdict fs_ask_quietly(Verdict (*method)(const char *), const char *quest
 /* 48e. Cerca una successione di punti x_n di I lungo la quale
  * |f_n(x_n) - f(x_n)| non tende a 0. Ritorna 1 se la trova: x_n in xn, il
  * limite in limit (il testo della risposta del capitolo 29: un numero
- * diverso da 0 o +\infty), e in *certified se quel limite ha il
- * certificato. Una risposta "non ha limite" non basta: il capitolo 29
- * prende n reale, e la successione potrebbe avere limite 0 (48c).
+ * diverso da 0, +\infty, o che il limite non esiste), e in *certified se
+ * quella risposta ha il certificato.
  *
  * Con series_from >= 0 la domanda è un'altra (66g): che la serie
  * \sum_{n = series_from}^{\infty} |f_n(x_n) - f(x_n)| diverga, decisa dal
@@ -213322,9 +213804,9 @@ static int fs_witness(const char *formula, long long series_from, char *xn_text,
         size_t mark = proof_length;
         Verdict v = ask_method(prove_limit, question, "", 1);
         proof_cut(mark);
-        if (v.outcome != SOLVED || !v.detail || strncmp(v.detail, "\\nexists", 8) == 0) continue;
-        const char *value = strrchr(v.detail, '=');
-        if (!value || strcmp(fs_skip(value + 1), "0") == 0) continue;
+        if (v.outcome != SOLVED || !v.detail) continue;
+        const char *value = strncmp(v.detail, "\\nexists", 8) == 0 ? "" : strrchr(v.detail, '=');
+        if (!value || strcmp(fs_skip(value + (*value == '=')), "0") == 0) continue;
         if (!xn_size || !limit_size) return 0;
         xn_text[0] = limit[0] = 0;
         if (!text_add(xn_text, xn_size, "%s", candidate) || !text_add(limit, limit_size, "%s", v.detail)) {
@@ -214172,8 +214654,7 @@ static Verdict prove_function_sequence(const char *formula) {
     verdict.detail = detail;
     verdict.method = "the limit at a point of a case (48d)";
     verdict.reason = cell.certified == 2 ? NULL
-                                         : "the limit at the point has no certificate of its own: the rules of chapter 29 prove it, "
-                                           "with the powers of a zero or negative base rewritten for integer n (48c)";
+                                         : "the limit at the point has no certificate of its own: the rules of chapter 29 prove it (48c)";
     return verdict;
 }
 

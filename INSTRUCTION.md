@@ -463,6 +463,26 @@ The reader accepts:
 
 Note: `\log` without a base is base 10.
 
+**Where a power has a value.** On the real numbers the exponent of `a^{b}`
+decides, in the same way in every domain.
+
+- Without real letters in `b`, or with real letters only inside integer
+  parts, the value of `b` counts. If it is an integer the power is a product:
+  it exists for every `a`, except `a = 0` with `b < 0`, and `a^{0}` is 1. If it is
+  not an integer, `a` must be positive, or zero with `b > 0`, and then the power
+  is 0. So `(-1)^{\frac{n(n+1)}{2}}` exists for every integer `n`, and
+  `(-1)^{\lfloor x \rfloor}` for every real `x`.
+- With a real letter in `b`, `a^{b}` is `e^{b \ln a}`, and exists only where
+  `a > 0`. The domain of `x^{x}` is `x > 0`, and `(-2)^{x}` has no value, not even
+  at `x = 2`.
+- When the letter is there and `b` does not change with it, as in
+  `x^{2 + x - x}` or `x^{\sin^{2} x + \cos^{2} x}`, the text can be read both ways
+  where the base is not positive. Write the value of the exponent, `x^{2}` or
+  `x`: a power written the other way is not decided there.
+- A root with a real letter in its index follows the same rule: `\sqrt[x]{a}` is
+  `a^{\frac{1}{x}}`, and exists only where `a > 0`. With a written integer index
+  the root of an odd index also exists for a negative number, `\sqrt[3]{-8} = -2`.
+
 Parentheses `( )`, `\left( \right)` and `\{ \}` can be used freely for
 grouping. A parenthesis around a whole comparison, or around a logical
 combination of comparisons, groups formulas, also around the whole
@@ -2080,6 +2100,52 @@ differential, `\int_{0}^{1} t \cdot t \, dt`; when it does not, put the integral
 parentheses, `(\int_{0}^{1} x \, dx) \cdot 2`. A sign attached to the
 differential, as in `\int_{0}^{1} x \, dx^{2}`, is refused: the square of an
 integral is `(\int_{0}^{1} x \, dx)^{2}`.
+
+**The letter of a limit: a real number or an index.** `\lim_{x \to a} f` is the
+limit of a function of a real variable. With an *index* it is the limit of a
+sequence: the letter takes only the values 1, 2, 3, ... and tends only to
+`+\infty`. The text says which of the two it is:
+
+- the letter `n` is an index;
+- another letter is an index when `f` has it in a place that only an integer can
+  fill: the ends of `\sum` and `\prod`, the argument of `!!`, the subscript of a
+  sequence, the arguments of `\gcd`, `\operatorname{lcm}`, `\operatorname{div}`,
+  `\bmod` and `\operatorname{xor}`, the exponent of a negative number, as in
+  `(-1)^{m}`. What stands inside an integer part does not count, because
+  `\lfloor x \rfloor` is an integer for every real `x`;
+- in every other case it is a real number. Then `u!` and `\binom{u}{v}` are
+  `\Gamma(u+1)` and the quotient of three `\Gamma` (section 5.41),
+  `\sqrt[u]{v}` with the letter in `u` is `v^{\frac{1}{u}}`, defined where `v > 0`, and
+  a power with the letter in the exponent follows section 4.4.
+
+`\infty` without a sign is accepted as the point of an index only; for a real
+letter write `+\infty` or `-\infty`.
+
+```latex
+\lim_{n \to +\infty} \sin(\pi n) = 0                                       % proved: n is an index
+\lim_{x \to +\infty} \sin(\pi x) = 0                                       % false: x is a real number
+\lim_{k \to \infty} \frac{(-1)^{k}}{k} = 0                                 % proved: only an integer k has a power (-1)^{k}
+\lim_{m \to +\infty} \frac{m!}{m^{m}} = 0                                  % proved for a real m, where m! is \Gamma(m+1)
+\nexists \lim_{n \to +\infty} (-1)^{n}                                     % proved: even and odd indices have different limits
+\lim_{n \to +\infty} \sin\left(\pi \sqrt{n^{2} + 1}\right) = 0             % proved
+\lim_{n \to +\infty} \left(\left\lfloor n - \frac{1}{n} \right\rfloor - n\right)   % solved: -1
+\lim_{x \to 0} \left\lfloor \frac{\sin x}{x} \right\rfloor = 0                    % proved: the quotient is below 1
+\nexists \lim_{x \to 2} \lfloor x \rfloor                                    % proved: 1 on the left, 2 on the right
+\lim_{x \to 0} \left(\frac{x}{|x|}\right)^{\frac{1}{x}} = 1                      % proved: no value on the left of 0
+\lim_{x \to 0} \left(\frac{x}{|x|}\right)^{\left\lfloor \frac{1}{x} \right\rfloor} = 1   % not proved: on the left it is 1 or -1
+```
+
+**Limits along an index (rule 29u).** Let `u` be a polynomial with rational
+coefficients and `s` a constant plus a quantity that tends to 0. On the indices that
+leave the same remainder modulo a suitable `q`, the values of `(-1)^{u(n)}`,
+`\sin(\pi u(n) + s)`, `\cos(\pi u(n) + s)` and `\lfloor u(n) + s \rfloor - u(n)` depend
+only on `s`. A sequence tends to `L` exactly when it tends to `L` along each of the
+`q` classes, and has no limit when two classes have different limits. The program
+takes a `q` that serves every such piece of the term, up to 1024, and computes one
+limit for each class. A sequence without a value for infinitely many indices, as
+`\sqrt[n]{-2}`, has no verdict. A piece outside the rule, as `\sin n`, is only known
+to be bounded. In the certificate `limit` the point is `+infinity sequence`; if `q > 1`
+the line `classes q` follows, and each class has its line, `side class r 1/t ORDER`.
 
 For one-sided limit certificates, the checker can retain inverse-logarithmic
 terms through nested exponentials with finite arguments, sums, products and

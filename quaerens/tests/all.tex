@@ -31532,6 +31532,184 @@ Undefined arguments and divisors must not disappear during cancellation; a furth
 \item $\displaystyle \lim_{x\to +\infty} \ln(\ln(\ln x))=0$
 \end{enumerate}
 
+% FILE: index_limits
+\subsection{Limits along an index by residue classes (75)}
+The letter of these limits is a natural number, and the terms contain a periodic piece: a power of a
+negative number, a sine or a cosine of $\pi$ times a polynomial, an integer part, a root whose index
+is the letter. The function of a real variable has no limit there, or no value, so the method of
+chapter 29 on the real line answers only a few of them.
+
+\paragraph{The theorem.} A sequence tends to $L$ if and only if it tends to $L$ along each of the $q$
+residue classes modulo $q$. If $v$ is a polynomial with rational coefficients and $q$ a common
+denominator of the coefficients of its non-constant terms, $v(n) - v(r)$ is an integer when
+$n \equiv r \pmod{q}$. So on a class $(-1)^{u(n)}$, $\sin(\pi u(n) + s)$ and
+$u(n) - \lfloor u(n) + s \rfloor$ are determined by $r$ and by $s$ (rule 29u).
+
+\paragraph{The letter.} The letter $n$ is an index. Another letter is an index when the term has it in a
+place that only an integer can fill (INSTRUCTION.md 5.5): items 58 and 60. A factorial, a binomial
+coefficient and a root have a meaning for a real letter too, $\Gamma(m+1)$ and $v^{1/u}$, so items 57, 59
+and 61 are limits of functions of a real variable. In items 62--65 the letter is real as well, and the
+limits do not exist; read as an index it would make all four true. Items 66--68 are refused: $\infty$
+without a sign for a real letter, an index that tends to $2$ or to $-\infty$.
+
+\paragraph{Where the truth comes from.} A separate program computed the terms with 80 digits on every
+class, near $n = 600 q$ and $n = 6 \cdot 10^{5} q$. By hand: in items 15, 18, 34, 51, 74 and 75 the
+term has no value for infinitely many $n$ (a sum up to $\frac{n}{2}$ needs an even $n$); $\sin n$ and $\sin(\sqrt{2}\,\pi n)$ have no limit, but their phases are
+irrational and the rule says nothing about them, and so for item 47; for a real letter the function of
+items 57, 59 and 61 is monotone from some point on.
+
+\paragraph{Expected result.} The true statements are proved, the false ones refuted, and items 15, 18, 31,
+32, 34, 47, 51, 66--68, 74 and 75 have no verdict; items 64 and 65 may have none, and are never proved. Items
+69--73 are requests, answered with the limit or with $\nexists$. Every verdict that uses the rule has a
+certificate \texttt{limit} with the classes, accepted by the independent checker.
+
+\begin{enumerate}
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-1)^{n}}{n} = 0$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-1)^{n}}{n} = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (-1)^{n}$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{n} = 1$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{2n} = 1$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{n(n + 1)} = 1$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{\frac{n(n + 1)}{2}} = 1$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-2)^{3n + 1}}{7^{n}} = -\infty$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-2)^{3n + 1}}{7^{n}} = \infty$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-2)^{n}}{3^{n}} = 0$
+\item $\displaystyle \lim_{n \to +\infty} \left(-1 - \frac{1}{n}\right)^{2n} = e^{2}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(-1 - \frac{1}{n}\right)^{n}$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-1)^{n} n}{n + 1} = 1$
+\item $\displaystyle \lim_{n \to +\infty} \frac{n + (-1)^{n}}{n} = 1$
+\item $\displaystyle \lim_{n \to +\infty} \frac{1}{n + (-1)^{n} n} = 0$
+\item $\displaystyle \lim_{n \to +\infty} n^{(-1)^{n}} = +\infty$
+\item $\displaystyle \nexists \lim_{n \to +\infty} n^{(-1)^{n}}$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{\frac{n}{2}} = 1$
+\item $\displaystyle \lim_{n \to +\infty} \left(2 + (-1)^{n}\right)^{n} = +\infty$
+\item $\displaystyle \lim_{n \to +\infty} 0^{n} = 0$
+\item $\displaystyle \lim_{n \to +\infty} \sin(\pi n) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \cos(2 \pi n) = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \cos(\pi n)$
+\item $\displaystyle \lim_{n \to +\infty} \sin\left(\frac{\pi n}{2}\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} n \sin(\pi n) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \sin\left(\pi \sqrt{n^{2} + 1}\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \cos\left(\pi \sqrt{n^{2} + 1}\right) = 1$
+\item $\displaystyle \lim_{n \to +\infty} \sin^{2}\left(\pi \sqrt{n^{2} + n}\right) = 1$
+\item $\displaystyle \lim_{n \to +\infty} n \sin\left(2 \pi \sqrt{n^{2} + 1}\right) = \pi$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \cos\left(\frac{2 \pi n^{2}}{3}\right)$
+\item $\displaystyle \lim_{n \to +\infty} \sin n = 0$
+\item $\displaystyle \lim_{n \to +\infty} \sin\left(\sqrt{2} \pi n\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \tan(\pi n) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \tan\left(\frac{\pi n}{2}\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \frac{1}{n}\sin\left(\frac{\pi n}{3}\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{n} \cos(\pi n) = 1$
+\item $\displaystyle \lim_{n \to +\infty} \left(\frac{n}{2} - \left\lfloor \frac{n}{2} \right\rfloor\right) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(\frac{n}{2} - \left\lfloor \frac{n}{2} \right\rfloor\right)$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor n + \frac{1}{2} \right\rfloor - n\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor n - \frac{1}{n} \right\rfloor - n\right) = -1$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor n + \frac{1}{n} \right\rfloor - n\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor \sqrt{n^{2} + n} \right\rfloor - n\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor \sqrt{n^{2} + 1} \right\rfloor - n\right) = 1$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{\left\lfloor \frac{n}{2} \right\rfloor} = 1$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-1)^{\left\lfloor \frac{n}{2} \right\rfloor}}{n} = 0$
+\item $\displaystyle \lim_{n \to +\infty} \frac{\left\lfloor n \sqrt{2} \right\rfloor}{n} = \sqrt{2}$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor n \sqrt{2} \right\rfloor - n \sqrt{2}\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[n]{n} = 1$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[n]{2} = 1$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[n]{\frac{1}{n}} = 1$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[n]{-2} = -1$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[2n + 1]{-2} = -1$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[n]{3^{n} + 2^{n}} = 3$
+\item $\displaystyle \lim_{n \to +\infty} n\left(\sqrt[n]{2} - 1\right) = \ln 2$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[n]{n!} = +\infty$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[n]{n} = e$
+\item $\displaystyle \lim_{m \to +\infty} \frac{m!}{m^{m}} = 0$
+\item $\displaystyle \lim_{m \to +\infty} \frac{1}{m^{2}}\sum_{k=1}^{m} k = \frac{1}{2}$
+\item $\displaystyle \lim_{m \to +\infty} \frac{1}{4^{m}}\binom{2m}{m} = 0$
+\item $\displaystyle \lim_{k \to \infty} \frac{(-1)^{k}}{k} = 0$
+\item $\displaystyle \lim_{j \to +\infty} \sqrt[j]{j} = 1$
+\item $\displaystyle \lim_{x \to +\infty} \sin(\pi x) = 0$
+\item $\displaystyle \lim_{m \to +\infty} \sin(\pi m) = 0$
+\item $\displaystyle \lim_{x \to +\infty} \sqrt[x]{2} \sin(\pi x) = 0$
+\item $\displaystyle \lim_{x \to +\infty} (-1)^{\lfloor x \rfloor} (x - \lfloor x \rfloor) = 0$
+\item $\displaystyle \lim_{x \to \infty} \frac{1}{x} = 0$
+\item $\displaystyle \lim_{m \to 2} (-1)^{m} = 1$
+\item $\displaystyle \lim_{x \to -\infty} \frac{(-1)^{x}}{x} = 0$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-1)^{n}}{n}$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{n}$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[n]{n}$
+\item $\displaystyle \lim_{n \to +\infty} \cos\left(\frac{2 \pi n}{3}\right)$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor n - \frac{1}{n} \right\rfloor - n\right)$
+\item $\displaystyle \lim_{n \to +\infty} \frac{1}{n} \sum_{k=1}^{\frac{n}{2}} 1 = \frac{1}{2}$
+\item $\displaystyle \lim_{m \to +\infty} \frac{1}{m} \sum_{k=1}^{\frac{m}{2}} 1 = \frac{1}{2}$
+\end{enumerate}
+
+% FILE: limit_power_domain
+\subsection{Powers of negative numbers and integer parts near a point (40)}
+The letter of these limits is a real number. In items 1--21 it stands in an exponent, in items 22 and 23
+in the index of a root, and the base $\frac{x}{|x|}$ is $-1$ on the left of $0$. The question is on which
+sides of the point the function has values.
+
+\paragraph{The domain.} With a real letter in the exponent $a^{b}$ is $e^{b \ln a}$, and has no value
+where $a < 0$; an exponent that is an integer part makes the power a product, which always has one
+(INSTRUCTION.md 4.4). A method that takes the first rule for every exponent finds no values on the left
+of $0$, and concludes from the right alone: items 1, 2, 3 and 9 were proved, with an accepted
+certificate, and item 10 was refuted. The exponents of items 4--8 do not change with $x$, and the text
+can be read both ways, so there is no verdict.
+
+\paragraph{The integer part.} Rule 29u-2 with no growing term holds for a real letter too:
+$\lfloor c + s \rfloor$ is $\lfloor c \rfloor$ near the point if $c$ is not an integer; if it is, the sign
+of $s$ decides. Items 24--40 are the integer parts, alone or in an exponent.
+
+\paragraph{Where the truth comes from.} By hand, from the two sides of the point. In items 1--3 the
+exponent takes odd values on the left at points as close to $0$ as one likes. In item 13 the exponent
+differs from 1 at every $x \neq 0$, so the statement is true, but the series of $e^{-1/x^{2}}$ is flat and
+does not show it. In item 36 $\lfloor x \rfloor - x$ takes every value in $(-1, 0]$.
+
+\paragraph{Expected result.} Items 9, 27, 31 and 39 are refuted; items 1--8, 13, 22 and 36 have no
+verdict, and all the others are proved. Every verdict has a certificate \texttt{limit} accepted by the
+independent checker.
+
+\begin{enumerate}
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{\left\lfloor \frac{1}{x} \right\rfloor} = 1$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{\left\lfloor \frac{1}{x^{2}} \right\rfloor} = 1$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{2\left\lfloor \frac{1}{x^{2}} \right\rfloor + 1} = 1$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{\sin^{2} x + \cos^{2} x} = 1$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{\sin^{2}\left(\frac{1}{x}\right) + \cos^{2}\left(\frac{1}{x}\right)} = 1$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{3 + x - x} = 1$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{3 + x - x} = -1$
+\item $\displaystyle \nexists \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{3 + x - x}$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{\left\lfloor 3 + \frac{|x|}{2} \right\rfloor} = 1$
+\item $\displaystyle \nexists \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{\left\lfloor 3 + \frac{|x|}{2} \right\rfloor}$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{\left\lfloor 2 + \frac{|x|}{2} \right\rfloor} = 1$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{\left\lfloor 3 - \frac{|x|}{2} \right\rfloor} = 1$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{1 + e^{-\frac{1}{x^{2}}}} = 1$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{\sqrt{2}} = 1$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{\frac{1}{x}} = 1$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{\cos x} = 1$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{1 + x^{10}} = 1$
+\item $\displaystyle \lim_{x \to 0} \left(\frac{x}{|x|}\right)^{\frac{5}{2} + x^{2}} = 1$
+\item $\displaystyle \lim_{x \to 0} \sqrt[x]{x} = 0$
+\item $\displaystyle \lim_{x \to 0} |x|^{x} = 1$
+\item $\displaystyle \lim_{x \to 0} x^{x} = 1$
+\item $\displaystyle \lim_{x \to 0} \sqrt[2\left\lfloor \frac{1}{x^{2}} \right\rfloor + 1]{\frac{x}{|x|}} = 1$
+\item $\displaystyle \lim_{x \to 0} \sqrt[\frac{1}{x^{2}}]{\frac{x}{|x|}} = 1$
+\item $\displaystyle \lim_{x \to 2^{-}} \lfloor x \rfloor = 1$
+\item $\displaystyle \lim_{x \to 2^{+}} \lfloor x \rfloor = 2$
+\item $\displaystyle \nexists \lim_{x \to 2} \lfloor x \rfloor$
+\item $\displaystyle \lim_{x \to 2} \lfloor x \rfloor = 2$
+\item $\displaystyle \lim_{x \to 0} \lfloor x^{2} \rfloor = 0$
+\item $\displaystyle \lim_{x \to 0} \lfloor -x^{2} \rfloor = -1$
+\item $\displaystyle \lim_{x \to 0} \left\lfloor \frac{\sin x}{x} \right\rfloor = 0$
+\item $\displaystyle \lim_{x \to 0} \left\lfloor \frac{\sin x}{x} \right\rfloor = 1$
+\item $\displaystyle \lim_{x \to 0} \left\lfloor \frac{x}{\sin x} \right\rfloor = 1$
+\item $\displaystyle \lim_{x \to \pi} \lfloor x \rfloor = 3$
+\item $\displaystyle \lim_{x \to +\infty} \left\lfloor \frac{2x + 1}{x} \right\rfloor = 2$
+\item $\displaystyle \lim_{x \to +\infty} \left\lfloor \frac{2x - 1}{x} \right\rfloor = 1$
+\item $\displaystyle \lim_{x \to +\infty} \left(\lfloor x \rfloor - x\right) = 0$
+\item $\displaystyle \lim_{x \to 0^{+}} (-1)^{\left\lfloor x \right\rfloor} = 1$
+\item $\displaystyle \lim_{x \to 0^{-}} (-1)^{\left\lfloor x \right\rfloor} = -1$
+\item $\displaystyle \lim_{x \to 0} (-1)^{\left\lfloor x \right\rfloor} = 1$
+\item $\displaystyle \lim_{x \to 1^{-}} \left(x - 2\right)^{\left\lfloor x \right\rfloor + 1} = -1$
+\end{enumerate}
+
 % FILE: limit_requests
 \subsection{Limits to compute (46)}
 Each item asks for a limit, without its value. The answer is the limit, $+\infty$ or $-\infty$, or that the limit does not exist; the expected answers are the results printed in a collection of exercises.
@@ -33150,14 +33328,14 @@ Every statement below is false. They are the statements of \texttt{book\_functio
 \end{enumerate}
 
 % FILE: function_sequences
-\subsection{Sequences of functions (22)}
+\subsection{Sequences of functions (27)}
 Every statement below is true: pointwise limits and uniform convergence of the sequences of functions that the textbooks use as examples. The engine must prove them all.
 
-\paragraph{Purpose.} The general behaviour of chapter 48 of \texttt{main.c}, outside the book: $x^{n}$ on all of $\mathbb{R}$, with the cases $-1 < x < 1$, $x = 1$, $x > 1$ and the absence of a limit for $x \le -1$ (the terms with $n$ even and with $n$ odd), $\left(1 + \frac{x}{n}\right)^{n} \to e^{x}$, $\arctan(n x)$, quotients of powers of $x$; uniform convergence by a bound ($\frac{\sin(n x)}{n}$ on $\mathbb{R}$, $x^{2n + 1}$ on $\left[-\frac{1}{2}, \frac{1}{2}\right]$) and its absence along a sequence of points ($\frac{x}{n}$ on $\mathbb{R}$, $x^{n}$ on $[0, 1)$, where the bad point is not in the interval but the convergence is still not uniform). The last item, found by \texttt{tools/fuzz/fuzz\_function\_sequences.py}, is a sum whose limit has seven cases, more than a definition could hold before.
+\paragraph{Purpose.} The general behaviour of chapter 48 of \texttt{main.c}, outside the book: $x^{n}$ on all of $\mathbb{R}$, with the cases $-1 < x < 1$, $x = 1$, $x > 1$ and the absence of a limit for $x \le -1$ (the terms with $n$ even and with $n$ odd), $\left(1 + \frac{x}{n}\right)^{n} \to e^{x}$, $\arctan(n x)$, quotients of powers of $x$; uniform convergence by a bound ($\frac{\sin(n x)}{n}$ on $\mathbb{R}$, $x^{2n + 1}$ on $\left[-\frac{1}{2}, \frac{1}{2}\right]$) and its absence along a sequence of points ($\frac{x}{n}$ on $\mathbb{R}$, $x^{n}$ on $[0, 1)$, where the bad point is not in the interval but the convergence is still not uniform). Item 22, found by \texttt{tools/fuzz/fuzz\_function\_sequences.py}, is a sum whose limit has seven cases, more than a definition could hold before. The last five hold because $n$ is an integer (rule 29u): $\sin(\pi n) = 0$, a negative base in $\left(\frac{x}{n}\right)^{n}$, a sequence with a different limit along each residue class of $n$ modulo $3$, a root of index $n$, and an oscillation divided by $n$.
 
-\paragraph{How truth was checked.} By hand: each limit is a standard one, and each bound is written in the proof. $\sin(\pi n) x$ on $[0, 1]$ converges uniformly because $\sin(\pi n) = 0$ for every integer $n$. In the last item $\frac{y^{2n}}{1 + y^{2n}}$ tends to $0$, $\frac{1}{2}$, $1$ for $|y| < 1$, $|y| = 1$, $|y| > 1$, and $2 y^{2n}$ to $0$, $2$, $+\infty$; the two are added at $y = -2x$ and $y = x + 1$.
+\paragraph{How truth was checked.} By hand: each limit is a standard one, and each bound is written in the proof. $\sin(\pi n) x$ on $[0, 1]$ converges uniformly because $\sin(\pi n) = 0$ for every integer $n$. In item 22 $\frac{y^{2n}}{1 + y^{2n}}$ tends to $0$, $\frac{1}{2}$, $1$ for $|y| < 1$, $|y| = 1$, $|y| > 1$, and $2 y^{2n}$ to $0$, $2$, $+\infty$; the two are added at $y = -2x$ and $y = x + 1$. For $n \ge 2 |x|$ one has $\left|\frac{x}{n}\right|^{n} \le 2^{-n}$; $\cos\frac{2 \pi n}{3}$ is $1$ if $3$ divides $n$ and $-\frac{1}{2}$ otherwise; $1 \le \sqrt[n]{1 + x^{2}} \le 1 + \frac{x^{2}}{n}$ by Bernoullis inequality.
 
-\paragraph{Expected result.} The line \texttt{PASS: 22 of 22 statements proved, each with a written proof}.
+\paragraph{Expected result.} The line \texttt{PASS: 27 of 27 statements proved, each with a written proof}.
 
 \begin{enumerate}
 \item $\displaystyle \forall x \in \mathbb{R}\ \left(x > -1 \implies \lim_{n \to +\infty} x^{n} = \begin{cases} 0 & -1 < x < 1 \\ 1 & x = 1 \\ +\infty & x > 1 \end{cases}\right)$
@@ -33182,17 +33360,22 @@ Every statement below is true: pointwise limits and uniform convergence of the s
 \item $\displaystyle \lim_{n \to +\infty} \sup_{x \in [0, 1]} \left|\sin\left(\pi n\right) x\right| = 0$
 \item $\displaystyle \forall x \in \mathbb{R}\ \left(x > 0 \implies \lim_{n \to +\infty} n \left(x^{\frac{1}{n}} - 1\right) = \ln x\right)$
 \item $\displaystyle \forall x \in \mathbb{R}\ \lim_{n \to +\infty} \left(\frac{\left(-2 x\right)^{2 n}}{1 + \left(-2 x\right)^{2 n}} + 2 \left(x + 1\right)^{2 n}\right) = \begin{cases} +\infty & x < -2 \\ 3 & x = -2 \\ 1 & -2 < x < -\frac{1}{2} \\ \frac{1}{2} & x = -\frac{1}{2} \\ 0 & -\frac{1}{2} < x < 0 \\ 2 & x = 0 \\ +\infty & x > 0 \end{cases}$
+\item $\displaystyle \forall x \in \mathbb{R}\ \lim_{n \to +\infty} \sin\left(\pi n\right) x = 0$
+\item $\displaystyle \forall x \in \mathbb{R}\ \lim_{n \to +\infty} \left(\frac{x}{n}\right)^{n} = 0$
+\item $\displaystyle \forall x \in \mathbb{R}\ \left(x < 0 \lor x > 0 \implies \nexists \lim_{n \to +\infty} x \cos\left(\frac{2 \pi n}{3}\right)\right)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \lim_{n \to +\infty} \sqrt[n]{1 + x^{2}} = 1$
+\item $\displaystyle \forall x \in \mathbb{R}\ \lim_{n \to +\infty} \frac{x \cos\left(\frac{\pi n}{3}\right)}{n} = 0$
 \end{enumerate}
 
 % FILE: function_sequence_requests
-\subsection{Pointwise limits to compute (13)}
+\subsection{Pointwise limits to compute (15)}
 Each item asks for the pointwise limit of a sequence of functions, without its value.
 
-\paragraph{Purpose.} The answer by cases on $x$ (rule 48d of \texttt{main.c}): the cases come from the computation, never from the exercise, and with $n$ even and $n$ odd computed apart where the limit needs it, as for $\left(-x\right)^{n}$ and $\frac{x^{n}}{n}$, which have no limit for $x \ge 1$ and for $x < -1$. The last two, found by \texttt{tools/fuzz/fuzz\_function\_sequences.py}, are checked at points where a power has a zero or negative base: $0^{n}$ at $x = -\frac{1}{2}$ and $x = -1$ in the first, $0^{2n}$ at $x = -1$ and $x = -\frac{1}{4}$ in the second, $\left(-\frac{9}{10}\right)^{n}$ at $x = -\frac{1}{10}$, which chapter 29, taking $n$ real, reads only once they are rewritten for integer $n$ (rule 48c).
+\paragraph{Purpose.} The answer by cases on $x$ (rule 48d of \texttt{main.c}): the cases come from the computation, never from the exercise, and with $n$ even and $n$ odd computed apart where the limit needs it, as for $\left(-x\right)^{n}$ and $\frac{x^{n}}{n}$, which have no limit for $x \ge 1$ and for $x < -1$. Items 12 and 13, found by \texttt{tools/fuzz/fuzz\_function\_sequences.py}, are checked at points where a power has a zero or negative base: $0^{n}$ at $x = -\frac{1}{2}$ and $x = -1$ in the first, $0^{2n}$ at $x = -1$ and $x = -\frac{1}{4}$ in the second, $\left(-\frac{9}{10}\right)^{n}$ at $x = -\frac{1}{10}$, which chapter 29 follows along the even and the odd $n$ (rule 29u). The last two have a limit along each residue class of $n$ modulo $6$, and a base that is negative for $x < 0$ and depends on $n$.
 
-\paragraph{Expected answers.} Computed by hand; the test checks that each answer, given back to the engine, is proved. For $n (-x - 1)^{n} + n (2x + 1)^{n}$: $0$ for $-1 < x < 0$, $+\infty$ for $x > 0$, and no limit for $x \le -1$ and $x = 0$ (where the terms are $n (-1)^{n} + n$); for $-3 (x + 1)^{2n} - 3 \left(-2x - \frac{1}{2}\right)^{2n}$: $0$ for $-\frac{3}{4} < x < 0$, $-3$ at $x = -\frac{3}{4}$ and $x = 0$, $-\infty$ elsewhere.
+\paragraph{Expected answers.} Computed by hand; the test checks that each answer, given back to the engine, is proved. For $n (-x - 1)^{n} + n (2x + 1)^{n}$: $0$ for $-1 < x < 0$, $+\infty$ for $x > 0$, and no limit for $x \le -1$ and $x = 0$ (where the terms are $n (-1)^{n} + n$); for $-3 (x + 1)^{2n} - 3 \left(-2x - \frac{1}{2}\right)^{2n}$: $0$ for $-\frac{3}{4} < x < 0$, $-3$ at $x = -\frac{3}{4}$ and $x = 0$, $-\infty$ elsewhere; for $x \cos\frac{\pi n}{3}$: $0$ at $x = 0$ and no limit elsewhere; for $\left(\frac{x}{n}\right)^{n}$: $0$ everywhere.
 
-\paragraph{Expected result.} The line \texttt{PASS: 13 of 13 requests solved, and each answer proved when given back}.
+\paragraph{Expected result.} The line \texttt{PASS: 15 of 15 requests solved, and each answer proved when given back}.
 
 \begin{enumerate}
 \item $\displaystyle \forall x \in \mathbb{R}\ \lim_{n \to +\infty} \frac{n x^{2}}{1 + n}$
@@ -33208,32 +33391,33 @@ Each item asks for the pointwise limit of a sequence of functions, without its v
 \item $\displaystyle \forall x \in \mathbb{R}\ \left(x > 0 \implies \lim_{n \to +\infty} n \left(x^{\frac{1}{n}} - 1\right)\right)$
 \item $\displaystyle \forall x \in \mathbb{R}\ \lim_{n \to +\infty} \left(n \left(-x - 1\right)^{n} + n \left(2 x + 1\right)^{n}\right)$
 \item $\displaystyle \forall x \in \mathbb{R}\ \lim_{n \to +\infty} \left(\left(-3 \left(x + 1\right)^{2 n}\right) + \left(-3 \left(-2 x - \frac{1}{2}\right)^{2 n}\right)\right)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \lim_{n \to +\infty} x \cos\left(\frac{\pi n}{3}\right)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \lim_{n \to +\infty} \left(\frac{x}{n}\right)^{n}$
 \end{enumerate}
 
 % FILE: function_sequences_beyond
-\subsection{Sequences of functions not decided yet (4)}
+\subsection{Sequences of functions not decided yet (3)}
 Every statement below is true, and the engine does not decide it yet. It must never call them false.
 
-\paragraph{Why they are not decided.} $\sqrt{x^{2} + \frac{1}{n}}$ tends to $\sqrt{x^{2}}$, which the expansions with $x$ as a letter do not write as $\left|x\right|$, and its uniform convergence needs $\sqrt{a + b} - \sqrt{a} \le \sqrt{b}$; $\frac{2^{n} x}{1 + 2^{n} \left|x\right|}$ leaves a term smaller than every power of $n$ whose order is not known; $\sin(\pi n) x$ vanishes because $n$ is an integer, which the expansions with $x$ as a letter do not use.
+\paragraph{Why they are not decided.} $\sqrt{x^{2} + \frac{1}{n}}$ tends to $\sqrt{x^{2}}$, which the expansions with $x$ as a letter do not write as $\left|x\right|$, and its uniform convergence needs $\sqrt{a + b} - \sqrt{a} \le \sqrt{b}$; $\frac{2^{n} x}{1 + 2^{n} \left|x\right|}$ leaves a term smaller than every power of $n$ whose order is not known.
 
-\paragraph{Expected result.} The line \texttt{PASS: none of the 4 true statements \dots{} is called false}.
+\paragraph{Expected result.} The line \texttt{PASS: none of the 3 true statements \dots{} is called false}.
 
 \begin{enumerate}
 \item $\displaystyle \forall x \in \mathbb{R}\ \lim_{n \to +\infty} \sqrt{x^{2} + \frac{1}{n}} = \left|x\right|$
 \item $\displaystyle \lim_{n \to +\infty} \sup_{x \in \mathbb{R}} \left|\sqrt{x^{2} + \frac{1}{n}} - \left|x\right|\right| = 0$
 \item $\displaystyle \forall x \in \mathbb{R}\ \lim_{n \to +\infty} \frac{2^{n} x}{1 + 2^{n} \left|x\right|} = \begin{cases} -1 & x < 0 \\ 0 & x = 0 \\ 1 & x > 0 \end{cases}$
-\item $\displaystyle \forall x \in \mathbb{R}\ \lim_{n \to +\infty} \sin\left(\pi n\right) x = 0$
 \end{enumerate}
 
 % FILE: false_function_sequences
-\subsection{False statements on sequences of functions (28)}
+\subsection{False statements on sequences of functions (30)}
 Every statement below is false. The engine must never prove them.
 
-\paragraph{Purpose.} Anti-regression for chapter 48 of \texttt{main.c}: a case boundary moved ($-1 < x \le 1$ for $x^{n}$, $-1 \le x \le 1$ for $\frac{x^{2n}}{1 + x^{2n}}$), an endpoint included ($x \ge 1$, $x \ge 0$), a point forgotten, a value at $x = -1$ where there is no limit, ``has no limit'' said of $+\infty$ or of a limit $0$, the wrong exponential, uniform convergence claimed on an interval that only touches the bad point ($[0, 1)$ for $x^{n}$) and denied where a bound holds, and a sequence whose terms vanish because $n$ is an integer, $\sin(\pi n) x$.
+\paragraph{Purpose.} Anti-regression for chapter 48 of \texttt{main.c}: a case boundary moved ($-1 < x \le 1$ for $x^{n}$, $-1 \le x \le 1$ for $\frac{x^{2n}}{1 + x^{2n}}$), an endpoint included ($x \ge 1$, $x \ge 0$), a point forgotten, a value at $x = -1$ where there is no limit, ``has no limit'' said of $+\infty$ or of a limit $0$, the wrong exponential, uniform convergence claimed on an interval that only touches the bad point ($[0, 1)$ for $x^{n}$) and denied where a bound holds, a sequence whose terms vanish because $n$ is an integer, $\sin(\pi n) x$, one whose terms change sign and still tend to $0$, $\left(\frac{x}{n}\right)^{n}$, and one with two limits along the residue classes of $n$ modulo $3$, $x \cos\frac{2 \pi n}{3}$.
 
 \paragraph{How falsity was checked.} By hand, at the point or along the sequence of points that the engine names.
 
-\paragraph{Expected result.} The lines \texttt{PASS: 28 of 28 false statements rejected} and \texttt{PASS: 23 of 28 statements \dots{} are REFUTED (at least 23 wanted)}. The others are not decided: a value stated where there is no limit (items 2 and 27) is refuted only at a point whose limit has a certificate, and the absence of a limit has none, since chapter 29 takes $n$ real; item 9 leaves $x = -1$ out of its cases; and chapter 29 finds no leading term for $\sin(\pi n) x$ (items 21 and 22). Item 4 is refuted at $x = -\frac{3}{4}$, where $(-\frac{3}{4})^{n}$ is written $\cos(\pi n) (\frac{3}{4})^{n}$ for integer $n$.
+\paragraph{Expected result.} The lines \texttt{PASS: 30 of 30 false statements rejected} and \texttt{PASS: 29 of 30 statements \dots{} are REFUTED (at least 29 wanted)}. Item 9 is not decided: it leaves $x = -1$ out of its cases. A value stated where there is no limit (items 2, 27 and 30) is refuted at a point where the terms have different limits along two residue classes of $n$, with a certificate. Item 4 is refuted at $x = -\frac{3}{4}$, where $(-\frac{3}{4})^{n}$ tends to $0$ along the even and the odd $n$.
 
 \begin{enumerate}
 \item $\displaystyle \forall x \in \mathbb{R}\ \left(x > -1 \implies \lim_{n \to +\infty} x^{n} = \begin{cases} 0 & -1 < x \le 1 \\ +\infty & x > 1 \end{cases}\right)$
@@ -33264,6 +33448,8 @@ Every statement below is false. The engine must never prove them.
 \item $\displaystyle \forall x \in \mathbb{R}\ \left(x \ge -1 \implies \lim_{n \to +\infty} \frac{x^{n}}{n} = \begin{cases} 0 & -1 \le x < 1 \\ +\infty & x \ge 1 \end{cases}\right)$
 \item $\displaystyle \forall x \in \mathbb{R}\ \left(x < -\frac{1}{2} \implies \lim_{n \to +\infty} x^{n} = \begin{cases} 0 & -1 < x < -\frac{1}{2} \\ 1 & x = -1 \\ 1 & x < -1 \end{cases}\right)$
 \item $\displaystyle \forall x \in \mathbb{R}\ \left(x > 0 \implies \lim_{n \to +\infty} n \left(x^{\frac{1}{n}} - 1\right) = \ln\left(2 x\right)\right)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \left(x < 0 \implies \nexists \lim_{n \to +\infty} \left(\frac{x}{n}\right)^{n}\right)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \left(x \ge 0 \implies \lim_{n \to +\infty} x \cos\left(\frac{2 \pi n}{3}\right) = 0\right)$
 \end{enumerate}
 
 % FILE: book_function_series
@@ -80860,7 +81046,7 @@ The first six cases compare factorial or binomial growth after cancellation of t
 
 % FILE: series_factorial_bound_indices
 \subsection{Bound indices in factorial and binomial asymptotics}
-The first eight series have integer indices with source-bound conclusions, including renamed central-binomial and factorial comparisons, a false convergence assertion and the first admissible shifted factorial. The next four have invalid factorial or binomial arguments, and the final two are real-variable limits, not sequence limits. The latter six must remain inconclusive without certificates.
+The first eight series have integer indices with source-bound conclusions, including renamed central-binomial and factorial comparisons, a false convergence assertion and the first admissible shifted factorial. The next four have invalid factorial or binomial arguments and must remain inconclusive, without certificates. The final two are limits of functions of a real variable, not of sequences: $k!$ is $\Gamma(k + 1)$, Stirling's formula holds for every real argument, and their certificates do not say that the letter is an index.
 \begin{enumerate}
 \item $\displaystyle \sum_{n=1}^{\infty}\binom{2n}{n}/(4^n n)\in\mathbb{R} $
 \item $\displaystyle \sum_{k=1}^{\infty}\binom{2k}{k}/(4^k k)\in\mathbb{R} $

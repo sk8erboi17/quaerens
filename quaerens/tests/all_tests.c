@@ -370,6 +370,8 @@
  *       13.1e test_affine_logarithmic_limits
  *       13.1f test_joint_logarithmic_compositions
  *       13.1g test_joint_logarithmic_degrees
+ *       13.1h test_index_limits
+ *       13.1i test_limit_power_domain
  *       13.2 test_oscillating_products
  *       13.3 test_periodic_witnesses
  *       13.4 test_two_variable_limits
@@ -29192,6 +29194,52 @@ static int test_joint_logarithmic_degrees(void) {
     return passed ? 0 : 1;
 }
 
+/* Ritorna 1 se ogni enunciato deciso del blocco block ha un certificato. */
+static int block_certified(const char *block) {
+    char *data = read_domain_file(block);
+    const char *position = data, *item, *end;
+    int ok = 1;
+    while (data && next_item(&position, &item, &end)) {
+        Verdict v = prove_item(item, end);
+        ok &= check_result(v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED || v.certificate, "every verdict of the block has a certificate");
+    }
+    free(data);
+    return ok;
+}
+
+/* 13.1h. Il limite di una successione (29u) e la lettera di un limite, indice o
+ * numero reale (9i-0). Ogni enunciato del blocco ha la sua risposta, e ogni
+ * verdetto un certificato accettato; quello di alcuni enunciati deve dire quante
+ * classi di resti ha guardato, o che la lettera è reale: allora manca
+ * "sequence", e il teorema certificato è quello, più forte, sulla funzione. */
+static int test_index_limits(void) {
+    static const char *const answers[] = {"= 0", "\\nexists", "= 1", "\\nexists", "= -1"};
+    static const struct { const char *statement, *point; } certified[] = {
+        {"\\nexists \\lim_{n \\to +\\infty} (-1)^{n}", "\npoint +infinity sequence\nclasses 2\n"},
+        {"\\lim_{n \\to +\\infty} \\cos\\left(\\frac{2 \\pi n}{3}\\right) = 1", "\npoint +infinity sequence\nclasses 3\n"},
+        {"\\lim_{n \\to +\\infty} \\cos(2 \\pi n) = 1", "\npoint +infinity sequence\nfunction "},
+        {"\\lim_{m \\to +\\infty} \\frac{(-1)^{m}}{m!} = 0", "\npoint +infinity sequence\nclasses 2\n"},
+        {"\\lim_{m \\to +\\infty} \\frac{m!}{m^{m}} = 0", "\npoint +infinity\nfunction "},
+        {"\\lim_{x \\to 0} \\sqrt[x]{1 + 2x} = e^{2}", "\npoint 0\nfunction "},
+    };
+    int ok = !test_bound_names_block("index_limits", "PFPFPPFFPPPPFPNFPNFPPPPFPPFPPPNNPNPPFPPPPPFFPPNPPPNPPPPFPPPPPFFUUNNNSSSSSNN", answers);
+    for (size_t i = 0; i < sizeof certified / sizeof *certified; i++) {
+        Verdict v = prove(certified[i].statement, 'n', 0, 0);
+        ok &= check_result((v.outcome == PROVED || v.outcome == REFUTED) && v.certificate && strstr(v.certificate, certified[i].point) &&
+                           checker_answer(v.certificate) == CK_ACCEPTED, certified[i].statement);
+    }
+    return ok && block_certified("index_limits") ? 0 : 1;
+}
+
+/* 13.1i. Dove ha valori una potenza con la lettera reale nell'esponente (29f-1), e
+ * la parte intera vicino a un punto (29u-2 senza classi). Prima della 29f-1 le
+ * voci 1, 2, 3 e 9 erano dimostrate, e la 10, che è vera, risultava falsa, tutte con
+ * un certificato accettato. */
+static int test_limit_power_domain(void) {
+    int ok = !test_bound_names_block("limit_power_domain", "NNNNNNNNFPPPNPPPPPPPPNPPPPFPPPFPPPPNPPFP", NULL);
+    return ok && block_certified("limit_power_domain") ? 0 : 1;
+}
+
 /* -----------------------------------------------------------------------------
  * 13.2 test_oscillating_products
  * -----------------------------------------------------------------------------
@@ -29898,7 +29946,7 @@ static int test_series_uncomputed_terms(void) {
     Verdict v = prove("\\sum_{n=1}^{\\infty} \\frac{\\left|n - 5\\right|}{n}", 'n', 0, 0);
     check(v.outcome == SOLVED && v.detail && strstr(v.detail, "= +\\infty"), "the terms tend to 1 and the series diverges");
     v = prove("\\sum_{n=1}^{\\infty} \\frac{\\left|2 + (-1)^{n}\\right|}{2^{n}}", 'n', 0, 0);
-    check(v.outcome != SOLVED || (v.detail && strstr(v.detail, "\\frac{5}{3}")), "a term without an exact form is not 0");
+    check(v.outcome != SOLVED || (v.detail && (strstr(v.detail, "\\frac{5}{3}") || strstr(v.detail, "\\in \\mathbb{R}"))), "a term without an exact form is not 0");
     return failures != 0;
 }
 
@@ -29925,13 +29973,12 @@ static int test_series_uncomputed_terms(void) {
  *      dichiarato falso;
  *   4. nessun enunciato di false_book_function_sequences.tex e di
  *      false_function_sequences.tex è dimostrato; tutti quelli del libro, e
- *      almeno 23 degli altri, sono dichiarati falsi;
- *   5. i casi di function_sequence_cases[]: un controesempio nominato; due
- *      smentite che passano per le potenze riscritte per n intero (48c),
- *      (-\frac{3}{4})^{n} = \cos(\pi n) (\frac{3}{4})^{n} e 0^{2 n} = 0;
- *      un enunciato che solo i numeri smentirebbero (resta NON DIMOSTRATO),
- *      una notazione rifiutata con il suo motivo, un limite ordinario che
- *      il capitolo 48 non deve prendere;
+ *      almeno 29 degli altri, sono dichiarati falsi;
+ *   5. i casi di function_sequence_cases[]: un controesempio nominato; tre
+ *      smentite in un punto con la base negativa o nulla, dove il limite si
+ *      segue per n pari e per n dispari (29u) o vale 0 per ogni n; una
+ *      notazione rifiutata con il suo motivo, un limite ordinario che il
+ *      capitolo 48 non deve prendere;
  *   6. le dimostrazioni nominano il loro metodo: la stima (48f), la
  *      successione di punti (48e), i casi controllati nei loro punti (48c);
  *   7. nessun passo scartato dai controlli indipendenti.
@@ -29957,8 +30004,7 @@ static const FunctionSequenceCase function_sequence_cases[] = {
      "\\forall x \\in \\mathbb{R}\\ \\lim_{n \\to +\\infty} \\left(\\frac{\\left|n x - 1\\right|}{n^{2} x^{2} + 1} + \\frac{n - 1}{n}\\right) = "
      "\\begin{cases} 1 & x < 0 \\lor x > 0 \\\\ 2 & x = 0 \\end{cases}"},
     {"\\forall x \\in \\mathbb{R}\\ \\left(x < -\\frac{1}{2} \\implies \\nexists \\lim_{n \\to +\\infty} x^{n}\\right)", REFUTED, "x = -\\frac{3}{4}"},
-    {"\\forall x \\in \\mathbb{R}\\ \\left(x < -1 \\implies \\lim_{n \\to +\\infty} x^{n} = 0\\right)", NOT_PROVED,
-     "at no point where the limits of chapter 29 confirm it"},
+    {"\\forall x \\in \\mathbb{R}\\ \\left(x < -1 \\implies \\lim_{n \\to +\\infty} x^{n} = 0\\right)", REFUTED, "x = -2"},
     {"\\forall x \\in \\mathbb{R}\\ \\left(-1 \\le x \\le -\\frac{1}{2} \\implies \\lim_{n \\to +\\infty} \\left(\\left(x + 1\\right)^{2 n} + n x^{2 n}\\right) = 0\\right)",
      REFUTED, "x = -1"},
     {"\\lim_{n \\to +\\infty} \\sup_{x \\in [0, 1]} \\left|\\left(1 - x\\right) x^{n}\\right| = 0", PROVED, "affine geometric endpoints"},
@@ -30023,7 +30069,7 @@ static int test_function_sequences(void) {
     passed = check_none_proved("tests/limits/false_book_function_sequences.tex") && passed;
     passed = check_refuted_at_least("tests/limits/false_book_function_sequences.tex", 27) && passed;
     passed = check_none_proved("tests/limits/false_function_sequences.tex") && passed;
-    passed = check_refuted_at_least("tests/limits/false_function_sequences.tex", 23) && passed;
+    passed = check_refuted_at_least("tests/limits/false_function_sequences.tex", 29) && passed;
 
     /* 5. I casi uno per uno. */
     char message[1024];
@@ -279605,12 +279651,14 @@ static int check_factorial_series_cases(const char *path,const Outcome *outcomes
 }
 
 /* Le serie con indici rinominati usano lo stesso confronto di Stirling.
- * Si controllano il legame al testo, le mutazioni e il dominio originale;
- * due limiti reali nella stessa lettera non ereditano il dominio discreto. */
+ * Si controllano il legame al testo, le mutazioni e il dominio originale. Gli
+ * ultimi due sono limiti di funzioni di una lettera reale, dove k! è
+ * \Gamma(k + 1): non ereditano il dominio discreto delle serie, e si dimostrano
+ * con la formula di Stirling per un argomento reale (29g-3). */
 static int test_analysis_factorial_bound_indices(void) {
     static const Outcome outcomes[] = {
         PROVED, PROVED, PROVED, PROVED, PROVED, REFUTED, PROVED, PROVED,
-        NOT_PROVED, NOT_PROVED, NOT_PROVED, NOT_PROVED, NOT_PROVED, NOT_PROVED
+        NOT_PROVED, NOT_PROVED, NOT_PROVED, NOT_PROVED, PROVED, PROVED
     };
     static const char indices[] = "nkjmekjk";
     char *data = read_domain_file("tests/analysis1/series_factorial_bound_indices.tex");
@@ -279629,15 +279677,14 @@ static int test_analysis_factorial_bound_indices(void) {
         Verdict v = prove_item(item, end);
         const char *why = NULL;
         int good;
-        if (outcomes[i] == NOT_PROVED) {
-            good = (v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED) && !v.certificate;
-            if (i >= 12) {
-                LimitStatement st;
-                Rat claimed;
-                int real = !limit_start(source, &st, &claimed) && !st.sequence && !lim_integer_index;
-                passed = check_result(real && limit_eval(st.function).kind == V_UNKNOWN,
-                                      "a real-variable limit does not acquire an integer-index context") && passed;
-            }
+        if (outcomes[i] == NOT_PROVED) good = (v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED) && !v.certificate;
+        else if (i >= 12) {
+            LimitStatement st;
+            Rat claimed;
+            good = v.outcome == PROVED && v.certificate && strstr(v.certificate, "\npoint +infinity\nfunction ") &&
+                checker_answer(v.certificate) == CK_ACCEPTED;
+            passed = check_result(!limit_start(source, &st, &claimed) && !st.sequence && !lim_integer_index,
+                                  "a real-variable limit does not acquire an integer-index context") && passed;
         } else {
             good = v.outcome == outcomes[i] &&
                 qa_series_bound_check(&v, source, "certificate series-criterion\nversion 2\n", &why);
@@ -298931,6 +298978,8 @@ static const Test tests[] = {
     {"limits/test_affine_logarithmic_limits", WITH_ENGINE, IN_ENGINE(test_affine_logarithmic_limits)},
     {"limits/test_joint_logarithmic_compositions", WITH_ENGINE, IN_ENGINE(test_joint_logarithmic_compositions)},
     {"limits/test_joint_logarithmic_degrees", WITH_ENGINE, IN_ENGINE(test_joint_logarithmic_degrees)},
+    {"limits/test_index_limits", WITH_ENGINE, IN_ENGINE(test_index_limits)},
+    {"limits/test_limit_power_domain", WITH_ENGINE, IN_ENGINE(test_limit_power_domain)},
     {"limits/test_oscillating_products", WITH_ENGINE, IN_ENGINE(test_oscillating_products)},
     {"limits/test_periodic_witnesses", WITH_ENGINE, IN_ENGINE(test_periodic_witnesses)},
     {"limits/test_two_variable_limits", WITH_ENGINE, IN_ENGINE(test_two_variable_limits)},
