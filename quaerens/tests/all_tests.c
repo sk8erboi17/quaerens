@@ -147167,7 +147167,8 @@ static int test_angle_estimates_certificates(void) {
  * I nomi sono quelli che si leggono sul foglio. R_1 è R_{1} e a^2 è a^{2}: una
  * volta erano due, e un enunciato vero risultava falso. R_{01} invece è un
  * altro insieme. Si respinge un nome che un'altra scrittura stampa uguale:
- * R'_{1} accanto a R_{1}', {a} accanto ad a, R_\mathbb{N}.
+ * R'_{1} accanto a R_{1}', {a} accanto ad a, R_\mathbb{N}. Un insieme o un
+ * elemento senza nome non si legge, e nemmeno un indice o un apice da solo.
  */
 
 /* Controlla il certificato fixpoint fatto delle righe body; ritorna 1 se
@@ -147226,6 +147227,15 @@ static int test_fixpoint_certificates(void) {
     FIXPOINT_CASE(CK_REJECTED, "statement \\operatorname{lfp}\\left(R^{2}_1 = \\{0\\},\\ S = R_{1}^{2}\\right) \\models 0 \\in S\nmember 0 \\in R^{2}_1 by 1\nclaims fail\n");
     FIXPOINT_CASE(CK_REJECTED, "statement \\operatorname{lfp}\\left(R = \\{{a}\\}\\right) \\models a \\in R\nmember {a} \\in R by 1\nclaims fail\n");
     FIXPOINT_CASE(CK_REJECTED, "statement \\operatorname{lfp}\\left(R_\\mathbb{N} = \\{0\\},\\ S = R_{\\mathbb{N}}\\right) \\models 0 \\in S\nmember 0 \\in R_\\mathbb{N} by 1\nclaims fail\n");
+    static const struct { const char *name, *element, *claimed; } nameless[] = {
+        {"", "1", "1"}, {"'", "1", "1"}, {"_{1}", "1", "1"}, {"^{1}", "1", "1"}, {"X", "", "1"}, {"X", "1", ""}, {"X", "_{1}", "_{1}"},
+    };
+    for (size_t i = 0; i < sizeof nameless / sizeof *nameless; i++) {
+        const char *name = nameless[i].name, *element = nameless[i].element;
+        FIXPOINT_CASE(CK_REJECTED, "statement \\operatorname{lfp}\\left(%s \\supseteq \\{%s, 2\\}\\right) \\models %s \\in %s\nmember %s \\in %s by 1\nmember 2 \\in %s by 1\nclaims hold\n",
+            name, element, nameless[i].claimed, name, element, name, name);
+    }
+    FIXPOINT_CASE(CK_ACCEPTED, "statement \\operatorname{lfp}\\left(X \\supseteq \\{1, 2\\}\\right) \\models 1 \\in X\nmember 1 \\in X by 1\nmember 2 \\in X by 1\nclaims hold\n");
 #undef FIXPOINT_CASE
     return passed ? 0 : 1;
 }

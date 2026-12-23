@@ -58624,12 +58624,14 @@ static int ck_fx_before(const CkFx *f, int from, int i) {
  * stesso testo normale. Non lo si può dire, e il nome si rifiuta, se
  *   - un indice viene dopo un esponente o un apice: R'_{1} è stampato R_{1}';
  *   - una graffa raggruppa soltanto: {a} è stampato a;
- *   - un indice senza graffe è un comando con un argomento: R_\mathbb{N}. */
+ *   - un indice senza graffe è un comando con un argomento: R_\mathbb{N};
+ *   - l'indice, l'esponente o l'apice non sta su niente: _{1} è stampato {}_{1}, e non è un nome. */
 static int ck_fx_printed(const CkFx *f, int from, int to) {
     static const char two[] = CK_SIGN_FRACTIONS " " CK_SIGN_PAIRS, any[] = CK_SIGN_FRACTIONS " " CK_SIGN_PAIRS " \\sqrt " CK_SIGN_WORDS;
+    if (from < to && (ck_fx_script(f, from) || ck_fx_is(f, from, "'"))) return 0;
     for (int i = from; i < to; i++) {
         int back = i - 1;
-        if (ck_fx_is(f, i, "_") && back >= from) {
+        if (ck_fx_is(f, i, "_")) {
             if (ck_fx_is(f, back, "'")) return 0;
             back = ck_fx_is(f, back, "}") ? ck_fx_before(f, from, back) : back - 1;
             if (back >= from && ck_fx_is(f, back, "^")) return 0;
