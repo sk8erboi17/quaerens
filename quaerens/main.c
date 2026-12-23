@@ -236026,9 +236026,10 @@ static int sv_domain(Sv *q, const Node *n, SvRole role) {
 }
 
 /* 530a. Divide la congiunzione conditions nei suoi confronti link[0..size), nel
- * loro ordine; con extra uguale a F_DISTINCT, o a F_EQUAL, anche quelli. Ritorna
- * quanti sono, o -1 se c'è altro o sono troppi. */
-static int sv_links(const char *conditions, const Formula **link, int size, int extra) {
+ * loro ordine: < e \le, e quelli del genere extra; F_LESS se non ce ne sono altri.
+ * Il genere si scrive per nome: 0 è F_EQUAL, non "nessuno". Ritorna quanti sono, o
+ * -1 se c'è altro o sono troppi. */
+static int sv_links(const char *conditions, const Formula **link, int size, FormulaKind extra) {
     const Formula *pending[32];
     int open = 0, links = 0;
     if ((pending[open] = condition_reread(conditions)) != NULL) open++;
@@ -236036,7 +236037,7 @@ static int sv_links(const char *conditions, const Formula **link, int size, int 
     while (open) {
         const Formula *p = pending[--open];
         if (p->kind == F_AND && open + 2 <= 32) { pending[open++] = p->b; pending[open++] = p->a; continue; }
-        if ((p->kind != F_LESS && p->kind != F_LESS_EQ && (int)p->kind != extra) || links == size) return -1;
+        if ((p->kind != F_LESS && p->kind != F_LESS_EQ && p->kind != extra) || links == size) return -1;
         link[links++] = p;
     }
     return links;
@@ -237260,7 +237261,7 @@ static int region_thin(RegionWork *w, const CurveParameters *p, const char *cond
     const Formula *link[SV_ATOMS];
     Scratch mark = scratch_mark();
     Sv *q = calloc(1, sizeof *q);
-    int links = q && conditions[0] ? sv_links(conditions, link, SV_ATOMS, 1) : 0, ok = q && links >= 0;
+    int links = q && conditions[0] ? sv_links(conditions, link, SV_ATOMS, F_DISTINCT) : 0, ok = q && links >= 0;
     for (int i = 0; i < links && ok; i++) {
         ok = sv_domain(q, link[i]->left, SV_SET) && sv_domain(q, link[i]->right, SV_SET);
         if (ok && link[i]->kind != F_LESS) ok = sv_atom(q, node_new(N_SUB, link[i]->right, link[i]->left), SV_WEAK, SV_SET);
@@ -237276,7 +237277,8 @@ static int region_thin(RegionWork *w, const CurveParameters *p, const char *cond
 /* 111d-2. Scrive in flat la superficie parametrizzata di un grafico r, sui
  * parametri che sono le altre due coordinate; nelle condizioni la coordinata del
  * grafico z è g, e g deve essere definita: \{z = \sqrt{1 - x^2 - y^2}\} sta sopra il
- * disco. Una superficie resta com'è. Ritorna 0 se le condizioni non si scrivono. */
+ * disco. Una superficie resta com'è. Ritorna 0 se le condizioni non si scrivono: tra
+ * loro un'altra equazione, che lascia una curva o niente, e non una superficie. */
 static int region_flatten(const RegionIntegral *r, RegionIntegral *flat) {
     static char part[REGION_TEXT * 2];
     *flat = *r;
@@ -237295,7 +237297,7 @@ static int region_flatten(const RegionIntegral *r, RegionIntegral *flat) {
     Scratch mark = scratch_mark();
     const Formula *link[SV_ATOMS];
     const Node *height = text_tree(g);
-    int links = r->conditions[0] ? sv_links(r->conditions, link, SV_ATOMS, 0) : 0, ok = height && links >= 0;
+    int links = r->conditions[0] ? sv_links(r->conditions, link, SV_ATOMS, F_LESS) : 0, ok = height && links >= 0;
     Sv *q = calloc(1, sizeof *q);
     ok = ok && q && sv_domain(q, height, SV_SET);
     piece->conditions[0] = 0;
@@ -237368,7 +237370,7 @@ static Verdict prove_region_integral(const char *formula) {
     case ON_GRAPH: {
         snprintf(method, sizeof method, "by the definition of the integral over a parametrized surface, then Fubini's theorem");
         size_t named = strlen(method);
-        if (!region_flatten(&r, &flat)) { why = "the conditions of the graph are not written in its parameters"; break; }
+        if (!region_flatten(&r, &flat)) { why = "after its equation, the conditions of a graph are inequalities that can be written in the other two letters"; break; }
         region_step(&w, "With the parametrization $s(%c, %c)$ the integral is %s over the set of the parameters.\n\n", flat.param[0], flat.param[1],
                     r.integrand == OF_FLUX ? "$\\int F(s) \\cdot (s_{u} \\times s_{v})$" : "$\\int f(s) |s_{u} \\times s_{v}|$");
         if (!region_reduced(&flat, &flat.piece[0], reduced, sizeof reduced)) { why = "the integrand over the surface is too long to be written" RESOURCE_LIMIT(RESOURCE_LENGTH); break; }

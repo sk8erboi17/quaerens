@@ -545,6 +545,7 @@
  *       17.4 test_book_region_integrals
  *       17.5 test_change_of_variables
  *       17.5sv test_certified_region_integrals
+ *       17.5sv1 test_graph_equations
  *       17.5.1 test_section_text_boundaries
  *       17.6 test_boundary_formulas
  *       17.7 test_curve_parameters
@@ -45437,6 +45438,13 @@ static int test_certified_region_integrals(void) {
     passed &= check_none_refuted("tests/multivariable_calculus/weak_region_conditions.tex");
     passed &= check_none_proved("tests/multivariable_calculus/false_weak_region_conditions.tex");
     return passed ? 0 : 1;
+}
+
+/* 17.5sv1. Un'altra equazione tra le condizioni di un grafico non è una
+ * disuguaglianza (111d-2): lascia una curva o niente. Accanto, gli stessi
+ * insiemi con \le, che si calcolano. */
+static int test_graph_equations(void) {
+    return test_bound_names_block("graph_equations", "UTPUUUUPUNPUPUPUUPTUP", NULL);
 }
 
 /* -----------------------------------------------------------------------------
@@ -298768,6 +298776,7 @@ static const Test tests[] = {
     {"multivariable_calculus/test_book_region_integrals", WITH_ENGINE, IN_ENGINE(test_book_region_integrals)},
     {"multivariable_calculus/test_change_of_variables", WITH_ENGINE, IN_ENGINE(test_change_of_variables)},
     {"multivariable_calculus/test_certified_region_integrals", WITH_ENGINE, IN_ENGINE(test_certified_region_integrals)},
+    {"multivariable_calculus/test_graph_equations", WITH_ENGINE, IN_ENGINE(test_graph_equations)},
     {"multivariable_calculus/test_section_text_boundaries", WITH_ENGINE, IN_ENGINE(test_section_text_boundaries)},
     {"multivariable_calculus/test_boundary_formulas", WITH_ENGINE, IN_ENGINE(test_boundary_formulas)},
     {"multivariable_calculus/test_curve_parameters", WITH_ENGINE, IN_ENGINE(test_curve_parameters)},

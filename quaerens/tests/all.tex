@@ -61995,6 +61995,39 @@ In the first five statements the field is not regular in the closure of the set 
 \end{enumerate}
 
 
+% FILE: graph_equations
+\subsection{Graphs whose conditions contain a second equation (21)}
+The first equation of a set of space gives the surface; in the sets below the second one leaves a curve on it, or no point, so the integral is $0$ and every other value is false. Beside them stand the same sets with $\le$ in place of the second equation, whose integral is the number written.
+
+\paragraph{Purpose.} The conditions of a graph are rewritten in its two parameters (rule 111d-2). A second equation used to be read as $\le$, so the area of half a plane was proved for a segment, and the true value $0$ was called false.
+
+\paragraph{Expected result.} The sets with inequalities only are proved, with a certificate; the others stay open: the engine has no rule yet for an integral over a null set.
+
+\begin{enumerate}
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = x + y \land 0 \le x \le 1 \land 0 \le y \le 1 \land x = y\}} 1 \, dS = \frac{\sqrt{3}}{2}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = x + y \land 0 \le x \le 1 \land 0 \le y \le 1 \land x = y\}} 1 \, dS = 0$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = x + y \land 0 \le x \le 1 \land 0 \le y \le 1 \land x \le y\}} 1 \, dS = \frac{\sqrt{3}}{2}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = x + y \land 0 \le x \le 1 \land 0 \le y \le 1 \land x = \frac{1}{4}\}} 1 \, dS = \frac{\sqrt{3}}{4}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = x + y \land 0 \le x \le 1 \land 0 \le y \le 1 \land x = 5\}} 1 \, dS = \sqrt{3}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = x + y \land 0 \le x \le 1 \land 0 \le y \le 1 \land z = 5\}} 1 \, dS = \sqrt{3}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = x + y \land 0 \le x \le 1 \land 0 \le y \le 1 \land 1 = 2\}} 1 \, dS = \sqrt{3}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = x + y \land 0 \le x \le 1 \land 0 \le y \le 1 \land 1 \le 2\}} 1 \, dS = \sqrt{3}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 0 \land x^{2} + y^{2} = 1\}} 1 \, dS = \pi$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 0 \land x^{2} + y^{2} = 1\}} 1 \, dS$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 0 \land x^{2} + y^{2} \le 1\}} 1 \, dS = \pi$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 1 \land x^{2} + y^{2} + z^{2} = 2\}} (x, y, z) \cdot n \, dS = \pi$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 1 \land x^{2} + y^{2} + z^{2} \le 2\}} (x, y, z) \cdot n \, dS = \pi$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = x^{2} + y^{2} \land z = 1\}} 1 \, dS = \frac{5\sqrt{5} - 1}{6} \pi$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = x^{2} + y^{2} \land z \le 1\}} 1 \, dS = \frac{5\sqrt{5} - 1}{6} \pi$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x = 1 \land 0 \le y \le 1 \land 0 \le z \le 1 \land x = 2\}} 1 \, dS = 1$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x = y \land z = x \land 0 \le y \le 1 \land 0 \le z \le 1\}} 1 \, dS = \frac{\sqrt{2}}{2}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid x = y \land z \le x \land 0 \le y \le 1 \land 0 \le z \le 1\}} 1 \, dS = \frac{\sqrt{2}}{2}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 0 \land x^{2} + y^{2} \le 1 \land x^{2} + y^{2} \ne 1\}} 1 \, dS = \pi$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 0 \land x^{2} + y^{2} = a^{2}\}} 1 \, dS = \pi a^{2})$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 0 \land x^{2} + y^{2} \le a^{2}\}} 1 \, dS = \pi a^{2})$
+\end{enumerate}
+
+
 % FILE: certified_parameter_integrals
 \subsection{Integrals with parameters under a universal quantifier, each with a certificate for the whole reduction (14)}
 Every statement below is true for every admitted value of its parameters: arcs of circles and of ellipses with parametric semi-axes, a parabola with a real coefficient, an ellipse, a triangle, a cone and a cube scaled by a positive parameter, Green's formula on a disk of radius $r$, a surface with a real coefficient, and three statements where a hypothesis on the parameters makes the integrand defined.

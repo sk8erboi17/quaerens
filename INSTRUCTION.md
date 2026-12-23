@@ -11919,7 +11919,10 @@ U(x, y) = x^{3} + xy + y^{2} \implies \nabla U = (3x^{2} + y, x + 2y)   % a pote
   or `x = g(y, z)`) is the surface parametrized by the other two letters in
   their order in the tuple. In the conditions that follow, `z` stands for
   `g(x, y)`, and only the points where `g` is defined count:
-  `z = \sqrt{1 - x^{2} - y^{2}}` lies over the disk. The normal of a flux is
+  `z = \sqrt{1 - x^{2} - y^{2}}` lies over the disk. Those conditions are
+  inequalities: with a second equation, as in `z = 0 \land x^{2} + y^{2} = 1`,
+  the set is no longer a surface, and the integral over it, which is `0`, is
+  `NOT PROVED`. The normal of a flux is
   `s_{x} \times s_{y}`: it points up for `z = g(x, y)`, towards negative `y`
   for `y = g(x, z)`, and towards positive `x` for `x = g(y, z)`.
 - **The certificate of the reduction** (chapter 530). For an integral over a
