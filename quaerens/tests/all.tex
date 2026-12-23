@@ -102147,7 +102147,7 @@ last 3 are not in the notation.
 \item $\displaystyle (x \mapsto x^{2}) \in \operatorname{Convex}(\{x \in \mathbb{R} \mid x^{2} \ge 1\})$
 \item $\displaystyle (x \mapsto x^{2}) \in \operatorname{Convex}(\mathbb{Z})$
 \item $\displaystyle (x \mapsto x^{x}) \in \operatorname{LogConcave}(\mathbb{R}^{+})$
-\item $\displaystyle \forall n \in \mathbb{N}\ (x \mapsto \ln(\sum_{i=1}^{n} e^{x_{i}})) \in \operatorname{Convex}(\mathbb{R}^{n})$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ (x \mapsto \ln(\sum_{i=1}^{n} e^{x_{i}})) \in \operatorname{Convex}(\mathbb{R}^{n})$
 \item $\displaystyle (x \mapsto e^{x}+e^{-2x}-x^{2}) \in \operatorname{Convex}(\mathbb{R})$
 \item $\displaystyle \{x \in \mathbb{R} \mid \ln x \le 0\} \in \operatorname{ConvexSets}(\mathbb{R})$
 \item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \implies (x \mapsto \sum_{i=1}^{n} x_{i}^{3}) \notin \operatorname{Convex}(\mathbb{R}^{n}))$
@@ -102260,6 +102260,38 @@ changed. The last 5 stay without an answer: the search does not find a proof wit
 \item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in \mathbb{R}^{n}\ \forall b \in \mathbb{R}\ \forall l \in \mathbb{R}\ (l \le 0 \land \sum_{i=1}^{n} a_{i}^{2} > 0 \implies \min_{x \in \{x \in \mathbb{R}^{n} \mid \sum_{i=1}^{n} a_{i}x_{i} \le b\}}(\sum_{i=1}^{n} la_{i}x_{i}) = lb)$
 \item $\displaystyle \operatorname{argmin}_{(x,y) \in \mathbb{R}^{2}}((x-1)^{2}+100(y-x^{2})^{2}) = (1,1)$
 \item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ (a \ge b \implies \max_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x \ge 0 \land y \ge 0 \land x+y \le 1\}}(ax+by) = \max(a,0))$
+\end{enumerate}
+
+% FILE: optimality_naturals
+\subsection{Minima and convexity: where the natural numbers begin}
+The set $\mathbb{N}$ begins at 1 and $\mathbb{N}_{0}$ at 0. Items 1 to 12 are true,
+and some of them are false at 0; in items 10 to 12 a sum of $n$ terms is simplified
+because $n$ is known to be positive. Items 13 to 22 are false; most of the first
+eight hold for the other of the two sets, and the last two have a wrong value.
+
+\begin{enumerate}
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{argmax}_{x \in \mathbb{R}^{+}}(\ln x-nx) = \frac{1}{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ ((x \mapsto n x^{2}) \in \operatorname{StrictlyConvex}(\mathbb{R}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ ((x \mapsto n x^{2} - x^{2}) \in \operatorname{Convex}(\mathbb{R}))$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ ((x \mapsto n x^{2}) \in \operatorname{Convex}(\mathbb{R}))$
+\item $\displaystyle \min_{n \in \mathbb{N}}(n^{2}) = 1$
+\item $\displaystyle \min_{n \in \mathbb{N}_{0}}(n^{2}) = 0$
+\item $\displaystyle \min_{(u,v) \in \{(u,v) \in \mathbb{N}^{2} \mid u+v \ge 0\}}(u+v) = 2$
+\item $\displaystyle \min_{(u,v) \in \{(u,v) \in \mathbb{N}_{0}^{2} \mid u+v \ge 0\}}(u+v) = 0$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall k \in \mathbb{R}^{+}\ (\operatorname{argmax}_{x \in \mathbb{R}^{+}}(k\ln x-nx) = \frac{k}{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (x \mapsto \ln(\sum_{i=1}^{n} e^{x_{i}})) \in \operatorname{Convex}(\mathbb{R}^{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\max_{x \in \{x \in (\mathbb{R}^{+})^{n} \mid \sum_{i=1}^{n} x_{i} = 1\}}(-\sum_{i=1}^{n} x_{i}\ln x_{i}) = \ln n)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ge 1 \implies \min_{x \in \{x \in \mathbb{R}^{n} \mid \sum_{i=1}^{n} x_{i} = 1\}}(\sum_{i=1}^{n} x_{i}^{2}) = \frac{1}{n})$
+\item $\displaystyle \min_{n \in \mathbb{N}}(n^{2}) = 0$
+\item $\displaystyle 0 \in \operatorname{argmin}_{n \in \mathbb{N}}(n^{2})$
+\item $\displaystyle \min_{(u,v) \in \{(u,v) \in \mathbb{N}^{2} \mid u+v \ge 0\}}(u+v) = 0$
+\item $\displaystyle \min_{n \in \mathbb{N}_{0}}(n^{2}) = 1$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ ((x \mapsto n x^{2}) \in \operatorname{StrictlyConvex}(\mathbb{R}))$
+\item $\displaystyle \forall n \in \mathbb{N}\ ((x \mapsto (n-1) x^{2}) \in \operatorname{StrictlyConvex}(\mathbb{R}))$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ ((x \mapsto n x^{2} - x^{2}) \in \operatorname{Convex}(\mathbb{R}))$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ (\operatorname{argmax}_{x \in \mathbb{R}^{+}}(\ln x-nx) = \frac{1}{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\min_{x \in \{x \in \mathbb{R}^{n} \mid \sum_{i=1}^{n} x_{i} = 1\}}(\sum_{i=1}^{n} x_{i}^{2}) = \frac{1}{n+1})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\max_{x \in \{x \in (\mathbb{R}^{+})^{n} \mid \sum_{i=1}^{n} x_{i} = 1\}}(-\sum_{i=1}^{n} x_{i}\ln x_{i}) = \ln(n+1))$
 \end{enumerate}
 
 % FILE: weighted_extrema

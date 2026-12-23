@@ -381539,7 +381539,9 @@ static const CvxSet *cvx_factor_set(Cvx *s, const char **at) {
     if (cvx_take(at, "\\mathbb{R}")) {
         if (cvx_take(at, "^{+}")) { set->range.end[0] = node_num(0); set->range.strict[0] = 1; }
     } else if (cvx_take(at, "\\mathbb{N}")) {
-        set->range.end[0] = node_num(0);
+        /* \mathbb{N} comincia da 1, \mathbb{N}_{0} da 0 (INSTRUCTION.md, 4.1): con lo
+         * zero nel primo il minimo di n^{2} risultava 0. */
+        set->range.end[0] = node_num(!cvx_take(at, "_{0}"));
         set->range.integer = 1;
     } else if (cvx_take(at, "\\mathbb{Z}")) set->range.integer = 1;
     else if (!strncmp(*at, "\\{", 2)) {
@@ -382079,10 +382081,20 @@ static void cvx_open(Cvx *s, const CvxClaim *claim) {
 
 enum { CVX_FIRST_OPAQUE = 1000, CVX_WHOLE = 16, CVX_BLOCK = 6 };
 
+/* Quante somme, o prodotti, stanno una dentro l'altra in n. */
+static int cvx_nesting(const Node *n) {
+    if (!n) return 0;
+    int a = cvx_nesting(n->a), b = cvx_nesting(n->b), c = cvx_nesting(n->c), most = a > b ? a : b;
+    return (c > most ? c : most) + (n->kind == N_BIGOP);
+}
+
 /* 1 se a e b sono due somme, o due prodotti, sugli stessi indici e con i termini
- * uguali per l'algebra. */
+ * uguali per l'algebra. Confrontare i termini cerca tra le parti note anche le
+ * somme che contengono: si confrontano solo somme annidate allo stesso modo, così
+ * quelle di dentro lo sono di meno e la ricerca finisce. Senza, \sum_i f(S) si
+ * confronterebbe con la S che contiene, e per farlo di nuovo con S. */
 static int cvx_alike(Cvx *s, Node *a, Node *b) {
-    return a->kind == N_BIGOP && b->kind == N_BIGOP && a->op == b->op && a->name == b->name && node_equal(a->a, b->a) && node_equal(a->b, b->b) && cvx_identity(s, a->c, b->c);
+    return a->kind == N_BIGOP && b->kind == N_BIGOP && a->op == b->op && a->name == b->name && node_equal(a->a, b->a) && node_equal(a->b, b->b) && cvx_nesting(a->c) == cvx_nesting(b->c) && cvx_identity(s, a->c, b->c);
 }
 
 /* La lettera che nei conti sta per n. */
@@ -386799,6 +386811,16 @@ static int cvx_enter(Cvx *s, int number) {
     cvx_open(s, &s->claim[goal.claim]);
     if (s->why || failure) return 0;
     cvx_sample(s);
+
+    /* I segni dei parametri che non si leggono da una condizione, come n > 0 da
+     * n - 1 >= 0. Si cercano subito perché servono anche dove non si cerca: ridurre
+     * una somma (563f) chiede che il numero dei termini sia >= 0. Quelli che non
+     * servono li toglie 563g. */
+    s->order = CVX_GIVEN;
+    s->searching = 1;
+    for (int k = 0; k < s->names; k++) if (s->name[k].slot >= 0 && !s->slot[s->name[k].slot].domain && !s->name[k].index) (void)cvx_sign(s, letter_node(s->name[k].letter));
+    s->searching = 0;
+    failure = NULL;
     return 1;
 }
 

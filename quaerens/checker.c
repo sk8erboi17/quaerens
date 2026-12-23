@@ -192294,7 +192294,8 @@ static const CkCvxSet *ck_cvx_factor_set(CkCvx *s) {
     if (ck_la_take(in, "\\mathbb{R}")) {
         if (ck_la_take(in, "^{+}")) { set->range.end[0] = ck_number_node(0); set->range.strict[0] = 1; }
     } else if (ck_la_take(in, "\\mathbb{N}")) {
-        set->range.end[0] = ck_number_node(0);
+        /* Il primo naturale è 1; lo zero è solo in \mathbb{N}_{0} (INSTRUCTION.md, 4.1). */
+        set->range.end[0] = ck_number_node(!ck_la_take(in, "_{0}"));
         set->range.integer = 1;
     } else if (ck_la_take(in, "\\mathbb{Z}")) set->range.integer = 1;
     else if (ck_la_take(in, "\\{")) {

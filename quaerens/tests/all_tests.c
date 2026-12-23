@@ -823,6 +823,7 @@
  *       56.2 test_curvature_rules_cv
  *       56.3 test_optimality_book_cv
  *       56.4 test_optimality_rules_cv
+ *       56.5 test_optimality_naturals_cv
  *       24f.4 test_fourier_strided_series
  *       24f.5 test_exponential_calculus_fr
  *       24f.6 test_exponential_sums_fr
@@ -66115,6 +66116,17 @@ static int test_optimality_rules_cv(void) {
     static const char *const weighted[sizeof weights] = {0};
     if (test_checked_block_headers("weighted_extrema", "certificate curvature\n", weights, weighted, NULL, 0, NULL)) return 1;
     return test_checked_block_headers("optimality_rules", "certificate curvature\n", outcomes, parts, NULL, 0, NULL);
+}
+
+/* 56.5. Da dove cominciano i numeri naturali: \mathbb{N} da 1, \mathbb{N}_{0} da 0
+ * (INSTRUCTION.md, 4.1). Il lettore faceva cominciare \mathbb{N} da 0, e il
+ * programma dimostrava che il minimo di n^{2} è 0 e dichiarava falso, con n = 0, che
+ * n x^{2} è strettamente convessa per ogni n. Di un n >= 1 il motore deve sapere
+ * anche che è positivo: senza, non riduceva le somme di n termini. */
+static int test_optimality_naturals_cv(void) {
+    static const char outcomes[] = "PPPPPPPPPPPPFFFFFFFFFF";
+    static const char *const parts[sizeof outcomes] = {0};
+    return test_checked_block("optimality_naturals", "certificate curvature\n", outcomes, parts);
 }
 
 #endif
@@ -147352,7 +147364,8 @@ static int test_curvature_certificates_cv(void) {
         {1, "a decreasing power", "\\forall p \\in " REAL "\\ (p \\le 0 \\implies " FN("(1+|x|)^{p}", "Quasiconcave", REAL) ")", "true", "goal 1 rules\nequal 0 p (neg (neg p))\nendgoal\n"},
         {0, "a power of either direction", "\\forall p \\in " REAL "\\ " FN("(1+|x|)^{p}", "Quasiconcave", REAL), "true", RULES},
         {1, "a sum of exponentials for every n", EVERY_N FN("\\ln(\\sum_{i=1}^{n} e^{x_{i}})", "Convex", "\\mathbb{R}^{n}") ")", "true", LETTER},
-        {0, "an empty sum inside a logarithm", "\\forall n \\in \\mathbb{N}\\ " FN("\\ln(\\sum_{i=1}^{n} e^{x_{i}})", "Convex", "\\mathbb{R}^{n}"), "true", LETTER},
+        {1, "a sum that is not empty inside a logarithm", "\\forall n \\in \\mathbb{N}\\ " FN("\\ln(\\sum_{i=1}^{n} e^{x_{i}})", "Convex", "\\mathbb{R}^{n}"), "true", LETTER},
+        {0, "an empty sum inside a logarithm", "\\forall n \\in \\mathbb{N}_{0}\\ " FN("\\ln(\\sum_{i=1}^{n} e^{x_{i}})", "Convex", "\\mathbb{R}^{n}"), "true", LETTER},
         {0, "a sum of exponentials, strictly", EVERY_N FN("\\ln(\\sum_{i=1}^{n} e^{x_{i}})", "StrictlyConvex", "\\mathbb{R}^{n}") ")", "true", LETTER},
         {1, "a norm for every n", EVERY_N FN("\\sqrt{\\sum_{i=1}^{n} x_{i}^{2}}", "Convex", "\\mathbb{R}^{n}") ")", "true", LETTER},
         {0, "the same root with powers below one", EVERY_N FN("(\\sum_{i=1}^{n} |x_{i}|^{\\frac{1}{2}})^{2}", "Convex", "\\mathbb{R}^{n}") ")", "true", LETTER},
@@ -147388,7 +147401,7 @@ static int test_curvature_certificates_cv(void) {
  * derivata prima.
  */
 static int test_curvature_facts_cv(void) {
-#define EVERY "\\forall n \\in \\mathbb{N}\\ "
+#define EVERY "\\forall n \\in \\mathbb{N}_{0}\\ "
 #define TWO "goal 1 rules\ndirection x A\ndirection y B\n"
 #define FORM "(+ (- (* 2 (^ x 2)) (* (* 2 x) y)) (^ y 2))"
 #define ONE "goal 1 rules\ndirection x A\n"
@@ -147460,6 +147473,10 @@ static int test_curvature_points_cv(void) {
 #define BOTH "goal 1 rules\nequal 0 p (neg (neg p))\nendgoal\ngoal 2 rules\nendgoal\n"
 #define WHEN "\\forall p \\in " REAL "\\ ((p \\le 0 \\lor p \\ge 1) \\iff " FN("x^{p}", "Convex", POSITIVE) ")"
     static const CurvatureCase cases[] = {
+        /* \mathbb{N} comincia da 1, \mathbb{N}_{0} da 0: un punto con n = 0 confuta solo il
+         * secondo enunciato. */
+        {0, "a natural number equal to zero", "\\forall n \\in \\mathbb{N}\\ " FN("n x^{2}", "StrictlyConvex", REAL), "false", "value n 0\ngoal 1 points\npoint x 0 1\nweight (/ 1 2)\nendgoal\n"},
+        {1, "zero where it is in the set", "\\forall n \\in \\mathbb{N}_{0}\\ " FN("n x^{2}", "StrictlyConvex", REAL), "false", "value n 0\ngoal 1 points\npoint x 0 1\nweight (/ 1 2)\nendgoal\n"},
         {1, "a cube is not convex", FN("x^{3}", "Convex", REAL), "false", POINTS "point x -2 0\n" HALF},
         {0, "two points where the cube is convex", FN("x^{3}", "Convex", REAL), "false", POINTS "point x 2 0\n" HALF},
         {0, "points for a convex function", FN("x^{2}", "Convex", REAL), "false", POINTS "point x -2 0\n" HALF},
@@ -147525,6 +147542,8 @@ static int test_curvature_points_cv(void) {
  */
 static int test_minimum_bounds_cv(void) {
     static const CurvatureCase cases[] = {
+        {0, "zero taken for a natural number", "\\min_{n \\in \\mathbb{N}}(n^{2}) = 0", "true", "goal 1 bound\nwithin 0\npoint n 0\nendgoal\n"},
+        {1, "zero in the set that has it", "\\min_{n \\in \\mathbb{N}_{0}}(n^{2}) = 0", "true", "goal 1 bound\nwithin 0\npoint n 0\nendgoal\n"},
         {1, "5.1 minimum",
          "\\min_{x \\in \\{x \\in \\mathbb{R} \\mid (x-2)(x-4) \\le 0\\}}(x^{2}+1) = 5", "true",
          "letter x x\ngoal 1 bound\ndirection x v\nbend 0 (- (+ (^ x 2) 1) (* 2 (neg (* (- x 2) (- x 4))))) (* 6 (* v v))\nwithin 0\nmultiplier (neg (* (- x 2) (- x 4))) 2\npoint x 2\nendgoal\n"},
@@ -147544,7 +147563,7 @@ static int test_minimum_bounds_cv(void) {
          "\\forall n \\in \\mathbb{N}\\ (n \\ge 1 \\implies \\max_{x \\in \\{x \\in (\\mathbb{R}^{+})^{n} \\mid \\sum_{i=1}^{n} x_{i} = 1\\}}(-\\sum_{i=1}^{n} x_{i}\\ln x_{i}) = \\ln n)", "true",
          "letter n n\nletter i i\nletter x x_{i}\ngoal 1 bound\nequal -1 n (+ 1 (- n 1))\nmultiplier (- (sum i 1 n x) 1) (- 1 (ln n))\npoint x (/ 1 n)\nendgoal\n"},
         {0, "entropy, n may be zero",
-         "\\forall n \\in \\mathbb{N}\\ (n \\ge 0 \\implies \\max_{x \\in \\{x \\in (\\mathbb{R}^{+})^{n} \\mid \\sum_{i=1}^{n} x_{i} = 1\\}}(-\\sum_{i=1}^{n} x_{i}\\ln x_{i}) = \\ln n)", "true",
+         "\\forall n \\in \\mathbb{N}_{0}\\ (n \\ge 0 \\implies \\max_{x \\in \\{x \\in (\\mathbb{R}^{+})^{n} \\mid \\sum_{i=1}^{n} x_{i} = 1\\}}(-\\sum_{i=1}^{n} x_{i}\\ln x_{i}) = \\ln n)", "true",
          "letter n n\nletter i i\nletter x x_{i}\ngoal 1 bound\nmultiplier (- (sum i 1 n x) 1) (- 1 (ln n))\npoint x (/ 1 n)\nendgoal\n"},
         {1, "no minimum",
          "\\min_{x \\in \\mathbb{R}^{+}}(\\frac{1}{x}) = 0", "false",
@@ -297317,6 +297336,7 @@ static const Test tests[] = {
     {"convex_optimization/test_curvature_rules_cv", WITH_ENGINE, IN_ENGINE(test_curvature_rules_cv)},
     {"convex_optimization/test_optimality_book_cv", WITH_ENGINE, IN_ENGINE(test_optimality_book_cv)},
     {"convex_optimization/test_optimality_rules_cv", WITH_ENGINE, IN_ENGINE(test_optimality_rules_cv)},
+    {"convex_optimization/test_optimality_naturals_cv", WITH_ENGINE, IN_ENGINE(test_optimality_naturals_cv)},
     {"mathematical_statistics/test_mean_inequalities", WITH_ENGINE, IN_ENGINE(test_mean_inequalities)},
     {"mathematical_statistics/test_moment_hypotheses", WITH_ENGINE, IN_ENGINE(test_moment_hypotheses)},
     {"mathematical_statistics/test_claim_conjunctions", WITH_ENGINE, IN_ENGINE(test_claim_conjunctions)},
