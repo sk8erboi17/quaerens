@@ -2910,6 +2910,12 @@ static const char *ck_scope_twice(const char *source) {
  * esponente come in e^-x, forse comincia un esponente più lungo. Con le funzioni trigonometriche
  * e iperboliche {-1} è per alcuni libri la funzione inversa, per altri il reciproco.
  *
+ * GLI INDICI. L'indice di un nome fa parte del nome: x_{01} e x_{1} si vedono diversi sul foglio
+ * e sono due lettere, ma chi legge l'indice come un numero trova la stessa, e dimostra che sono
+ * uguali. Un indice con uno zero di troppo (ck_sign_padded) lo leggono perciò solo le famiglie
+ * che ne tengono il testo, nell'elenco CK_SIGN_PADDED. Gli estremi di una somma o di un integrale
+ * sono numeri, non nomi, e \int_{01} resta \int_{1}.
+ *
  * I SEGNI. Un + o un - subito dopo +, -, \cdot, \times o / vuole le parentesi: 3 + (-2). \pm
  * sta per due valori. L'asterisco tra due fattori non è un prodotto: accanto a un numero si
  * rifiuta sempre, altrove lo leggono solo le famiglie dell'elenco CK_SIGN_STARRED. Quello di
@@ -2990,6 +2996,7 @@ typedef struct {
     int depth;       /* i gruppi aperti */
     int nested;      /* 1 se il testo semplice ha preso almeno una parentesi */
     int starred;     /* 1 se c'è un asterisco tra due fattori */
+    int padded;      /* 1 se l'indice di un nome ha un numero che comincia con uno zero, come x_{01} */
 } CkSigns;
 
 /* Un gruppo: ciò che serve sapere di lui a chi gli sta accanto. */
@@ -3169,6 +3176,19 @@ static int ck_sign_minus_one(const char *p) {
     while (*p == '{') p = ck_sign_skip(p + 1);
     return ck_sign_number(p) == 1 && *p == '1' && *ck_sign_skip(p + 1) == '}';
 }
+/* Vero se nell'indice tra graffe che comincia in p c'è un numero scritto con uno zero di troppo,
+ * subito dopo la graffa o dopo una virgola: x_{01} e x_{1,02}, non x_{0}, x_{0.5} e x_{n+01}. */
+static int ck_sign_padded(const char *p) {
+    int depth = 0, first = 1;
+    if (*p != '{') return 0;
+    for (int n; (n = ck_sign_length(p = ck_sign_skip(p))) > 0; p += n) {
+        if (first && *p == '0' && isdigit((unsigned char)p[1])) return 1;
+        depth += (*p == '{') - (*p == '}');
+        if (depth <= 0) break;
+        if (*p != '{') first = *p == ',';
+    }
+    return 0;
+}
 /* L'indice o l'esponente che comincia al segno corrente e sta sul segno base; *raised ricorda
  * quali base ha già, 1 per l'indice e 2 per l'esponente. */
 static void ck_sign_script(CkSigns *q, const char *base, int *raised) {
@@ -3179,6 +3199,7 @@ static void ck_sign_script(CkSigns *q, const char *base, int *raised) {
     while (*then == '{') then = ck_sign_skip(then + 1);
     if (*raised & (1 << up)) ck_sign_stop(q, "a sign of the source has two exponents or two indices");
     *raised |= 1 << up;
+    if (!up && !ck_scope_is(base, name, CK_SIGN_BODIES) && ck_sign_padded(p)) q->padded = 1;
 
     /* Un segno senza graffe. L'insieme \mathbb{R}^+ può avere altro accanto, e una funzione f^+
      * il suo argomento tra parentesi. */
@@ -3395,7 +3416,7 @@ static const char *ck_sign_twice(const char *source, char *plain, int *family) {
     CkSignGroup whole = {.base = source};
     ck_sign_group(&q, 0, &whole);
     if (plain) *q.out = 0;
-    if (family) *family = q.nested + 2 * q.starred;
+    if (family) *family = q.nested + 2 * q.starred + 4 * q.padded;
     return q.why;
 }
 
@@ -3415,6 +3436,10 @@ static const char *ck_sign_twice(const char *source, char *plain, int *family) {
 /* Le famiglie dove l'asterisco tra due fattori ha un significato: il prodotto libero di due
  * gruppi, e per statement un segno qualunque, che confronta e non legge. */
 #define CK_SIGN_STARRED "free-products statement universal-diagrams"
+/* Le famiglie che tengono il testo di un indice com'è scritto, e quindi distinguono x_{01} da x_{1}.
+ * Warning: chi entra nell'elenco porta nel 25.943 una sorgente con i due nomi, e rifiuta da sé
+ * uno zero di troppo dove legge un numero, come nell'ordine di I_{02}. */
+#define CK_SIGN_PADDED "matrix-calculus"
 /* Le famiglie con la sorgente in un'altra lingua, di cui 1a e 1b non parlano. cs-derive (252cs)
  * legge un'espressione con tutte le parentesi: i numeri di (weights 1 0 0 0) sono quattro
  * argomenti, e il suo lettore rifiuta da sé un indice dichiarato due volte.
@@ -3434,6 +3459,7 @@ static const char *ck_source_unclear(const char *source) {
     if (!why) why = ck_sign_twice(source, NULL, &some);
     if (!why && some & 1 && !ck_scope_is(ck_family, name, CK_SIGN_SIDED)) why = "the source has an absolute value after a factor inside another one, and this family reads the bars by their place";
     if (!why && some & 2 && !ck_scope_is(ck_family, name, CK_SIGN_STARRED)) why = "the sign * of the source is not a product";
+    if (!why && some & 4 && !ck_scope_is(ck_family, name, CK_SIGN_PADDED)) why = "an index of the source begins with a zero, and this family reads it as a number";
     return why;
 }
 
@@ -58550,25 +58576,69 @@ static int ck_fx_scan(const CkFx *f, int i, int element) {
     return i;
 }
 
+/* 1 se il pezzo i comincia un indice o un esponente. */
+static int ck_fx_script(const CkFx *f, int i) { return ck_fx_is(f, i, "_") || ck_fx_is(f, i, "^"); }
+
 /* Il testo normale dei pezzi [from, to), sullo heap; NULL se manca la
- * memoria. */
+ * memoria. Un indice o un esponente senza graffe è un segno solo, e qui ha
+ * le sue: R_1 e R_{1} sono un nome, R_12 è R_{1}2, e R_{01} resta un altro
+ * nome. */
 static char *ck_fx_norm(const CkFx *f, int from, int to) {
     size_t size = 1;
-    for (int i = from; i < to; i++) size += (size_t)f->tok[i].len + 1;
+    for (int i = from; i < to; i++) size += (size_t)f->tok[i].len + 3;
     char *s = malloc(size), *q = s;
     if (!s) return NULL;
     for (int i = from; i < to; i++) {
-        memcpy(q, f->tok[i].at, (size_t)f->tok[i].len);
-        q += f->tok[i].len;
-        if (f->tok[i].kind == 'w' && i + 1 < to && isalpha((unsigned char)*f->tok[i + 1].at)) *q++ = ' ';
+        const CkFxToken *t = &f->tok[i];
+        int sign = i > from && ck_fx_script(f, i - 1) && *t->at != '{' ? t->kind == 'd' ? 1 : t->len : 0;
+        if (sign) {
+            *q++ = '{';
+            memcpy(q, t->at, (size_t)sign);
+            q += sign;
+            *q++ = '}';
+        }
+        memcpy(q, t->at + sign, (size_t)(t->len - sign));
+        q += t->len - sign;
+        if (!sign && t->kind == 'w' && i + 1 < to && isalpha((unsigned char)*t[1].at)) *q++ = ' ';
     }
     *q = 0;
     return s;
 }
 
+/* Il pezzo prima del gruppo tra graffe che finisce in i, al più indietro from - 1. */
+static int ck_fx_before(const CkFx *f, int from, int i) {
+    int depth = 0;
+    do depth += ck_fx_is(f, i, "}") - ck_fx_is(f, i, "{");
+    while (i-- > from && depth);
+    return i;
+}
+
+/* 1 se due scritture dei pezzi [from, to) che sono stampate uguali hanno lo
+ * stesso testo normale. Non lo si può dire, e il nome si rifiuta, se
+ *   - un indice viene dopo un esponente o un apice: R'_{1} è stampato R_{1}';
+ *   - una graffa raggruppa soltanto: {a} è stampato a;
+ *   - un indice senza graffe è un comando con un argomento: R_\mathbb{N}. */
+static int ck_fx_printed(const CkFx *f, int from, int to) {
+    static const char two[] = CK_SIGN_FRACTIONS " " CK_SIGN_PAIRS, any[] = CK_SIGN_FRACTIONS " " CK_SIGN_PAIRS " \\sqrt " CK_SIGN_WORDS;
+    for (int i = from; i < to; i++) {
+        int back = i - 1;
+        if (ck_fx_is(f, i, "_") && back >= from) {
+            if (ck_fx_is(f, back, "'")) return 0;
+            back = ck_fx_is(f, back, "}") ? ck_fx_before(f, from, back) : back - 1;
+            if (back >= from && ck_fx_is(f, back, "^")) return 0;
+        } else if (ck_fx_is(f, i, "{") && (back < from || !ck_fx_script(f, back))) {
+            const char *taking = back >= from && ck_fx_is(f, back, "}") ? two : any;
+            if (taking == two) back = ck_fx_before(f, from, back);
+            if (back < from || !ck_scope_is(f->tok[back].at, f->tok[back].len, taking)) return 0;
+        } else if (back >= from && ck_fx_script(f, back) && ck_scope_is(f->tok[i].at, f->tok[i].len, any)) return 0;
+    }
+    return 1;
+}
+
 /* Il posto del nome (unknown 1) o dell'elemento scritto da [from, to):
  * aggiunto se manca e add è 1; -1 se manca e add è 0, o senza memoria. */
 static int ck_fx_intern(CkFx *f, int from, int to, int unknown, int add) {
+    if (!ck_fx_printed(f, from, to)) { ck_fx_fail(f, "a name or an element that another writing prints in the same way"); return -1; }
     char *s = ck_fx_norm(f, from, to);
     if (!s) { ck_fx_fail(f, "not enough memory"); return -1; }
     char **table = unknown ? f->uname : f->ename;
@@ -152874,7 +152944,11 @@ static const CkWnNode *ck_wn_primary(CkWn *q) {
                 s->at++;
                 a=NULL;
                 int ok=1;
-                if (ck_la_take(s,"_")) ok=ck_la_take(s,"{")?(a=ck_wn_order(q,1)) && ck_la_take(s,"}"):(a=ck_wn_order(q,0))!=NULL;
+                /* L'indice di I è un numero, ma sta in un nome: I_{02} non è I_{2} (1b). */
+                if (ck_la_take(s,"_")) {
+                    if (ck_sign_padded(ck_sign_skip(s->at))) ck_unsupported("the order of a matrix I of the source begins with a zero");
+                    ok=ck_la_take(s,"{")?(a=ck_wn_order(q,1)) && ck_la_take(s,"}"):(a=ck_wn_order(q,0))!=NULL;
+                }
                 q->identity=1;
                 if (ok) out=ck_wn_node(q,CK_WN_UNIT,a,NULL);
             }

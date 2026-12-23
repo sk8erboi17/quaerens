@@ -147015,6 +147015,11 @@ static int test_angle_estimates_certificates(void) {
  * monotono (\setminus con un nome a destra); una condizione in una
  * soluzione massima; un elemento tolto senza motivo da una soluzione
  * massima, e uno non tolto; la condizione usata prima di valere.
+ *
+ * I nomi sono quelli che si leggono sul foglio. R_1 è R_{1} e a^2 è a^{2}: una
+ * volta erano due, e un enunciato vero risultava falso. R_{01} invece è un
+ * altro insieme. Si respinge un nome che un'altra scrittura stampa uguale:
+ * R'_{1} accanto a R_{1}', {a} accanto ad a, R_\mathbb{N}.
  */
 
 /* Controlla il certificato fixpoint fatto delle righe body; ritorna 1 se
@@ -147058,6 +147063,21 @@ static int test_fixpoint_certificates(void) {
     FIXPOINT_CASE(CK_REJECTED, "%snonmember c \\notin X by 1\nnonmember a \\notin Y by 2\nclaims hold\n", greatest);
     FIXPOINT_CASE(CK_REJECTED, "%sclaims hold\n", greatest);
     FIXPOINT_CASE(CK_REJECTED, "%smember 2 \\in Y by 1\nmember 1 \\in X by 2\nclaims hold\n", guarded);
+    static const char *const chain = "statement \\operatorname{lfp}\\left(R_{0} = \\{0\\},\\ R_{1} = R_{0} \\cup \\{1\\},\\ R_{2} = R_1 \\cup \\{2\\}\\right) \\models R_{2} \\supseteq \\{0, 1, 2\\}\n"
+        "member 0 \\in R_{0} by 1\nmember 0 \\in R_{1} by 2\nmember 1 \\in R_{1} by 2\n";
+    FIXPOINT_CASE(CK_ACCEPTED, "%smember 0 \\in R_{2} by 3\nmember 1 \\in R_2 by 3\nmember 2 \\in R_{2} by 3\nclaims hold\n", chain);
+    FIXPOINT_CASE(CK_REJECTED, "%smember 2 \\in R_{2} by 3\nclaims fail\n", chain);
+    FIXPOINT_CASE(CK_ACCEPTED, "statement \\operatorname{lfp}\\left(R_{0} = \\{a^2\\},\\ R_{1} = R_{0} \\cup \\{1\\}\\right) \\models R_{1} = \\{1, a^{2}\\}\n"
+        "member a^{2} \\in R_{0} by 1\nmember a^2 \\in R_{1} by 2\nmember 1 \\in R_{1} by 2\nclaims hold\n");
+    FIXPOINT_CASE(CK_ACCEPTED, "statement \\operatorname{lfp}\\left(R_{1} = \\{0\\}\\right) \\models R_1 = \\{0\\}\nmember 0 \\in R_{1} by 1\nclaims hold\n");
+    FIXPOINT_CASE(CK_ACCEPTED, "statement \\operatorname{lfp}\\left(R_{1} = \\{0\\},\\ R_{01} = \\{1\\}\\right) \\models R_{01} \\subseteq \\{0\\}\n"
+        "member 0 \\in R_{1} by 1\nmember 1 \\in R_{01} by 2\nclaims fail\n");
+    FIXPOINT_CASE(CK_ACCEPTED, "statement \\operatorname{lfp}\\left(\\mathsf{R}_{\\alpha}^{\\bullet}(1)' = \\{\\frac{a}{b}\\}\\right) \\models \\frac{a}{b} \\in \\mathsf{R}_\\alpha^\\bullet(1)'\n"
+        "member \\frac{a}{b} \\in \\mathsf{R}_\\alpha^{\\bullet}(1)' by 1\nclaims hold\n");
+    FIXPOINT_CASE(CK_REJECTED, "statement \\operatorname{lfp}\\left(R'_{1} = \\{0\\},\\ S = R_{1}'\\right) \\models 0 \\in S\nmember 0 \\in R'_{1} by 1\nclaims fail\n");
+    FIXPOINT_CASE(CK_REJECTED, "statement \\operatorname{lfp}\\left(R^{2}_1 = \\{0\\},\\ S = R_{1}^{2}\\right) \\models 0 \\in S\nmember 0 \\in R^{2}_1 by 1\nclaims fail\n");
+    FIXPOINT_CASE(CK_REJECTED, "statement \\operatorname{lfp}\\left(R = \\{{a}\\}\\right) \\models a \\in R\nmember {a} \\in R by 1\nclaims fail\n");
+    FIXPOINT_CASE(CK_REJECTED, "statement \\operatorname{lfp}\\left(R_\\mathbb{N} = \\{0\\},\\ S = R_{\\mathbb{N}}\\right) \\models 0 \\in S\nmember 0 \\in R_\\mathbb{N} by 1\nclaims fail\n");
 #undef FIXPOINT_CASE
     return passed ? 0 : 1;
 }
@@ -152575,7 +152595,8 @@ static int test_source_scope_certificates(void) {
  * La terza ha sorgenti intere: due numeri vicini, che una volta erano un prodotto; le graffe
  * che una famiglia prendeva per parentesi, come {1 + 1} \cdot 2, che è stampato 1 + 1 \cdot 2 e
  * vale 3; \tan^{-1}(1), che è 0.64 per chi legge un reciproco e 0.79 per chi legge una funzione
- * inversa; l'asterisco, che solo le famiglie di CK_SIGN_STARRED leggono; gli enunciati falsi che
+ * inversa; l'asterisco, che solo le famiglie di CK_SIGN_STARRED leggono; x_{01}, che non è x_{1} e
+ * che solo quelle di CK_SIGN_PADDED leggono; gli enunciati falsi che
  * si dimostravano leggendo le sbarre con il posto, ognuno con un vicino giusto; una famiglia che
  * non sta nell'elenco; e una derivazione di programmi, che ha numeri vicini perché la sua
  * sorgente è in un'altra lingua (CK_SOURCE_OTHER). In fondo ci sono le richieste: una sorgente
@@ -152885,6 +152906,18 @@ static int test_source_signs_certificates(void) {
             "components 11\nclaim true\nend\n"},
         {CK_UNSUPPORTED,"vector-forms","\\forall v,w\\in\\mathbb{R}^3\\ (v\\times w=-(w\\times v)\\land v\\cdot(v\\times w)=1\\frac{0}{1})",
             "components 11\nclaim true\nend\n"},
+        {CK_ACCEPTED,"matrix-calculus","\\forall n \\in \\mathbb{N}\\ \\forall A_{01}, A_{1} \\in \\mathbb{R}^{n \\times n}\\ (\\operatorname{tr}(A_{01}A_{1}) = \\operatorname{tr}(A_{1}A_{01}))",
+            "result true\nproof\nexpand 1\nexpand 2\nexpand 3\nexpand 4\nabsurd (+ #5)\nend\n"},
+        {CK_ACCEPTED,"matrix-calculus","\\forall n \\in \\mathbb{N}\\ \\forall A_{01}, A_{1} \\in \\mathbb{R}^{n \\times n}\\ (A_{01}A_{1} = A_{1}A_{01})",
+            "result false\nmodel 2 0 0 0 1 0 0 1 0\nend\n"},
+        {CK_ACCEPTED,"matrix-calculus","\\forall A \\in \\mathbb{R}^{02 \\times 2}\\ (A^{T}A = I_{2} \\implies A^{02} = I_2)",
+            "result false\nmodel 0 1 -1 0\nend\n"},
+        {CK_UNSUPPORTED,"matrix-calculus","\\forall A \\in \\mathbb{R}^{2 \\times 2}\\ (A^{T}A = I_{2} \\implies A^{2} = I_{02})",
+            "result false\nmodel 0 1 -1 0\nend\n"},
+        {CK_ACCEPTED,"matrix-system","\\forall x_{1} \\in \\mathbb{R}\\ (x_1 = x_{1})",
+            "answer 4 74727565\nroots 0\nprove\nwitness 0 0\nend\n"},
+        {CK_UNSUPPORTED,"matrix-system","\\forall x_{1} \\in \\mathbb{R}\\ (x_{01} = x_{1})",
+            "answer 4 74727565\nroots 0\nprove\nwitness 0 0\nend\n"},
         {CK_ACCEPTED,"exponential-calculus","\\sum_{n=0}^{\\infty} \\frac{n+1}{2^{n}} = (1 + 1) \\cdot 2",
             "result true\nleaf\nend\n"},
         {CK_UNSUPPORTED,"exponential-calculus","\\sum_{n=0}^{\\infty} \\frac{n+1}{2^{n}} = {1 + 1} \\cdot 2",
@@ -152978,6 +153011,21 @@ static int test_source_signs_certificates(void) {
         {"\\mathop{*}_{k \\in A} H_{k} = G",0},
         {"(G, *)",0},
     };
+    /* Dove l'indice di un nome ha uno zero di troppo. */
+    static const struct { const char *source; int padded; } zero[]={
+        {"x_{01} = x_{1}",1},
+        {"x_{ 00 } = 0",1},
+        {"x_{{01}} = 0",1},
+        {"x_{1,02} = 0",1},
+        {"y_{x_{01}} = 0",1},
+        {"\\overline{x}_{01} = 0",1},
+        {"\\mathbb{F}_{02}",1},
+        {"x_{0} + x_{10} + x_{0,1} = 0",0},
+        {"x_{0.5} + z_{0.05} = 0",0},
+        {"x_{n+01} + x_01 = 0",0},
+        {"2^{02} = 4",0},
+        {"\\int_{01}^{2} x\\,dx + \\sum_{01}^{3} k = 0",0},
+    };
     static char text[8192], source[1024], operand[128], plain[256], again[512], deep[1024];
     int passed=1;
 
@@ -152985,6 +153033,12 @@ static int test_source_signs_certificates(void) {
         int some=0;
         if (!ck_sign_twice(star[i].source,NULL,&some) && some==2*star[i].between) continue;
         fprintf(stderr,"the star of %s\n",star[i].source);
+        passed=0;
+    }
+    for (size_t i=0;i<sizeof zero/sizeof *zero;i++) {
+        int some=0;
+        if (!ck_sign_twice(zero[i].source,NULL,&some) && some==4*zero[i].padded) continue;
+        fprintf(stderr,"the zero of %s\n",zero[i].source);
         passed=0;
     }
     for (size_t i=0;i<sizeof reading/sizeof *reading;i++) {
@@ -153035,6 +153089,16 @@ static int test_source_signs_certificates(void) {
             seen|=whole[i].want==CK_ACCEPTED && ck_scope_is(p,length,whole[i].family) && !ck_sign_twice(whole[i].source,NULL,&some) && some==2;
         }
         if (!seen) { fprintf(stderr,"no star between two factors for %.*s\n",length,p); passed=0; }
+        p+=length;
+        while (*p==' ') p++;
+    }
+    for (const char *p=CK_SIGN_PADDED;*p;) {
+        int length=(int)strcspn(p," "),seen=0;
+        for (size_t i=0;i<sizeof whole/sizeof *whole;i++) {
+            int some=0;
+            seen|=whole[i].want==CK_ACCEPTED && ck_scope_is(p,length,whole[i].family) && !ck_sign_twice(whole[i].source,NULL,&some) && some==4;
+        }
+        if (!seen) { fprintf(stderr,"no index with a zero in front for %.*s\n",length,p); passed=0; }
         p+=length;
         while (*p==' ') p++;
     }
