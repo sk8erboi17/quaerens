@@ -281339,6 +281339,29 @@ static NuRbValue nu_rb_tower(NuRb *q,QpPoly key,NuRbValue x) {
     }
     return r;
 }
+/* Vero se l'indeterminata v non è mai negativa per come è fatta o dichiarata. */
+static int nu_rb_nonnegative(const NuRb *q,int v) {
+    const NuRbAtom *a=q->atom+v;
+    Frac c;
+    if (a->kind=='r' || a->kind=='x') return q->name[a->name].sign;
+    return strchr("nea",a->kind) || (a->kind=='p' && nu_rb_constant(a->key.num,&c));
+}
+/* Vero se (v^{k})^{x} = v^{kx} qualunque sia v. Per x intero lo è sempre. Se x può
+ * essere una frazione, come n/2, la potenza è quella dei numeri >= 0: (x^{2})^{n/2} è
+ * |x|^{n}, e con x = -1 e n = 1 non è x^{n}. Resta giusto
+ *   - se v non è mai negativa;
+ *   - se k è pari e kx ha i coefficienti pari: allora i due lati sono |v|^{kx}.
+ * Di x bastano i coefficienti: N e m^{N}, le sole quantità che nu_rb_tower()
+ * ammette in un esponente, sono numeri interi. */
+static int nu_rb_leaves(const NuRb *q,int v,int k,QpPoly x) {
+    int whole=1,even=k%2==0;
+    for (int i=0;i<x.count;i++) {
+        Frac half=frac_mul(x.t[i].c,frac_make(k,2));
+        whole&=frac_is_int(x.t[i].c);
+        even&=frac_is_int(half);
+    }
+    return whole || even || nu_rb_nonnegative(q,v);
+}
 /* b^{x}. Le basi si dividono in fattori: i numeri in primi, poi le lettere. */
 static NuRbValue nu_rb_power(NuRb *q,NuRbValue b,NuRbValue x) {
     Frac v;
@@ -281371,6 +281394,7 @@ static NuRbValue nu_rb_power(NuRb *q,NuRbValue b,NuRbValue x) {
     for (int i=0;i<QP_VARS && !q->bad;i++) {
         int k=nu_rb_common(rest,i);
         if (!k) continue;
+        if (!nu_rb_leaves(q,i,k,x.num)) return nu_rb_wrong(q,"a quantity that may be negative stands under a power with a fraction in the exponent");
         (void)qp_divide(rest,qp_pow(qp_variable(i),k),&rest);
         r=nu_rb_times(q,r,nu_rb_tower(q,qp_variable(i),nu_rb_times(q,x,nu_rb_integer(k))));
     }
@@ -281378,13 +281402,6 @@ static NuRbValue nu_rb_power(NuRb *q,NuRbValue b,NuRbValue x) {
     else r=nu_rb_times(q,r,nu_rb_tower(q,rest,x));
     for (int i=0;i<NU_RB_DIVISORS;i++) if (b.e[i]) r=nu_rb_over(q,r,nu_rb_tower(q,q->divisor[i].p,nu_rb_times(q,x,nu_rb_integer(b.e[i]))));
     return r;
-}
-/* Vero se l'indeterminata v non è mai negativa per come è fatta o dichiarata. */
-static int nu_rb_nonnegative(const NuRb *q,int v) {
-    const NuRbAtom *a=q->atom+v;
-    Frac c;
-    if (a->kind=='r' || a->kind=='x') return q->name[a->name].sign;
-    return strchr("nea",a->kind) || (a->kind=='p' && nu_rb_constant(a->key.num,&c));
 }
 /* |v|: i fattori fuori, e il segno del resto fissato dal primo coefficiente. */
 static NuRbValue nu_rb_absolute(NuRb *q,NuRbValue v) {

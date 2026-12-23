@@ -428,6 +428,7 @@
  *       14.10nu test_method_orders_nu
  *       14.11nu test_recursive_bounds_nu
  *       14.11nu3 test_recursive_scopes_nu
+ *       14.11nu4 test_recursive_powers_nu
  *       14.12nu test_linear_stability_nu
  *       14.9 test_linear_algebra_domains
  *       14.10 test_typed_rank, test_typed_rank_figures
@@ -36932,19 +36933,12 @@ static int test_recursive_bounds_nu(void) {
     return failures?1:0;
 }
 
-/* -----------------------------------------------------------------------------
- * 14.11nu3 test_recursive_scopes_nu
- * -----------------------------------------------------------------------------
- *
- * Le portate nel capitolo 454, chiamato da solo: senza il rifiuto di 59j, e
- * con ogni condizione valida solo per le tesi del suo congiunto. own: P
- * dimostrato, F falso, - se il capitolo non prende l'enunciato. truth: t vero,
- * f falso, e il programma non risponde il contrario; x se una lettera è fuori
- * dalla sua portata, e il programma non risponde. Il controllo di checker.c non
- * basta: un certificato costruito a mano per le voci 17-20 era accettato. */
-static int test_recursive_scopes_nu(void) {
-    static const char own[] = "------------------------------PPPPPPPPPPFPPF", truth[] = "fffffffffffffxxxffffffftttttttttttttttttfttf";
-    char *data = read_domain_file("recursive_scopes_nu");
+/* Un blocco chiesto prima al capitolo 454 da solo, poi al programma intero. own:
+ * P dimostrato, F falso, N se il capitolo lo legge e non lo decide, - se non lo
+ * prende. truth: t vero, f falso, e il programma non risponde il contrario; x se
+ * una lettera è fuori dalla sua portata, e il programma non risponde. */
+static int test_recursive_block(const char *block, const char *own, const char *truth) {
+    char *data = read_domain_file(block);
     const char *at = data, *item, *end;
     size_t i = 0;
     engine_init();
@@ -36952,17 +36946,40 @@ static int test_recursive_scopes_nu(void) {
         Item statement;
         Verdict v;
         int taken = !read_item(item, end, &statement) && prove_recursive_bound(statement.formula, 1, &v);
-        check_statement(own[i] == '-' ? !taken : taken && v.outcome == (own[i] == 'P' ? PROVED : REFUTED) && v.certificate && checker_answer(v.certificate) == CK_ACCEPTED,
-                        (int)i + 1, "the chapter takes only the statements whose scopes it reads, and decides them");
+        check_statement(own[i] == '-' ? !taken : own[i] == 'N' ? taken && v.outcome == NOT_PROVED : taken && v.outcome == (own[i] == 'P' ? PROVED : REFUTED) && v.certificate && checker_answer(v.certificate) == CK_ACCEPTED,
+                        (int)i + 1, "the chapter decides only the statements that it reads as they are written");
         v = prove_item(item, end);
         check_statement(v.outcome != (truth[i] == 't' ? REFUTED : PROVED) && (truth[i] != 'x' || v.outcome != REFUTED),
-                        (int)i + 1, "no answer contradicts the scopes of the statement");
+                        (int)i + 1, "no answer contradicts the statement");
         check_statement(!unjustified_steps, (int)i + 1, "no certificate is built that the checker rejects");
         unjustified_steps = 0;
     }
     check(data && i == strlen(own) && i == strlen(truth) && !next_item(&at, &item, &end), "every statement of the block was read");
     free(data);
     return failures ? 1 : 0;
+}
+
+/* -----------------------------------------------------------------------------
+ * 14.11nu3 test_recursive_scopes_nu
+ * -----------------------------------------------------------------------------
+ *
+ * Le portate nel capitolo 454, chiamato da solo: senza il rifiuto di 59j, e
+ * con ogni condizione valida solo per le tesi del suo congiunto. Il controllo di
+ * checker.c non basta: un certificato costruito a mano per le voci 17-20 era
+ * accettato. */
+static int test_recursive_scopes_nu(void) {
+    return test_recursive_block("recursive_scopes_nu", "------------------------------PPPPPPPPPPFPPF", "fffffffffffffxxxffffffftttttttttttttttttfttf");
+}
+
+/* -----------------------------------------------------------------------------
+ * 14.11nu4 test_recursive_powers_nu
+ * -----------------------------------------------------------------------------
+ *
+ * (v^{k})^{x} = v^{kx} con un esponente che può essere una frazione: per un v
+ * negativo è falso, e le voci 1-5 e 7 erano dimostrate con un certificato
+ * accettato. */
+static int test_recursive_powers_nu(void) {
+    return test_recursive_block("recursive_powers_nu", "------N-PPPPPPPPPF", "fffffffttttttttttf");
 }
 
 /* -----------------------------------------------------------------------------
@@ -297417,6 +297434,7 @@ static const Test tests[] = {
     {"numerical_calculus/test_method_orders_nu", WITH_ENGINE, IN_ENGINE(test_method_orders_nu)},
     {"numerical_calculus/test_recursive_bounds_nu", WITH_ENGINE, IN_ENGINE(test_recursive_bounds_nu)},
     {"numerical_calculus/test_recursive_scopes_nu", WITH_ENGINE, IN_ENGINE(test_recursive_scopes_nu)},
+    {"numerical_calculus/test_recursive_powers_nu", WITH_ENGINE, IN_ENGINE(test_recursive_powers_nu)},
     {"numerical_calculus/test_linear_stability_nu", WITH_ENGINE, IN_ENGINE(test_linear_stability_nu)},
     {"checker/test_numerical_calculus_certificates", CHECKER_ONLY, IN_CHECKER(test_numerical_calculus_certificates)},
     {"checker/test_transform_certificates", CHECKER_ONLY, IN_CHECKER(test_transform_certificates)},

@@ -29520,6 +29520,35 @@ item 44 fails for a negative $x_{0}$, which is another letter because $x$ is a n
 \item $\displaystyle \forall x \in \mathbb{R}_{\ge 0}\ \forall x_{0} \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((1 + x)^{n} + x_{0} \ge 1 + n x)$
 \end{enumerate}
 
+% FILE: recursive_powers_nu
+\subsection{Powers of a power in the estimates by induction (18)}
+Chapter 454 is asked directly, and then the whole program is. The rule
+$(v^{k})^{x} = v^{kx}$ holds for every $v$ when $x$ is an integer. In items 1 to 7 the
+exponent can be a fraction and $v$ negative: they fail for $n = 1$ and $-1$ in place of
+the letters. Item 8 is true, and the chapter does not decide it. Items 9 to 17 hold
+because the exponent is an integer, or because $kx$ is even, or because the base
+is not negative. Item 18 fails with an integer exponent.
+\begin{enumerate}
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((x^{2})^{\frac{n}{2}} = x^{n})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((x^{2})^{\frac{n}{2}} \le x^{n})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((x^{2})^{\frac{n}{2}} < 1 + x^{n})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((4x^{2}y^{2})^{\frac{n}{2}} = 2^{n}x^{n}y^{n})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((x^{6})^{\frac{n}{2}} = x^{3n})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ (x \ne 0 \implies \frac{1}{(x^{2})^{\frac{n}{2}}} = \frac{1}{x^{n}})$
+\item $\displaystyle \forall a \in \mathbb{R}^{\mathbb{N}_{0}}\ ((\forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n})) \implies \forall n \in \mathbb{N}_{0}\ ((a_{0}^{2})^{\frac{n}{2}} = a_{0}^{n}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((x^{2})^{\frac{n}{2}} = |x|^{n})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((x^{2})^{\frac{2^{n}}{2}} = x^{2^{n}})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((x^{2})^{n} = x^{2n})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((x^{3})^{n} = x^{3n})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((x^{4})^{\frac{n}{2}} = x^{2n})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((4x^{4}y^{8})^{\frac{n}{2}} = 2^{n}x^{2n}y^{4n})$
+\item $\displaystyle \forall x \in \mathbb{R}_{>0}\ \forall n \in \mathbb{N}\ ((x^{2})^{\frac{n}{2}} = x^{n})$
+\item $\displaystyle \forall x \in \mathbb{R}_{\ge 0}\ \forall n \in \mathbb{N}\ ((x^{2})^{\frac{n}{2}} = x^{n})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((e^{2x})^{\frac{n}{2}} = e^{nx})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((x^{2})^{2^{n}} = x^{2^{n+1}})$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall n \in \mathbb{N}\ ((x^{2})^{n} = x^{n})$
+\end{enumerate}
+
 % FILE: linear_stability_nu
 \subsection{Linear stability (75)}
 Each statement is about every complex number $z$ of a half plane or a disc, or about every zero of a polynomial.
