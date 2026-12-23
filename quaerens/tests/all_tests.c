@@ -192,6 +192,7 @@
  *       7.32 test_normal_form_diagnostics
  *       7.32ws test_bound_constants
  *       7.33ws test_adjacent_numbers
+ *       7.33ws-1 test_adjacent_numbers_paths
  *       7.33a3 test_repeated_names
  *       7.33 test_normal_form_text
  *       7.34 test_multiprecision_intervals
@@ -15095,11 +15096,51 @@ static int test_bound_constants(void) {
 /* 7.33ws. Due numeri accostati, o un numero e una frazione di numeri, la
  * forma comune (59a) li rifiuta prima di ogni metodo e ne dice il motivo:
  * nelle matrici, nei sistemi, nelle forme, negli integrali, e nei domini con
- * una grammatica propria, probabilità compresa. (1\,2) I, che potrebbe essere un ciclo, lo rifiuta
- * il lettore delle matrici. I cicli, le potenze e \cdot si leggono. */
+ * una grammatica propria, probabilità compresa. (1\,2) I ha la scrittura di
+ * un ciclo, ma il suo enunciato non parla di permutazioni: è rifiutato anche
+ * lui. I cicli, le potenze e \cdot si leggono. */
 static int test_adjacent_numbers(void) {
     static const char *const parts[] = {"0", "k = -\\sqrt{2} \\lor k = \\sqrt{2}"};
-    return test_bound_names_block("mspectral_adjacent", "PAAPAASASAAANAAAAPAPPAAP", parts);
+    return test_bound_names_block("mspectral_adjacent", "PAAPAASASAAAAAAAAPAPPAAP", parts);
+}
+
+/* 7.33ws-1. Il rifiuto dei numeri accostati è la risposta (59a-1): nessuna
+ * strada porta l'enunciato a un metodo. Il blocco mette la scrittura dove un
+ * metodo chiesto dopo il primo rifiuto ne deciderebbe il prodotto; qui stanno
+ * gli altri ingressi del motore: un metodo da solo (--method), il testo dato
+ * a prove(), le quantità fisiche (--physics), la relazione in un'incognita.
+ * Accanto a ogni rifiuto c'è lo stesso enunciato con il prodotto scritto, che
+ * tiene la sua risposta: senza, un ingresso chiuso per sbaglio passerebbe il
+ * test. */
+static int test_adjacent_numbers_paths(void) {
+    static const char *const parts[] = {"3", "t \\mapsto 1"};
+    enum { ALONE, DIRECT, PHYSICS, RELATION };
+    static const struct { int entry; const char *text; Outcome outcome; } cases[] = {
+        {ALONE, "$\\displaystyle \\exists (X, d) \\in \\mathbf{Met}\\ \\exists x, y \\in X\\ (d(x, y) = 1\\,2)$", UNSUPPORTED},
+        {ALONE, "$\\displaystyle \\exists (X, d) \\in \\mathbf{Met}\\ \\exists x, y \\in X\\ (d(x, y) = 2\\frac{1}{2})$", UNSUPPORTED},
+        {ALONE, "$\\displaystyle \\exists (X, d) \\in \\mathbf{Met}\\ \\exists x, y \\in X\\ (d(x, y) = 1 \\cdot 2)$", PROVED},
+        {DIRECT, "\\lim_{x \\to 0} \\left(x + 2\\frac{1}{2}\\right) = 1", UNSUPPORTED},
+        {DIRECT, "\\lim_{x \\to 0} \\left(x + 2 \\cdot \\frac{1}{2}\\right) = 1", PROVED},
+        {PHYSICS, "\\{x\\in\\mathbb{R}\\mid x\\mathrm{km}=2\\frac{1}{2}\\cdot 10^{3}\\mathrm{m}\\}", UNSUPPORTED},
+        {PHYSICS, "\\{x\\in\\mathbb{R}\\mid x\\mathrm{km}=2\\cdot\\frac{1}{2}\\cdot 10^{3}\\mathrm{m}\\}", SOLVED},
+        {PHYSICS, "\\forall x \\in \\mathbb{R}\\ (2\\frac{1}{2} x = x)", UNSUPPORTED},
+        {PHYSICS, "\\forall x \\in \\mathbb{R}\\ (2 \\cdot \\frac{1}{2} x = x)", PROVED},
+        {RELATION, "2\\frac{1}{2} x = 1", UNSUPPORTED},
+        {RELATION, "2 \\cdot \\frac{1}{2} x = 1", SOLVED},
+    };
+    test_bound_names_block("adjacent_numbers_paths", "AAAPAAAPAAAPAAAPAPAAAPAPAAASASANPAPAPNPPPPPAAPAP", parts);
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const char *text = cases[i].text;
+        cp_method_name = cases[i].entry == ALONE ? "metric" : NULL;
+        Verdict v = cases[i].entry == ALONE ? prove_item(text, text + strlen(text)) : cases[i].entry == DIRECT ? prove(text, 'n', 0, 0)
+                    : cases[i].entry == PHYSICS ? phy_decide(text) : solve_real_relation(text);
+        cp_method_name = NULL;
+        int refused = v.reason && (strstr(v.reason, "next to each other") || strstr(v.reason, "next to a number"));
+        int ok = v.outcome == cases[i].outcome && (v.outcome == UNSUPPORTED ? refused : v.certificate != NULL);
+        if (!ok) { printf("  %s: ", text); verdict_print(stdout, &v); putchar('\n'); }
+        check(ok, "every entry of the engine refuses two numbers next to each other, and keeps the written product");
+    }
+    return failures != 0;
 }
 
 /* 7.33a3. Un quantificatore che dichiara un nome già dichiarato (59j): conta
@@ -297129,6 +297170,7 @@ static const Test tests[] = {
     {"engine/test_normal_form_diagnostics", WITH_ENGINE, IN_ENGINE(test_normal_form_diagnostics)},
     {"engine/test_bound_constants", WITH_ENGINE, IN_ENGINE(test_bound_constants)},
     {"engine/test_adjacent_numbers", WITH_ENGINE, IN_ENGINE(test_adjacent_numbers)},
+    {"engine/test_adjacent_numbers_paths", WITH_ENGINE, IN_ENGINE(test_adjacent_numbers_paths)},
     {"engine/test_repeated_names", WITH_ENGINE, IN_ENGINE(test_repeated_names)},
     {"engine/test_several_angles", WITH_ENGINE, IN_ENGINE(test_several_angles)},
     {"engine/test_angle_zero_exponents", WITH_ENGINE, IN_ENGINE(test_angle_zero_exponents)},

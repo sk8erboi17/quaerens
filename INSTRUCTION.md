@@ -390,8 +390,9 @@ The reader accepts:
   numbers are never juxtaposed: `1 2` and `1\,2` read as 12, or as a cycle
   of a permutation (section 5.13), and `3\frac{1}{2}` reads as the mixed number
   3 + 1/2, so all three are refused, in every domain and before any method
-  (59a); write `1 \cdot 2`, `3 \cdot \frac{1}{2}` or `3 + \frac{1}{2}`. After a
-  power a number is a factor again: `2^{3} 3^{2}` is 72;
+  (59a); write `1 \cdot 2`, `3 \cdot \frac{1}{2}` or `3 + \frac{1}{2}`. Braces
+  that only group are not printed and change nothing: `3{\frac{1}{2}}` is
+  refused too. After a power a number is a factor again: `2^{3} 3^{2}` is 72;
 - powers `a^{b}`, roots `\sqrt{x}` and `\sqrt[n]{x}`, and absolute value
   `|x|` or `\left|x\right|`; a bar inside new parentheses or braces never
   closes one opened outside them, so `|\sin(2|x|)|` is read as written;
@@ -8699,7 +8700,10 @@ formula     := permutation (= | \neq) permutation | permutation (\in | \notin) s
 - `\mathrm{id}` and `1` are the identity. A permutation fixes every point
   larger than the ones written: `(1\,2)` is the same permutation in
   `\mathrm{Sym}(2)` and in `\mathrm{Sym}(5)`. A cycle has at least two
-  points; `(3)` after a permutation is the image of the point `3`.
+  points; `(3)` after a permutation is the image of the point `3`. Numbers
+  next to each other in parentheses are a cycle only in a statement of this
+  section: with `f` a function on the real numbers, `f(1\,000) = f(0)` is
+  refused (section 4.4).
 - A letter is quantified over a set of permutations, over a set of points
   (`\forall i \in \{1, \ldots, 5\}`), or over `\mathbb{Z}`, `\mathbb{N}`,
   `\mathbb{N}_{0}`. A letter over the integers stands in an exponent:

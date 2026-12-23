@@ -33326,6 +33326,68 @@ cycles of permutations, and a number after a power keep their meaning.
 \item $\displaystyle \forall X \colon \Omega \to \{1, 2, 3\}\ (\mathbb{E}[2 \cdot \frac{1}{2} X] = \mathbb{E}[X])$
 \end{enumerate}
 
+% FILE: adjacent_numbers_paths
+\subsection*{Two numbers next to each other, on every path to a method}
+The refusal of the previous block is the answer: the statement is not handed to
+the methods that come later, some of which have a reader of their own. Here the
+writing stands where such a method would decide the product: in limits,
+integrals and sums, in linear, conditional, exponential and vector statements,
+in a derivative, in a dimension, beside a half-open interval, in a hypothesis of
+a recurrence the program does not use, between the parentheses of a function
+where it is not a cycle, across braces that LaTeX does not print, and after a
+decimal point without digits. Beside them, the same statements with the operation
+written, and the neighbouring notations that are products, keep their answers.
+\begin{enumerate}
+\item $\displaystyle \lim_{x \to 0} \left(x + 2\frac{1}{2}\right) = 1$
+\item $\displaystyle \lim_{x \to 0} \left(x + 2\frac12\right) = 1$
+\item $\displaystyle \lim_{x \to 0} \left(x + 1\,2\right) = 2$
+\item $\displaystyle \lim_{x \to 0} \left(x + 2 \cdot \frac{1}{2}\right) = 1$
+\item $\displaystyle \int_{0}^{4} 2\frac{1}{2}\,dx = 4$
+\item $\displaystyle \int_{0}^{4} 2\frac12\,dx = 4$
+\item $\displaystyle \int_{0}^{4} 1\,2\,dx = 8$
+\item $\displaystyle \int_{0}^{4} 2 \cdot \frac{1}{2}\,dx = 4$
+\item $\displaystyle \sum_{k=1}^{4} 2\frac{1}{2} = 4$
+\item $\displaystyle \sum_{k=1}^{4} 2\frac12 = 4$
+\item $\displaystyle \sum_{k=1}^{4} 1\,2 = 8$
+\item $\displaystyle \sum_{k=1}^{4} 2 \cdot \frac{1}{2} = 4$
+\item $\displaystyle \forall x \in \mathbb{R}\ (2\frac{1}{2} x = x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (2\frac12 x = x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (1\,2 x = 2 x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (2 \cdot \frac{1}{2} x = x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x + 2\frac{1}{2} > x + 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x + 2 + \frac{1}{2} > x + 2)$
+\item $\displaystyle \exists x \in \mathbb{R}\ (2\frac{1}{2} x = 3)$
+\item $\displaystyle \forall x \in \mathbb{Z}\ (x \equiv 1 \pmod{2} \implies x + 2\frac{1}{2} \equiv 0 \pmod{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a = 2\frac{1}{2} \implies a = 1)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a = 2 \cdot \frac{1}{2} \implies a = 1)$
+\item $\displaystyle \forall t \in \mathbb{R}\ (e^{2\frac{1}{2} t} = e^{t})$
+\item $\displaystyle \forall t \in \mathbb{R}\ (e^{2 \cdot \frac{1}{2} t} = e^{t})$
+\item $\displaystyle \forall a \in \mathbb{R}^{2}\ (a = (2\frac{1}{2}, 3) \implies a + (1, 1) = (2, 4))$
+\item $\displaystyle \forall x \in \mathbb{R}\ \left(\frac{d}{dx}\left(x^{2}\right) = 2\frac{2}{2} x\right)$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{2 \times 2} \mid \operatorname{tr}(A) = 1\,0\})$
+\item $\displaystyle \operatorname{dim}_{\mathbb{R}}(\{A \in \mathbb{R}^{2 \times 2} \mid \operatorname{tr}(A) = 1 \cdot 0\})$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2\frac{1}{2}}{s})\}$
+\item $\displaystyle \{f \in C([0, \infty)) \mid \forall s \in (0, \infty)\ (\int_{0}^{\infty} e^{-st} f(t)\,dt = \frac{2 \cdot \frac{1}{2}}{s})\}$
+\item $\displaystyle y = 2\frac{1}{2} \land a_{0} = 1 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = 2a_{n}) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = 2^{n})$
+\item $\displaystyle y \neq \neq 1 \land a_{0} = 1 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = 2a_{n}) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = 2^{n})$
+\item $\displaystyle y = 2 \cdot \frac{1}{2} \land a_{0} = 1 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = 2a_{n}) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = 2^{n})$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ (f(1\,000) = f(0))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ (f(1 \cdot 0) = f(0))$
+\item $\displaystyle \forall f \colon \mathbb{R} \to \mathbb{R}\ (\lim_{x \to 0} f(x) = (1\,2) \implies \lim_{x \to 0} f(x) = 2)$
+\item $\displaystyle |\{y \in \mathrm{Sym}(4) \mid (1\,2) y = y (1\,2)\}| = 4$
+\item $\displaystyle |(1\,40)| = 40$
+\item $\displaystyle 2^{3} 3^{2} = 72$
+\item $\displaystyle \forall x_{1} \in \mathbb{R}\ (x_{1} 2 = 2 x_{1})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\frac12 x + \frac12 x = x)$
+\item $\displaystyle \frac 1 2 3 = \frac{3}{2}$
+\item $\displaystyle \sqrt[3]8 5 = 10$
+\item $\displaystyle \int_{0}^{4} 2{\frac{1}{2}}\,dx = 4$
+\item $\displaystyle \int_{0}^{4} {2}{3}\,dx = 24$
+\item $\displaystyle \int_{0}^{4} {2} \cdot {3}\,dx = 24$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1.\frac{1}{1})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \cdot \frac{1}{1})$
+\end{enumerate}
+
 % FILE: repeated_names
 \subsection*{A quantifier that declares a name again (49)}
 The innermost declaration of a name is the one that counts, so a reader that

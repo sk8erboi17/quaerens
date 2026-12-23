@@ -1364,6 +1364,7 @@
  *       250b. Code di Cauchy per serie di successioni totali (59h).
  *       59a. Token, delimitatori tipati, domini, campo dei quantificatori,
  *            richieste complete e diagnosi sulla posizione originale
+ *            59a-1. I numeri accostati, rifiutati su ogni strada
  *       59b. Alberi logici posseduti, passi, rilettura e confronti esatti
  *       59c. Ingresso dei metodi e certificato originale/canonico
  *       59d. Intervalli comuni e casi affini del valore assoluto
@@ -19961,6 +19962,11 @@ static int angle_sector(const char *from, const char *to, int *quarter) {
     return 0;
 }
 
+/* 59a. Il motivo per cui la forma comune rifiuta il pezzo [from, to) di un
+ * enunciato, o NULL. Prototipo in avanti inevitabile: le ipotesi che la
+ * lettura delle ricorrenze lascia fuori non le vede nessun altro. */
+static const char *normal_shape_problem(const char *from, const char *to);
+
 /* 21b. Legge la formula [from, to) come enunciato su una successione
  * definita per ricorrenza, nella forma formale
  *
@@ -19996,7 +20002,9 @@ static int angle_sector(const char *from, const char *to, int *quarter) {
  *   - un settore dell'angolo (angle_sector()) restringe la lettera
  *     dell'angolo, per le ricorrenze angolari (restricted_angle);
  *   - un'altra condizione, come \forall k \in \mathbb{N}_{0}\ (\cos(2^{k}
- *     x) \neq 0), il programma non la usa. Con una condizione così il
+ *     x) \neq 0), il programma non la usa, ma deve essere una formula
+ *     (59a): y = 2\frac{1}{2} o y \neq \neq 1 non lo sono, e senza questo
+ *     controllo l'enunciato risultava dimostrato. Con una condizione così il
  *     settore non si usa: le regole angolari sanno dimostrare con il
  *     settore solo, e la condizione potrebbe restringere la stessa lettera
  *     in un modo che non conoscono.
@@ -20018,6 +20026,7 @@ static int read_recurrence(const char *from, const char *to, Item *out, const ch
      * nella scrittura interna, nell'ordine in cui sono scritte. */
     size_t length = 0;
     int givens = 0;
+    const char *malformed = NULL;   /* perché un'ipotesi non usata non è una formula */
     for (const char *part = from; part < arrow;) {
         const char *next = top_level_command(part, arrow, "land"), *stop = next ? next : arrow;
         const char *first = item_content(part, stop), *last = stop;
@@ -20037,10 +20046,11 @@ static int read_recurrence(const char *from, const char *to, Item *out, const ch
             continue;
         } else {
             unread = 1;
+            if (!malformed) malformed = normal_shape_problem(first, last);
         }
     }
     if (!rule_letter) return 0;
-    *problem = rule_letter == letter ? NULL : "the rule of a recurrence and its conclusion must use the same index letter";
+    *problem = rule_letter == letter ? malformed : "the rule of a recurrence and its conclusion must use the same index letter";
 
     /* Da dove vale la regola, poi la tesi. */
     char bound[48];
@@ -40572,6 +40582,11 @@ static void mt_write_node(int n, void (*put)(const char *, ...)) {
  * induttivi hanno una grammatica propria. Nessun metodo di prova viene
  * chiamato da questa lettura.
  *
+ * Un enunciato che questa lettura non riconosce puo' averlo un capitolo con
+ * un lettore suo, e i metodi si chiedono lo stesso. Due numeri accostati (9k)
+ * invece non hanno un significato in nessuna grammatica, tranne i cicli: il
+ * loro rifiuto e' la risposta, su ogni strada (59a-1, prima di prove_named()).
+ *
  * Le posizioni sono intervalli di byte nella stringa originale; il testo
  * dell'errore conta i caratteri UTF-8 da uno. Non si sottraggono puntatori
  * dei vecchi lettori: talvolta quelli leggono una copia di un sottotesto.
@@ -40597,6 +40612,7 @@ typedef struct {
     NormalShape shape;
     int transfers;          /* Vero se il testo è un programma di trasferimenti fra registri (806). */
     int mixed;              /* Vero se [ si può chiudere con ) dovunque, come in C^{2}([0, \infty)): per chi cerca le portate e non giudica la forma (59j). */
+    int cycles;             /* Vero se i suoi numeri accostati sono i punti di cicli (nf_cycle_points()). */
 } NfReader;
 
 static size_t nf_character(const char *text, size_t at) {
@@ -41121,11 +41137,108 @@ static int nf_prefix(const NfReader *r,size_t i) {
     for(size_t k=0;k<sizeof names/sizeof *names;k++)if(nf_word(r,i,names[k]))return 1;
     return nf_negation(r,i);
 }
+/* 1 se il token i è un comando che scrive una frazione. */
+static int nf_fraction(const NfReader *r,size_t i) {
+    return nf_word(r,i,"frac")||nf_word(r,i,"dfrac")||nf_word(r,i,"tfrac");
+}
 /* Se il token q comincia un argomento di una frazione fatto di un numero
  * solo, 3 o {12}, ritorna la posizione dopo di lui, altrimenti q. */
 static size_t nf_number_argument(const NfReader *r,size_t q) {
     if(q<r->count && r->token[q].kind==NF_NUMBER)return q+1;
-    return q+2<r->count && r->token[q].kind==NF_OPEN && r->token[q].ch=='{' && r->token[q].mate==q+2 && r->token[q+1].kind==NF_NUMBER ? q+3 : q;
+    return q+2<r->count && r->token[q].kind==NF_OPEN && r->token[q].ch=='{' && r->token[q+1].kind==NF_NUMBER &&
+        r->token[q+2].kind==NF_CLOSE && r->token[q+2].ch=='}' ? q+3 : q;
+}
+
+/* 1 se il token i, un numero o una graffa aperta, comincia un indice, un
+ * esponente o l'argomento di un comando, e quindi non un fattore: in x_1 2 e
+ * in \frac12 3 sono fattori solo il 2 e il 3. Un numero senza graffe è un
+ * argomento dopo le frazioni, \binom e \sqrt; una graffa lo è dopo ogni
+ * comando che non sia un operatore, una funzione come \sin o una lettera
+ * come \pi. Legge il mate delle parentesi chiuse. */
+static int nf_argument(const NfReader *r,size_t i) {
+    if(!i)return 0;
+    const NfToken *before=&r->token[i-1];
+    if(nf_char(r,i-1,'^')||nf_char(r,i-1,'_')||nf_fraction(r,i-1)||nf_word(r,i-1,"binom")||nf_word(r,i-1,"sqrt"))return 1;
+
+    /* Il secondo argomento segue il primo, che comincia in first: una graffa
+     * o un token solo in \frac{1}{2}, \frac1{2} e \frac a2, una quadra in
+     * \sqrt[3]{2}. Non c'è un primo da solo in \frac12, che li ha tutti e due
+     * nello stesso token, né dopo la graffa aperta di \frac{2 x}{3}. */
+    int closed=before->kind==NF_CLOSE&&(before->ch=='}'||before->ch==']');
+    int single=before->kind!=NF_OPEN&&!(before->kind==NF_NUMBER&&before->end-before->at>=2);
+    size_t first=closed?before->mate:i-1;
+    if(single&&first>0&&first<i&&(before->ch==']'?nf_word(r,first-1,"sqrt"):nf_fraction(r,first-1)||nf_word(r,first-1,"binom")))return 1;
+
+    return r->token[i].kind==NF_OPEN&&before->kind==NF_COMMAND&&!nf_binary(r,i-1)&&!nf_prefix(r,i-1)&&
+        !nf_name_start(r,i-1)&&!nf_joint(r,i-1)&&!nf_quantifier(r,i-1);
+}
+
+/* Toglie dai token le graffe che raggruppano soltanto. LaTeX non le stampa:
+ * 2{\frac{1}{2}} si legge 2\frac{1}{2}, e {1}{2} si legge 12. Quelle di
+ * nf_argument() restano, appaiate fra loro come le quadre di \sqrt[3]{2}. */
+static void nf_drop_plain_braces(NfReader *r) {
+    size_t kept=0,open=(size_t)-1;   /* open: l'ultima rimasta aperta; il suo mate è quella che la contiene */
+    size_t index=(size_t)-1;         /* la quadra aperta di un \sqrt[3] */
+    int outside=0;                   /* le tolte ancora aperte fuori da ogni rimasta; dentro una le conta il suo comma */
+    for(size_t i=0;i<r->count;i++) {
+        NfToken *t=&r->token[kept];
+        int *plain=open==(size_t)-1?&outside:&r->token[open].comma;
+        *t=r->token[i];
+        if(t->kind==NF_OPEN&&t->ch=='{') {
+            if(!nf_argument(r,kept)){++*plain;continue;}
+            t->mate=open;open=kept;
+        } else if(t->kind==NF_CLOSE&&t->ch=='}') {
+            if(*plain){--*plain;continue;}
+            if(open!=(size_t)-1) {
+                size_t outer=r->token[open].mate;
+                r->token[open].mate=kept;t->mate=open;open=outer;
+            }
+        } else if(t->kind==NF_OPEN&&t->ch=='['&&kept&&nf_word(r,kept-1,"sqrt"))index=kept;
+        else if(t->kind==NF_CLOSE&&t->ch==']'){t->mate=index;index=(size_t)-1;}
+        kept++;
+    }
+    r->count=kept;
+}
+
+/* I numeri accostati di (1\,2\,3) sono i punti di un ciclo, non fattori. La
+ * scrittura però non basta: in f(1\,000) sono l'argomento di una funzione, e
+ * un metodo che li moltiplicasse dimostrerebbe f(1\,000) = f(0) per ogni f. Lo
+ * decide il lettore delle permutazioni (45), che conosce i tipi delle lettere:
+ * se legge tutto l'enunciato sono punti; se si ferma a un limite di risorse il
+ * motivo è il suo; altrimenti i numeri sono soltanto accostati.
+ *
+ * Ritorna 1 se sono punti; altrimenti 0, e il rifiuto dei token da at a end
+ * sta nella forma. Il lettore si interroga una volta per testo.
+ * Warning: se un altro capitolo legge i cicli, va interrogato qui anche lui. */
+static int nf_cycle_points(NfReader *r,size_t at,size_t end) {
+    if(r->cycles)return 1;
+    char message[640]="two numbers next to each other are not a product, 1\\,000 reads as a thousand: write the product with \\cdot";
+    NormalShapeStatus status=NF_SHAPE_MALFORMED;
+
+    /* Un ciclo è una parentesi tonda di soli numeri. */
+    int grouped=1;
+    for(size_t i=0;i<r->count&&grouped;i++) {
+        size_t from=i;
+        while(i<r->count&&r->token[i].kind==NF_NUMBER)i++;
+        if(i-from>1)grouped=from>0&&i<r->count&&r->token[from-1].kind==NF_OPEN&&r->token[from-1].ch=='('&&
+            r->token[i].kind==NF_CLOSE&&r->token[i].ch==')';
+    }
+    if(grouped) {
+        static PermStatement statement;
+        size_t mark=arena_used;
+        ParserState saved=parser_save();const char *old_consumed=consumed,*old_where=syntax_where,*failed=failure;
+        r->cycles=parse_permutation_statement(r->text,&statement,PERM_POINTS);
+        if(!r->cycles&&resource_named(syntax_error)) {
+            status=NF_SHAPE_RESOURCE;
+            snprintf(message,sizeof message,"%s",syntax_error);
+        } else if(!r->cycles)
+            snprintf(message,sizeof message,"two numbers next to each other in parentheses are the points of a cycle only in a statement about permutations (section 5.13), "
+                "and this is not one: %s; write a product with \\cdot",syntax_error);
+        arena_used=mark;failure=failed;
+        parser_restore(saved);consumed=old_consumed;syntax_where=old_where;
+    }
+    if(!r->cycles)nf_problem(r,status,r->token[at].at,r->token[end].end,(size_t)-1,"an operation between two numbers",message);
+    return r->cycles;
 }
 
 /* La regola 9k per i lettori di tutti i metodi. Il token i è un numero, e
@@ -41134,15 +41247,13 @@ static size_t nf_number_argument(const NfReader *r,size_t q) {
  * si legge mille, e 2\frac{1}{2} due e mezzo: un lettore che li moltiplicasse
  * dimostrerebbe 1\,2 \cdot I = 2I. Lo spazio tra i due il lettore dei token lo
  * ha già saltato. Ritorna 1 se la forma è buona. */
-static int nf_number_alone(NfReader *r,size_t i,size_t to) {
+static int nf_number_alone(NfReader *r,size_t i) {
     size_t q=i+1;
-    if(q>=to)return 1;
-    if(r->token[q].kind==NF_NUMBER) {
-        nf_problem(r,NF_SHAPE_MALFORMED,r->token[i].at,r->token[q].end,(size_t)-1,"an operation between two numbers",
-            "two numbers next to each other are not a product, 1\\,000 reads as a thousand: write the product with \\cdot");
-        return 0;
-    }
-    if(!nf_word(r,q,"frac")&&!nf_word(r,q,"dfrac")&&!nf_word(r,q,"tfrac"))return 1;
+    /* In 2.\frac{1}{2} il punto senza cifre dopo è ancora del numero. */
+    if(q+1<r->count&&nf_char(r,q,'.')&&r->token[q+1].kind!=NF_NUMBER)q++;
+    if(q>=r->count)return 1;
+    if(r->token[q].kind==NF_NUMBER)return nf_cycle_points(r,i,q);
+    if(!nf_fraction(r,q))return 1;
     /* \frac12 ha i due argomenti in un token solo. */
     size_t bottom=nf_number_argument(r,q+1);
     int both=bottom==q+2 && r->token[q+1].end-r->token[q+1].at>=2;
@@ -41153,10 +41264,6 @@ static int nf_number_alone(NfReader *r,size_t i,size_t to) {
 }
 static int nf_expression(NfReader *r,size_t from,size_t to,int depth) {
     if(!stack_room()){nf_problem(r,NF_SHAPE_RESOURCE,from<to?r->token[from].at:r->length,from<to?r->token[from].end:r->length,(size_t)-1,"available working stack",STACK_EXHAUSTED);return 0;}
-    /* (1\,2\,3), una parentesi di soli numeri, è un ciclo (46): i numeri vi
-     * stanno uno accanto all'altro. Chi legge numeri lo rifiuta da sé. */
-    int cycle=from>0 && r->token[from-1].kind==NF_OPEN && r->token[from-1].ch=='(' && r->token[from-1].mate==to;
-    for(size_t q=from;cycle&&q<to;q++)cycle=r->token[q].kind==NF_NUMBER;
     /* La forma di sqrt{sqrt{...}}, sin(sin(...)) e P(P(...)) si legge
      * togliendo in ciclo il solo involucro che copre tutta la produzione.
      * Restano controllati tutti gli argomenti e i delimitatori; non si
@@ -41279,7 +41386,7 @@ static int nf_expression(NfReader *r,size_t from,size_t to,int depth) {
             }
             i=close+1;value=1;prefix=0;continue;
         }
-        if(nf_word(r,i,"frac")||nf_word(r,i,"dfrac")||nf_word(r,i,"tfrac")||nf_word(r,i,"binom")) {
+        if(nf_fraction(r,i)||nf_word(r,i,"binom")) {
             size_t op=i++;int remaining=2;
             if(i<to&&r->token[i].kind==NF_NUMBER&&r->token[i].end-r->token[i].at>=2){i++;remaining=0;}
             while(remaining--) {
@@ -41367,7 +41474,6 @@ static int nf_expression(NfReader *r,size_t from,size_t to,int depth) {
             if(!nf_expression(r,i+1,close,depth+1))return 0;
             i=close+1;value=1;prefix=0;continue;
         }
-        if(t->kind==NF_NUMBER&&!cycle&&!nf_number_alone(r,i,to))return 0;
         if(t->kind==NF_NAME||t->kind==NF_NUMBER||t->kind==NF_COMMAND) {value=1;prefix=0;i++;continue;}
         if(nf_char(r,i,'.')) {i++;continue;}
         nf_problem(r,NF_SHAPE_UNSUPPORTED,t->at,t->end,(size_t)-1,"a term of the formal notation","the term notation has no grammatical reader for this token");return 0;
@@ -41434,34 +41540,26 @@ typedef struct {
 } NfTrace;
 static NfTrace nf_last_trace;
 
-/* La regola 9k sui token di un enunciato letto da una grammatica propria,
- * dove nf_expression() non passa. Un numero che è l'indice, l'esponente o
- * l'argomento di un comando, x_1 2 o \frac12 3, non è un fattore. */
-static int nf_numbers_apart(NfReader *r) {
-    for(size_t i=0;i<r->count;i++) {
-        int argument=i>0 && (nf_char(r,i-1,'^')||nf_char(r,i-1,'_')||nf_word(r,i-1,"frac")||nf_word(r,i-1,"dfrac")||nf_word(r,i-1,"tfrac")||
-            nf_word(r,i-1,"binom")||nf_word(r,i-1,"sqrt"));
-        if(r->token[i].kind==NF_NUMBER&&!argument&&!nf_number_alone(r,i,r->count))return 0;
-    }
-    return 1;
-}
-
-/* La sola regola 9k, per i capitoli che leggono un enunciato prima della
- * forma comune. Un testo che il lettore dei token rifiuta per un altro
- * motivo resta a loro. */
+/* La sola regola 9k, che vale in ogni grammatica: apre la forma comune, e
+ * serve ai capitoli che leggono un enunciato prima di lei e su ogni strada
+ * (59a-1). Guarda soltanto i token: i delimitatori sono della grammatica di
+ * chi legge, e un intervallo [0, \infty) fuori posto per la forma comune non
+ * deve nascondere un 2\frac{1}{2}. Un testo che non si divide in token è
+ * rifiutato. */
 static NormalShape normal_numbers_check(const char *text) {
     NfReader r={.text=text,.length=strlen(text),.shape={.status=NF_SHAPE_VALID,.opening=(size_t)-1,.family="formal statement",.expected="a complete statement"}};
-    const NormalShape valid=r.shape;
-    int apart=!nf_lex(&r)||!nf_delimiters(&r)||nf_numbers_apart(&r);
+    int saved_guard=stack_guard;
+    size_t saved_chains=stack_chain_levels;
+    stack_guard=r.length>=MAX_FORMULA;   /* un ciclo lo legge un lettore ricorsivo */
+    stack_chain_levels=0;
+    if(nf_lex(&r)) {
+        nf_drop_plain_braces(&r);
+        for(size_t i=0,apart=1;i<r.count&&apart;i++)apart=r.token[i].kind!=NF_NUMBER||nf_argument(&r,i)||nf_number_alone(&r,i);
+    }
     free(r.token);
-    return apart?valid:r.shape;
-}
-
-/* 1 se l'enunciato ha una grammatica propria: spazi metrici, geometria,
- * connessioni di Galois, sistemi di punto fisso. */
-static int nf_own_grammar(const NfReader *r) {
-    return uses_metric_spaces(r->text)||uses_geometry(r->text)||
-        (nf_word(r,0,"operatorname")&&(nf_group_word(r,1,"galois")||nf_group_word(r,1,"lfp")||nf_group_word(r,1,"gfp")||nf_group_word(r,1,"mop")));
+    stack_guard=saved_guard;
+    stack_chain_levels=saved_chains;
+    return r.shape;
 }
 
 /* Il lettore dei sottogruppi usa anche i nomi del capitolo 313. */
@@ -41518,106 +41616,76 @@ static NormalShape normal_shape_read(const char *text,NfReader *retained) {
     size_t saved_chains=stack_chain_levels;
     stack_guard=r.length>=MAX_FORMULA;
     stack_chain_levels=0;
+    /* La regola dei numeri vale in ogni grammatica, e si chiede una volta sola. */
+    r.shape=normal_numbers_check(r.text);
     /* La grammatica degli intervalli abbina anche parentesi diverse
      * per un estremo escluso e uno incluso. Controlla l'intero testo. */
-    int scanned=nf_lex(&r);
+    int scanned=r.shape.status==NF_SHAPE_VALID&&nf_lex(&r);
     if(scanned && tln_grammar(r.text)) {
         r.shape.family="topology of real intervals";
-        nf_numbers_apart(&r);
     } else if(scanned && bxs_grammar(r.text)) {
         r.shape.family="sum ranges in real boxes";
-        nf_numbers_apart(&r);
     } else if(scanned && rty_grammar(r.text)) {
         r.shape.family="open rays and continuity";
-        nf_numbers_apart(&r);
     } else if(scanned && lci_grammar(r.text)) {
         r.shape.family="prescribed continuity loci";
-        nf_numbers_apart(&r);
     } else if(scanned && dlc_grammar(r.text)) {
         r.shape.family="linear differential consequences";
-        nf_numbers_apart(&r);
     } else if(scanned && nex_grammar(r.text)) {
         r.shape.family="normal separation and extension";
-        nf_numbers_apart(&r);
     } else if(scanned && mtr_grammar(r.text)) {
         r.shape.family="metric transforms and completeness";
-        nf_numbers_apart(&r);
     } else if(scanned && mrq_grammar(r.text)) {
         r.shape.family="comparisons of positive ratios";
-        nf_numbers_apart(&r);
     } else if(scanned && rfn_grammar(r.text)) {
         r.shape.family="refinement and selection of families";
-        nf_numbers_apart(&r);
     } else if(scanned && chf_grammar(r.text)) {
         r.shape.family="local chart arguments";
-        nf_numbers_apart(&r);
     } else if(scanned && fcd_grammar(r.text)) {
         r.shape.family="focal distance comparisons";
-        nf_numbers_apart(&r);
     } else if(scanned && vsa_grammar(r.text)) {
         r.shape.family="finite vector assignments";
-        nf_numbers_apart(&r);
     } else if(scanned && fbs_grammar(r.text)) {
         r.shape.family="selection and counting of fibres";
-        nf_numbers_apart(&r);
     } else if(scanned && mxs_grammar(r.text)) {
         r.shape.family="choice and chain upper bounds";
-        nf_numbers_apart(&r);
     } else if(scanned && lxt_grammar(r.text)) {
         r.shape.family="lexicographic minima of sums";
-        nf_numbers_apart(&r);
     } else if(scanned && grc_grammar(r.text)) {
         r.shape.family="polynomial graph coordinates";
-        nf_numbers_apart(&r);
     } else if(scanned && vns_grammar(r.text)) {
         r.shape.family="spherical sections of real subspaces";
-        nf_numbers_apart(&r);
     } else if(scanned && nhf_grammar(r.text)) {
         r.shape.family="neighborhood families";
-        nf_numbers_apart(&r);
     } else if(scanned && rls_grammar(r.text)) {
         r.shape.family="real subspaces";
-        nf_numbers_apart(&r);
     } else if(scanned && ifb_grammar(r.text)) {
         r.shape.family="compact interval fibres";
-        nf_numbers_apart(&r);
     } else if(scanned && sph_grammar(r.text)) {
         r.shape.family="sphere homotopies";
-        nf_numbers_apart(&r);
     } else if(scanned && udg_grammar(r.text)) {
         r.shape.family="universal diagrams";
-        nf_numbers_apart(&r);
     } else if(scanned && tio_grammar(r.text)) {
         r.shape.family="topology order";
-        nf_numbers_apart(&r);
     } else if(scanned && pdm_grammar(r.text)) {
         r.shape.family="power metrics";
-        nf_numbers_apart(&r);
     } else if(scanned && rcl_grammar(r.text)) {
         r.shape.family="relation clauses";
-        nf_numbers_apart(&r);
     } else if(scanned && psg_grammar(r.text)) {
         r.shape.family="surface gluings";
-        nf_numbers_apart(&r);
     } else if(scanned && sfi_grammar(r.text)) {
         r.shape.family="surface invariants";
-        nf_numbers_apart(&r);
     } else if(scanned && fwd_grammar(r.text)) {
         r.shape.family="free words";
-        nf_numbers_apart(&r);
     } else if(scanned && gfr_grammar(r.text)) {
         r.shape.family="free ranks";
-        nf_numbers_apart(&r);
     } else if(scanned && fpr_grammar(r.text)) {
         r.shape.family="free products";
-        nf_numbers_apart(&r);
     } else if(scanned && srg_grammar(r.text)) {
         r.shape.family="lower limits";
-        nf_numbers_apart(&r);
     } else if(scanned && aps_grammar(r.text)) {
         /* La lettura completa ammette il codominio semiaperto dei pesi. */
         r.shape.family="antipodal constraints on spheres";
-        nf_numbers_apart(&r);
     } else if(scanned && nf_delimiters(&r)&&nf_environment(&r)) {
         if(!r.count)nf_problem(&r,NF_SHAPE_MALFORMED,0,0,(size_t)-1,"a statement","the statement is empty");
         else if((nf_word(&r,0,"sup")||nf_word(&r,0,"inf")||nf_word(&r,0,"min")||nf_word(&r,0,"max"))&&nf_char(&r,1,'_')) {
@@ -41638,58 +41706,44 @@ static NormalShape normal_shape_read(const char *text,NfReader *retained) {
                 "an integral and a complete isolated-root expression",syntax_error?syntax_error:failure?failure:"the isolated-root term is incomplete");
             failure=syntax_error=NULL;
         }
-        else if(nf_own_grammar(&r)&&!nf_numbers_apart(&r)) { /* nf_number_alone() ha già scritto il motivo. */ }
         else if(strstr(r.text,"\\mathbf{Grp}") && ivg_grammar(r.text)) {
             r.shape.family="subgroups and quotient actions";
-            nf_numbers_apart(&r);
         }
         else if(strstr(r.text,"\\mathbf{Met}") && (inf_grammar(r.text) || mbp_grammar(r.text))) {
             r.shape.family="subsets of metric spaces";
-            nf_numbers_apart(&r);
         }
         else if(uses_metric_spaces(r.text) && vbf_grammar(r.text)) {
             r.shape.family="linear families and bases";
-            nf_numbers_apart(&r);
         }
         else if(msf_grammar(r.text)) {
             r.shape.family="metric self-maps";
-            nf_numbers_apart(&r);
         }
         else if(msc_grammar(r.text)) {
             r.shape.family="metric scales";
-            nf_numbers_apart(&r);
         }
         else if(hdr_grammar(r.text)) {
             r.shape.family="Hausdorff proximity";
-            nf_numbers_apart(&r);
         }
         else if(lft_grammar(r.text)) {
             r.shape.family="lifts along covering maps";
-            nf_numbers_apart(&r);
         }
         else if(lhc_grammar(r.text)) {
             r.shape.family="local charts and relative diagonals";
-            nf_numbers_apart(&r);
         }
         else if(iwd_grammar(r.text)) {
             r.shape.family="indexed integer cardinalities";
-            nf_numbers_apart(&r);
         }
         else if(bcr_grammar(r.text)) {
             r.shape.family="cardinalities of vector spaces";
-            nf_numbers_apart(&r);
         }
         else if(njt_grammar(r.text)) {
             r.shape.family="product order limits";
-            nf_numbers_apart(&r);
         }
         else if(prf_grammar(r.text)) {
             r.shape.family="closures and neighborhoods";
-            nf_numbers_apart(&r);
         }
         else if(uses_metric_spaces(r.text) && mcx_grammar(r.text)) {
             r.shape.family="metric and hyperspace properties";
-            nf_numbers_apart(&r);
         }
         else if(uses_metric_spaces(r.text)) {
             /* 165: gli spazi metrici hanno la loro grammatica ((X, d) \in
@@ -48665,6 +48719,16 @@ static int normal_shape_refused(const char *text, Verdict *verdict) {
     return nf_shape_refused(normal_shape_check(text), verdict);
 }
 
+/* La forma di una parte sola: contratto al prototipo, prima di 21b. La
+ * posizione nel motivo si conta dall'inizio della parte. */
+static const char *normal_shape_problem(const char *from, const char *to) {
+    char *text = nfd_text_copy(from, (size_t)(to - from));
+    if (!text) return OUT_OF_MEMORY;
+    Verdict refused;
+    const char *problem = normal_shape_refused(text, &refused) ? refused.reason : NULL;
+    free(text);
+    return problem;
+}
 
 /* Registra soltanto il metodo che ha restituito questo verdetto. Una
  * clausola gia' segnalata da quel lettore resta piu' precisa del corpo
@@ -422221,6 +422285,27 @@ static int bound_matrix_original(const char *source, const BoundNames *names, Ve
     return checked;
 }
 
+/* 59a-1. I NUMERI ACCOSTATI, SU OGNI STRADA. Il rifiuto della regola 9k è la
+ * risposta all'enunciato, e si dà prima di scegliere chi lo legge.
+ * prove_with_context_raw() lo dava, ma il suo NON TRATTATO lascia provare i
+ * metodi seguenti: quelli chiesti per ultimi in prove_with_context(), le
+ * richieste (277, 278) e la ricerca composizionale (207) rileggevano il testo
+ * ognuno con il lettore suo, e --method, --physics e solve_real_relation()
+ * non passavano di là. Chi moltiplicava dimostrava
+ * \int_{0}^{4} 2\frac{1}{2}\,dx = 4. Il resto della forma comune invece non è
+ * definitivo: certi capitoli leggono notazioni che lei non conosce.
+ *
+ * Si chiede per il testo di un \item, o di chi chiama dal livello più
+ * esterno; quello delle domande interne lo scrive il motore. Ritorna 1 con il
+ * rifiuto in *verdict, senza lasciare figure o spiegazioni dell'enunciato di
+ * prima; altrimenti 0. */
+static int written_numbers_refused(const char *text, Verdict *verdict) {
+    work_allocation_failed = stack_exhausted = 0;
+    if (!nf_shape_refused(normal_numbers_check(text), verdict)) return 0;
+    cx_clear_display();
+    return 1;
+}
+
 /* Dimostra formula, dopo 59i. */
 static Verdict prove_named(const char *formula, int variable, int has_base, long long base) {
     qa_budget_enter();
@@ -422265,6 +422350,8 @@ static Verdict prove_named(const char *formula, int variable, int has_base, long
 
 /* Dimostra una formula senza ulteriori condizioni sui parametri. */
 static Verdict prove(const char *formula, int variable, int has_base, long long base) {
+    Verdict refused;
+    if (!qa_depth && written_numbers_refused(formula, &refused)) return refused;
     BoundNames names;
     int renamed = bound_names(formula, variable, &names);
     if (renamed < 0) return bound_names_refused(&names);
@@ -422278,6 +422365,8 @@ static Verdict prove(const char *formula, int variable, int has_base, long long 
  * si azzerano le risorse e si pubblica il verdetto dopo il controllo
  * del budget. La scelta dei metodi e i certificati sono quelli di 18p. */
 Verdict solve_real_relation(const char *source) {
+    Verdict refused;
+    if (written_numbers_refused(source, &refused)) return refused;
     const char *twice = nf_twice_refusal(source);
     if (twice) return (Verdict){.outcome = UNSUPPORTED, .reason = twice};
     qa_budget_enter();
@@ -422560,13 +422649,17 @@ static Verdict qa_prove_statement(Item statement, int linked, const char *item, 
 static Verdict qa_prove_item_body(const char *item, const char *end) {
     Item statement;
     BoundNames names;
+    Verdict refused;
     const char *problem = read_item(item, end, &statement);
+    /* Prima di ogni strada, anche di un metodo chiesto da solo (212a). */
+    if (!problem && written_numbers_refused(statement.formula, &refused))
+        return hint_verdict(refused, statement.formula, statement.formula + strlen(statement.formula));
     int renamed = problem ? 0 : bound_names(statement.formula, statement.variable, &names);
     if (problem || renamed < 0) {
         solution_plots_clear();
         circles_clear();
         explanation.steps = 0;
-        Verdict refused = problem ? (Verdict){UNSUPPORTED, 'n', 0, 0, problem, NULL, NULL, NULL, NULL, NULL} : bound_names_refused(&names);
+        refused = problem ? (Verdict){UNSUPPORTED, 'n', 0, 0, problem, NULL, NULL, NULL, NULL, NULL} : bound_names_refused(&names);
         resource_publish(&refused);
         return hint_verdict(refused, item, end);
     }
@@ -467699,6 +467792,8 @@ static int phy_scalar_statement(const char *source,Verdict *answer) {
 
 static Verdict phy_decide(const char *source) {
     static char answer[ANSWER_BYTES];
+    Verdict refused;
+    if (written_numbers_refused(source, &refused)) return refused;
     failure = NULL;
     arena_used = arena_keep;
     big_restart();
