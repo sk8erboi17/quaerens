@@ -1376,6 +1376,13 @@
  *       59i. Le lettere con un significato fisso (e, I), quando sono legate
  *       59j. Un nome dichiarato due volte: il nome nuovo o il rifiuto
  *       59r. Sorgente dei germi e raggio positivo come testimone locale
+ *  640. Giudizi: ciò che un enunciato dice, comunque sia scritto
+ *       640a. Strutture e interfaccia: lettere, nodi, passi del confronto
+ *       640b. Le parole della notazione, come dati
+ *       640c-640e. Token e lettere; pezzi che non si capiscono; termini
+ *       640f-640h. Insiemi di numeri; formule; lettere, ipotesi, conclusione
+ *       640i. Il confronto per C1-C5 e W
+ *       640j. Le quattro forme comuni
  *  255. Gcd simbolici: sottrazioni con moltiplicatori polinomiali interi.
  *  256. Soluzioni per casi, livelli interi e radici di indice variabile.
  *  256b. Somme di radici principali e segni del polinomio traslato.
@@ -43859,6 +43866,2211 @@ static int ra_read(const char *source,RaProblem *p,int require_sequence) {
         p->hypothesis=NULL; p->hypotheses=p->hyp_room=0;
     }
     return (!p->series || grouped) && (!grouped||ra_char(p,')')) && p->position==p->reader.count && p->goals;
+}
+
+/* =============================================================================
+ * 640. GIUDIZI: CIÒ CHE UN ENUNCIATO DICE, COMUNQUE SIA SCRITTO
+ * =============================================================================
+ *
+ * Il problema. Un metodo riconosce il suo enunciato in una scrittura sola:
+ * \forall s \in \mathbb{R}\ (s > 0 \implies L = R) si decide, e lo stesso
+ * enunciato con \forall s \in (0, \infty), con R = L o con i fattori
+ * dell'integranda in un altro ordine no. Insegnare ogni scrittura a ogni metodo
+ * moltiplicherebbe i lettori. Qui si legge invece l'enunciato una volta, in una
+ * struttura che non dipende da come è scritto, e la si riscrive nelle poche forme
+ * comuni che i metodi leggono già.
+ *
+ * Il giudizio è J = (U; x_1 : s_1 in I_1, ..., x_k : s_k in I_k; H; C): le
+ * lettere dichiarate con la sorte e il più piccolo intervallo che i loro limiti
+ * razionali danno, le altre ipotesi, la conclusione, e l'insieme U delle lettere
+ * che nessuno dichiara. Due scritture sono lo stesso giudizio quando coincidono
+ * dopo i passi
+ *   C1  il dominio di una lettera è un'ipotesi; le ipotesi sono un insieme;
+ *   C2  i limiti razionali di una lettera sono un intervallo;
+ *   C3  a = b è b = a, a > b è b < a, a - b = 0 è a = b;
+ *   C4  i fattori di un prodotto si scambiano;
+ *   C5  un pezzo che il lettore non capisce è uguale solo agli stessi token;
+ * e W, in un verso solo: chi ha meno ipotesi o intervalli più larghi implica
+ * l'altro. Le condizioni di ogni passo stanno accanto al codice che lo usa.
+ *
+ * Perché così poco. Un passo che cambia i termini (raccogliere, semplificare,
+ * portare un addendo dall'altra parte) può cambiare i punti in cui un membro ha un
+ * valore, e chiede una forma normale con i suoi requisiti: verrà come passo C6,
+ * sugli stessi nodi. Rinominare le lettere, le lettere che sono funzioni e
+ * l'unificazione di uno schema restano fuori.
+ *
+ * Perché non basta questo capitolo per un verdetto. È un capitolo di lettura: non
+ * contiene regole di dimostrazione e non decide niente. Che due testi siano lo
+ * stesso enunciato lo ricontrolla checker.c, con un lettore suo, nel certificato
+ * "statement"; senza quel certificato un verdetto non passa da un testo all'altro.
+ *
+ * Nel dubbio si rifiuta: una lettura che non è certa rende il pezzo opaco, e una
+ * lettera del contesto il cui dominio può contare per un operatore (la derivata
+ * all'estremo di un intervallo) rende l'enunciato un non-giudizio, con il motivo.
+ *
+ *   640a. Le strutture e l'interfaccia
+ *   640b. Le parole della notazione, come dati
+ *   640c. I token, le lettere, i nodi
+ *   640d. Che cosa è un pezzo, e che cosa lega, senza capirlo
+ *   640e. I termini
+ *   640f. Gli insiemi di numeri
+ *   640g. Le formule
+ *   640h. Lettere, ipotesi, conclusione: jd_read()
+ *   640i. Il confronto: jd_same(), jd_covers()
+ *   640j. Le forme comuni: jd_form()
+ *
+ * L'attributo unused delle quattro funzioni dell'interfaccia toglie l'avviso del
+ * compilatore finché l'ingresso dei metodi non le chiama: va via con il primo uso.
+ */
+
+/* 640a. LE STRUTTURE E L'INTERFACCIA */
+
+/* Il nome di una lettera: 0-25 a-z, 26-51 A-Z, poi le lettere greche di
+ * scalar_greek[] (31t) nell'ordine della tabella, e infine \pi. */
+typedef unsigned char JdName;
+enum { JD_NAME_GREEK = 52, JD_NAME_PI = JD_NAME_GREEK + SCALAR_GREEK_COUNT, JD_NAMES };
+
+/* Un insieme di lettere: il bit n % 64 della parola n / 64 dice se c'è il nome n. */
+typedef struct { unsigned long long bit[2]; } JdLetters;
+
+/* La sorte di una lettera. Ogni altro dominio (matrici, funzioni, punti,
+ * insiemi) non è di un giudizio. */
+typedef enum { JD_REAL, JD_INTEGER, JD_RATIONAL, JD_COMPLEX } JdSort;
+
+/* Un estremo di un intervallo: infinito, oppure il razionale 'at', escluso se
+ * 'open'. Un estremo infinito ha open = 0 e at = 0, così due estremi uguali
+ * hanno i campi uguali. */
+typedef struct { int finite, open; Frac at; } JdEnd;
+typedef struct { JdEnd low, high; } JdInterval;
+
+/* Una lettera dichiarata dal contesto. 'in' è l'intersezione del dominio scritto e
+ * dei limiti razionali che le ipotesi danno alla sola lettera: per un intero gli
+ * estremi sono interi e inclusi, per un complesso non ce ne sono. 'written' è il
+ * solo dominio, 'conditions' conta le sue condizioni finite fra le ipotesi (x \ne 0,
+ * x < a) e 'bounds' le ipotesi assorbite: servono a dire quali passi un confronto ha
+ * usato, mai a decidere se due lettere sono uguali. */
+typedef struct {
+    JdName name;
+    JdSort sort;
+    JdInterval in, written;
+    int conditions, bounds;
+} JdLetter;
+
+/* Il segno di un nodo. L'ordine conta: le classi che servono al confronto e alla
+ * scrittura sono tratti contigui (oggetti, termini con un valore, legami,
+ * confronti, connettivi).
+ * Warning: se aggiungi un segno, aggiorna jd_own_flags(); un connettivo o un confronto
+ * nuovo vuole il suo testo in jd_put(). */
+typedef enum {
+    JD_OPAQUE,                                             /* pezzo non capito: vale solo per i suoi token */
+    JD_INFINITY,                                           /* \infty da solo in un membro o in un estremo; number è il segno, o zero */
+    /* Oggetti che occupano tutto un membro: il contenuto non si legge. */
+    JD_TUPLE, JD_SET, JD_SIZE, JD_MATRIX, JD_CALL,
+    /* Termini: hanno un valore, quando ogni parte ce l'ha e i requisiti valgono. */
+    JD_NUMBER, JD_LETTER, JD_CONSTANT,                     /* un numero; una lettera; e, i, \pi non dichiarate */
+    JD_SUM, JD_NEGATIVE, JD_PRODUCT, JD_INVERSE,           /* INVERSE: il fattore dopo '/', senza la barra */
+    JD_FRACTION, JD_POWER, JD_ROOT,                        /* ROOT: indice e radicando */
+    JD_FACTORIAL, JD_DOUBLE_FACTORIAL, JD_BINOMIAL,
+    JD_ABSOLUTE, JD_FLOOR, JD_CEILING, JD_MODULO, JD_QUOTIENT,
+    JD_WORD,                                               /* parola della segnatura: argomenti, poi la base di \log */
+    /* Legami che danno un numero; letter è la lettera legata, se è una. */
+    JD_INTEGRAL,                                           /* estremi e corpo */
+    JD_REGION,                                             /* integrale su un insieme: insieme e resto, opachi */
+    JD_SERIES, JD_ITERATED,                                /* somma e prodotto fra due estremi: estremi e corpo */
+    JD_SUM_OVER, JD_PRODUCT_OVER,                          /* su una condizione opaca: condizione e corpo */
+    JD_LIMIT, JD_LIMIT_RIGHT, JD_LIMIT_LEFT,               /* punto e corpo */
+    /* Confronti: due membri. */
+    JD_EQUAL, JD_UNEQUAL, JD_LESS, JD_GREATER, JD_LESS_EQUAL, JD_GREATER_EQUAL,
+    /* Formule. Un quantificatore ha dominio opaco, corpo, poi le lettere. */
+    JD_AND, JD_OR, JD_IMPLIES, JD_IFF, JD_NOT, JD_FORALL, JD_EXISTS
+} JdOp;
+
+/* Ciò che si sa del valore di un nodo, preso dalle foglie: contiene e, i o \pi; un
+ * numero complesso; un pezzo che può essere infinito; un pezzo che può non avere
+ * un valore. Nel dubbio il segno c'è. */
+enum { JD_HAS_CONSTANT = 1, JD_HAS_COMPLEX = 2, JD_HAS_INFINITE = 4, JD_HAS_PARTIAL = 8 };
+
+/* Un nodo di un termine o di una formula, posseduto dal giudizio che lo ha letto.
+ * Somme, prodotti, congiunzioni e disgiunzioni sono piatte, con gli argomenti
+ * nell'ordine scritto: chi scrive una forma può copiare la sorgente, e l'ordine si
+ * dimentica solo nel confronto. Non è l'albero Node del motore, che ha soltanto le
+ * operazioni sui numeri e perde la posizione nella sorgente. */
+typedef struct JdTerm {
+    JdOp op;
+    JdName letter;          /* JD_LETTER, JD_CONSTANT: il nome; un legame: la lettera legata */
+    short word;             /* JD_WORD, JD_INTEGRAL, JD_REGION: la riga di jd_words[] */
+    int from, to;           /* i token [from, to) della sorgente; uguali se il lettore lo ha costruito */
+    int flags;              /* JD_HAS_... */
+    JdLetters unknown;      /* le lettere del nodo che nessuno dichiara: forse non sono numeri */
+    Frac number;            /* JD_NUMBER: il valore; JD_INFINITY: 1, -1, o 0 se il segno manca e conta (jd_end()) */
+    int args;
+    struct JdTerm *made;    /* il nodo letto prima: la lista che jd_clear() libera */
+    struct JdTerm *arg[];
+} JdTerm;
+
+/* Quante lettere, ipotesi e token tiene un giudizio, e quanto può essere profondo. Oltre
+ * si rifiuta, perché il costo della lettura cresce come il quadrato dei token: gli
+ * enunciati della raccolta arrivano a 10 lettere, 75 ipotesi, 4055 token, profondità 16. */
+#define JD_LETTERS 32
+#define JD_OTHERS 128
+#define JD_TOKENS 8192
+#define JD_DEPTH 200
+
+/* Un giudizio J = (U; lettere; ipotesi; conclusione). Le ipotesi 'other' sono quelle
+ * che non sono un limite razionale di una lettera sola.
+ * Possiede i token e i nodi, non la sorgente: il testo passato a jd_read() deve
+ * vivere quanto il giudizio. Per avere un giudizio più debole (passo W) si copia la
+ * struttura e se ne allarga letter[k].in: la copia divide i nodi con l'originale, e
+ * si libera soltanto l'originale. */
+typedef struct {
+    NfReader source;                /* il testo e i suoi token, con i delimitatori appaiati (59a) */
+    int letters, others;
+    JdLetter letter[JD_LETTERS];    /* nell'ordine in cui sono dichiarate */
+    JdTerm *other[JD_OTHERS];
+    JdTerm *conclusion;
+    JdLetters undeclared;           /* U: di ipotesi e conclusione insieme */
+    JdTerm *made;                   /* l'ultimo nodo creato */
+    char reason[256];               /* perché jd_read() ha rifiutato, in inglese */
+} Judgement;
+
+/* I passi che un confronto ha usato: l'insieme che jd_same() e jd_covers()
+ * ritornano. Il primo bit c'è sempre, così un confronto riuscito non è mai zero. Da solo
+ * dice che i due testi si leggono già allo stesso modo: parentesi, implicazioni annidate,
+ * \mathbb{R}^{+} e (0, +\infty), un limite scritto 0 < x oppure x > 0. */
+enum {
+    JD_CONVERTS = 1,
+    JD_BY_DOMAIN = 2,       /* C1: un dominio scritto come ipotesi, o ipotesi in un altro ordine */
+    JD_BY_BOUNDS = 4,       /* C2: più limiti raccolti in un intervallo */
+    JD_BY_SIDES = 8,        /* C3: membri scambiati, o una differenza confrontata con zero */
+    JD_BY_FACTORS = 16,     /* C4: fattori in un altro ordine */
+    JD_BY_TOKENS = 32,      /* C5: almeno un pezzo confrontato solo per i suoi token */
+    JD_BY_WEAKENING = 64    /* W: un'ipotesi o un limite in meno */
+};
+
+/* Libera i token e i nodi di j. Va chiamata una volta per ogni jd_read() riuscita,
+ * e mai su una copia. */
+static void jd_clear(Judgement *j) {
+    while (j->made) { JdTerm *t = j->made; j->made = t->made; free(t); }
+    free(j->source.token);
+    j->source.token = NULL;
+    j->source.count = j->source.capacity = 0;
+}
+
+/* 640b. LE PAROLE DELLA NOTAZIONE, COME DATI
+ *
+ * Che cosa fa una parola sta nella sua riga, mai in un caso del lettore. Una parola
+ * senza riga rende opaco il pezzo dove sta; e se vi sta anche una lettera del contesto
+ * l'enunciato si rifiuta, perché la parola potrebbe operare sulla funzione x \mapsto ...
+ * e non sul valore: in \sup x^{2} il dominio dichiarato di x conta (640d). */
+
+/* Il mestiere di una parola. */
+typedef enum {
+    JD_NO_WORD,                 /* il token non è un comando, o è il nome di una lettera */
+    JD_STRANGE,                 /* un comando di cui non si sa su che cosa opera */
+    JD_INERT,                   /* non si legge, ma delle lettere scritte prende solo il valore */
+    JD_JOINS, JD_NEGATES, JD_QUANTIFIES,
+    JD_RELATES,                 /* confronto: op è JD_OPAQUE se non si legge */
+    JD_APPLIES,                 /* funzione: un argomento può stare senza parentesi */
+    JD_TAKES,                   /* funzione: gli argomenti stanno fra parentesi */
+    JD_BUILDS,                  /* \frac, \sqrt, \binom */
+    JD_MULTIPLIES,              /* sta fra due fattori */
+    JD_INTEGRATES, JD_REPEATS, JD_TENDS,    /* i legami che si leggono: integrali, somme e prodotti, limiti */
+    JD_INDEXED,                 /* i legami che non si leggono */
+    JD_DERIVES,
+    JD_DRESSES                  /* un carattere o un accento */
+} JdKind;
+
+/* Ciò che una parola ha in più del suo mestiere. */
+enum {
+    JD_IS_TOTAL = 1,            /* una funzione che ha un valore in ogni numero reale */
+    JD_IS_BASED = 2,            /* l'indice è la base: \log_{b} */
+    JD_IS_LETTER = 4,           /* anche una lettera greca: è una parola solo se ha sempre il suo argomento */
+    JD_IS_BINDER = 8,           /* il suo indice lega lettere */
+    JD_IS_IMPLICIT = 16,        /* deriva rispetto a lettere che non nomina */
+    JD_IS_NAME = 32,            /* il gruppo che segue è un nome, non un'espressione */
+    JD_IS_UPRIGHT = 64,         /* \mathrm{d} è la d di un differenziale */
+    JD_IS_CROSS = 128           /* fra vettori non è il prodotto dei numeri */
+};
+
+/* Una parola della notazione. Il nome è quello del comando senza barra; {nome} è
+ * \operatorname{nome}. least e most contano gli argomenti di una funzione. */
+typedef struct { const char *name; unsigned char kind, op, least, most, flags; } JdWord;
+
+/* Le righe della tabella: una qualsiasi; una funzione che può stare senza parentesi, una
+ * che le vuole; una parola che prende solo valori; un confronto che non si legge; un
+ * carattere. */
+#define JD_ROW(name, kind, op, flags) {name, kind, op, 0, 0, flags}
+#define JD_FUNCTION(name, flags) {name, JD_APPLIES, JD_WORD, 1, 1, flags}
+#define JD_CALLED(name, least, most, flags) {name, JD_TAKES, JD_WORD, least, most, flags}
+#define JD_VALUE(name) {name, JD_INERT, JD_OPAQUE, 0, 0, 0}
+#define JD_RELATION(name) {name, JD_RELATES, JD_OPAQUE, 0, 0, 0}
+#define JD_FONT(name, flags) {name, JD_DRESSES, JD_OPAQUE, 0, 0, flags}
+
+/* Le prime due righe non hanno un nome: ciò che non è una parola, e una parola che
+ * manca qui. Per le funzioni il segno JD_IS_TOTAL manca nel dubbio.
+ * Warning: se aggiungi una parola di JD_INERT, controlla che ogni lettera che lega
+ * abbia accanto un segno (\in, \sim, =, \mapsto); e che checker.c, che ha una tabella
+ * sua per il certificato "statement", la conosca: altrimenti la forma va persa. */
+static const JdWord jd_words[] = {
+    JD_ROW("", JD_NO_WORD, JD_OPAQUE, 0), JD_ROW("", JD_STRANGE, JD_OPAQUE, 0),
+    /* Connettivi, quantificatori, confronti. */
+    JD_ROW("land", JD_JOINS, JD_AND, 0), JD_ROW("wedge", JD_JOINS, JD_AND, 0), JD_ROW("lor", JD_JOINS, JD_OR, 0),
+    JD_ROW("vee", JD_JOINS, JD_OR, 0), JD_ROW("implies", JD_JOINS, JD_IMPLIES, 0), JD_ROW("Rightarrow", JD_JOINS, JD_IMPLIES, 0),
+    JD_ROW("iff", JD_JOINS, JD_IFF, 0), JD_ROW("Leftrightarrow", JD_JOINS, JD_IFF, 0),
+    JD_ROW("neg", JD_NEGATES, JD_NOT, 0), JD_ROW("lnot", JD_NEGATES, JD_NOT, 0),
+    JD_ROW("forall", JD_QUANTIFIES, JD_FORALL, 0), JD_ROW("exists", JD_QUANTIFIES, JD_EXISTS, 0),
+    JD_ROW("le", JD_RELATES, JD_LESS_EQUAL, 0), JD_ROW("leq", JD_RELATES, JD_LESS_EQUAL, 0),
+    JD_ROW("ge", JD_RELATES, JD_GREATER_EQUAL, 0), JD_ROW("geq", JD_RELATES, JD_GREATER_EQUAL, 0),
+    JD_ROW("ne", JD_RELATES, JD_UNEQUAL, 0), JD_ROW("neq", JD_RELATES, JD_UNEQUAL, 0),
+    JD_RELATION("in"), JD_RELATION("notin"), JD_RELATION("ni"), JD_RELATION("subset"), JD_RELATION("supset"),
+    JD_RELATION("subseteq"), JD_RELATION("supseteq"), JD_RELATION("subsetneq"), JD_RELATION("supsetneq"),
+    JD_RELATION("notsubseteq"), JD_RELATION("sim"), JD_RELATION("simeq"), JD_RELATION("cong"), JD_RELATION("equiv"),
+    JD_RELATION("approx"), JD_RELATION("propto"), JD_RELATION("mid"), JD_RELATION("nmid"), JD_RELATION("to"),
+    JD_RELATION("rightarrow"), JD_RELATION("longrightarrow"), JD_RELATION("leftarrow"), JD_RELATION("mapsto"),
+    JD_RELATION("colon"), JD_RELATION("models"), JD_RELATION("vdash"), JD_RELATION("perp"), JD_RELATION("trianglelefteq"),
+    JD_RELATION("prec"), JD_RELATION("succ"), JD_RELATION("preceq"), JD_RELATION("succeq"),
+    /* Funzioni di un numero. */
+    JD_FUNCTION("sin", JD_IS_TOTAL), JD_FUNCTION("cos", JD_IS_TOTAL), JD_FUNCTION("tan", 0), JD_FUNCTION("cot", 0),
+    JD_FUNCTION("sec", 0), JD_FUNCTION("csc", 0), JD_FUNCTION("sinh", JD_IS_TOTAL), JD_FUNCTION("cosh", JD_IS_TOTAL),
+    JD_FUNCTION("tanh", JD_IS_TOTAL), JD_FUNCTION("arcsin", 0), JD_FUNCTION("arccos", 0), JD_FUNCTION("arctan", JD_IS_TOTAL),
+    JD_FUNCTION("arccot", JD_IS_TOTAL), JD_FUNCTION("ln", 0), JD_FUNCTION("log", JD_IS_BASED), JD_FUNCTION("exp", JD_IS_TOTAL),
+    JD_FUNCTION("{sen}", JD_IS_TOTAL), JD_FUNCTION("{tg}", 0), JD_FUNCTION("{ctg}", 0), JD_FUNCTION("{arctg}", JD_IS_TOTAL),
+    JD_FUNCTION("{arsinh}", JD_IS_TOTAL), JD_FUNCTION("{arcosh}", 0), JD_FUNCTION("{artanh}", 0), JD_FUNCTION("{Si}", JD_IS_TOTAL),
+    JD_FUNCTION("{Ei}", 0), JD_FUNCTION("{li}", 0), JD_FUNCTION("{Probit}", 0), JD_FUNCTION("{digamma}", 0),
+    JD_FUNCTION("{FresnelCos}", JD_IS_TOTAL), JD_FUNCTION("{FresnelSin}", JD_IS_TOTAL), JD_FUNCTION("{erf}", JD_IS_TOTAL),
+    JD_FUNCTION("{erfc}", JD_IS_TOTAL),
+    JD_CALLED("Gamma", 1, 1, JD_IS_LETTER), JD_CALLED("Phi", 1, 1, JD_IS_LETTER), JD_CALLED("zeta", 1, 1, JD_IS_LETTER),
+    JD_CALLED("gcd", 2, 2, 0), JD_CALLED("{lcm}", 2, 2, 0),
+    JD_CALLED("min", 2, 9, JD_IS_TOTAL | JD_IS_BINDER), JD_CALLED("max", 2, 9, JD_IS_TOTAL | JD_IS_BINDER),
+    JD_CALLED("{floor}", 1, 1, JD_IS_TOTAL), JD_CALLED("{ceil}", 1, 1, JD_IS_TOTAL), JD_CALLED("{frac}", 1, 1, JD_IS_TOTAL),
+    JD_CALLED("{sgn}", 1, 1, JD_IS_TOTAL), JD_CALLED("{sign}", 1, 1, JD_IS_TOTAL), JD_CALLED("{round}", 1, 1, 0),
+    JD_CALLED("{Re}", 1, 1, JD_IS_TOTAL), JD_CALLED("{Im}", 1, 1, JD_IS_TOTAL),
+    JD_CALLED("{dim}", 1, 1, 0), JD_CALLED("{rank}", 1, 1, 0), JD_CALLED("{tr}", 1, 1, 0), JD_CALLED("det", 1, 1, 0),
+    JD_CALLED("{Volume}", 1, 1, 0), JD_CALLED("{card}", 1, 1, 0),
+    /* Costruzioni e fattori. */
+    JD_ROW("frac", JD_BUILDS, JD_FRACTION, 0), JD_ROW("dfrac", JD_BUILDS, JD_FRACTION, 0), JD_ROW("tfrac", JD_BUILDS, JD_FRACTION, 0),
+    JD_ROW("sqrt", JD_BUILDS, JD_ROOT, 0), JD_ROW("binom", JD_BUILDS, JD_BINOMIAL, 0),
+    JD_ROW("cdot", JD_MULTIPLIES, JD_PRODUCT, 0), JD_ROW("times", JD_MULTIPLIES, JD_PRODUCT, JD_IS_CROSS),
+    JD_ROW("bmod", JD_MULTIPLIES, JD_MODULO, 0), JD_ROW("{div}", JD_MULTIPLIES, JD_QUOTIENT, JD_IS_IMPLICIT),
+    /* Legami e operatori. */
+    JD_ROW("int", JD_INTEGRATES, JD_INTEGRAL, 0), JD_ROW("oint", JD_INTEGRATES, JD_INTEGRAL, 0),
+    JD_ROW("iint", JD_INTEGRATES, JD_REGION, 0), JD_ROW("iiint", JD_INTEGRATES, JD_REGION, 0),
+    JD_ROW("sum", JD_REPEATS, JD_SERIES, JD_IS_BINDER), JD_ROW("prod", JD_REPEATS, JD_ITERATED, JD_IS_BINDER),
+    JD_ROW("lim", JD_TENDS, JD_LIMIT, JD_IS_BINDER),
+    JD_ROW("limsup", JD_INDEXED, JD_OPAQUE, JD_IS_BINDER), JD_ROW("liminf", JD_INDEXED, JD_OPAQUE, JD_IS_BINDER),
+    JD_ROW("sup", JD_INDEXED, JD_OPAQUE, JD_IS_BINDER), JD_ROW("inf", JD_INDEXED, JD_OPAQUE, JD_IS_BINDER),
+    JD_ROW("bigcup", JD_INDEXED, JD_OPAQUE, JD_IS_BINDER), JD_ROW("bigcap", JD_INDEXED, JD_OPAQUE, JD_IS_BINDER),
+    JD_ROW("{argmin}", JD_INDEXED, JD_OPAQUE, JD_IS_BINDER), JD_ROW("{argmax}", JD_INDEXED, JD_OPAQUE, JD_IS_BINDER),
+    JD_ROW("{esssup}", JD_INDEXED, JD_OPAQUE, JD_IS_BINDER), JD_ROW("{Res}", JD_INDEXED, JD_OPAQUE, JD_IS_BINDER),
+    JD_ROW("{plim}", JD_INDEXED, JD_OPAQUE, JD_IS_BINDER),
+    JD_ROW("partial", JD_DERIVES, JD_OPAQUE, 0), JD_ROW("nabla", JD_DERIVES, JD_OPAQUE, JD_IS_IMPLICIT),
+    JD_ROW("{curl}", JD_DERIVES, JD_OPAQUE, JD_IS_IMPLICIT), JD_ROW("{grad}", JD_DERIVES, JD_OPAQUE, JD_IS_IMPLICIT),
+    JD_ROW("{Hess}", JD_DERIVES, JD_OPAQUE, JD_IS_IMPLICIT), JD_ROW("{rot}", JD_DERIVES, JD_OPAQUE, JD_IS_IMPLICIT),
+    JD_ROW("{Lie}", JD_DERIVES, JD_OPAQUE, JD_IS_IMPLICIT), JD_ROW("dot", JD_DERIVES, JD_OPAQUE, JD_IS_IMPLICIT),
+    JD_ROW("ddot", JD_DERIVES, JD_OPAQUE, JD_IS_IMPLICIT), JD_ROW("prime", JD_DERIVES, JD_OPAQUE, JD_IS_IMPLICIT),
+    JD_ROW("Delta", JD_STRANGE, JD_OPAQUE, JD_IS_LETTER),
+    /* Caratteri e accenti. */
+    JD_FONT("mathrm", JD_IS_NAME | JD_IS_UPRIGHT), JD_FONT("mathsf", JD_IS_NAME | JD_IS_UPRIGHT),
+    JD_FONT("text", JD_IS_NAME | JD_IS_UPRIGHT), JD_FONT("mathbf", JD_IS_NAME), JD_FONT("mathcal", JD_IS_NAME),
+    JD_FONT("mathfrak", JD_IS_NAME), JD_FONT("mathtt", JD_IS_NAME), JD_FONT("mathit", JD_IS_NAME), JD_FONT("textbf", JD_IS_NAME),
+    JD_FONT("boldsymbol", 0), JD_FONT("vec", 0), JD_FONT("hat", 0), JD_FONT("bar", 0), JD_FONT("tilde", 0), JD_FONT("overline", 0),
+    JD_FONT("widehat", 0), JD_FONT("widetilde", 0),
+    /* Il resto della notazione che prende solo valori. */
+    JD_ROW("infty", JD_INERT, JD_INFINITY, 0), JD_ROW("emptyset", JD_INERT, JD_SET, 0), JD_ROW("varnothing", JD_INERT, JD_SET, 0),
+    JD_ROW("mathbb", JD_INERT, JD_OPAQUE, JD_IS_NAME), JD_ROW("begin", JD_INERT, JD_OPAQUE, JD_IS_NAME),
+    JD_ROW("end", JD_INERT, JD_OPAQUE, JD_IS_NAME),
+    JD_VALUE("pmod"), JD_VALUE("cup"), JD_VALUE("cap"), JD_VALUE("setminus"), JD_VALUE("dots"), JD_VALUE("ldots"), JD_VALUE("cdots"),
+    JD_VALUE("coth"), JD_VALUE("{xor}"), JD_VALUE("{adj}"), JD_VALUE("{Closure}"), JD_VALUE("{NearestPowerOfTen}"),
+    JD_VALUE("{Prob}"), JD_VALUE("{Mean}"), JD_VALUE("{Var}"), JD_VALUE("{Uniform}"), JD_VALUE("{N}"), JD_VALUE("{Gamma}"),
+    JD_VALUE("{Beta}"), JD_VALUE("{Pareto}"), JD_VALUE("{Cauchy}"), JD_VALUE("{Laplace}"), JD_VALUE("{Bin}"), JD_VALUE("{NegBin}"),
+    JD_VALUE("{Poisson}"), JD_VALUE("{Graph}"), JD_VALUE("{EulerCircuit}"), JD_VALUE("{EulerTrail}"), JD_VALUE("{Connected}"),
+    JD_VALUE("{ConvexSets}"), JD_VALUE("{Convex}"), JD_VALUE("{Concave}"), JD_VALUE("{StrictlyConvex}"), JD_VALUE("{LogConcave}")
+};
+#define JD_WORDS ((int)(sizeof jd_words / sizeof *jd_words))
+#undef JD_ROW
+#undef JD_FUNCTION
+#undef JD_CALLED
+#undef JD_VALUE
+#undef JD_RELATION
+#undef JD_FONT
+
+/* 640c. I TOKEN, LE LETTERE, I NODI
+ *
+ * I token e i delimitatori appaiati sono quelli della forma comune (59a). Il campo
+ * 'ch', che lì un comando non usa, qui dice una volta sola quale parola e quale
+ * lettera è: la riga di jd_words[], poi un bit per \operatorname, poi il nome più uno. */
+#define JD_ROW_SHIFT 9
+#define JD_OPERATOR 256
+#define JD_BRACE (256 + '{')        /* i segni che nf_lex() dà a \{, \left|, \lfloor, \lceil */
+#define JD_BAR (512 + '|')
+#define JD_FLOOR_SIGN 769
+#define JD_CEILING_SIGN 770
+
+/* Chi legge un giudizio. Le posizioni sono indici di token, un tratto è [da, a).
+ * Una funzione che legge ritorna la posizione dopo ciò che ha capito, sempre
+ * positiva, e lascia il nodo in cima alla pila; ritorna 0 se non capisce, e allora
+ * chi può farne a meno rimette lo stato di prima (JdMark) e tiene il pezzo opaco. Un
+ * rifiuto invece vale per tutto l'enunciato: 'refused' resta alzato fino in fondo. */
+typedef struct {
+    const NfReader *s;
+    Judgement *j;               /* dove vanno i nodi e il motivo di un rifiuto */
+    int end;                    /* quanti token */
+    JdLetters scope;            /* le lettere in vista che sono numeri: del contesto e dei legami capiti */
+    JdLetters outer;            /* le sole dichiarate dal contesto */
+    JdLetters complex;          /* fra quelle in vista, le complesse */
+    JdLetters constants;        /* fra e, i e \pi, quelle che il testo non dichiara */
+    JdLetters varying;          /* fra quelle del contesto, le non intere: si può derivare rispetto a loro */
+    int bars, depth, refused;   /* barre | aperte; annidamento; vero se l'enunciato è rifiutato */
+    JdTerm **stack;             /* i nodi letti che nessun altro ha ancora preso; capienza in jd_open() */
+    size_t top;
+} JdReader;
+
+/* Lo stato che un tentativo fallito deve rimettere. */
+typedef struct { JdLetters scope, complex; size_t top; } JdMark;
+
+static JdMark jd_mark(const JdReader *r) { return (JdMark){r->scope, r->complex, r->top}; }
+static void jd_back(JdReader *r, JdMark mark) { r->scope = mark.scope; r->complex = mark.complex; r->top = mark.top; }
+
+/* Gli insiemi di lettere. */
+static int jd_has(JdLetters s, int name) { return name >= 0 && s.bit[name / 64] >> (name % 64) & 1; }
+static void jd_add(JdLetters *s, int name) { s->bit[name / 64] |= 1ULL << (name % 64); }
+static void jd_remove(JdLetters *s, int name) { s->bit[name / 64] &= ~(1ULL << (name % 64)); }
+static int jd_any(JdLetters s) { return (s.bit[0] | s.bit[1]) != 0; }
+static JdLetters jd_union(JdLetters a, JdLetters b) { return (JdLetters){{a.bit[0] | b.bit[0], a.bit[1] | b.bit[1]}}; }
+static JdLetters jd_common(JdLetters a, JdLetters b) { return (JdLetters){{a.bit[0] & b.bit[0], a.bit[1] & b.bit[1]}}; }
+static int jd_first(JdLetters s) {                  /* la prima nell'ordine di JdName, -1 se è vuoto */
+    int name = 0;
+    while (name < JD_NAMES && !jd_has(s, name)) name++;
+    return name < JD_NAMES ? name : -1;
+}
+
+/* Il testo di una lettera: x, \alpha. */
+static const char *jd_letter_text(int name, char text[16]) {
+    if (name < JD_NAME_GREEK) snprintf(text, 16, "%c", name < 26 ? 'a' + name : 'A' + name - 26);
+    else snprintf(text, 16, "\\%s", name == JD_NAME_PI ? "pi" : scalar_greek[name - JD_NAME_GREEK]);
+    return text;
+}
+
+/* Rifiuta l'enunciato: resta il primo motivo. Ritorna 0, per chi deve dire che non ha letto. */
+static int jd_refuse(JdReader *r, const char *reason) {
+    if (!r->refused) snprintf(r->j->reason, sizeof r->j->reason, "%s", reason);
+    r->refused = 1;
+    return 0;
+}
+
+/* Rifiuta l'enunciato per colpa di una lettera: "the letter x is declared twice". */
+static int jd_refuse_letter(JdReader *r, int name, const char *why) {
+    char reason[160], text[16];
+    snprintf(reason, sizeof reason, "the letter %s %s", jd_letter_text(name, text), why);
+    return jd_refuse(r, reason);
+}
+
+/* Il token in i; le domande sui token accettano ogni posizione, anche fuori dal testo. */
+static const NfToken *jd_token(const JdReader *r, int i) { return &r->s->token[i]; }
+static int jd_kind(const JdReader *r, int i, NfTokenKind kind) { return i >= 0 && i < r->end && jd_token(r, i)->kind == kind; }
+static int jd_char(const JdReader *r, int i, int ch) { return jd_kind(r, i, NF_MARK) && jd_token(r, i)->ch == ch; }
+static int jd_opened(const JdReader *r, int i, int ch) { return jd_kind(r, i, NF_OPEN) && jd_token(r, i)->ch == ch; }
+static int jd_is(const JdReader *r, int i, const char *word) { return i >= 0 && nf_word(r->s, (size_t)i, word); }
+
+/* La riga della parola in i, e il nome della lettera in i, -1 se non è una lettera. */
+static const JdWord *jd_word(const JdReader *r, int i) {
+    return &jd_words[jd_kind(r, i, NF_COMMAND) ? jd_token(r, i)->ch >> JD_ROW_SHIFT : 0];
+}
+static int jd_name(const JdReader *r, int i) {
+    if (jd_kind(r, i, NF_COMMAND)) return (jd_token(r, i)->ch & (JD_OPERATOR - 1)) - 1;
+    if (!jd_kind(r, i, NF_NAME)) return -1;
+    int c = jd_token(r, i)->ch;
+    return c >= 'a' ? c - 'a' : c - 'A' + 26;
+}
+/* Vero se in i sta \operatorname{nome}. */
+static int jd_operator(const JdReader *r, int i) { return jd_kind(r, i, NF_COMMAND) && jd_token(r, i)->ch & JD_OPERATOR; }
+
+/* L'altro delimitatore di quello in i, -1 se non ne ha. */
+static int jd_mate(const JdReader *r, int i) {
+    size_t mate = jd_token(r, i)->mate;
+    return mate == (size_t)-1 ? -1 : (int)mate;
+}
+
+/* La posizione dopo il pezzo che comincia in i: un gruppo, un ambiente, un token. I
+ * cicli che avanzano così vedono solo ciò che sta fuori da ogni gruppo. */
+static int jd_skip(const JdReader *r, int i) {
+    int mate = jd_mate(r, i);
+    return mate > i ? mate + 1 : i + 1;
+}
+
+/* La posizione dopo il nome della parola in i, che per \operatorname sta fra graffe. */
+static int jd_after(const JdReader *r, int i) { return jd_operator(r, i) ? jd_skip(r, i + 1) : i + 1; }
+
+/* Vero se dopo il comando in i sta un nome fra graffe: \mathrm{Hom}, \begin{cases}. */
+static int jd_named(const JdReader *r, int i) {
+    return (jd_operator(r, i) || jd_word(r, i)->flags & JD_IS_NAME) && jd_opened(r, i + 1, '{');
+}
+
+/* Toglie da [*a, *b) le parentesi tonde che lo racchiudono per intero. */
+static void jd_strip(const JdReader *r, int *a, int *b) {
+    while (*a < *b && jd_opened(r, *a, '(') && !jd_token(r, *a)->interval && jd_mate(r, *a) == *b - 1) { ++*a; --*b; }
+}
+
+/* Il primo segno 'ch' di [a,b) fuori dai gruppi, b se non c'è. */
+static int jd_cut(const JdReader *r, int a, int b, int ch) {
+    while (a < b && !jd_char(r, a, ch)) a = jd_skip(r, a);
+    return a < b ? a : b;
+}
+
+/* La fine dell'indice o dell'esponente che comincia in i, un gruppo o un segno solo:
+ * i stesso se manca. */
+static int jd_script(const JdReader *r, int i, int to) {
+    if (i >= to || jd_kind(r, i, NF_CLOSE)) return i;
+    return jd_named(r, i) ? jd_skip(r, i + 1) : jd_kind(r, i, NF_OPEN) ? jd_skip(r, i) : i + 1;
+}
+
+/* La posizione dopo gli indici e gli esponenti che cominciano in i. */
+static int jd_unscripted(const JdReader *r, int i, int to) {
+    while (i < to && (jd_char(r, i, '_') || jd_char(r, i, '^'))) i = jd_script(r, i + 1, to);
+    return i;
+}
+
+/* Vero se in i sta un numero di n cifre che non comincia un decimale. LaTeX legge
+ * \sqrt 2.25 come \sqrt{2}.25 e 2^10 come 2^{1}0; altri lettori no: qui non si leggono. */
+static int jd_digits(const JdReader *r, int i, size_t n) {
+    return jd_kind(r, i, NF_NUMBER) && jd_token(r, i)->end - jd_token(r, i)->at == n && !jd_char(r, i + 1, '.');
+}
+
+/* Se in i comincia dx, la posizione della lettera; altrimenti 0. In x^dx la d è l'esponente. */
+static int jd_differential(const JdReader *r, int i, int to) {
+    int d = 'd' - 'a', letter;
+    if (jd_char(r, i - 1, '^') || jd_char(r, i - 1, '_')) return 0;
+    if (jd_name(r, i) == d && !jd_has(r->scope, d)) letter = i + 1;
+    else if (jd_named(r, i) && (jd_operator(r, i) || jd_word(r, i)->flags & JD_IS_UPRIGHT) &&
+             jd_mate(r, i + 1) == i + 3 && jd_name(r, i + 2) == d) letter = i + 4;
+    else return 0;
+    return i < to && letter < to && jd_name(r, letter) >= 0 ? letter : 0;
+}
+
+/* Le lettere scritte in [a,b). Non sono lettere i nomi fra graffe, e la d di dx. */
+static JdLetters jd_letters(const JdReader *r, int a, int b) {
+    JdLetters out = {{0, 0}};
+    while (a < b) {
+        if (jd_opened(r, a, '{') && jd_named(r, a - 1)) { a = jd_skip(r, a); continue; }
+        int name = jd_name(r, a);
+        if (name >= 0 && !jd_differential(r, a, b)) jd_add(&out, name);
+        a++;
+    }
+    return out;
+}
+
+/* Vero se in i può cominciare un fattore scritto accanto a un altro. */
+static int jd_starts_factor(const JdReader *r, int i, int to) {
+    if (i >= to || jd_differential(r, i, to)) return 0;
+    int ch = jd_token(r, i)->ch, kind = jd_word(r, i)->kind;
+    switch (jd_token(r, i)->kind) {
+    case NF_NAME: return 1;
+    case NF_NUMBER: return !jd_kind(r, i - 1, NF_NUMBER);
+    case NF_OPEN: return ch == '(' || ch == '{' || ch == JD_BAR || ch == JD_FLOOR_SIGN || ch == JD_CEILING_SIGN;
+    case NF_MARK: return (ch == '|' && !r->bars) || (ch == '.' && i + 1 < to && jd_kind(r, i + 1, NF_NUMBER));
+    case NF_COMMAND: return jd_name(r, i) >= 0 || kind == JD_APPLIES || kind == JD_TAKES || kind == JD_BUILDS ||
+                            kind == JD_INTEGRATES || kind == JD_REPEATS || kind == JD_TENDS;
+    default: return 0;
+    }
+}
+
+/* Vero se il comando in i è la parola 'name'; il nome di \operatorname sta fra graffe
+ * nel testo e nella tabella, e gli spazi non contano. */
+static int jd_spelled(const NfReader *s, size_t i, int operator, const char *name) {
+    const char *p = s->text + s->token[i].at + 1, *end = s->text + s->token[i].end;
+    if (operator) { p = s->text + s->token[i + 1].at; end = s->text + s->token[s->token[i + 1].mate].end; }
+    for (; p < end; p++) if (!isspace((unsigned char)*p) && *p != *name++) return 0;
+    return !*name;
+}
+
+/* Riconosce le parole e le lettere del testo e le scrive nei token. Una parola che è
+ * anche una lettera greca resta una parola solo se ogni volta ha il suo argomento: fra
+ * parentesi \Gamma, \Phi e \zeta, il fattore che segue \Delta. */
+static void jd_recognize(JdReader *r, NfReader *s) {
+    for (int i = 0; i < r->end; i++) {
+        if (!jd_kind(r, i, NF_COMMAND)) continue;
+        int operator = jd_is(r, i, "operatorname") && jd_opened(r, i + 1, '{'), row = 2, name = JD_NAME_PI;
+        while (row < JD_WORDS && !jd_spelled(s, (size_t)i, operator, jd_words[row].name)) row++;
+        if (!jd_is(r, i, "pi"))
+            for (name = JD_NAME_GREEK; name < JD_NAME_PI && !jd_is(r, i, scalar_greek[name - JD_NAME_GREEK]);) name++;
+        int letter = name < JD_NAME_PI || jd_is(r, i, "pi");
+        if (row == JD_WORDS) row = letter ? 0 : 1;
+        s->token[i].ch = row << JD_ROW_SHIFT | operator * JD_OPERATOR | (letter ? name + 1 : 0);
+    }
+    for (int i = 0; i < r->end; i++) {
+        if (!(jd_word(r, i)->flags & JD_IS_LETTER) || jd_name(r, i) < 0) continue;
+        int same = s->token[i].ch, applied = 1;
+        for (int k = i; k < r->end; k++) {
+            if (!jd_kind(r, k, NF_COMMAND) || s->token[k].ch != same) continue;
+            int next = k + 1;
+            if (jd_word(r, k)->kind == JD_TAKES) {
+                while (jd_char(r, next, '^')) next = jd_script(r, next + 1, r->end);
+                applied &= jd_opened(r, next, '(') && !jd_token(r, next)->interval;
+            } else applied &= jd_starts_factor(r, next, r->end);
+        }
+        for (int k = i; k < r->end; k++)
+            if (jd_kind(r, k, NF_COMMAND) && s->token[k].ch == same)
+                s->token[k].ch = applied ? same & ~(JD_OPERATOR - 1) : same & (JD_OPERATOR - 1);
+    }
+}
+
+/* Vero se il nodo è un numero intero scritto, o lo zero scritto. */
+static int jd_whole_number(const JdTerm *t) { return t->op == JD_NUMBER && frac_is_int(t->number); }
+static int jd_is_zero(const JdTerm *t) { return t->op == JD_NUMBER && frac_is_zero(t->number); }
+
+/* Ciò che un nodo aggiunge a quanto si sa delle sue parti (JD_HAS_...). Un valore può
+ * essere infinito in un integrale, una serie, un limite; può mancare in un quoziente,
+ * una radice, una potenza, salvo quando i numeri scritti dicono che c'è. */
+static int jd_own_flags(const JdTerm *t) {
+    const JdTerm *last = t->args ? t->arg[t->args - 1] : NULL;      /* il denominatore, l'esponente, il radicando */
+    switch (t->op) {
+    case JD_OPAQUE: case JD_INFINITY: case JD_INTEGRAL: case JD_REGION: case JD_SERIES: case JD_SUM_OVER:
+    case JD_LIMIT: case JD_LIMIT_RIGHT: case JD_LIMIT_LEFT: return JD_HAS_INFINITE | JD_HAS_PARTIAL;
+    case JD_ITERATED: case JD_PRODUCT_OVER: case JD_FACTORIAL: case JD_DOUBLE_FACTORIAL: case JD_BINOMIAL:
+    case JD_MODULO: case JD_QUOTIENT: return JD_HAS_PARTIAL;
+    case JD_INVERSE: case JD_FRACTION: return last->op == JD_NUMBER && !jd_is_zero(last) ? 0 : JD_HAS_PARTIAL;
+    case JD_ROOT: return last->op == JD_NUMBER && jd_whole_number(t->arg[0]) && !jd_is_zero(t->arg[0]) ? 0 : JD_HAS_PARTIAL;
+    case JD_POWER: return jd_whole_number(last) ? 0 : JD_HAS_PARTIAL;
+    default: return 0;
+    }
+}
+
+/* Aggiunge a t ciò che si sa della lettera 'name' in questo punto del testo. */
+static void jd_note(const JdReader *r, JdTerm *t, int name) {
+    if (jd_has(r->scope, name)) t->flags |= jd_has(r->complex, name) ? JD_HAS_COMPLEX : 0;
+    else if (jd_has(r->constants, name)) t->flags |= JD_HAS_CONSTANT | (name == 'i' - 'a' ? JD_HAS_COMPLEX : 0);
+    else { t->flags |= JD_HAS_COMPLEX; jd_add(&t->unknown, name); }
+}
+
+/* Mette un nodo in cima alla pila, che ha sempre posto (jd_open()); lo guarda. */
+static void jd_push(JdReader *r, JdTerm *t) { r->stack[r->top++] = t; }
+static JdTerm *jd_last(const JdReader *r) { return r->stack[r->top - 1]; }
+
+/* Crea un nodo che prende gli ultimi 'args' della pila, e lo mette al loro posto. Se la
+ * memoria manca l'enunciato è rifiutato e si ritorna un nodo di riserva, senza
+ * argomenti: chi chiama può scriverci, e si ferma al primo controllo di 'refused'. */
+static JdTerm *jd_make(JdReader *r, JdOp op, int args, int from, int to) {
+    static JdTerm spare;
+    JdTerm *t = malloc(sizeof *t + (size_t)args * sizeof t->arg[0]);
+    r->top -= (size_t)args;
+    if (!t) {
+        work_allocation_failed = 1;
+        fail(OUT_OF_MEMORY);
+        jd_refuse(r, OUT_OF_MEMORY);
+        memset(&spare, 0, sizeof spare);
+        t = &spare;
+    } else {
+        memset(t, 0, sizeof *t);
+        t->op = op; t->from = from; t->to = to; t->args = args; t->number = frac_int(0);
+        t->made = r->j->made; r->j->made = t;
+        for (int k = 0; k < args; k++) {
+            t->arg[k] = r->stack[r->top + (size_t)k];
+            t->flags |= t->arg[k]->flags;
+            t->unknown = jd_union(t->unknown, t->arg[k]->unknown);
+        }
+        t->flags |= jd_own_flags(t);
+        if (op == JD_OPAQUE || (op >= JD_TUPLE && op <= JD_CALL)) {
+            JdLetters names = jd_letters(r, from, to);
+            for (int name = 0; name < JD_NAMES; name++) if (jd_has(names, name)) jd_note(r, t, name);
+        }
+    }
+    jd_push(r, t);
+    return t;
+}
+
+/* Raccoglie i nodi sopra 'base' in un prodotto; uno solo resta com'è, e prende il tratto. */
+static void jd_collect(JdReader *r, size_t base, int from, int to) {
+    if (r->top - base > 1) jd_make(r, JD_PRODUCT, (int)(r->top - base), from, to);
+    else { jd_last(r)->from = from; jd_last(r)->to = to; }
+}
+
+/* 640d. CHE COSA È UN PEZZO, E CHE COSA LEGA, SENZA CAPIRLO
+ *
+ * Prima di leggere una formula se ne guardano i connettivi fuori dai gruppi. Le
+ * precedenze sono quelle del manuale (4.2), dal più debole: \iff, \implies che si
+ * raggruppa a destra, \lor, \land. */
+
+/* Il connettivo che lega di meno in [a,b), JD_OPAQUE se non ce n'è. */
+static JdOp jd_weakest(const JdReader *r, int a, int b) {
+    JdOp weakest = JD_OPAQUE;
+    for (; a < b; a = jd_skip(r, a))
+        if (jd_word(r, a)->kind == JD_JOINS && jd_word(r, a)->op > weakest) weakest = jd_word(r, a)->op;
+    return weakest;
+}
+
+/* La fine del membro di 'op' che comincia in a, b per l'ultimo. Una implicazione si
+ * taglia una volta sola: A \implies B \implies C è A \implies (B \implies C). */
+static int jd_member_end(const JdReader *r, JdOp op, int first, int a, int b) {
+    if (op == JD_IMPLIES && a > first) return b;
+    while (a < b && !(jd_word(r, a)->kind == JD_JOINS && jd_word(r, a)->op == op)) a = jd_skip(r, a);
+    return a < b ? a : b;
+}
+
+/* Il confronto scritto in i, JD_OPAQUE se non c'è o se è uno che non si legge. */
+static JdOp jd_relation(const JdReader *r, int i) {
+    if (jd_char(r, i, '=')) return JD_EQUAL;
+    if (jd_char(r, i, '<')) return JD_LESS;
+    if (jd_char(r, i, '>')) return JD_GREATER;
+    return jd_word(r, i)->kind == JD_RELATES ? jd_word(r, i)->op : JD_OPAQUE;
+}
+
+/* Vero se [a,b), che non è vuoto e non ha connettivi fuori dai gruppi, è certamente un
+ * enunciato e non un termine. Un predicato, come \operatorname{Convex}_{x \in I}(\ldots),
+ * è una parola che non dà un valore. */
+static int jd_is_claim(const JdReader *r, int a, int b) {
+    const JdWord *w = jd_word(r, a);
+    if (w->kind == JD_QUANTIFIES || w->kind == JD_NEGATES) return 1;
+    if (jd_operator(r, a) && (w->kind == JD_STRANGE || w->kind == JD_INERT)) {
+        int i = jd_unscripted(r, jd_after(r, a), b);
+        if (i < b && jd_opened(r, i, '(') && jd_mate(r, i) == b - 1) return 1;
+    }
+    for (; a < b; a = jd_skip(r, a)) if (jd_relation(r, a) != JD_OPAQUE || jd_word(r, a)->kind == JD_RELATES) return 1;
+    return 0;
+}
+
+/* Vero se lo sono tutti i pezzi di [a,b) fra un connettivo e l'altro: le precedenze qui
+ * non contano, e ogni token si guarda una volta. */
+static int jd_is_formula(const JdReader *r, int a, int b) {
+    for (int end = a; end <= b; a = ++end) {
+        while (end < b && jd_word(r, end)->kind != JD_JOINS) end = jd_skip(r, end);
+        int from = a, to = end;
+        jd_strip(r, &from, &to);
+        if (from >= to || !(from > a ? jd_is_formula(r, from, to) : jd_is_claim(r, from, to))) return 0;
+    }
+    return 1;
+}
+
+/* Vero se un quantificatore di [a,b) ha un corpo senza parentesi seguito da un
+ * connettivo: per il manuale (4.2) il corpo finisce lì, per molti lettori no. */
+static int jd_loose(const JdReader *r, int a, int b) {
+    for (; a < b; a = jd_skip(r, a)) {
+        if (jd_word(r, a)->kind != JD_QUANTIFIES) continue;
+        int c = a;
+        while (c < b && jd_word(r, c)->kind != JD_JOINS) c = jd_skip(r, c);
+        if (c < b && !(jd_kind(r, c - 1, NF_CLOSE) && jd_token(r, c - 1)->ch == ')' &&
+                       jd_is_formula(r, jd_mate(r, c - 1) + 1, c - 1))) return 1;
+    }
+    return 0;
+}
+
+/* Il problema di un pezzo opaco. \forall x \in [0, 1]\ (\sup x^{2} = 1) non è
+ * \forall x \in \mathbb{R}\ (0 \le x \le 1 \implies \sup x^{2} = 1): se una parola
+ * opera sulla funzione x \mapsto x^{2}, il dominio dichiarato di x fa parte
+ * dell'operazione, e C1 non può spostarlo fra le ipotesi. Lo stesso vale per una
+ * derivata, per una funzione che l'enunciato definisce scrivendo f(x) = x^{2}, e per
+ * una lettera che un legame del pezzo usa di nuovo. Le funzioni che seguono
+ * raccolgono, dai soli token, le lettere che un pezzo potrebbe legare o variare; se una
+ * è del contesto, l'enunciato si rifiuta (640h). Nel dubbio la lettera c'è. */
+
+/* Le lettere subito prima di p, in [a,p): un elenco s, t oppure una coppia (s, t). */
+static JdLetters jd_before(const JdReader *r, int a, int p) {
+    if (p > a && jd_kind(r, p - 1, NF_CLOSE)) return jd_letters(r, jd_mate(r, p - 1), p);
+    JdLetters out = {{0, 0}};
+    while (p > a && jd_name(r, p - 1) >= 0) {
+        jd_add(&out, jd_name(r, p - 1));
+        p -= 2;
+        if (p <= a || !jd_char(r, p, ',')) break;
+    }
+    return out;
+}
+
+/* Le lettere che l'indice dopo il segno in i lega: x \to a, s, t \in A, k = 1. Dopo una
+ * parola che lega sempre, e senza uno di quei segni, può legarle tutte: \sup_{x}. */
+static JdLetters jd_indexed(const JdReader *r, int i, int b) {
+    int end = jd_script(r, i + 1, b), group = jd_opened(r, i + 1, '{') || jd_opened(r, i + 1, '('), marked = 0;
+    int from = i + 1 + group, to = end - group, head = i - 1;
+    JdLetters out = {{0, 0}};
+    for (int p = from; p < to; p = jd_skip(r, p)) {
+        if (!(jd_is(r, p, "to") || jd_is(r, p, "rightarrow") || jd_is(r, p, "in") || jd_is(r, p, "sim") || jd_char(r, p, '='))) continue;
+        out = jd_union(out, jd_before(r, from, p));
+        marked = 1;
+    }
+    if (jd_kind(r, head, NF_CLOSE)) head = jd_mate(r, head) - 1;        /* \operatorname{argmin}_{x} */
+    return marked || !(jd_word(r, head)->flags & JD_IS_BINDER) ? out : jd_letters(r, from, to);
+}
+
+/* Le lettere legate dall'insieme \{L \mid R\} che si apre in i: quelle prima di \in o di =
+ * in L, e quelle prima di \in in R; se non ce ne sono, tutte quelle di L. */
+static JdLetters jd_builder(const JdReader *r, int i) {
+    int close = jd_mate(r, i), bar = i + 1;
+    while (bar < close && !(jd_is(r, bar, "mid") || jd_is(r, bar, "colon") || jd_char(r, bar, '|') || jd_char(r, bar, ':'))) bar = jd_skip(r, bar);
+    JdLetters out = {{0, 0}};
+    if (bar >= close) return out;
+    for (int p = bar + 1; p < close; p = jd_skip(r, p)) if (jd_is(r, p, "in")) out = jd_union(out, jd_before(r, bar + 1, p));
+    for (int p = i + 1; p < bar; p = jd_skip(r, p)) if (jd_is(r, p, "in") || jd_char(r, p, '=')) return jd_union(out, jd_letters(r, i + 1, p));
+    return jd_any(out) ? out : jd_letters(r, i + 1, bar);
+}
+
+/* Un nome che nessuno dichiara finisce prima di k. Aggiunge a *points le lettere del suo
+ * indice e dei suoi argomenti, a_{n} e f(x): l'enunciato può definire il nome per mezzo
+ * loro. Ritorna vero se il nome è derivato senza argomento: y', y^{(4)}. */
+static int jd_applied(const JdReader *r, int k, int b, JdLetters *points) {
+    int derived = 0;
+    for (int end; k < b && (jd_char(r, k, '\'') || jd_char(r, k, '_') || jd_char(r, k, '^')); k = end) {
+        end = jd_char(r, k, '\'') ? k + 1 : jd_script(r, k + 1, b);
+        if (jd_char(r, k, '_')) *points = jd_union(*points, jd_letters(r, k + 1, end));
+        else derived |= jd_char(r, k, '\'') || jd_opened(r, k + 1, '(') || (jd_opened(r, k + 1, '{') && jd_opened(r, k + 2, '('));
+    }
+    while (k < b && (jd_opened(r, k, '(') || jd_opened(r, k, '[') || jd_opened(r, k, JD_BRACE)) &&
+           !jd_token(r, k)->interval && !jd_is_formula(r, k + 1, jd_mate(r, k))) {
+        *points = jd_union(*points, jd_letters(r, k, jd_mate(r, k)));
+        k = jd_skip(r, k);
+        derived = 0;
+    }
+    return derived;
+}
+
+/* Vero se in i sta un segno che la tabella non conosce, o una parola che senza indice e
+ * senza un elenco opera su una funzione: \|f\|, \sup x^{2}, ma non \max(a, b). */
+static int jd_stranger(const JdReader *r, int i, int b) {
+    if (jd_kind(r, i, NF_MARK)) {
+        int ch = jd_token(r, i)->ch;
+        return ch >= 256 && ch != 256 + '%' && ch != 256 + '\\';
+    }
+    if (!(jd_word(r, i)->flags & JD_IS_BINDER)) return jd_word(r, i)->kind == JD_STRANGE;
+    int after = jd_after(r, i);
+    if (after >= b || !(jd_opened(r, after, '(') || jd_opened(r, after, JD_BRACE))) return !jd_char(r, after, '_');
+    for (int p = after + 1; p < jd_mate(r, after); p = jd_skip(r, p))
+        if (jd_char(r, p, ',') || jd_char(r, p, '|') || jd_is(r, p, "mid")) return 0;
+    return 1;
+}
+
+/* La fine del pezzo che comincia in i, con il gruppo di un carattere o di un accento. */
+static int jd_dressed(const JdReader *r, int i) {
+    return jd_skip(r, jd_word(r, i)->kind == JD_DRESSES && jd_opened(r, i + 1, '{') ? i + 1 : i);
+}
+
+/* Le lettere che il pezzo [a,b) lega o rispetto a cui può operare. Alza *implicit se
+ * vi sta un operatore che deriva rispetto a lettere che non nomina: \nabla, y'. */
+static JdLetters jd_governed(const JdReader *r, int a, int b, int *implicit) {
+    JdLetters out = {{0, 0}};
+    int strange = 0;
+    for (int i = a; i < b; i++) {
+        if (jd_opened(r, i, '{') && jd_named(r, i - 1)) { i = jd_mate(r, i); continue; }
+        const JdWord *w = jd_word(r, i);
+        int name = jd_name(r, i), letter = jd_differential(r, i, b);
+        int free = name >= 0 && !jd_has(r->scope, name) && !jd_has(r->constants, name);
+
+        /* dx, e anche d\overline{z} o d(x^{2}). */
+        if (letter) jd_add(&out, jd_name(r, letter));
+        else if (free && name == 'd' - 'a' && i + 1 < b) out = jd_union(out, jd_letters(r, i + 1, jd_dressed(r, i + 1)));
+
+        /* Le parole. \partial \{\ldots\} è il bordo di un insieme, non una derivata. */
+        if (w->flags & JD_IS_IMPLICIT) *implicit = 1;
+        else if (w->kind == JD_DERIVES) {
+            int k = i + 1;
+            for (int end; k < b && (jd_char(r, k, '^') || jd_char(r, k, '_')); k = end) {
+                end = jd_script(r, k + 1, b);
+                if (jd_char(r, k, '_')) out = jd_union(out, jd_letters(r, k + 1, end));
+            }
+            if (k < b && !jd_opened(r, k, JD_BRACE)) out = jd_union(out, jd_letters(r, k, jd_dressed(r, k)));
+        } else if (w->kind == JD_QUANTIFIES) {
+            int k = i + 1;
+            while (k < b && jd_word(r, k)->kind != JD_RELATES && !jd_char(r, k, ':') && !jd_kind(r, k, NF_OPEN)) k++;
+            out = jd_union(out, jd_letters(r, i + 1, k));
+        } else strange |= jd_stranger(r, i, b);
+
+        /* Indici, frecce, insiemi, e lo scarto di una primitiva: [x^{2}]_{0}^{1}. */
+        if (jd_char(r, i, '_')) out = jd_union(out, jd_indexed(r, i, b));
+        if (jd_is(r, i, "mapsto") || jd_is(r, i, "to") || jd_is(r, i, "rightarrow") || jd_is(r, i, "leftarrow")) {
+            if (i > a && jd_name(r, i - 1) >= 0) jd_add(&out, jd_name(r, i - 1));
+            else if (jd_is(r, i, "mapsto")) out = jd_union(out, jd_before(r, a, i));
+        }
+        if (jd_opened(r, i, JD_BRACE)) out = jd_union(out, jd_builder(r, i));
+        if (jd_opened(r, i, '[') && jd_char(r, jd_mate(r, i) + 1, '_'))
+            out = jd_union(out, jd_common(r->varying, jd_letters(r, i, jd_mate(r, i))));
+
+        /* Un nome libero, anche con un accento: F(x), \vec{F}(x). */
+        int dressed = w->kind == JD_DRESSES && jd_opened(r, i + 1, '{') && jd_mate(r, i + 1) == i + 3;
+        if (free || dressed) *implicit |= jd_applied(r, dressed ? i + 4 : i + 1, b, &out);
+    }
+    return strange ? jd_union(out, jd_letters(r, a, b)) : out;
+}
+
+/* Le coordinate di un enunciato sui tensori, x^{i} = (x, y): le sue derivate operano
+ * su quelle lettere senza nominarle. */
+static JdLetters jd_coordinates(const JdReader *r) {
+    JdLetters out = {{0, 0}};
+    for (int i = 0; i + 3 < r->end; i++) {
+        if (jd_name(r, i) < 0 || !jd_char(r, i + 1, '^')) continue;
+        int braced = jd_opened(r, i + 2, '{'), end = i + 3 + 2 * braced;
+        if (jd_name(r, i + 2 + braced) >= 0 && (!braced || jd_mate(r, i + 2) == end - 1) &&
+            jd_char(r, end, '=') && jd_opened(r, end + 1, '(') && jd_token(r, end + 1)->comma)
+            out = jd_union(out, jd_letters(r, end + 1, jd_mate(r, end + 1)));
+    }
+    return out;
+}
+
+/* 640e. I TERMINI
+ *
+ * La grammatica è quella di 4.4: un prodotto si raggruppa da sinistra e contiene / e
+ * \bmod allo stesso livello; un segno davanti vale per tutto l'addendo; \sum prende
+ * l'addendo che segue, \lim il resto dell'espressione, un integrale ciò che sta prima
+ * del suo differenziale. Le parentesi che raggruppano allargano il tratto del nodo che
+ * contengono e non ne creano uno: (t) è t, |(t)| è |t|. */
+
+/* Un indice o un estremo: il tratto [from,to), to = 0 se manca. */
+typedef struct { int from, to; } JdSpan;
+
+static int jd_sum(JdReader *r, int i, int to);
+static int jd_factor(JdReader *r, int i, int to);
+
+/* Legge un termine che occupa tutto [from,to); le barre | che apre le chiude. */
+static int jd_whole(JdReader *r, int from, int to) {
+    int bars = r->bars;
+    r->bars = 0;
+    int end = jd_sum(r, from, to);
+    r->bars = bars;
+    return end == to ? end : 0;
+}
+
+/* Legge un termine o un infinito: un membro di un confronto, un estremo, il punto di un
+ * limite. 'bare' è il segno di un \infty che non ne ha: 1 per un estremo, dove è +\infty; 0
+ * altrove. \lim_{x \to 0} \frac{1}{x} = \infty dice che il valore assoluto cresce senza fine,
+ * ed è vero; con +\infty è falso, perché da sinistra il limite è -\infty. */
+static int jd_end(JdReader *r, int from, int to, int bare) {
+    int sign = jd_char(r, from, '+') || jd_char(r, from, '-');
+    if (to != from + sign + 1 || jd_word(r, to - 1)->op != JD_INFINITY) return jd_whole(r, from, to);
+    jd_make(r, JD_INFINITY, 0, from, to)->number = frac_int(jd_char(r, from, '-') ? -1 : sign ? 1 : bare);
+    return to;
+}
+
+/* Legge il corpo di un legame: un termine, o un pezzo opaco se non è vuoto. */
+static int jd_body(JdReader *r, int from, int to) {
+    JdMark mark = jd_mark(r);
+    if (from >= to) return 0;
+    if (!jd_whole(r, from, to)) { jd_back(r, mark); jd_make(r, JD_OPAQUE, 0, from, to); }
+    return to;
+}
+
+/* Mette in vista una lettera legata. Le lettere del contesto hanno un nome solo in
+ * tutto l'enunciato: è ciò che permette di spostare le ipotesi senza rinominare. */
+static int jd_bind(JdReader *r, int name) {
+    if (jd_has(r->outer, name)) return jd_refuse_letter(r, name, "is declared twice");
+    if (jd_has(r->scope, name)) return 0;
+    jd_add(&r->scope, name);
+    return 1;
+}
+
+/* Trova l'indice o l'esponente dopo il segno in i, senza le sue graffe. */
+static int jd_raised(const JdReader *r, int i, int to, JdSpan *out) {
+    int end = jd_script(r, i + 1, to), braced = jd_opened(r, i + 1, '{');
+    *out = (JdSpan){i + 1 + braced, end - braced};
+    return end == i + 1 || (jd_kind(r, i + 1, NF_NUMBER) && !jd_digits(r, i + 1, 1)) ? 0 : end;
+}
+
+/* Vero se il tratto è tutto fra parentesi: y^{(4)} e \sin^{(4)} x possono essere derivate. */
+static int jd_bracketed(const JdReader *r, JdSpan s) { return jd_opened(r, s.from, '(') && jd_mate(r, s.from) == s.to - 1; }
+
+/* Trova l'indice basso e quello alto di un legame, in qualunque ordine. */
+static int jd_scripts(const JdReader *r, int i, int to, JdSpan *low, JdSpan *high) {
+    *low = *high = (JdSpan){0, 0};
+    while (i < to && (jd_char(r, i, '_') || jd_char(r, i, '^'))) {
+        JdSpan *out = jd_char(r, i, '_') ? low : high;
+        if (out->to || !(i = jd_raised(r, i, to, out))) return 0;
+    }
+    return i;
+}
+
+/* La fine del tratto in cui un legame può estendersi: la barra | che lo contiene. */
+static int jd_inside(const JdReader *r, int i, int to) { return r->bars ? jd_cut(r, i, to, '|') : to; }
+
+/* Un numero, anche decimale: 0.50 è 1/2 e 0.5. Oltre 18 cifre non si legge. */
+static int jd_number(JdReader *r, int i, int to) {
+    int from = i, point;
+    if (jd_kind(r, i, NF_NUMBER)) i++;
+    point = i + 1 < to && jd_char(r, i, '.') && jd_kind(r, i + 1, NF_NUMBER);
+    if (point) i += 2;
+    size_t first = jd_token(r, from)->at, last = jd_token(r, i - 1)->end;
+    if ((i < to && jd_char(r, i, '.')) || last - first > 18) return 0;
+    long long value = 0, scale = 1;
+    for (size_t p = first; p < last; p++) {
+        if (!isdigit((unsigned char)r->s->text[p])) continue;
+        value = 10 * value + (r->s->text[p] - '0');
+        if (point && p >= jd_token(r, i - 1)->at) scale *= 10;
+    }
+    jd_make(r, JD_NUMBER, 0, from, i)->number = frac_make(value, scale);
+    return i;
+}
+
+/* Una lettera. La d da sola può essere un differenziale perso: non si legge. */
+static int jd_letter(JdReader *r, int i) {
+    int name = jd_name(r, i), known = jd_has(r->scope, name);
+    if (name == 'd' - 'a' && !known) return 0;
+    JdTerm *t = jd_make(r, !known && jd_has(r->constants, name) ? JD_CONSTANT : JD_LETTER, 0, i, i + 1);
+    t->letter = (JdName)name;
+    jd_note(r, t, name);
+    return i + 1;
+}
+
+/* L'argomento di \frac o di \sqrt: un gruppo, una cifra, una lettera. */
+static int jd_argument(JdReader *r, int i, int to) {
+    if (i >= to) return 0;
+    if (jd_opened(r, i, '{')) return jd_whole(r, i + 1, jd_mate(r, i)) ? jd_skip(r, i) : 0;
+    if (jd_kind(r, i, NF_NUMBER)) return jd_digits(r, i, 1) ? jd_number(r, i, i + 1) : 0;
+    return jd_name(r, i) >= 0 ? jd_letter(r, i) : 0;
+}
+
+/* \frac{a}{b}, \frac12, \sqrt[n]{a}, \binom{n}{k}. */
+static int jd_built(JdReader *r, int i, int to) {
+    JdOp op = jd_word(r, i)->op;
+    int p = i + 1;
+    if (op == JD_FRACTION && p < to && jd_digits(r, p, 2)) {
+        for (int k = 0; k < 2; k++) jd_make(r, JD_NUMBER, 0, p, p)->number = frac_int(r->s->text[jd_token(r, p)->at + (size_t)k] - '0');
+        p++;
+    } else {
+        if (op != JD_ROOT) p = jd_argument(r, p, to);
+        else if (!jd_opened(r, p, '[')) jd_make(r, JD_NUMBER, 0, p, p)->number = frac_int(2);
+        else p = jd_whole(r, p + 1, jd_mate(r, p)) ? jd_skip(r, p) : 0;
+        if (!p || !(p = jd_argument(r, p, to))) return 0;
+    }
+    jd_make(r, op, 2, i, p);
+    return p;
+}
+
+/* Una parola applicata. Senza parentesi l'argomento è un fattore con la sua potenza, e
+ * dopo un numero anche le lettere che seguono (4.4): \sin 2x, ma \sin x\cos x è un
+ * prodotto. \sin^{2} x è (\sin x)^{2}; \sin^{-1} x e \sin^{(2)} x non si leggono. */
+static int jd_call(JdReader *r, int i, int to) {
+    const JdWord *w = jd_word(r, i);
+    JdTerm *power = NULL, *base = NULL;
+    int p = jd_after(r, i);
+    while (p < to && (jd_char(r, p, '^') || (jd_char(r, p, '_') && w->flags & JD_IS_BASED))) {
+        JdTerm **place = jd_char(r, p, '^') ? &power : &base;
+        JdSpan span;
+        p = jd_raised(r, p, to, &span);
+        if (!p || *place || jd_bracketed(r, span) || !jd_whole(r, span.from, span.to)) return 0;
+        *place = r->stack[--r->top];
+    }
+    if (p >= to || (power && power->op == JD_NEGATIVE)) return 0;
+
+    /* Gli argomenti, sulla pila da 'first'. */
+    size_t first = r->top;
+    if (jd_opened(r, p, '(') || jd_opened(r, p, '{')) {
+        int close = jd_mate(r, p), several = jd_opened(r, p, '('), end = p;
+        do {
+            p = end + 1;
+            end = several ? jd_cut(r, p, close, ',') : close;
+            if (!jd_whole(r, p, end)) return 0;
+        } while (end < close);
+        p = close + 1;
+    } else if (w->kind == JD_APPLIES) {
+        int from = p, number = jd_kind(r, p, NF_NUMBER);
+        do {
+            if (!(p = jd_factor(r, p, to))) return 0;
+        } while (number && p < to && jd_name(r, p) >= 0);
+        jd_collect(r, first, from, p);
+    } else return 0;
+    int args = (int)(r->top - first);
+    if (args < w->least || args > w->most) return 0;
+
+    /* Il nodo, e la sua potenza. */
+    if (base) jd_push(r, base);
+    JdTerm *t = jd_make(r, JD_WORD, args + (base != NULL), i, p);
+    t->word = (short)(w - jd_words);
+    if (!(w->flags & JD_IS_TOTAL)) t->flags |= JD_HAS_PARTIAL;
+    if (power) { jd_push(r, power); jd_make(r, JD_POWER, 2, i, p); }
+    return p;
+}
+
+/* Il differenziale dell'integrale il cui corpo comincia in p, 0 se manca: ogni
+ * integrale interno prende i suoi, che si saltano. */
+static int jd_own_differential(const JdReader *r, int p, int to) {
+    for (int inner = 0; p < to;) {
+        int letter = jd_differential(r, p, to);
+        if (!letter) { inner += jd_word(r, p)->kind == JD_INTEGRATES; p = jd_skip(r, p); continue; }
+        if (!inner--) return p;
+        for (; letter; letter = jd_differential(r, p, to)) p = letter + 1;
+    }
+    return 0;
+}
+
+/* \int_{0}^{1} \frac{dx}{1 + x^{2}}: se il numeratore della prima frazione dell'addendo
+ * finisce con il differenziale, la sua lettera, e in *end la fine della frazione. */
+static int jd_upper_differential(const JdReader *r, int p, int to, int *end) {
+    while (p < to && !(jd_word(r, p)->op == JD_FRACTION && jd_opened(r, p + 1, '{'))) {
+        if (jd_char(r, p, '+') || jd_char(r, p, '-')) return 0;
+        p = jd_skip(r, p);
+    }
+    if (p >= to) return 0;
+    int close = jd_mate(r, p + 1);
+    *end = jd_script(r, close + 1, to);
+    for (int k = p + 2; k < close && *end > close + 1; k = jd_skip(r, k))
+        if (jd_differential(r, k, close) == close - 1) return close - 1;
+    return 0;
+}
+
+/* Un integrale fra due estremi, o su un insieme con tutti i suoi differenziali. Senza
+ * l'uno e l'altro è una primitiva, che non è un valore. La parola resta nel nodo: \oint
+ * dice di più di \int. */
+static int jd_integral(JdReader *r, int i, int to) {
+    JdSpan low, high;
+    short word = (short)(jd_word(r, i) - jd_words);
+    int p = jd_scripts(r, i + 1, to, &low, &high), end = 0;
+    if (!p || !low.to || (high.to && jd_words[word].op != JD_INTEGRAL)) return 0;
+    to = jd_inside(r, p, to);
+    int at = jd_own_differential(r, p, to);
+    int letter = at ? jd_differential(r, at, to) : jd_upper_differential(r, p, to, &end);
+    if (!letter || (!at && !high.to)) return 0;
+    if (at) end = letter + 1;
+    if (high.to) {
+        int name = jd_name(r, letter);
+        if (!jd_end(r, low.from, low.to, 1) || !jd_end(r, high.from, high.to, 1) || !jd_bind(r, name)) return 0;
+        if (!at) jd_make(r, JD_OPAQUE, 0, p, end);
+        else if (!jd_body(r, p, at)) return 0;
+        jd_remove(&r->scope, name);
+        JdTerm *t = jd_make(r, JD_INTEGRAL, 3, i, end);
+        t->letter = (JdName)name;
+        t->word = word;
+        return end;
+    }
+
+    /* Su un insieme: le lettere legate sono quelle di tutto l'integrale. */
+    for (int next; (next = jd_differential(r, end, to)) != 0;) end = next + 1;
+    int implicit = 0;
+    JdLetters scope = r->scope, bound = jd_governed(r, i, end, &implicit);
+    if (jd_any(jd_common(bound, r->outer))) return jd_refuse_letter(r, jd_first(jd_common(bound, r->outer)), "is declared twice");
+    r->scope = jd_union(scope, bound);
+    jd_make(r, JD_OPAQUE, 0, low.from, low.to);
+    jd_make(r, JD_OPAQUE, 0, p, end);
+    r->scope = scope;
+    jd_make(r, JD_REGION, 2, i, end)->word = word;
+    return end;
+}
+
+/* Vero se il token in i può finire un termine. Dopo ogni altro, un + o un - è il segno di
+ * ciò che segue: k \cdot -2, x^-1, \sin -x. */
+static int jd_ends_term(const JdReader *r, int i) {
+    if (jd_kind(r, i, NF_CLOSE)) return !jd_operator(r, jd_mate(r, i) - 1);
+    return jd_kind(r, i, NF_NUMBER) || jd_name(r, i) >= 0 || jd_char(r, i, '!') || jd_char(r, i, '\'') || jd_char(r, i, '|');
+}
+
+/* Una somma o un prodotto, fra due estremi o su una condizione: \sum_{k = 1}^{n} a,
+ * \sum_{d \mid n} a. Il corpo è l'addendo che segue, fino al primo + o - . */
+static int jd_series(JdReader *r, int i, int to) {
+    JdSpan low, high;
+    int p = jd_scripts(r, i + 1, to, &low, &high), name = p && low.to ? jd_name(r, low.from) : -1;
+    if (name < 0) return 0;
+    int ranged = high.to && low.from + 1 < low.to && jd_char(r, low.from + 1, '='), end = p;
+    if (high.to && !ranged) return 0;
+    to = jd_inside(r, p, to);
+    while (end < to && (end == p || !(jd_char(r, end, '+') || jd_char(r, end, '-')))) end = jd_skip(r, end);
+    if (end < to && !jd_ends_term(r, end - 1)) return 0;
+    if (ranged && (!jd_end(r, low.from + 2, low.to, 1) || !jd_end(r, high.from, high.to, 1))) return 0;
+    if (!jd_bind(r, name)) return 0;
+    if (!ranged) jd_make(r, JD_OPAQUE, 0, low.from, low.to);
+    if (!jd_body(r, p, end)) return 0;
+    jd_remove(&r->scope, name);
+    JdOp op = jd_word(r, i)->op;
+    if (!ranged) op = op == JD_SERIES ? JD_SUM_OVER : JD_PRODUCT_OVER;
+    jd_make(r, op, ranged ? 3 : 2, i, end)->letter = (JdName)name;
+    return end;
+}
+
+/* Un limite, anche da un lato: x \to 0^{+}. Il corpo è il resto dell'espressione. */
+static int jd_limit(JdReader *r, int i, int to) {
+    JdSpan low, high;
+    JdOp op = JD_LIMIT;
+    int p = jd_scripts(r, i + 1, to, &low, &high), name = p && low.to && !high.to ? jd_name(r, low.from) : -1;
+    if (name < 0 || !(jd_is(r, low.from + 1, "to") || jd_is(r, low.from + 1, "rightarrow"))) return 0;
+    int braced = jd_opened(r, low.to - 3, '{') && jd_kind(r, low.to - 1, NF_CLOSE), sign = low.to - 1 - braced, raised = sign - 1 - braced;
+    if (raised > low.from + 1 && jd_char(r, raised, '^') && (jd_char(r, sign, '+') || jd_char(r, sign, '-'))) {
+        op = jd_char(r, sign, '+') ? JD_LIMIT_RIGHT : JD_LIMIT_LEFT;
+        low.to = raised;
+    }
+    to = jd_inside(r, p, to);
+    if (!jd_end(r, low.from + 2, low.to, 0) || !jd_bind(r, name) || !jd_body(r, p, to)) return 0;
+    jd_remove(&r->scope, name);
+    jd_make(r, op, 2, i, to)->letter = (JdName)name;
+    return to;
+}
+
+/* Il primo pezzo di un fattore, senza esponenti. */
+static int jd_primary(JdReader *r, int i, int to) {
+    if (i >= to) return 0;
+    const NfToken *t = jd_token(r, i);
+    if (t->kind == NF_NUMBER || (jd_char(r, i, '.') && i + 1 < to && jd_kind(r, i + 1, NF_NUMBER))) return jd_number(r, i, to);
+    if (t->kind == NF_OPEN) {
+        JdOp op = t->ch == JD_BAR ? JD_ABSOLUTE : t->ch == JD_FLOOR_SIGN ? JD_FLOOR : t->ch == JD_CEILING_SIGN ? JD_CEILING : JD_OPAQUE;
+        int groups = t->ch == '(' || t->ch == '{', end = jd_skip(r, i);
+        if ((!groups && op == JD_OPAQUE) || !jd_whole(r, i + 1, end - 1)) return 0;
+        if (groups) { jd_last(r)->from = i; jd_last(r)->to = end; }
+        else jd_make(r, op, 1, i, end);
+        return end;
+    }
+    if (jd_char(r, i, '|')) {
+        r->bars++;
+        int end = jd_sum(r, i + 1, to);
+        r->bars--;
+        if (!end || end >= to || !jd_char(r, end, '|')) return 0;
+        jd_make(r, JD_ABSOLUTE, 1, i, end + 1);
+        return end + 1;
+    }
+    switch (jd_word(r, i)->kind) {
+    case JD_APPLIES: case JD_TAKES: return jd_call(r, i, to);
+    case JD_BUILDS: return jd_built(r, i, to);
+    case JD_INTEGRATES: return jd_integral(r, i, to);
+    case JD_REPEATS: return jd_series(r, i, to);
+    case JD_TENDS: return jd_limit(r, i, to);
+    default: return jd_name(r, i) >= 0 ? jd_letter(r, i) : 0;
+    }
+}
+
+/* Un fattore con le sue potenze e i suoi fattoriali. Un esponente tutto fra parentesi
+ * si legge solo su ciò che è certamente un numero. Davanti a un segno che non continua un
+ * termine, come l'indice di x_{1}, la lettura si ferma: chi ha chiamato vuole tutto il
+ * tratto, e lo tiene opaco. */
+static int jd_factor(JdReader *r, int i, int to) {
+    int from = i;
+    if (r->depth >= JD_DEPTH) return jd_refuse(r, "nested too deeply");
+    r->depth++;
+    i = jd_primary(r, i, to);
+    r->depth--;
+    while (i && i < to && (jd_char(r, i, '^') || jd_char(r, i, '!'))) {
+        if (jd_char(r, i, '!')) {
+            int twice = i + 1 < to && jd_char(r, i + 1, '!');
+            i += 1 + twice;
+            jd_make(r, twice ? JD_DOUBLE_FACTORIAL : JD_FACTORIAL, 1, from, i);
+            continue;
+        }
+        const JdTerm *base = jd_last(r);
+        JdSpan span;
+        i = jd_raised(r, i, to, &span);
+        if (!i || (jd_bracketed(r, span) && (jd_any(base->unknown) || base->flags & JD_HAS_CONSTANT))) return 0;
+        if (!jd_whole(r, span.from, span.to) || (i < to && jd_char(r, i, '^'))) return 0;
+        jd_make(r, JD_POWER, 2, from, i);
+    }
+    return i;
+}
+
+/* Un prodotto da i. Un nome che nessuno dichiara, seguito da una parentesi, è applicato
+ * oppure moltiplicato: f(x), AB(v). Non si sa, e non si legge. */
+static int jd_product(JdReader *r, int i, int to) {
+    size_t base = r->top;
+    int from = i, cross = 0;
+    i = jd_factor(r, i, to);
+    while (i && i < to) {
+        const JdWord *w = jd_word(r, i);
+        int start = i;
+        if (w->kind == JD_MULTIPLIES && w->op == JD_PRODUCT) {
+            cross |= w->flags & JD_IS_CROSS;
+            i = jd_factor(r, i + 1, to);
+        } else if (w->kind == JD_MULTIPLIES) {      /* \bmod: il dividendo è tutto ciò che precede */
+            jd_collect(r, base, from, i);
+            i = jd_factor(r, jd_after(r, i), to);
+            if (i) jd_make(r, w->op, 2, from, i);
+        } else if (jd_char(r, i, '/')) {
+            i = jd_factor(r, i + 1, to);
+            if (i) jd_make(r, JD_INVERSE, 1, start, i);
+        } else if (jd_starts_factor(r, i, to)) {
+            if (jd_opened(r, i, '(') && jd_any(jd_last(r)->unknown)) return 0;
+            i = jd_factor(r, i, to);
+        } else break;
+    }
+    if (!i) return 0;
+    if (cross) for (size_t k = base; k < r->top; k++) if (jd_any(r->stack[k]->unknown)) return 0;
+    jd_collect(r, base, from, i);
+    return i;
+}
+
+/* Una somma da i, con gli addendi nell'ordine scritto. */
+static int jd_sum(JdReader *r, int i, int to) {
+    size_t base = r->top;
+    int negative = jd_char(r, i, '-');
+    if (negative || jd_char(r, i, '+')) i++;
+    for (;;) {
+        int start = i;
+        i = jd_product(r, i, to);
+        if (!i) return 0;
+        if (negative) jd_make(r, JD_NEGATIVE, 1, start - 1, i);
+        if (i >= to || !(jd_char(r, i, '+') || jd_char(r, i, '-'))) break;
+        negative = jd_char(r, i++, '-');
+    }
+    if (r->top - base > 1) jd_make(r, JD_SUM, (int)(r->top - base), r->stack[base]->from, i);
+    return i;
+}
+
+/* Ciò che occupa tutto [a,b) senza essere un termine: una coppia, un insieme, una
+ * matrice, le barre attorno a qualcosa, una parola applicata. Altrimenti JD_OPAQUE. */
+static JdOp jd_object(const JdReader *r, int a, int b) {
+    const NfToken *t = jd_token(r, a);
+    const JdWord *w = jd_word(r, a);
+    int fills = jd_mate(r, a) == b - 1;
+    if (t->kind == NF_OPEN) {
+        if (!fills) return JD_OPAQUE;
+        return t->ch == JD_BRACE ? JD_SET : t->ch == JD_BAR ? JD_SIZE : t->comma && (t->ch == '(' || t->ch == '[') ? JD_TUPLE : JD_OPAQUE;
+    }
+    if (jd_is(r, a, "begin")) {
+        const NfToken *close = jd_token(r, jd_mate(r, a + 1));
+        size_t length = close->at - jd_token(r, a + 1)->end;
+        return fills && length >= 6 && !memcmp(r->s->text + close->at - 6, "matrix", 6) ? JD_MATRIX : JD_OPAQUE;
+    }
+    if (jd_char(r, a, '|')) return b > a + 2 && jd_cut(r, a + 1, b, '|') == b - 1 ? JD_SIZE : JD_OPAQUE;
+    if (w->op == JD_SET && b == a + 1) return JD_SET;
+    if (!jd_operator(r, a) && w->kind != JD_APPLIES && w->kind != JD_TAKES && !(w->flags & JD_IS_BINDER)) return JD_OPAQUE;
+    int i = jd_unscripted(r, jd_after(r, a), b), first = i;
+    while (i < b && jd_opened(r, i, '(')) i = jd_skip(r, i);
+    return i == b && i > first ? JD_CALL : JD_OPAQUE;
+}
+
+/* Legge un membro di un confronto, non vuoto. Riesce sempre. */
+static void jd_side(JdReader *r, int from, int to) {
+    JdMark mark = jd_mark(r);
+    if (jd_end(r, from, to, 0)) return;
+    jd_back(r, mark);
+    jd_make(r, jd_object(r, from, to), 0, from, to);
+}
+
+/* 640f. GLI INSIEMI DI NUMERI */
+
+/* Un dominio letto: la sorte, l'intervallo dei suoi estremi razionali, e la posizione
+ * dopo. Le condizioni che non sono un limite razionale restano in cima alla pila: un
+ * confronto con il solo secondo membro, perché il primo è la lettera che si dichiara. */
+typedef struct { JdSort sort; JdInterval in; int end; } JdDomain;
+
+/* Gli insiemi di 4.1, e le varianti con un solo significato. \mathbb{R}_{+} non c'è:
+ * per alcuni contiene lo zero. */
+static const struct { const char *text; JdSort sort; int bounded, open, low; } jd_sets[] = {
+    {"N", JD_INTEGER, 1, 0, 1}, {"N_0", JD_INTEGER, 1, 0, 0}, {"Z", JD_INTEGER, 0, 0, 0}, {"Z_>0", JD_INTEGER, 1, 1, 0},
+    {"Z_\\ge0", JD_INTEGER, 1, 0, 0}, {"Z_\\geq0", JD_INTEGER, 1, 0, 0},
+    {"Q", JD_RATIONAL, 0, 0, 0}, {"Q^+", JD_RATIONAL, 1, 1, 0}, {"Q_>0", JD_RATIONAL, 1, 1, 0},
+    {"Q_\\ge0", JD_RATIONAL, 1, 0, 0}, {"Q_\\geq0", JD_RATIONAL, 1, 0, 0},
+    {"R", JD_REAL, 0, 0, 0}, {"R^+", JD_REAL, 1, 1, 0}, {"R_>0", JD_REAL, 1, 1, 0},
+    {"R_\\ge0", JD_REAL, 1, 0, 0}, {"R_\\geq0", JD_REAL, 1, 0, 0}, {"C", JD_COMPLEX, 0, 0, 0}
+};
+
+/* Il valore di un termine fatto di soli numeri scritti e quozienti. Ritorna 0 se non lo
+ * è, o se il risultato non entra in una frazione piccola: un giudizio vive più a lungo
+ * dell'arena dei numeri grandi. */
+static int jd_rational(const JdTerm *t, Frac *out) {
+    Frac u, v;
+    int slash = t->op == JD_PRODUCT && t->args == 2 && t->arg[1]->op == JD_INVERSE;
+    if (t->op == JD_NUMBER) { *out = t->number; return 1; }
+    if (t->op == JD_NEGATIVE) {
+        if (!jd_rational(t->arg[0], &u)) return 0;
+        *out = frac_neg(u);
+        return 1;
+    }
+    if (!(slash || t->op == JD_FRACTION) || !jd_rational(t->arg[0], &u) ||
+        !jd_rational(slash ? t->arg[1]->arg[0] : t->arg[1], &v) || frac_is_zero(v)) return 0;
+    __int128 top = (__int128)u.num64 * v.den64, bottom = (__int128)u.den64 * v.num64, g = gcd128(top, bottom);
+    top /= g; bottom /= g;
+    if (top >= COEF_LIMIT || top <= -COEF_LIMIT || bottom >= COEF_LIMIT || bottom <= -COEF_LIMIT) return 0;
+    *out = frac_make(top, bottom);
+    return 1;
+}
+
+/* Stringe un intervallo con un limite razionale, da sopra se 'high'. Per un intero
+ * l'estremo diventa l'intero più vicino dentro: x > 2 è x \ge 3. */
+static void jd_tighten(JdInterval *in, JdSort sort, int high, Frac at, int open) {
+    JdEnd *end = high ? &in->high : &in->low;
+    if (sort == JD_INTEGER) {
+        long long below = frac_floor(at);
+        int exact = frac_is_int(at);
+        at = frac_int(exact && !open ? below : high ? below - exact : below + 1);
+        open = 0;
+    }
+    int order = !end->finite ? 1 : high ? frac_cmp(end->at, at) : frac_cmp(at, end->at);
+    if (order > 0 || (order == 0 && open)) *end = (JdEnd){1, open, at};
+}
+
+/* Vero se t ha un valore per ogni valore delle lettere, tutte già dichiarate: non la x di
+ * x \in [x, 1]. 4.1 non ammette altro come estremo o come elemento escluso; e se
+ * \frac{1}{a} non ha un valore, x < \frac{1}{a} è falso ma (0, \frac{1}{a}) non ha un
+ * senso. */
+static int jd_certain(const JdTerm *t) { return !(t->flags & JD_HAS_PARTIAL) && !jd_any(t->unknown); }
+
+/* Legge un estremo dell'intervallo in [from,to), il secondo se 'high'. */
+static int jd_interval_end(JdReader *r, JdDomain *d, int from, int to, int high, int open) {
+    Frac at;
+    if (!jd_end(r, from, to, 1)) return 0;
+    const JdTerm *t = jd_last(r);
+    if (t->op == JD_INFINITY) {
+        r->top--;
+        return open && frac_sign(t->number) == (high ? 1 : -1);
+    }
+    if (jd_rational(t, &at)) {
+        r->top--;
+        jd_tighten(&d->in, d->sort, high, at, open);
+        return 1;
+    }
+    if (!jd_certain(t)) return 0;
+    jd_make(r, high ? open ? JD_LESS : JD_LESS_EQUAL : open ? JD_GREATER : JD_GREATER_EQUAL, 1, 0, 0);
+    return 1;
+}
+
+/* Legge l'insieme di numeri che comincia in p. Ritorna 0 se è un altro insieme, o uno
+ * che il manuale non definisce. */
+static int jd_domain(JdReader *r, int p, int to, JdDomain *d) {
+    memset(d, 0, sizeof *d);
+    d->in.low.at = d->in.high.at = frac_int(0);
+    if (p >= to) return 0;
+    if (jd_is(r, p, "mathbb") && jd_opened(r, p + 1, '{')) {
+        /* Il nome con i suoi indici, senza le graffe: "R_\ge0". */
+        char text[16];
+        size_t length = 0, set = 0;
+        d->end = jd_unscripted(r, jd_skip(r, p + 1), to);
+        for (int k = p + 2; k < d->end; k++) {
+            const NfToken *t = jd_token(r, k);
+            if ((t->kind == NF_OPEN && t->ch == '{') || (t->kind == NF_CLOSE && t->ch == '}')) continue;
+            if (length + (t->end - t->at) >= sizeof text) return 0;
+            memcpy(text + length, r->s->text + t->at, t->end - t->at);
+            length += t->end - t->at;
+        }
+        text[length] = 0;
+        while (set < sizeof jd_sets / sizeof *jd_sets && strcmp(jd_sets[set].text, text)) set++;
+        if (set == sizeof jd_sets / sizeof *jd_sets) return 0;
+        d->sort = jd_sets[set].sort;
+        if (jd_sets[set].bounded) jd_tighten(&d->in, d->sort, 0, frac_int(jd_sets[set].low), jd_sets[set].open);
+    } else if (jd_kind(r, p, NF_OPEN) && jd_token(r, p)->interval && jd_token(r, p)->comma) {
+        /* Un intervallo, anche scritto ]a, b[. */
+        int close = jd_mate(r, p), comma = jd_cut(r, p + 1, close, ',');
+        d->sort = JD_REAL;
+        d->end = close + 1;
+        if (jd_cut(r, comma + 1, close, ',') < close || !jd_interval_end(r, d, p + 1, comma, 0, jd_token(r, p)->ch != '[') ||
+            !jd_interval_end(r, d, comma + 1, close, 1, jd_token(r, close)->ch != ']')) return 0;
+    } else return 0;
+
+    /* A \setminus \{a, b\}, anche più volte. */
+    while (d->end < to && jd_is(r, d->end, "setminus")) {
+        int open = d->end + 1;
+        if (!jd_opened(r, open, JD_BRACE)) return 0;
+        for (int end = open, close = jd_mate(r, open); end < close;) {
+            int from = end + 1;
+            end = jd_cut(r, from, close, ',');
+            if (!jd_whole(r, from, end) || !jd_certain(jd_last(r))) return 0;
+            jd_make(r, JD_UNEQUAL, 1, 0, 0);
+        }
+        d->end = jd_skip(r, open);
+    }
+
+    /* Un insieme più grande che comincia così: \mathbb{R}^{2} \times A, \mathbb{Z}/n. */
+    p = d->end;
+    return p >= to || !(jd_is(r, p, "times") || jd_is(r, p, "cap") || jd_is(r, p, "cup") || jd_char(r, p, '/') ||
+                         jd_char(r, p, '^') || jd_char(r, p, '_') || jd_opened(r, p, '['));
+}
+
+/* Le lettere del quantificatore in i stanno in i + 1, i + 3, ...: quante sono, e in
+ * *domain dove comincia l'insieme. Ritorna 0 per \exists!, per un nome con un indice e
+ * per un quantificatore senza \in. */
+static int jd_head(const JdReader *r, int i, int to, int *domain) {
+    int names = 0;
+    for (int p = i + 1; p < to; p += 2) {
+        if (jd_name(r, p) < 0) return 0;
+        names++;
+        if (jd_char(r, p + 1, ',')) continue;
+        *domain = p + 2;
+        return jd_is(r, p + 1, "in") ? names : 0;
+    }
+    return 0;
+}
+
+/* 640g. LE FORMULE
+ *
+ * Una formula si legge fin dove è certa, e il resto è opaco: jd_formula() lascia
+ * sempre un nodo sulla pila. Rifiuta solo ciò che è scritto male. */
+static void jd_formula(JdReader *r, int from, int to);
+
+/* Una formula che comincia con un quantificatore e non ha connettivi fuori dai gruppi:
+ * si legge quando le lettere sono numeri. Ritorna 0 se non si legge. */
+static int jd_quantified(JdReader *r, int from, int to) {
+    JdDomain d;
+    JdMark mark = jd_mark(r);
+    int domain, names = jd_head(r, from, to, &domain);
+    if (!names || !jd_domain(r, domain, to, &d) || d.end >= to) return 0;
+    r->top = mark.top;                              /* il dominio resta opaco: le sue condizioni non servono */
+    jd_make(r, JD_OPAQUE, 0, domain, d.end);
+    for (int k = 0; k < names; k++) {
+        int name = jd_name(r, from + 1 + 2 * k);
+        if (!jd_bind(r, name)) return 0;
+        if (d.sort == JD_COMPLEX) jd_add(&r->complex, name);
+    }
+    jd_formula(r, d.end, to);
+    for (int k = 0; k < names; k++) jd_letter(r, from + 1 + 2 * k);
+    r->scope = mark.scope;
+    r->complex = mark.complex;
+    jd_make(r, jd_word(r, from)->op, 2 + names, from, to);
+    return 1;
+}
+
+/* Un confronto, o una catena a < b < c che è la congiunzione dei suoi. Ritorna 0 se
+ * non lo è, o se la catena ha un membro opaco.
+ * Why: una virgola o un segno che non si legge rendono opaco tutto, anche quando un solo
+ * membro si legge: \sum_{k = 1}^{3} k \mid 12 = 12 dice che 6 divide 12 e che 12 = 12, e il
+ * corpo opaco della somma nasconderebbe il segno a chi scambia i due membri. */
+static int jd_comparison(JdReader *r, int from, int to) {
+    int links = 0, empty = 0, side = from;
+    for (int p = from; p < to; p = jd_skip(r, p)) {
+        if (jd_char(r, p, ',') || jd_char(r, p, ':') || jd_char(r, p, ';')) return 0;
+        if (jd_relation(r, p) != JD_OPAQUE) {
+            links++;
+            empty |= p == side;
+            side = p + 1;
+        } else if (jd_word(r, p)->kind == JD_RELATES) return 0;
+    }
+    if (!links) return 0;
+    if (empty || side == to) return jd_refuse(r, "a comparison without a side");
+
+    /* I confronti già fatti stanno sulla pila; 'left' è l'ultimo membro letto. */
+    JdTerm *left = NULL;
+    JdOp op = JD_OPAQUE;
+    for (int start = from, cut; start < to; start = cut + 1) {
+        for (cut = start; cut < to && jd_relation(r, cut) == JD_OPAQUE;) cut = jd_skip(r, cut);
+        jd_side(r, start, cut);
+        JdTerm *right = r->stack[--r->top];
+        if (links > 1 && right->op == JD_OPAQUE) return 0;
+        if (left) {
+            jd_push(r, left);
+            jd_push(r, right);
+            jd_make(r, op, 2, left->from, right->to);
+        }
+        left = right;
+        op = jd_relation(r, cut);
+    }
+    if (links > 1) jd_make(r, JD_AND, links, from, to);
+    else { jd_last(r)->from = from; jd_last(r)->to = to; }
+    return 1;
+}
+
+/* Una formula dentro i suoi connettivi. Ritorna 0 se resta opaca. */
+static int jd_connected(JdReader *r, int from, int to) {
+    if (jd_loose(r, from, to)) return 0;
+    JdOp op = jd_weakest(r, from, to);
+    if (op == JD_OPAQUE) {
+        int kind = jd_word(r, from)->kind;
+        if (kind == JD_QUANTIFIES) return jd_quantified(r, from, to);
+        if (kind != JD_NEGATES) return jd_comparison(r, from, to);
+        jd_formula(r, from + 1, to);
+        jd_make(r, JD_NOT, 1, from, to);
+        return 1;
+    }
+    int members = 0, formulas = 1;
+    for (int a = from, end; a <= to; a = end + 1, members++) {
+        end = jd_member_end(r, op, from, a, to);
+        if (a >= end) return jd_refuse(r, "a connective without a side");
+        formulas &= jd_is_formula(r, a, end);
+    }
+    if (!formulas) return 0;
+    for (int a = from, end; a <= to; a = end + 1) {
+        end = jd_member_end(r, op, from, a, to);
+        jd_formula(r, a, end);
+    }
+    jd_make(r, op, members, from, to);
+    return 1;
+}
+
+/* Legge la formula in [from,to), senza le parentesi che la racchiudono, e la mette in
+ * cima alla pila: opaca se non si legge. */
+static void jd_formula(JdReader *r, int from, int to) {
+    JdMark mark = jd_mark(r);
+    int read = 0;
+    jd_strip(r, &from, &to);
+    if (from >= to) jd_refuse(r, "a formula is missing");
+    else if (r->depth >= JD_DEPTH) jd_refuse(r, "nested too deeply");
+    else {
+        r->depth++;
+        read = jd_connected(r, from, to);
+        r->depth--;
+    }
+    if (!read) { jd_back(r, mark); jd_make(r, JD_OPAQUE, 0, from, to); }
+}
+
+/* 640h. LETTERE, IPOTESI, CONCLUSIONE
+ *
+ * Le ipotesi si raccolgono scendendo verso destra: \forall x \in A\ (P \implies Q)
+ * dichiara x e assume P. Un \forall a destra di \implies si unisce agli altri,
+ * P \implies \forall y \in B\ (Q) è \forall y \in B\ (P \implies Q), se la sua lettera è
+ * nuova e non compare in P: vale anche con B vuoto. Da sotto \land non si unisce, perché
+ * con B vuoto sarebbe falso, e a sinistra di \implies sarebbe un \exists.
+ *
+ * Il giudizio dimentica dove stava un'ipotesi. È lecito perché ogni lettera libera di un
+ * pezzo spostato in cima resta governata dalla stessa dichiarazione: le lettere del
+ * contesto hanno nomi diversi fra loro, e nessuna compare anche fuori dal suo campo
+ * (jd_check()). Così niente si cattura e niente va rinominato. */
+
+/* Aggiunge un'ipotesi che non è un limite razionale. */
+static void jd_suppose(JdReader *r, JdTerm *t) {
+    if (r->j->others == JD_OTHERS) jd_refuse(r, "too many hypotheses");
+    else r->j->other[r->j->others++] = t;
+}
+
+/* La lettera dichiarata con quel nome, NULL se non c'è. */
+static JdLetter *jd_declared(JdReader *r, int name) {
+    for (int k = 0; k < r->j->letters; k++) if (r->j->letter[k].name == name) return &r->j->letter[k];
+    return NULL;
+}
+
+/* La lettera x sta in d: i limiti razionali stringono il suo intervallo, ognuna delle
+ * condizioni sulla pila da 'first' diventa un'ipotesi. */
+static void jd_restrict(JdReader *r, JdLetter *x, const JdDomain *d, size_t first) {
+    if (d->in.low.finite) jd_tighten(&x->in, x->sort, 0, d->in.low.at, d->in.low.open);
+    if (d->in.high.finite) jd_tighten(&x->in, x->sort, 1, d->in.high.at, d->in.high.open);
+    for (size_t k = first, end = r->top; k < end; k++) {
+        JdTerm *half = r->stack[k];
+        jd_make(r, JD_LETTER, 0, 0, 0)->letter = x->name;
+        jd_push(r, half->args ? half->arg[0] : half);
+        jd_suppose(r, jd_make(r, half->op, 2, 0, 0));
+        r->top--;
+    }
+}
+
+/* Dichiara le lettere del quantificatore in i, con il dominio già letto. */
+static void jd_declare(JdReader *r, int i, int names, const JdDomain *d, size_t first) {
+    for (int k = 0; k < names && !r->refused; k++) {
+        int name = jd_name(r, i + 1 + 2 * k);
+        if (name == 'd' - 'a' || name == 'e' - 'a' || name == 'i' - 'a' || name == JD_NAME_PI) jd_refuse_letter(r, name, "has a meaning of its own");
+        else if (jd_has(r->outer, name)) jd_refuse_letter(r, name, "is declared twice");
+        else if (r->j->letters == JD_LETTERS) jd_refuse(r, "too many letters");
+        else {
+            JdLetter *x = &r->j->letter[r->j->letters++];
+            memset(x, 0, sizeof *x);
+            x->name = (JdName)name;
+            x->sort = d->sort;
+            x->in.low.at = x->in.high.at = frac_int(0);
+            jd_restrict(r, x, d, first);
+            x->written = x->in;
+            x->conditions = (int)(r->top - first);
+            jd_add(&r->scope, name);
+            jd_add(&r->outer, name);
+            if (d->sort == JD_COMPLEX) jd_add(&r->complex, name);
+        }
+    }
+}
+
+/* Vero se il confronto t è un limite razionale di una lettera sola, x < 3 o 3 > x, e
+ * allora lo mette nel suo intervallo. Un complesso non ha limiti. */
+static int jd_is_bound(JdReader *r, const JdTerm *t) {
+    if (t->op < JD_LESS || t->op > JD_GREATER_EQUAL) return 0;
+    int mirrored = t->arg[0]->op != JD_LETTER;
+    const JdTerm *side = t->arg[mirrored];
+    JdLetter *x = side->op == JD_LETTER ? jd_declared(r, side->letter) : NULL;
+    Frac at;
+    if (!x || x->sort == JD_COMPLEX || !jd_rational(t->arg[!mirrored], &at)) return 0;
+    int below = t->op == JD_LESS || t->op == JD_LESS_EQUAL, open = t->op == JD_LESS || t->op == JD_GREATER;
+    jd_tighten(&x->in, x->sort, below != mirrored, at, open);
+    x->bounds++;
+    return 1;
+}
+
+/* Aggiunge le ipotesi della formula [from,to): le congiunzioni si dividono, e x \in [0, 1] vale
+ * come il dominio, quando la sorte di x non cambia. Un'ipotesi su \Gamma, \Phi o \zeta
+ * può dire che cosa sono, anche delle matrici: si rifiuta. */
+static void jd_assume(JdReader *r, int from, int to) {
+    JdMark mark = jd_mark(r);
+    int a = from, b = to;
+    jd_strip(r, &a, &b);
+    JdOp op = jd_weakest(r, a, b);
+    if (op == JD_AND && !jd_loose(r, a, b)) {
+        for (int end; a <= b; a = end + 1) {
+            end = jd_member_end(r, op, a, a, b);
+            jd_assume(r, a, end);
+        }
+        return;
+    }
+    if (op == JD_OPAQUE && a < b && jd_name(r, a) >= 0 && jd_is(r, a + 1, "in")) {
+        JdLetter *x = jd_declared(r, jd_name(r, a));
+        JdDomain d;
+        if (x && x->sort != JD_COMPLEX && jd_domain(r, a + 2, b, &d) && d.end == b && (d.sort == x->sort || d.sort == JD_REAL)) {
+            jd_restrict(r, x, &d, mark.top);
+            x->bounds++;
+            r->top = mark.top;
+            return;
+        }
+        jd_back(r, mark);
+    }
+    for (int k = a; k < b; k++)
+        if (jd_word(r, k)->kind == JD_TAKES && jd_word(r, k)->flags & JD_IS_LETTER) jd_refuse(r, "a hypothesis may define a name of the vocabulary");
+    jd_formula(r, from, to);
+    JdTerm *f = r->stack[--r->top];
+    for (int k = 0, links = f->op == JD_AND ? f->args : 1; k < links; k++) {
+        JdTerm *link = f->op == JD_AND ? f->arg[k] : f;
+        if (!jd_is_bound(r, link)) jd_suppose(r, link);
+    }
+}
+
+/* Raccoglie da un nodo le lettere che i suoi pezzi opachi governano. */
+static JdLetters jd_governed_below(const JdReader *r, const JdTerm *t) {
+    JdLetters out = {{0, 0}};
+    int implicit = 0;
+    if (t->op <= JD_CALL && t->op != JD_INFINITY) out = jd_governed(r, t->from, t->to, &implicit);
+    if (implicit) out = jd_union(out, r->varying);
+    for (int k = 0; k < t->args; k++) out = jd_union(out, jd_governed_below(r, t->arg[k]));
+    return out;
+}
+
+/* Le due condizioni sull'enunciato intero: nessuna lettera del contesto è usata fuori
+ * dal suo campo, cioè è anche in U; e nessuna è governata da un pezzo opaco. La prima
+ * vale già per come le lettere si dichiarano (jd_certain(), jd_statement()): si
+ * ricontrolla perché senza di lei nessun passo del confronto è giusto. */
+static void jd_check(JdReader *r) {
+    Judgement *j = r->j;
+    for (int k = 0; k < j->letters; k++) if (j->letter[k].sort != JD_INTEGER) jd_add(&r->varying, j->letter[k].name);
+    JdLetters governed = jd_union(jd_coordinates(r), jd_governed_below(r, j->conclusion));
+    j->undeclared = j->conclusion->unknown;
+    for (int k = 0; k < j->others; k++) {
+        governed = jd_union(governed, jd_governed_below(r, j->other[k]));
+        j->undeclared = jd_union(j->undeclared, j->other[k]->unknown);
+    }
+    int outside = jd_first(jd_common(j->undeclared, r->outer)), variable = jd_first(jd_common(governed, r->outer));
+    if (outside >= 0) jd_refuse_letter(r, outside, "is used outside its scope");
+    else if (variable >= 0) jd_refuse_letter(r, variable, "is the variable of an operator");
+}
+
+/* Legge l'enunciato intero, che sta fra tutti i token. */
+static void jd_statement(JdReader *r) {
+    int a = 0, b = r->end, front = 1;               /* front: nessuna lettera e nessuna ipotesi, finora */
+    JdLetters left = {{0, 0}};                      /* le lettere delle ipotesi già tolte */
+    for (int p = 0; p < b; p++) {
+        int word = jd_is(r, p, "mathbf") && jd_opened(r, p + 1, '{') && jd_mate(r, p + 1) > p + 3;
+        for (int k = p + 2; word && k < jd_mate(r, p + 1); k++) word = jd_kind(r, k, NF_NAME) && jd_token(r, k)->ch >= 'a';
+        if (word || (jd_char(r, p, ':') && jd_char(r, p + 1, '='))) { jd_refuse(r, "a program is not a judgement"); return; }
+    }
+    jd_strip(r, &a, &b);
+    if (a >= b) { jd_refuse(r, "nothing is written"); return; }
+    if (jd_is(r, a, "begin") && nf_group_word(r->s, (size_t)a + 1, "cases")) { jd_refuse(r, "a system is not a judgement"); return; }
+
+    int loose;
+    while (!(loose = jd_loose(r, a, b)) && !r->refused) {
+        JdOp op = jd_weakest(r, a, b);
+        if (op == JD_IMPLIES) {
+            int end = jd_member_end(r, op, a, a, b);
+            if (!jd_is_formula(r, a, end)) break;
+            left = jd_union(left, jd_letters(r, a, end));
+            jd_assume(r, a, end);
+            a = end + 1;
+        } else if (op == JD_OPAQUE && jd_word(r, a)->op == JD_FORALL) {
+            JdMark mark = jd_mark(r);
+            JdDomain d;
+            JdLetters names = {{0, 0}};
+            int domain, count = jd_head(r, a, b, &domain), read = count && jd_domain(r, domain, b, &d);
+            for (int k = 0; read && k < count; k++) jd_add(&names, jd_name(r, a + 1 + 2 * k));
+            if (read && d.end >= b) jd_refuse(r, "a quantifier without a body");
+            else if (!read || jd_any(jd_common(left, names))) {
+                jd_back(r, mark);
+                if (front) jd_refuse(r, "a quantifier in front over something that is not a set of numbers");
+                break;
+            } else {
+                jd_declare(r, a, count, &d, mark.top);
+                a = d.end;
+            }
+            r->top = mark.top;
+        } else break;
+        front = 0;
+        jd_strip(r, &a, &b);
+    }
+
+    /* Ciò che resta è la conclusione. */
+    if (front && loose) jd_refuse(r, "a quantifier whose body has no parentheses, before a connective");
+    else if (front && jd_word(r, a)->op == JD_EXISTS && jd_weakest(r, a, b) == JD_OPAQUE) jd_refuse(r, "an existential in front");
+    else if (jd_opened(r, a, JD_BRACE) && jd_mate(r, a) == b - 1 && jd_any(jd_builder(r, a))) jd_refuse(r, "a request is not a judgement");
+    else if (!jd_is_formula(r, a, b)) jd_refuse(r, "not a formula: an expression to compute, or a side is missing");
+    if (r->refused) return;
+    jd_formula(r, a, b);
+    r->j->conclusion = r->stack[--r->top];
+    if (!r->refused) jd_check(r);
+}
+
+/* Prepara i token di j->source e ciò che serve a leggerli. Non modifica il testo. Le
+ * barre semplici con due letture le rifiuta la regola 59a-2: delle altre basta guardare la
+ * posizione. Due numeri accostati li giudica la 9k; dove li ammette, nei cicli (1\,2\,3),
+ * non sono un prodotto, e il pezzo resta opaco (jd_starts_factor()). */
+static void jd_open(JdReader *r, Judgement *j) {
+    NfReader *s = &j->source;
+    s->length = strlen(s->text);
+    *r = (JdReader){.s = s, .j = j};
+    if (!nf_lex(s)) { jd_refuse(r, s->shape.reason); return; }
+    r->end = (int)s->count;
+    size_t last = 0, depth = 0;
+    for (size_t i = 0; i <= s->count; i++) {
+        size_t next = i < s->count ? s->token[i].at : s->length;
+        if (memchr(s->text + last, '%', next - last)) { jd_refuse(r, "a comment inside the formula"); return; }
+        if (i == s->count) break;
+        if (s->text[next] & 0x80) { jd_refuse(r, "a character outside the notation"); return; }
+        last = s->token[i].end;
+    }
+    if (s->count > JD_TOKENS) { jd_refuse(r, "too long"); return; }
+    if (!nf_delimiters(s) || !nf_environment(s)) { jd_refuse(r, s->shape.reason); return; }
+    NormalShape rules = normal_rules_check(s->text);
+    if (rules.status != NF_SHAPE_VALID) { jd_refuse(r, rules.reason); return; }
+    for (size_t i = 0; i < s->count; i++) {
+        depth += s->token[i].kind == NF_OPEN;
+        depth -= s->token[i].kind == NF_CLOSE;
+        if (depth > JD_DEPTH) { jd_refuse(r, "nested too deeply"); return; }
+    }
+
+    /* Ogni nodo sulla pila ha almeno un token suo; fanno eccezione il membro comune di due
+     * confronti di una catena e la lettera davanti alla condizione di un dominio, che
+     * restano in cima solo un momento. Il doppio dei token basta sempre. */
+    r->stack = malloc((2 * s->count + 8) * sizeof *r->stack);
+    if (!r->stack) { work_allocation_failed = 1; fail(OUT_OF_MEMORY); jd_refuse(r, OUT_OF_MEMORY); return; }
+    jd_recognize(r, s);
+    jd_add(&r->constants, 'e' - 'a');
+    jd_add(&r->constants, 'i' - 'a');
+    jd_add(&r->constants, JD_NAME_PI);
+    for (int i = 0; i < r->end; i++)
+        if (jd_has(r->constants, jd_name(r, i)) && (jd_is(r, i + 1, "colon") || jd_is(r, i + 1, "in") || jd_char(r, i + 1, ':')))
+            jd_remove(&r->constants, jd_name(r, i));
+}
+
+/* Legge 'source' in *j. Ritorna 1, oppure 0 con il motivo in j->reason quando
+ * l'enunciato non è un giudizio o la lettura non è certa; in quel caso ha già
+ * liberato tutto. */
+__attribute__((unused)) static int jd_read(const char *source, Judgement *j) {
+    JdReader r;
+    memset(j, 0, sizeof *j);
+    j->source.text = source;
+    jd_open(&r, j);
+    if (!r.refused) jd_statement(&r);
+    free(r.stack);
+    if (r.refused) jd_clear(j);
+    return !r.refused;
+}
+
+/* 640i. IL CONFRONTO
+ *
+ * Due nodi sono uguali per C3, C4 e C5 quando lo sono i loro segni, le loro lettere e i
+ * loro argomenti; un confronto si guarda anche dall'altra parte, e i fattori in ogni
+ * ordine. Ogni coppia di nodi si confronta al più una volta: il costo è al più il
+ * prodotto delle due grandezze.
+ *
+ * C3. Due termini si scambiano perché sono numeri; due oggetti solo per = e \ne; in
+ * f(x) = O(g) il segno non è un'uguaglianza, e non si scambia niente. Una parola di
+ * \operatorname applicata è un oggetto anche se la tabella non la conosce: il manuale
+ * non ne ha una che cambi il senso di =. a - b R 0 è a R b se a - b ha un valore dove lo
+ * hanno a e b: quindi non quando possono essere tutti e due infiniti; e per un ordine
+ * non quando possono essere complessi, perché 1 + i - i > 0 vale e 1 + i > i no.
+ *
+ * C4. I numeri commutano. Una lettera che nessuno dichiara può essere una matrice o una
+ * permutazione, e allora anche e, i, \pi possono esserlo, come in ij = k: quei fattori
+ * tengono il loro ordine. */
+
+/* Ciò che serve oltre ai nodi: le sorgenti dei due giudizi, per confrontare i token dei
+ * pezzi opachi, e se qualche lettera non è dichiarata. */
+typedef struct { const NfReader *a, *b; int strict; } JdPair;
+
+/* Un membro di un confronto dopo C3: un termine, o la somma dei primi 'addends' addendi
+ * di una somma, quando gli altri sono passati di là. */
+typedef struct { const JdTerm *term; int addends; } JdSide;
+
+/* Un confronto dopo C3; 'moved' è vero se un addendo è passato di là. */
+typedef struct { JdOp op; JdSide left, right; int moved; } JdLink;
+
+/* Vero se il nodo è un confronto, o se di lui si conoscono solo i token. Quanti addendi
+ * ha un membro. */
+static int jd_is_comparison(const JdTerm *t) { return t->op >= JD_EQUAL && t->op <= JD_GREATER_EQUAL; }
+static int jd_is_unread(const JdTerm *t) { return t->op <= JD_CALL && t->op != JD_INFINITY; }
+static int jd_addends(JdSide x) { return x.addends ? x.addends : x.term->args; }
+
+/* Il segno con cui b sta ad a, quando a sta a b con 'op'. */
+static JdOp jd_mirror(JdOp op) {
+    switch (op) {
+    case JD_LESS: return JD_GREATER;
+    case JD_GREATER: return JD_LESS;
+    case JD_LESS_EQUAL: return JD_GREATER_EQUAL;
+    case JD_GREATER_EQUAL: return JD_LESS_EQUAL;
+    default: return op;
+    }
+}
+
+/* Porta a - b R 0 e 0 R a - b ad a R b, finché si può. */
+static JdLink jd_link(const JdTerm *t) {
+    JdLink out = {t->op, {t->arg[0], 0}, {t->arg[1], 0}, 0};
+    for (;;) {
+        JdSide x = out.left;
+        JdOp op = out.op;
+        const JdTerm *zero = out.right.term;
+        if (!x.addends && jd_is_zero(x.term) && !jd_is_zero(zero)) { zero = x.term; x = out.right; op = jd_mirror(op); }
+        if (!jd_is_zero(zero) || x.term->op != JD_SUM) return out;
+        int rest = jd_addends(x) - 1, flags = 0;
+        const JdTerm *last = x.term->arg[rest];
+        for (int k = 0; k < rest; k++) flags |= x.term->arg[k]->flags;
+        if (last->op != JD_NEGATIVE || flags & last->flags & JD_HAS_INFINITE ||
+            (op != JD_EQUAL && op != JD_UNEQUAL && (flags | last->flags) & JD_HAS_COMPLEX)) return out;
+        out = (JdLink){op, rest == 1 ? (JdSide){x.term->arg[0], 0} : (JdSide){x.term, rest}, {last->arg[0], 0}, 1};
+    }
+}
+
+/* Vero se i due membri si possono scambiare. */
+static int jd_exchangeable(const JdLink *f) {
+    JdOp x = f->left.term->op, y = f->right.term->op, first = f->op == JD_EQUAL || f->op == JD_UNEQUAL ? JD_TUPLE : JD_CALL;
+    return (x >= first && y >= first) || ((x == JD_INFINITY || x >= JD_NUMBER) && (y == JD_INFINITY || y >= JD_NUMBER));
+}
+
+/* Vero se il fattore t è certamente un numero, e quindi commuta. */
+static int jd_commutes(const JdPair *p, const JdTerm *t) { return !jd_any(t->unknown) && !(p->strict && t->flags & JD_HAS_CONSTANT); }
+
+/* Vero se i due token sono lo stesso segno: \left( è (, \, non c'è. */
+static int jd_same_token(const NfReader *a, size_t i, const NfReader *b, size_t k) {
+    const NfToken *x = &a->token[i], *y = &b->token[k];
+    if (x->kind != y->kind) return 0;
+    if (x->kind != NF_NAME && x->kind != NF_NUMBER && x->kind != NF_COMMAND) return x->ch == y->ch;
+    return x->end - x->at == y->end - y->at && !memcmp(a->text + x->at, b->text + y->at, x->end - x->at);
+}
+
+static int jd_equal(const JdPair *p, const JdTerm *s, const JdTerm *t);
+
+/* I primi n argomenti a due a due, nell'ordine scritto. Come le funzioni che seguono,
+ * ritorna i passi usati, con JD_CONVERTS, oppure 0. */
+static int jd_equal_arguments(const JdPair *p, const JdTerm *s, const JdTerm *t, int n) {
+    int steps = JD_CONVERTS;
+    for (int k = 0; k < n; k++) {
+        int step = jd_equal(p, s->arg[k], t->arg[k]);
+        if (!step) return 0;
+        steps |= step;
+    }
+    return steps;
+}
+
+/* I fattori di due prodotti, C4. L'uguaglianza è transitiva: il primo fattore uguale va
+ * bene quanto un altro, e non serve cercare. Oltre 64 fattori l'ordine resta quello. */
+static int jd_equal_factors(const JdPair *p, const JdTerm *s, const JdTerm *t) {
+    int steps = JD_CONVERTS;
+    unsigned long long used = 0;
+    if (s->args > 64) return jd_equal_arguments(p, s, t, s->args);
+    for (int k = 0; k < s->args; k++) {
+        int commutes = jd_commutes(p, s->arg[k]), m = 0, step = 0;
+        for (; m < t->args; m++) {
+            if (used >> m & 1 || jd_commutes(p, t->arg[m]) != commutes) continue;
+            step = jd_equal(p, s->arg[k], t->arg[m]);
+            if (step || !commutes) break;
+        }
+        if (!step) return 0;
+        used |= 1ULL << m;
+        steps |= step | (m != k ? JD_BY_FACTORS : 0);
+    }
+    return steps;
+}
+
+/* Due membri dopo C3. */
+static int jd_equal_sides(const JdPair *p, JdSide x, JdSide y) {
+    if (!x.addends && !y.addends) return jd_equal(p, x.term, y.term);
+    if (x.term->op != JD_SUM || y.term->op != JD_SUM || jd_addends(x) != jd_addends(y)) return 0;
+    return jd_equal_arguments(p, x.term, y.term, jd_addends(x));
+}
+
+/* Due nodi. La lettera di un legame deve essere la stessa: qui niente si rinomina. */
+static int jd_equal(const JdPair *p, const JdTerm *s, const JdTerm *t) {
+    if (jd_is_comparison(s) && jd_is_comparison(t)) {
+        JdLink f = jd_link(s), g = jd_link(t);
+        int moved = f.moved || g.moved ? JD_BY_SIDES : 0, one, two;
+        if (f.op == g.op && (one = jd_equal_sides(p, f.left, g.left)) != 0 && (two = jd_equal_sides(p, f.right, g.right)) != 0) return one | two | moved;
+        if (jd_mirror(f.op) != g.op || !jd_exchangeable(&f)) return 0;
+        one = jd_equal_sides(p, f.left, g.right);
+        two = one ? jd_equal_sides(p, f.right, g.left) : 0;
+        return two ? one | two | JD_BY_SIDES : 0;
+    }
+    if (s->op != t->op || s->letter != t->letter || s->word != t->word || s->args != t->args || !frac_same(s->number, t->number)) return 0;
+    if (jd_is_unread(s)) {
+        if (s->to - s->from != t->to - t->from) return 0;
+        for (int k = 0; k < s->to - s->from; k++) if (!jd_same_token(p->a, (size_t)(s->from + k), p->b, (size_t)(t->from + k))) return 0;
+        return JD_CONVERTS | JD_BY_TOKENS;
+    }
+    return s->op == JD_PRODUCT ? jd_equal_factors(p, s, t) : jd_equal_arguments(p, s, t, s->args);
+}
+
+/* Vero se l'estremo x lascia passare tutto ciò che y lascia passare, da sopra se 'high'. */
+static int jd_no_tighter(JdEnd x, JdEnd y, int high) {
+    if (!x.finite || !y.finite) return !x.finite;
+    int order = high ? frac_cmp(y.at, x.at) : frac_cmp(x.at, y.at);
+    return order < 0 || (order == 0 && (!x.open || y.open));
+}
+/* Vero se x contiene y, e se sono uguali. */
+static int jd_contains(JdInterval x, JdInterval y) { return jd_no_tighter(x.low, y.low, 0) && jd_no_tighter(x.high, y.high, 1); }
+static int jd_same_interval(JdInterval x, JdInterval y) { return jd_contains(x, y) && jd_contains(y, x); }
+
+/* Quante cose danno l'intervallo di x: il dominio, se è limitato, e ogni ipotesi. */
+static int jd_sources(const JdLetter *x) { return x->bounds + (x->written.low.finite || x->written.high.finite); }
+
+/* Confronta le lettere, C1 e C2: gli stessi nomi, sorti e intervalli; con 'weaker' gli
+ * intervalli di a possono essere più larghi. */
+static int jd_equal_letters(const Judgement *a, const Judgement *b, int weaker) {
+    int steps = JD_CONVERTS;
+    if (a->letters != b->letters || a->undeclared.bit[0] != b->undeclared.bit[0] || a->undeclared.bit[1] != b->undeclared.bit[1]) return 0;
+    for (int k = 0; k < a->letters; k++) {
+        const JdLetter *x = &a->letter[k], *y = b->letter;
+        while (y < b->letter + b->letters && y->name != x->name) y++;
+        if (y == b->letter + b->letters || x->sort != y->sort || !jd_contains(x->in, y->in)) return 0;
+        if (!jd_contains(y->in, x->in)) {
+            if (!weaker) return 0;
+            steps |= JD_BY_WEAKENING;
+            continue;
+        }
+        if (!jd_same_interval(x->written, y->written) || x->conditions != y->conditions) steps |= JD_BY_DOMAIN;
+        if (jd_sources(x) != jd_sources(y)) steps |= JD_BY_BOUNDS;
+    }
+    return steps;
+}
+
+/* Vero se ogni ipotesi di a è anche di b; con 'back', se ogni ipotesi di b è anche di a. */
+static int jd_included(const JdPair *p, const Judgement *a, const Judgement *b, int back) {
+    int steps = JD_CONVERTS, all = back ? b->others : a->others, among = back ? a->others : b->others;
+    for (int k = 0; k < all; k++) {
+        int m = 0, step = 0;
+        while (m < among && !step) {
+            step = back ? jd_equal(p, a->other[m], b->other[k]) : jd_equal(p, a->other[k], b->other[m]);
+            m++;
+        }
+        if (!step) return 0;
+        steps |= step | (m != k + 1 ? JD_BY_DOMAIN : 0);
+    }
+    return steps;
+}
+
+/* Vero se a e b sono lo stesso giudizio per C1-C5: l'insieme dei passi usati,
+ * oppure 0. È simmetrica. */
+__attribute__((unused)) static int jd_same(const Judgement *a, const Judgement *b) {
+    JdPair p = {&a->source, &b->source, jd_any(a->undeclared)};
+    int letters = jd_equal_letters(a, b, 0), conclusion = letters ? jd_equal(&p, a->conclusion, b->conclusion) : 0;
+    int there = conclusion ? jd_included(&p, a, b, 0) : 0, back = there ? jd_included(&p, a, b, 1) : 0;
+    return back ? letters | conclusion | there | back : 0;
+}
+
+/* Vero se 'weaker' ha la conclusione di j, le stesse lettere e lo stesso U, e solo
+ * ipotesi di j o intervalli più larghi: allora 'weaker' vero dà j vero, e nient'altro
+ * segue. Ritorna i passi usati, oppure 0. */
+__attribute__((unused)) static int jd_covers(const Judgement *weaker, const Judgement *j) {
+    JdPair p = {&weaker->source, &j->source, jd_any(j->undeclared)};
+    int letters = jd_equal_letters(weaker, j, 1), conclusion = letters ? jd_equal(&p, weaker->conclusion, j->conclusion) : 0;
+    int there = conclusion ? jd_included(&p, weaker, j, 0) : 0;
+    if (!there) return 0;
+    return letters | conclusion | there | (jd_included(&p, weaker, j, 1) ? 0 : JD_BY_WEAKENING);
+}
+
+/* 640j. LE FORME COMUNI
+ *
+ * Una forma dice come si scrivono il contesto e la conclusione, mai quale famiglia la
+ * legge. Quali valgono la pena lo dice una misura sulla raccolta: la prima ritrova la
+ * maggior parte degli enunciati che una famiglia decide in un'altra scrittura, le altre
+ * ne aggiungono sempre meno. I termini si copiano dalla sorgente: qui si scelgono solo il
+ * posto di un limite, il membro a sinistra, e le parentesi che servono. */
+
+/* Come una forma scrive ciò che si sa di una lettera sola. */
+typedef enum {
+    JD_AS_SETS,             /* \mathbb{N}, \mathbb{R}^{+}, e il resto come ipotesi */
+    JD_AS_HYPOTHESES,       /* la sola sorte nel dominio */
+    JD_AS_INTERVALS         /* (0, 1], e per gli interi come JD_AS_SETS */
+} JdContext;
+
+/* La tabella delle forme, dalla più utile. 'exchanged' mette a destra, nella
+ * conclusione, il membro da calcolare. */
+static const struct { JdContext context; int exchanged; } jd_forms[] = {
+    {JD_AS_SETS, 0}, {JD_AS_HYPOTHESES, 0}, {JD_AS_HYPOTHESES, 1}, {JD_AS_INTERVALS, 0}
+};
+#define JD_FORMS ((int)(sizeof jd_forms / sizeof *jd_forms))
+
+/* Il testo di un numero: 3, -\frac{1}{2}. */
+static const char *jd_number_text(Frac v, char text[64]) {
+    long long top = v.num64 < 0 ? -v.num64 : v.num64;
+    const char *sign = v.num64 < 0 ? "-" : "";
+    if (v.den64 == 1) snprintf(text, 64, "%s%lld", sign, top);
+    else snprintf(text, 64, "%s\\frac{%lld}{%lld}", sign, top, v.den64);
+    return text;
+}
+
+/* Il dominio di x in una forma; in *rest gli estremi che restano da scrivere come
+ * ipotesi. Un intervallo vuoto non si scrive come dominio: [1, 0] non lo legge nessuno. */
+static void jd_domain_text(const JdLetter *x, JdContext context, char text[160], JdInterval *rest) {
+    static const char *const sort[] = {"\\mathbb{R}", "\\mathbb{Z}", "\\mathbb{Q}", "\\mathbb{C}"};     /* nell'ordine di JdSort */
+    const JdEnd *low = &x->in.low, *high = &x->in.high;
+    int order = low->finite && high->finite ? frac_cmp(low->at, high->at) : -1;
+    *rest = x->in;
+    snprintf(text, 160, "%s", sort[x->sort]);
+    if (context == JD_AS_HYPOTHESES) return;
+    if (x->sort == JD_INTEGER && low->finite && frac_sign(low->at) >= 0) {
+        snprintf(text, 160, "%s", frac_is_zero(low->at) ? "\\mathbb{N}_{0}" : "\\mathbb{N}");
+        rest->low.finite = frac_cmp(low->at, frac_int(1)) > 0;
+    } else if (context == JD_AS_INTERVALS && x->sort == JD_REAL && (low->finite || high->finite) &&
+               (order < 0 || (order == 0 && !low->open && !high->open))) {
+        char from[64] = "-\\infty", to[64] = "+\\infty";
+        if (low->finite) jd_number_text(low->at, from);
+        if (high->finite) jd_number_text(high->at, to);
+        snprintf(text, 160, "%c%s, %s%c", low->finite && !low->open ? '[' : '(', from, to, high->finite && !high->open ? ']' : ')');
+        rest->low.finite = rest->high.finite = 0;
+    } else if (x->sort != JD_INTEGER && low->finite && low->open && frac_is_zero(low->at) && !high->finite) {
+        snprintf(text, 160, "%s^{+}", sort[x->sort]);
+        rest->low.finite = 0;
+    }
+}
+
+/* Copia i token [from,to) come sono scritti nella sorgente. */
+static void jd_copy(NfText *out, const JdReader *r, int from, int to) {
+    size_t at = jd_token(r, from)->at;
+    nf_text_add(out, "%.*s", (int)(jd_token(r, to - 1)->end - at), r->s->text + at);
+}
+
+/* Il tratto di un membro: senza le parentesi attorno, se è un termine; in
+ * (x \mapsto x^{2}) servono. Vuoto per la lettera di una condizione di un dominio, che
+ * nella sorgente non è scritta lì. */
+static JdSpan jd_side_span(const JdReader *r, JdSide x) {
+    JdSpan out = {x.term->from, x.term->to};
+    if (x.addends) out = (JdSpan){x.term->arg[0]->from, x.term->arg[x.addends - 1]->to};
+    else if (x.term->op >= JD_NUMBER) jd_strip(r, &out.from, &out.to);
+    return out;
+}
+
+/* Vero se fra t e i nodi sotto di lui, contando i suoi primi n argomenti, c'è un legame. */
+static int jd_holds_binder(const JdTerm *t, int n) {
+    if (t->op >= JD_INTEGRAL && t->op <= JD_LIMIT_LEFT) return 1;
+    for (int k = 0; k < n; k++) if (jd_holds_binder(t->arg[k], t->arg[k]->args)) return 1;
+    return 0;
+}
+
+/* Quanto un membro è da calcolare: un legame, un legame dentro altro, una parola
+ * applicata, un pezzo opaco, un termine, un numero. In un'ipotesi ('given') una lettera
+ * sola viene prima di tutto, perché x = \ldots la definisce. */
+static int jd_rank(JdSide x, int given) {
+    Frac value;
+    JdOp op = x.term->op;
+    if (given && op == JD_LETTER) return 6;
+    if (jd_rational(x.term, &value)) return 0;
+    if (op >= JD_INTEGRAL && op <= JD_LIMIT_LEFT) return 5;
+    if (jd_holds_binder(x.term, jd_addends(x))) return 4;
+    return op == JD_CALL || op == JD_SIZE ? 3 : op == JD_OPAQUE ? 2 : 1;
+}
+
+/* Il confronto t come lo scrive una forma. Alza *changed se non è com'è nella sorgente. */
+static JdLink jd_oriented(const JdReader *r, const JdTerm *t, int exchanged, int given, int *changed) {
+    JdLink f = jd_link(t);
+    *changed |= f.moved || t->from == t->to;
+    if (jd_exchangeable(&f) && (jd_rank(f.right, given) > jd_rank(f.left, given)) != exchanged) {
+        f = (JdLink){jd_mirror(f.op), f.right, f.left, f.moved};
+        *changed = 1;
+    }
+    *changed |= jd_side_span(r, f.left).from != f.left.term->from || jd_side_span(r, f.right).from != f.right.term->from;
+    return f;
+}
+
+/* Vero se una forma non scrive f com'è nella sorgente. */
+static int jd_rewrites(const JdReader *r, const JdTerm *f, int exchanged, int given) {
+    int changed = 0;
+    if (jd_is_comparison(f)) jd_oriented(r, f, exchanged, given, &changed);
+    for (int k = 0; f->op >= JD_AND && k < f->args; k++) changed |= jd_rewrites(r, f->arg[k], exchanged, given);
+    return changed;
+}
+
+/* Vero se la formula f, accanto a un connettivo, vuole le parentesi: se ne contiene uno,
+ * se è un quantificatore, o se è una negazione o un pezzo che non si capisce, dove un
+ * quantificatore può nascondersi, e la sorgente gliele dà. */
+static int jd_grouped(const JdReader *r, const JdTerm *f) {
+    if (f->op >= JD_AND && f->op != JD_NOT) return 1;
+    if (f->op == JD_OPAQUE && jd_word(r, f->from)->kind == JD_QUANTIFIES) return 1;
+    int doubtful = f->op == JD_NOT || f->op == JD_OPAQUE || f->arg[0]->op == JD_OPAQUE || f->arg[1]->op == JD_OPAQUE;
+    return doubtful && jd_opened(r, f->from - 1, '(') && jd_mate(r, f->from - 1) == f->to;
+}
+
+/* Scrive la formula f. */
+static void jd_put(NfText *out, const JdReader *r, const JdTerm *f, int exchanged, int given) {
+    static const char *const sign[] = {"=", "\\ne", "<", ">", "\\le", "\\ge"};              /* da JD_EQUAL */
+    static const char *const joint[] = {"\\land", "\\lor", "\\implies", "\\iff"};           /* da JD_AND */
+    if (!jd_rewrites(r, f, exchanged, given)) { jd_copy(out, r, f->from, f->to); return; }
+    if (jd_is_comparison(f)) {
+        int changed = 0;
+        JdLink link = jd_oriented(r, f, exchanged, given, &changed);
+        for (int k = 0; k < 2; k++) {
+            JdSide x = k ? link.right : link.left;
+            JdSpan span = jd_side_span(r, x);
+            char text[16];
+            if (k) nf_text_add(out, " %s ", sign[link.op - JD_EQUAL]);
+            if (span.from < span.to) jd_copy(out, r, span.from, span.to);
+            else nf_text_add(out, "%s", jd_letter_text(x.term->letter, text));
+        }
+        return;
+    }
+    if (f->op >= JD_NOT) {
+        /* \lnot, o il quantificatore con le sue lettere e il suo dominio, e il corpo fra parentesi. */
+        if (f->op == JD_NOT) nf_text_add(out, "\\lnot (");
+        else { jd_copy(out, r, f->from, f->arg[0]->to); nf_text_add(out, "\\ ("); }
+        jd_put(out, r, f->arg[f->op != JD_NOT], exchanged, given);
+        nf_text_add(out, ")");
+        return;
+    }
+    for (int k = 0; k < f->args; k++) {
+        int grouped = jd_grouped(r, f->arg[k]);
+        if (k) nf_text_add(out, " %s ", joint[f->op - JD_AND]);
+        if (grouped) nf_text_add(out, "(");
+        jd_put(out, r, f->arg[k], exchanged, given);
+        if (grouped) nf_text_add(out, ")");
+    }
+}
+
+/* Scrive tutto il giudizio nella forma k: i quantificatori, uno per ogni gruppo di
+ * lettere vicine con lo stesso dominio, poi le ipotesi, poi la conclusione. */
+static void jd_put_form(NfText *out, const Judgement *j, int k) {
+    const JdReader r = {.s = &j->source, .end = (int)j->source.count};
+    const JdTerm *f = j->conclusion;
+    char domain[160], last[160] = "", text[64];
+    JdInterval rest;
+    int hypotheses = j->others, written = 0;
+    for (int m = 0; m < j->letters; m++) {
+        jd_domain_text(&j->letter[m], jd_forms[k].context, domain, &rest);
+        hypotheses += rest.low.finite + rest.high.finite;
+        if (m && strcmp(domain, last)) nf_text_add(out, " \\in %s\\ ", last);
+        nf_text_add(out, m && !strcmp(domain, last) ? ", " : "\\forall ");
+        nf_text_add(out, "%s", jd_letter_text(j->letter[m].name, text));
+        strcpy(last, domain);
+    }
+    if (j->letters) nf_text_add(out, " \\in %s\\ ", last);
+
+    /* Il corpo sta fra parentesi, tranne quando è un altro quantificatore. */
+    int quantified = f->op >= JD_FORALL || (f->op == JD_OPAQUE && jd_word(&r, f->from)->kind == JD_QUANTIFIES && jd_weakest(&r, f->from, f->to) == JD_OPAQUE);
+    int body = j->letters && (hypotheses || !quantified);
+    if (body) nf_text_add(out, "(");
+    for (int m = 0; m < j->letters; m++) {
+        jd_domain_text(&j->letter[m], jd_forms[k].context, domain, &rest);
+        for (int high = 0; high < 2; high++) {
+            JdEnd end = high ? rest.high : rest.low;
+            if (!end.finite) continue;
+            nf_text_add(out, "%s%s", written++ ? " \\land " : "", jd_letter_text(j->letter[m].name, text));
+            nf_text_add(out, " %s ", high ? end.open ? "<" : "\\le" : end.open ? ">" : "\\ge");
+            nf_text_add(out, "%s", jd_number_text(end.at, text));
+        }
+    }
+    for (int m = 0; m < j->others; m++) {
+        int grouped = jd_grouped(&r, j->other[m]);
+        nf_text_add(out, "%s%s", written++ ? " \\land " : "", grouped ? "(" : "");
+        jd_put(out, &r, j->other[m], 0, 1);
+        if (grouped) nf_text_add(out, ")");
+    }
+
+    /* \land e \lor legano più di \implies; un altro connettivo no. */
+    int grouped = hypotheses && f->op != JD_AND && f->op != JD_OR && jd_grouped(&r, f);
+    nf_text_add(out, "%s%s", hypotheses ? " \\implies " : "", grouped ? "(" : "");
+    jd_put(out, &r, f, jd_forms[k].exchanged, 0);
+    nf_text_add(out, "%s%s", grouped ? ")" : "", body ? ")" : "");
+}
+
+/* Vero se il testo ha gli stessi token della sorgente s, o se manca la memoria per
+ * saperlo. */
+static int jd_is_source(const NfReader *s, const NfText *text) {
+    NfReader r = {.text = text->text, .length = text->length};
+    int read = nf_lex(&r) && nf_delimiters(&r), same = !read || r.count == s->count;
+    for (size_t i = 0; read && same && i < s->count; i++) same = jd_same_token(s, i, &r, i);
+    free(r.token);
+    return same;
+}
+
+/* Scrive in *text la k-esima forma comune di j, contando da zero, in un testo che il
+ * chiamante libera con free(). Ritorna 0 quando le forme sono finite. *text è NULL se
+ * la forma è la sorgente stessa o una forma già data, e se la memoria manca.
+ * Warning: qui il testo non si rilegge. Chi lo usa lo legge con jd_read() e lo confronta
+ * con jd_same(), o con jd_covers() se ha allargato un intervallo: una forma che non
+ * torna si scarta. Succede: f = (1\,2\,3) \implies \forall m \in A\ (P) è un enunciato,
+ * ma con il quantificatore davanti a f la regola 9k non riconosce più un ciclo. */
+__attribute__((unused)) static int jd_form(const Judgement *j, int k, char **text) {
+    *text = NULL;
+    if (k >= JD_FORMS) return 0;
+    NfText out = {0};
+    jd_put_form(&out, j, k);
+    int known = out.bad || jd_is_source(&j->source, &out);
+    for (int m = 0; m < k && !known; m++) {
+        NfText other = {0};
+        jd_put_form(&other, j, m);
+        known = other.bad || !strcmp(out.text, other.text);
+        free(other.text);
+    }
+    if (known) free(out.text);
+    else *text = out.text;
+    return 1;
 }
 
 /* =============================================================================

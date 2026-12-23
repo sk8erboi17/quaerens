@@ -205,6 +205,11 @@
  *       7.36 test_notation_hints
  *       7.37s test_extended_exact_rationals
  *       7.37r test_resource_verdicts
+ *       7.38 test_judgement_steps
+ *       7.38a test_judgement_differences
+ *       7.38b test_judgement_refusals
+ *       7.38c test_judgement_forms
+ *       7.38d test_judgement_memory
  *   8. Equazioni e disequazioni
  *       8.1 test_equations_inequalities
  *       8.2 test_irrational_equations
@@ -7889,7 +7894,7 @@ static int test_half_angle_windows(void) {
  * ============================================================================
  *
  * Solo nella compilazione del motore. Il comportamento generale del motore:
- * ricerca, intervalli, casi sui parametri, memoria, saturazione.
+ * ricerca, intervalli, casi sui parametri, memoria, saturazione, giudizi.
  */
 
 #ifdef ENGINE_BUILD
@@ -16004,6 +16009,351 @@ static int test_resource_verdicts(void) {
     check(!engine_budget_options(3, invalid), "an overflowing work allowance is rejected");
     return failures ? 1 : 0;
 }
+
+/* -----------------------------------------------------------------------------
+ * 7.38-7.38d test_judgement_steps, _differences, _refusals, _forms, _memory
+ * -----------------------------------------------------------------------------
+ *
+ * I giudizi (capitolo 640 di main.c): un enunciato letto in una struttura che non
+ * dipende da come è scritto, il confronto di due letture, le forme comuni. Se due letture
+ * sono uguali un verdetto può passare da un testo all'altro: per questo contano
+ * soprattutto le coppie che non devono esserlo, e gli enunciati da rifiutare.
+ *
+ *   7.38   ogni passo C1-C5 da solo e insieme agli altri;
+ *   7.38a  il passo W, che vale in un verso solo, e le coppie che niente collega;
+ *   7.38b  i motivi dei rifiuti e i limiti della struttura;
+ *   7.38c  il testo delle quattro forme, e la rilettura delle forme di ogni enunciato di
+ *          tests/all.tex che è un giudizio;
+ *   7.38d  la memoria che manca, in ogni punto della lettura e della scrittura.
+ */
+
+/* Quanti byte ha al più il testo di una voce. */
+#define JUDGEMENT_TEXT 8192
+
+/* Mette in text le formule delle prossime count voci del blocco *at. Ritorna quante ne ha
+ * trovate. */
+static int judgement_items(const char **at, int count, char text[][JUDGEMENT_TEXT]) {
+    const char *item, *end;
+    int found = 0;
+    while (found < count && next_item(at, &item, &end) && item_displayed_formula(item, end, text[found], JUDGEMENT_TEXT)) found++;
+    return found;
+}
+
+/* Come stanno fra loro due testi: uguali; il primo più debole del secondo, e non il
+ * contrario; tutti e due letti, e senza un legame; senza un legame, letti o rifiutati. */
+typedef enum { JUDGEMENT_SAME, JUDGEMENT_WEAKER, JUDGEMENT_UNRELATED, JUDGEMENT_NEVER } JudgementRelation;
+
+/* Vero se i due testi stanno come dice wanted, e per JUDGEMENT_SAME con esattamente i
+ * passi steps. Se no stampa che cosa ha trovato. */
+static int judgement_related(const char *first, const char *second, JudgementRelation wanted, int steps) {
+    Judgement a, b;
+    int one = jd_read(first, &a), two = jd_read(second, &b), both = one && two;
+    int same = both ? jd_same(&a, &b) : 0, back = both ? jd_same(&b, &a) : 0;
+    int covers = both ? jd_covers(&a, &b) : 0, covered = both ? jd_covers(&b, &a) : 0, good = same == back;
+    if (wanted == JUDGEMENT_SAME) good &= same == steps && covers && covered && !((covers | covered) & JD_BY_WEAKENING);
+    else if (wanted == JUDGEMENT_WEAKER) good &= !same && covers & JD_BY_WEAKENING && !covered;
+    else good &= (both || wanted == JUDGEMENT_NEVER) && !same && !covers && !covered;
+    if (!good)
+        printf("  %s\n  %s\n  same %d and %d, covers %d, is covered %d; first %s, second %s\n",
+               first, second, same, back, covers, covered, one ? "read" : a.reason, two ? "read" : b.reason);
+    if (one) jd_clear(&a);
+    if (two) jd_clear(&b);
+    return good;
+}
+
+/* 7.38. Ogni coppia di judgement_same ha proprio i passi attesi, nei due versi. */
+static int test_judgement_steps(void) {
+    /* Una parola per coppia: le cifre 1-5 sono i passi C1-C5, e 0 vuol dire che i due testi
+     * si leggono già allo stesso modo. */
+    static const int step[] = {JD_CONVERTS, JD_BY_DOMAIN, JD_BY_BOUNDS, JD_BY_SIDES, JD_BY_FACTORS, JD_BY_TOKENS};
+    const char *expected =
+        "0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+        "1 1 1 1 1 1 1 1 "
+        "2 2 12 12 12 "
+        "3 3 3 3 3 35 3 35 3 3 3 3 3 35 "
+        "4 4 4 4 4 4 4 45 34 "
+        "5 5 5 5 "
+        "13 13 134 12345 13";
+    static char text[2][JUDGEMENT_TEXT];
+    char what[96];
+    char *data = read_domain_file("tests/engine/judgement_same.tex");
+    const char *at = data ? data : "";
+    int pairs = 0, found;
+    while ((found = judgement_items(&at, 2, text)) == 2 && *expected) {
+        int steps = JD_CONVERTS;
+        for (; *expected && *expected != ' '; expected++) steps |= step[*expected - '0'];
+        expected += *expected == ' ';
+        snprintf(what, sizeof what, "pair %d of judgement_same converts by the expected steps", ++pairs);
+        check(judgement_related(text[0], text[1], JUDGEMENT_SAME, steps), what);
+    }
+    check(data && !found && !*expected, "judgement_same has one pair for each set of steps");
+    free(data);
+    check_result(!failures, "each step C1-C5, alone and with the others, converts one text into the other");
+    return failures ? 1 : 0;
+}
+
+/* 7.38a. Un'ipotesi in meno dà l'altro enunciato, mai il contrario; e le coppie che si
+ * somigliano senza dire la stessa cosa non si collegano. */
+static int test_judgement_differences(void) {
+    static const struct { const char *block; JudgementRelation wanted; int pairs; } groups[] = {
+        {"judgement_weaker", JUDGEMENT_WEAKER, 15},
+        {"judgement_different", JUDGEMENT_UNRELATED, 99},
+        {"judgement_attacks", JUDGEMENT_NEVER, 77}
+    };
+    static char text[2][JUDGEMENT_TEXT];
+    char what[128];
+    for (size_t g = 0; g < sizeof groups / sizeof *groups; g++) {
+        char *data = read_domain_file(groups[g].block);
+        const char *at = data ? data : "";
+        int pairs = 0, found;
+        while ((found = judgement_items(&at, 2, text)) == 2) {
+            snprintf(what, sizeof what, "pair %d of %s is related as expected", ++pairs, groups[g].block);
+            check(judgement_related(text[0], text[1], groups[g].wanted, 0), what);
+        }
+        snprintf(what, sizeof what, "%s has %d pairs", groups[g].block, groups[g].pairs);
+        check(data && !found && pairs == groups[g].pairs, what);
+        free(data);
+    }
+    /* LaTeX rifiuta due esponenti di seguito, quindi questa coppia non può stare nel documento. */
+    check(judgement_related("x^{2}^{3} = y", "(x^{2})^{3} = y", JUDGEMENT_UNRELATED, 0), "two exponents in a row are not a power of a power");
+    check_result(!failures, "a weaker statement covers a stronger one only one way, and two different statements never convert");
+    return failures ? 1 : 0;
+}
+
+/* Vero se il testo si rifiuta per quel motivo; con reason NULL, se si legge. */
+static int judgement_answers(const char *text, const char *reason) {
+    Judgement j;
+    int read = jd_read(text, &j), good = reason ? !read && !strncmp(j.reason, reason, strlen(reason)) : read;
+    if (!good) printf("  %.200s\n  %s, expected %s\n", text, read ? "read" : j.reason, reason ? reason : "read");
+    if (read) jd_clear(&j);
+    return good;
+}
+
+/* 7.38b. Ogni rifiuto dice il suo motivo; e ogni limite ammette il suo ultimo valore. */
+static int test_judgement_refusals(void) {
+    /* I motivi delle voci di judgement_refused: quante di seguito hanno lo stesso. */
+    static const struct { int items; const char *reason; } expected[] = {
+        {2, "the letter x is declared twice"},
+        {1, "the letter k is declared twice"},
+        {1, "the letter y is declared twice"},
+        {1, "the letter e has a meaning of its own"},
+        {1, "the letter i has a meaning of its own"},
+        {1, "the letter d has a meaning of its own"},
+        {1, "the letter \\pi has a meaning of its own"},
+        {13, "the letter x is the variable of an operator"},
+        {1, "the letter n is the variable of an operator"},
+        {1, "the letter x is the variable of an operator"},
+        {2, "the letter r is the variable of an operator"},
+        {5, "the letter x is the variable of an operator"},
+        {1, "the letter z is the variable of an operator"},
+        {11, "a quantifier in front over something that is not a set of numbers"},
+        {1, "a quantifier whose body has no parentheses, before a connective"},
+        {1, "an existential in front"},
+        {1, "a request is not a judgement"},
+        {1, "a system is not a judgement"},
+        {1, "a program is not a judgement"},
+        {2, "not a formula"},
+        {1, "a hypothesis may define a name of the vocabulary"}
+    };
+    /* Testi scritti male, o che un documento LaTeX non può contenere. */
+    static const char *const broken[][2] = {
+        {"a comparison without a side", "\\forall x \\in \\mathbb{R}\\ (x = )"},
+        {"a comparison without a side", "\\forall x \\in \\mathbb{R}\\ (x < 1 <)"},
+        {"a connective without a side", "\\forall x \\in \\mathbb{R}\\ \\exists y \\in \\mathbb{R}\\ (y > x \\lor)"},
+        {"a formula is missing", "\\forall x \\in \\mathbb{R}\\ (x > 0 \\lor \\lnot)"},
+        {"not a formula", "x > 0 \\land \\land x > 1"},
+        {"not a formula", "1 = 1 \\land ()"},
+        {"nothing is written", "()"},
+        {"nothing is written", ""},
+        {"a comment inside the formula", "1 = 1 % = 2"},
+        {"a character outside the notation", "\\forall x \\in \\mathbb{R}\\ (x ≥ x)"},
+        {"a quantifier without a body", "\\forall x \\in \\mathbb{R}"},
+        {"two numbers next to each other", "\\forall x \\in \\mathbb{R}\\ (1\\,2 \\cdot x = 2 x)"},
+        {"a fraction of numbers next to a number", "\\forall x \\in \\mathbb{R}\\ (2\\frac{1}{2} x = x)"},
+        {"plain bars do not say which one closes", "\\forall x \\in \\mathbb{R}\\ (|2 |x| - 5| \\ge 0)"},
+        {"the closing delimiter is missing", "\\forall x \\in \\mathbb{R}\\ (x = (x + 1)"},
+        {"the parentheses do not balance", "x = 1)"},
+        {"the closing environment must name the same environment", "\\begin{pmatrix} 1 \\end{bmatrix} = A"},
+        {"the letter t is the variable of an operator", "\\forall t \\in \\mathbb{R}\\ (t > 0 \\ifft > 0)"},
+        {"the letter t is the variable of an operator", "\\forall t \\in \\mathbb{R}\\ (\\cost t \\le 1)"}
+    };
+    /* I limiti: head, poi open tante volte, middle, e close altrettante. Nell'annidamento
+     * contano anche il confronto e la lettera. */
+    static const struct { const char *head, *open, *middle, *close; int most; const char *reason; } limits[] = {
+        {"\\forall a \\in \\mathbb{R}\\ (a \\ne 1", " \\land a \\ne 1", " \\implies a = a)", "", JD_OTHERS - 1, "too many hypotheses"},
+        {"-1 = 1", " + 1", "", "", (JD_TOKENS - 4) / 2, "too long"},
+        {"x = ", "(", "x", ")", JD_DEPTH - 2, "nested too deeply"}
+    };
+    static const char names[] = "abcfghjklmnopqrstuvwxyzABCDEFGHIJ";
+    static char text[1][JUDGEMENT_TEXT];
+    char what[96];
+
+    char *data = read_domain_file("tests/engine/judgement_refused.tex");
+    const char *at = data ? data : "";
+    int item = 0, left = 0;
+    for (size_t k = 0; k < sizeof expected / sizeof *expected; k++)
+        for (left = expected[k].items; left && judgement_items(&at, 1, text); left--) {
+            snprintf(what, sizeof what, "item %d of judgement_refused is refused for its reason", ++item);
+            check(judgement_answers(text[0], expected[k].reason), what);
+        }
+    check(data && !left && !judgement_items(&at, 1, text), "judgement_refused has one item for each reason");
+    free(data);
+    for (size_t k = 0; k < sizeof broken / sizeof *broken; k++) check(judgement_answers(broken[k][1], broken[k][0]), "a malformed text is refused for its reason");
+
+    /* L'ultimo valore ammesso, e uno di più. */
+    for (size_t k = 0; k < sizeof limits / sizeof *limits; k++)
+        for (int more = 0; more < 2; more++) {
+            NfText out = {0};
+            nf_text_add(&out, "%s", limits[k].head);
+            for (int n = 0; n < limits[k].most + more; n++) nf_text_add(&out, "%s", limits[k].open);
+            nf_text_add(&out, "%s", limits[k].middle);
+            for (int n = 0; n < limits[k].most + more; n++) nf_text_add(&out, "%s", limits[k].close);
+            check(!out.bad && judgement_answers(out.text, more ? limits[k].reason : NULL), "a limit admits its last value and nothing more");
+            free(out.text);
+        }
+    check(sizeof names - 1 == JD_LETTERS + 1, "there is one name more than a judgement holds");
+    for (int more = 0; more < 2; more++) {
+        NfText out = {0};
+        for (int n = 0; n < JD_LETTERS + more; n++) nf_text_add(&out, "%s%c", n ? ", " : "\\forall ", names[n]);
+        nf_text_add(&out, " \\in \\mathbb{R}\\ (a = a)");
+        check(!out.bad && judgement_answers(out.text, more ? "too many letters" : NULL), "a judgement holds JD_LETTERS letters and no more");
+        free(out.text);
+    }
+    check_result(!failures, "what is not a judgement is refused with its reason");
+    return failures ? 1 : 0;
+}
+
+/* Vero se text si rilegge nel giudizio j, nei due versi. */
+static int judgement_reads_back(const Judgement *j, const char *text) {
+    Judgement back;
+    int read = jd_read(text, &back), good = read && jd_same(j, &back) && jd_same(&back, j);
+    if (!good) printf("  %s\n  is written %s\n  %s\n", j->source.text, text, read ? "read as another judgement" : back.reason);
+    if (read) jd_clear(&back);
+    return good;
+}
+
+/* 7.38c. Le forme comuni. */
+static int test_judgement_forms(void) {
+    /* Per ogni sorgente di judgement_forms, quali forme ha: nel blocco la seguono, in
+     * quest'ordine. Le altre mancano perché sono la sorgente o una forma già data. */
+    static const char *const expected[] = {"0123", "123", "012", "023", "0", "023", "02", "023", "02", "012", "0"};
+    static char text[1 + JD_FORMS][JUDGEMENT_TEXT];
+    char what[128];
+
+    /* 1. Il testo di ogni forma. */
+    char *data = read_domain_file("tests/engine/judgement_forms.tex");
+    const char *at = data ? data : "";
+    for (size_t k = 0; k < sizeof expected / sizeof *expected; k++) {
+        const char *forms = expected[k];
+        int items = 1 + (int)strlen(forms), found = judgement_items(&at, items, text), written = 1;
+        Judgement j;
+        snprintf(what, sizeof what, "source %d of judgement_forms is followed by its forms, and is read", (int)k + 1);
+        int read = found == items && jd_read(text[0], &j);
+        check(read, what);
+        if (!read) break;
+        char *form;
+        int number = 0;
+        for (; jd_form(&j, number, &form); number++) {
+            int wanted = strchr(forms, '0' + number) != NULL, good = wanted ? form && !strcmp(form, text[written]) : !form;
+            if (!good) printf("  %s\n", form ? form : "no text");
+            snprintf(what, sizeof what, "form %d of source %d is the expected text", number, (int)k + 1);
+            check(good, what);
+            written += wanted;
+            free(form);
+        }
+        check(number == JD_FORMS, "jd_form() ends after the last form");
+        jd_clear(&j);
+    }
+    check(data && !judgement_items(&at, 1, text), "judgement_forms has nothing after its last form");
+    free(data);
+
+    /* 2. Una copia con l'intervallo più largo si scrive, e il suo testo copre l'originale. */
+    const char *source = "\\forall x \\in (0, 4)\\ (x \\ne 1 \\implies \\frac{\\ln x}{x - 1} > 0)";
+    Judgement j, back;
+    if (jd_read(source, &j)) {
+        Judgement wider = j;
+        wider.letter[0].in.high.finite = 0;
+        char *form = NULL;
+        int written = jd_form(&wider, 0, &form) && form && jd_read(form, &back);
+        check(written && !strcmp(form, "\\forall x \\in \\mathbb{R}^{+}\\ (x \\ne 1 \\implies \\frac{\\ln x}{x - 1} > 0)"), "a copy with a wider interval is written with it");
+        check(written && jd_covers(&back, &j) & JD_BY_WEAKENING && !jd_covers(&j, &back) && !jd_same(&back, &j), "the wider statement covers the source, and only that way");
+        if (written) jd_clear(&back);
+        free(form);
+        jd_clear(&j);
+    } else check(0, "the source of the wider statement is read");
+
+    /* 3. Tutti gli enunciati della raccolta, un blocco alla volta: next_item() guarda ogni
+     * volta quanto è lungo il testo che resta. Una forma che la regola sui numeri accostati
+     * (9k) rifiuta non arriva a nessun metodo, e si conta a parte: il lettore dei cicli vuole
+     * f = (1\,2\,3) prima dei quantificatori, e una forma li scrive davanti. */
+    char *all = read_text_file(data_path);
+    int judgements = 0, forms = 0, lost = 0, refused = 0;
+    for (char *block = all, *next; block; block = next) {
+        next = strstr(block, "\n% FILE: ");
+        if (next) *next++ = 0;
+        const char *position = block, *item, *end;
+        while (next_item(&position, &item, &end)) {
+            if (!item_displayed_formula(item, end, text[0], JUDGEMENT_TEXT) || !jd_read(text[0], &j)) continue;
+            judgements++;
+            char *form;
+            for (int k = 0; jd_form(&j, k, &form); k++) {
+                if (!form) continue;
+                forms++;
+                if (normal_rules_check(form).status != NF_SHAPE_VALID) refused++;
+                else lost += !judgement_reads_back(&j, form);
+                free(form);
+            }
+            jd_clear(&j);
+        }
+    }
+    free(all);
+    snprintf(what, sizeof what, "%d forms of the %d judgements of the collection read back, %d do not, %d break rule 9k",
+             forms - lost - refused, judgements, lost, refused);
+    check(judgements > 20000 && forms > 20000, "most statements of the collection are judgements, and have forms");
+    check(!lost, "every form reads back");
+    check_result(!failures, what);
+    return failures ? 1 : 0;
+}
+
+/* 7.38d. Quando la memoria manca la lettura si rifiuta e lo dice, e una forma non si
+ * scrive: mai un giudizio o un testo a metà. */
+static int test_judgement_memory(void) {
+    const char *text = "\\forall x \\in (0, 2]\\ (x \\ne \\frac{1}{2} \\land 3 \\mid x \\implies \\int_{0}^{1} e^{-x t} \\sin t\\,dt = \\frac{1}{x})";
+    Judgement j;
+    int read = 0;
+    long budget = 0;
+    for (; !read && budget < 10000; budget++) {
+        allocation_refused = 0;
+        allocations_left = budget;
+        read = jd_read(text, &j);
+        allocations_left = -1;
+        check(read ? !allocation_refused : allocation_refused && !strncmp(j.reason, OUT_OF_MEMORY, strlen(OUT_OF_MEMORY)),
+              "a reading without memory is refused, and says why");
+        failure = NULL;
+        work_allocation_failed = 0;
+    }
+    check(read && budget > 10, "with enough memory the statement is read");
+    for (int k = 0; read && k < JD_FORMS; k++) {
+        char *whole, *form = NULL;
+        int written = 0;
+        jd_form(&j, k, &whole);
+        for (budget = 0; !written && budget < 10000; budget++) {
+            allocation_refused = 0;
+            allocations_left = budget;
+            jd_form(&j, k, &form);
+            allocations_left = -1;
+            written = !allocation_refused;
+            check(written && whole ? form && !strcmp(form, whole) : !form, "a form is written whole or has no text");
+            free(form);
+        }
+        check(written, "with enough memory the form is written");
+        free(whole);
+    }
+    if (read) jd_clear(&j);
+    check_result(!failures, "missing memory gives neither a judgement nor a form");
+    return failures ? 1 : 0;
+}
+#undef JUDGEMENT_TEXT
 
 #endif
 
@@ -297761,6 +298111,11 @@ static const Test tests[] = {
     {"engine/test_extended_exact_rationals", WITH_ENGINE, IN_ENGINE(test_extended_exact_rationals)},
     {"checker/test_wide_comparison_certificates", CHECKER_ONLY, IN_CHECKER(test_wide_comparison_certificates)},
     {"engine/test_resource_verdicts", WITH_ENGINE, IN_ENGINE(test_resource_verdicts)},
+    {"engine/test_judgement_steps", WITH_ENGINE, IN_ENGINE(test_judgement_steps)},
+    {"engine/test_judgement_differences", WITH_ENGINE, IN_ENGINE(test_judgement_differences)},
+    {"engine/test_judgement_refusals", WITH_ENGINE, IN_ENGINE(test_judgement_refusals)},
+    {"engine/test_judgement_forms", WITH_ENGINE, IN_ENGINE(test_judgement_forms)},
+    {"engine/test_judgement_memory", WITH_ENGINE, IN_ENGINE(test_judgement_memory)},
     {"equations_inequalities/test_equations_inequalities", WITH_ENGINE, IN_ENGINE(test_equations_inequalities)},
     {"equations_inequalities/test_irrational_equations", WITH_ENGINE, IN_ENGINE(test_irrational_equations)},
     {"equations_inequalities/test_root_radicals", WITH_ENGINE, IN_ENGINE(test_root_radicals)},

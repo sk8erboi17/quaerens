@@ -14966,6 +14966,661 @@ One statement for each of five of the seven resources of the engine (chapter 2a 
 \item $\displaystyle x^{2} + 1 > 0$
 \end{enumerate}
 
+% FILE: judgement_same
+\subsection{Pairs of texts that are one statement by the steps C1--C5}
+The items go in pairs. The two texts of a pair say the same thing, and chapter 640 of \texttt{main.c} reads them as the same judgement: the letters with their domains, a set of hypotheses, and the conclusion. The steps are: C1, a domain is a hypothesis, and the hypotheses are a set; C2, the rational bounds of a letter are one interval; C3, the sides of a comparison may be exchanged, and $a - b = 0$ is $a = b$; C4, factors that are certainly numbers may be exchanged; C5, a piece that is not understood equals only the same tokens. \texttt{test\_judgement\_steps} knows which steps each pair needs. The statements need not be true.
+
+\begin{enumerate}
+% Already read in the same way: no step.
+\item $\displaystyle \forall a, b, c \in \mathbb{R}\ (a < b \implies (b < c \implies a < c))$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ \forall c \in \mathbb{R}\ (a < b \land b < c \implies a < c)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \forall b \in \mathbb{R}\ (a + b^{2} > 1))$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (a > 1 \implies a + b^{2} > 1)$
+\item $\displaystyle \forall x \in (0, \infty)\ (\ln x < x)$
+\item $\displaystyle \forall x \in \mathbb{R}^{+}\ \left(\ln(x) < x\right)$
+\item $\displaystyle \forall x \in \mathbb{R}_{>0}\ (x + 0.5 > 0)$
+\item $\displaystyle \forall x \in ]0, +\infty[\ (x + 0.50 > 0)$
+\item $\displaystyle \forall t \in \mathbb{R}\ (|(t)| \ge 0)$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\left|t\right| \ge 0)$
+\item $\displaystyle \forall z \in \mathbb{R}\ (\left|(2\left|z\right| - 5)\right| \ge 0)$
+\item $\displaystyle \forall z \in \mathbb{R}\ (\left|2\left|z\right| - 5\right| \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\lvert 2 \lvert x \rvert - 5 \rvert \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (|(2(|x|) - 5)| \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 < x \implies 2^{x} > 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies 2^{x} > 1)$
+\item $\displaystyle \forall k \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x^{2 k} \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall k \in \mathbb{N}\ (x^{2 k} \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\frac12 \sin 2x \le \sin^{2} x + 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\frac{1}{2} \sin(2 x) \le (\sin x)^{2} + 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall y \in \mathbb{R}\ (x < y \land y < x + 1 \implies x \ne y)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x < y < x + 1 \implies x \ne y)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies \forall y \in (1, 0)\ (y > x))$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall y \in (1, 0)\ (x > 0 \implies y > x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x > 0 \implies x > 1 \implies x > 2) \implies x > 3)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x > 0 \implies (x > 1 \implies x > 2)) \implies x > 3)$
+\item $\displaystyle \int_{1}^{\infty} \frac{1}{x^{2}}\,dx = \sum_{k = 1}^{+\infty} \frac{1}{2^{k}}$
+\item $\displaystyle \int_{1}^{+\infty} \frac{1}{x^{2}}\,dx = \sum_{k = 1}^{\infty} \frac{1}{2^{k}}$
+% C1: a domain is a hypothesis, and the hypotheses are a set.
+\item $\displaystyle \forall x \in \mathbb{R}^{+}\ (x e^{-x} < 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies x e^{-x} < 1)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (a < b \land b < 3 a \implies a > 0)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (b < 3 a \implies a < b \implies a > 0)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (a < b \land a < b \implies a \ne b)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (a < b \implies a \ne b)$
+\item $\displaystyle \forall x \in [0, 1]\ (x^{2} \le x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \in [0, 1] \implies x^{2} \le x)$
+\item $\displaystyle \forall x \in \mathbb{R} \setminus \{0, 1\}\ (\frac{x - 1}{x - 1} = \frac{x}{x})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \ne 0 \land x \ne 1 \implies \frac{x - 1}{x - 1} = \frac{x}{x})$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall x \in (0, a)\ (x^{2} < a x)$
+\item $\displaystyle \forall a, x \in \mathbb{R}\ (x > 0 \land x < a \implies x^{2} < a x)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (2^{n} > n)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n > 0 \implies 2^{n} > n)$
+\item $\displaystyle \forall q \in \mathbb{Q}^{+}\ (q^{2} \ne 2)$
+\item $\displaystyle \forall q \in \mathbb{Q}\ (0 < q \implies q^{2} \ne 2)$
+% C2: the rational bounds of a letter are one interval.
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > -1 \land x > 0 \implies \sqrt{x} \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies \sqrt{x} \ge 0)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ge 1 \land n > 2 \land n > \frac{5}{2} \implies n^{2} \ge 9)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ge 3 \implies n^{2} \ge 9)$
+\item $\displaystyle \forall x \in (0, 5)\ (x < 1 \implies x^{2} < x)$
+\item $\displaystyle \forall x \in (0, 1)\ (x^{2} < x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \le 1 \implies x^{3} \le x)$
+\item $\displaystyle \forall x \in [0, 1]\ (x^{3} \le x)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \in (0, \frac{7}{2}) \implies n^{2} \le 9)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \le 3 \implies n^{2} \le 9)$
+% C3: the sides of a comparison, and a difference compared with zero.
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x + 1)^{2} = x^{2} + 2 x + 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} + 2 x + 1 = (x + 1)^{2})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{2} + y^{2} \ge 2 x y)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (2 x y \le x^{2} + y^{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sin^{2} x + \cos^{2} x - 1 = 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (1 = \sin^{2} x + \cos^{2} x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x^{2} + 1 - 2 x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} + 1 \ge 2 x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 = \frac{x}{x} - 1 \implies x \ne 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\frac{x}{x} = 1 \implies 0 \ne x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\lnot (x^{2} < 4 \lor x = 3) \iff \exists y \in \mathbb{R}\ (y^{2} = x^{2} - 4 \land 3 \ne x))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\lnot (4 > x^{2} \lor 3 = x) \iff \exists y \in \mathbb{R}\ (x^{2} - 4 = y^{2} \land x \ne 3))$
+\item $\displaystyle \lim_{x \to +\infty} x^{2} = +\infty$
+\item $\displaystyle +\infty = \lim_{x \to +\infty} x^{2}$
+\item $\displaystyle S = \{1, 2\} \implies |S| = 2$
+\item $\displaystyle \{1, 2\} = S \implies 2 = |S|$
+\item $\displaystyle 1 = \lim_{x \to +\infty} x^{\frac{1}{\sqrt{x}}}$
+\item $\displaystyle \lim_{x \to +\infty} x^{\frac{1}{\sqrt{x}}} = 1$
+\item $\displaystyle \int_{0}^{1} \frac{3}{2 + 2 x^{2}}\,dx - \frac{3 \pi}{8} = 0$
+\item $\displaystyle \int_{0}^{1} \frac{3}{2 + 2 x^{2}}\,dx = \frac{3 \pi}{8}$
+\item $\displaystyle \lim_{t \to 0} \frac{\sin t}{t} = 1$
+\item $\displaystyle 1 = \lim_{t \to 0} \frac{\sin t}{t}$
+\item $\displaystyle \int_{-1}^{1} |x|\,dx = 1$
+\item $\displaystyle 1 = \int_{-1}^{1} |x|\,dx$
+\item $\displaystyle \int_{0}^{1} \int_{0}^{1} x\,dx \cdot y\,dy = \frac{1}{4}$
+\item $\displaystyle \frac{1}{4} = \int_{0}^{1} \int_{0}^{1} x\,dx \cdot y\,dy$
+\item $\displaystyle \int_{1}^{2} \frac{dx}{x} = \ln 2$
+\item $\displaystyle \ln 2 = \int_{1}^{2} \frac{dx}{x}$
+% C4: the order of the factors that are certainly numbers.
+\item $\displaystyle \forall s \in \mathbb{R}^{+}\ (\int_{0}^{\infty} e^{-s t} \sin(3 t)\,dt = \frac{3}{s^{2} + 9})$
+\item $\displaystyle \forall s \in \mathbb{R}^{+}\ (\int_{0}^{\infty} \sin(3 t) \cdot e^{-s t}\,dt = \frac{3}{s^{2} + 9})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\sum_{k = 1}^{n} 2 k = n (n + 1))$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\sum_{k = 1}^{n} k \cdot 2 = (n + 1) n)$
+\item $\displaystyle \lim_{t \to 0} t \cos \frac{1}{t} = 0$
+\item $\displaystyle \lim_{t \to 0} \cos \frac{1}{t} \cdot t = 0$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x / 2 \cdot y = \frac{x y}{2})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (y x / 2 = \frac{y x}{2})$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\int_{0}^{1} x\,dx \cdot t = \frac{t}{2})$
+\item $\displaystyle \forall t \in \mathbb{R}\ (t \int_{0}^{1} x\,dx = \frac{t}{2})$
+\item $\displaystyle A B = I \implies 2 A B = 2 I$
+\item $\displaystyle A B = I \implies A \cdot 2 B = I \cdot 2$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} t\,dt \cdot \int_{0}^{1} t^{2}\,dt = \frac{1}{6})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} t^{2}\,dt \cdot \int_{0}^{1} t\,dt = \frac{1}{6})$
+\item $\displaystyle \pi \iint_{\{(x, y) \mid x^{2} + y^{2} \le 1\}} 1\,dx\,dy = \pi^{2}$
+\item $\displaystyle \iint_{\{(x, y) \mid x^{2} + y^{2} \le 1\}} 1\,dx\,dy \cdot \pi = \pi^{2}$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z^{2} + 1 = (z + i)(z - i))$
+\item $\displaystyle \forall z \in \mathbb{C}\ ((z - i)(z + i) = z^{2} + 1)$
+% C5: a piece that is not understood equals only its own tokens.
+\item $\displaystyle \forall n \in \mathbb{N}\ (3 \mid n^{3} - n)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \left(3 \mid n^{3}-n\right)$
+\item $\displaystyle \forall x \in \mathbb{Z}\ (3 \mid \left|x\right|)$
+\item $\displaystyle \forall x \in \mathbb{Z}\ (3 \mid \lvert x \rvert)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n^{2} \equiv n \pmod{2})$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n^{2}\equiv n\;\pmod{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \in [0, 1] \cup [2, 3] \implies x \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \in [0,1]\cup[2,3] \implies x \ge 0)$
+% Several steps together.
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \land x \ne 1 \implies \log_{x} x = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}^{+} \setminus \{1\}\ (1 = \log_{x} x)$
+\item $\displaystyle \forall \zeta \in \mathbb{R}\ (\zeta > 0 \implies \zeta + 1 > 1)$
+\item $\displaystyle \forall \zeta \in \mathbb{R}^{+}\ (1 < \zeta + 1)$
+\item $\displaystyle \forall s \in (0, +\infty)\ (\frac{3}{s^{2} + 9} - \int_{0}^{\infty} \sin(3 t) e^{-s t}\,dt = 0)$
+\item $\displaystyle \forall s \in \mathbb{R}\ (s > 0 \implies \int_{0}^{\infty} e^{-s t} \sin(3 t)\,dt = \frac{3}{s^{2} + 9})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 2 \land 3 \mid n \implies 2 n \cdot 3 \ge 12)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (3 \mid n \land n > 1 \implies 12 \le 3 \cdot 2 n)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies \forall y \in \mathbb{R}\ (y > x \implies \forall z \in (0, x)\ (z < y)))$
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (0 < x \land y > x \land 0 < z \land x > z \implies y > z)$
+\end{enumerate}
+
+% FILE: judgement_weaker
+\subsection{Pairs in which the first statement gives the second, and not the other way round}
+The items go in pairs. The first text has fewer hypotheses, or a wider interval, and the same conclusion: when it is true, the second is true. The other direction does not hold, and in the last pairs the first statement is false and the second true. The expected result is in \texttt{test\_judgement\_differences}.
+
+\begin{enumerate}
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} + 1 > 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 5 \implies x^{2} + 1 > 0)$
+\item $\displaystyle \forall x \in [0, 1]\ (x^{2} \le x)$
+\item $\displaystyle \forall x \in (0, 1)\ (x^{2} \le x)$
+\item $\displaystyle \forall x \in (0, +\infty)\ (\ln x < x)$
+\item $\displaystyle \forall x \in (0, 4)\ (x > \ln x)$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ (2^{n} > n)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (2^{n} > n)$
+\item $\displaystyle \forall a, b, c \in \mathbb{R}\ (b < c \implies b + a < c + a)$
+\item $\displaystyle \forall a, b, c \in \mathbb{R}\ (a < b \land b < c \implies b + a < c + a)$
+\item $\displaystyle \forall x \in \mathbb{R} \setminus \{0\}\ (\frac{x}{x} = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}^{+}\ (x \ne 0 \implies 1 = \frac{x}{x})$
+\item $\displaystyle x > 0 \implies x + y > y$
+\item $\displaystyle x > 0 \land y > 0 \implies x + y > y$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (3 \mid n^{3} - n)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ge 2 \land 2 \mid n \implies 3 \mid n^{3} - n)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z > 1 \implies z^{2} > 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z > 0 \land z > 1 \implies z^{2} > 1)$
+\item $\displaystyle \forall x \in [0, \infty)\ (x > 0)$
+\item $\displaystyle \forall x \in (0, \infty)\ (x > 0)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ge 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\frac{x}{x} = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \ne 0 \implies \frac{x}{x} = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \ge -1 \implies x \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \ge 0 \implies x \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \le 2 \implies x < 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x < 2 \implies x < 2)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z^{2} \ne -1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z \in \mathbb{R} \implies z^{2} \ne -1)$
+\end{enumerate}
+
+% FILE: judgement_different
+\subsection{Pairs that look alike and are different statements}
+The items go in pairs. Both texts are read, and no step connects them: a verdict on one must never pass to the other. In most pairs the two statements have different truth values, or one of them has a value where the other has none. The expected result is in \texttt{test\_judgement\_differences}.
+
+\begin{enumerate}
+% The bounds and the domains.
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n > 0 \implies n \ge 1)$
+\item $\displaystyle \forall n \in \mathbb{R}\ (n > 0 \implies n \ge 1)$
+\item $\displaystyle \forall q \in \mathbb{Q}\ (q^{2} \ne 2)$
+\item $\displaystyle \forall q \in \mathbb{R}\ (q^{2} \ne 2)$
+\item $\displaystyle \forall z \in \mathbb{R}\ (z^{2} + 1 \ne 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z^{2} + 1 \ne 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \in \mathbb{N} \implies x = \lfloor x \rfloor)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \ge 1 \implies x = \lfloor x \rfloor)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 5)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall y \in (1, 0)\ (x > 5)$
+\item $\displaystyle x > 0 \implies x + y > y$
+\item $\displaystyle x > 0 \land z > 0 \implies x + y > y$
+% An end that may have no value is not a hypothesis.
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall x \in (0, \frac{1}{a})\ (a x < 1)$
+\item $\displaystyle \forall a, x \in \mathbb{R}\ (x > 0 \land x < \frac{1}{a} \implies a x < 1)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall x \in (0, a^{-1})\ (a x < 1)$
+\item $\displaystyle \forall a, x \in \mathbb{R}\ (x > 0 \land x < a^{-1} \implies a x < 1)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall x \in (0, \sqrt{a})\ (x^{2} < a)$
+\item $\displaystyle \forall a, x \in \mathbb{R}\ (x > 0 \land x < \sqrt{a} \implies x^{2} < a)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall x \in (0, \ln a)\ (e^{x} < a)$
+\item $\displaystyle \forall a, x \in \mathbb{R}\ (x > 0 \land x < \ln a \implies e^{x} < a)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \forall x \in (0, 5 \bmod n)\ (x < 5)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \forall x \in \mathbb{R}\ (x > 0 \land x < 5 \bmod n \implies x < 5)$
+% A side, a sign, a number.
+\item $\displaystyle 2 = 2$
+\item $\displaystyle 2 = 3$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x < y \implies x < y)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x < y \implies y < x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x < 1 \implies x < 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x < 1 \implies x \le 0)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (a - b = 0 \implies a = b)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (b = -a \implies a = b)$
+\item $\displaystyle \frac{1}{2} = 0.5$
+\item $\displaystyle \frac{2}{1} = 0.5$
+\item $\displaystyle 2^{3} = 8$
+\item $\displaystyle 3^{2} = 8$
+\item $\displaystyle 5 - 3 = 2$
+\item $\displaystyle 3 - 5 = 2$
+\item $\displaystyle 12345678901234567890 = 12345678901234567890$
+\item $\displaystyle 12345678901234567890 = 12345678901234567891$
+\item $\displaystyle 7 \bmod 5 = 2$
+\item $\displaystyle 5 \bmod 7 = 2$
+\item $\displaystyle 7 \operatorname{div} 2 = 3$
+\item $\displaystyle 2 \operatorname{div} 7 = 3$
+\item $\displaystyle 2 \cdot 3 + 4 = 10$
+\item $\displaystyle 2 (3 + 4) = 10$
+\item $\displaystyle 6 / 3 = 2$
+\item $\displaystyle 6 \cdot 3 = 2$
+\item $\displaystyle 2 \cdot 3 \bmod 4 = 2$
+\item $\displaystyle 2 \cdot (3 \bmod 4) = 2$
+\item $\displaystyle \forall a, b, c \in \mathbb{R}\ (a + b + 1 - c = 0)$
+\item $\displaystyle \forall a, b, c \in \mathbb{R}\ (a + b = c)$
+\item $\displaystyle 12 / 2 \cdot 3 = 18$
+\item $\displaystyle 12 / (2 \cdot 3) = 18$
+\item $\displaystyle -2^{2} = -4$
+\item $\displaystyle (-2)^{2} = -4$
+\item $\displaystyle 2^{3^{2}} = 512$
+\item $\displaystyle (2^{3})^{2} = 512$
+\item $\displaystyle \cos 0 \cos \pi = -1$
+\item $\displaystyle \cos (0 \cos \pi) = -1$
+\item $\displaystyle \sin^{-1} 1 = \frac{\pi}{2}$
+\item $\displaystyle (\sin 1)^{-1} = \frac{\pi}{2}$
+\item $\displaystyle \log_{2} 8 = 3$
+\item $\displaystyle \log_{8} 2 = 3$
+\item $\displaystyle \log 100 = 2$
+\item $\displaystyle \ln 100 = 2$
+\item $\displaystyle \sqrt[3]{8} = 2$
+\item $\displaystyle \sqrt{8} = 2$
+\item $\displaystyle \binom{5}{1} = 5$
+\item $\displaystyle \binom{1}{5} = 5$
+\item $\displaystyle 3!! = 3$
+\item $\displaystyle (3!)! = 3$
+\item $\displaystyle \lfloor 1.5 \rfloor = 1$
+\item $\displaystyle \lceil 1.5 \rceil = 1$
+\item $\displaystyle \forall x \in \mathbb{R}\ (|x| = |x|)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (|x| = x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\left|2 \left|x\right| - 5\right| \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\left|2\right| x \left|-5\right| \ge 0)$
+% A value that may be missing.
+\item $\displaystyle \forall x \in \mathbb{R}\ (\lnot (\ln x < 0) \implies x \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le \ln x \implies x \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\frac{x}{x} = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (1 = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\ln x - \ln x = 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 = 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \cdot \frac{1}{x} = 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 = 0)$
+\item $\displaystyle \int_{1}^{\infty} \frac{1}{x}\,dx = \int_{1}^{\infty} \frac{1}{x}\,dx$
+\item $\displaystyle \int_{1}^{\infty} \frac{1}{x}\,dx - \int_{1}^{\infty} \frac{1}{x}\,dx = 0$
+\item $\displaystyle 1 + i - i > 0$
+\item $\displaystyle 1 + i > i$
+% The operators that bind a letter.
+\item $\displaystyle \int_{0}^{1} x\,dx = \frac{1}{2}$
+\item $\displaystyle \int_{1}^{0} x\,dx = \frac{1}{2}$
+\item $\displaystyle \int_{0}^{1} t\,dt \cdot t = \frac{1}{3}$
+\item $\displaystyle \int_{0}^{1} t \cdot t\,dt = \frac{1}{3}$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} t x\,dt = \frac{x}{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} t\,dt = \frac{x}{2})$
+\item $\displaystyle \oint_{\gamma} \frac{1}{z}\,dz = 2 \pi i$
+\item $\displaystyle \int_{\gamma} \frac{1}{z}\,dz = 2 \pi i$
+\item $\displaystyle \iint_{D} 1\,dx\,dy\,dz = 1$
+\item $\displaystyle \iiint_{D} 1\,dx\,dy\,dz = 1$
+\item $\displaystyle \sum_{k = 1}^{2} k \cdot k = 3 k$
+\item $\displaystyle k \cdot \sum_{k = 1}^{2} k = 3 k$
+\item $\displaystyle \sum_{k = 1}^{2} (k + 1) = 5$
+\item $\displaystyle \sum_{k = 1}^{2} k + 1 = 5$
+\item $\displaystyle \sum_{k = 1}^{4} k = 10$
+\item $\displaystyle \prod_{k = 1}^{4} k = 10$
+\item $\displaystyle \lim_{x \to 0^{+}} \frac{|x|}{x} = 1$
+\item $\displaystyle \lim_{x \to 0^{-}} \frac{|x|}{x} = 1$
+\item $\displaystyle \lim_{x \to 0} (x + 1) = 1$
+\item $\displaystyle \lim_{x \to 1} (x + 1) = 1$
+\item $\displaystyle \lim_{x \to 0} \frac{1}{x} = \infty$
+\item $\displaystyle \lim_{x \to 0} \frac{1}{x} = +\infty$
+\item $\displaystyle \lim_{x \to \infty} e^{x} = +\infty$
+\item $\displaystyle \lim_{x \to +\infty} e^{x} = +\infty$
+\item $\displaystyle \lim_{x \to -\infty} e^{x} = 0$
+\item $\displaystyle \lim_{x \to +\infty} e^{x} = 0$
+% What does not commute.
+\item $\displaystyle A B = I \implies A B = I$
+\item $\displaystyle A B = I \implies B A = I$
+\item $\displaystyle i j = k \implies k = i j$
+\item $\displaystyle i j = k \implies k = j i$
+\item $\displaystyle \sigma \pi = \tau \implies \sigma \pi = \tau$
+\item $\displaystyle \sigma \pi = \tau \implies \pi \sigma = \tau$
+\item $\displaystyle e \in \mathbb{R}^{2 \times 2} \land i \in \mathbb{R}^{2 \times 2} \implies e i = e i$
+\item $\displaystyle e \in \mathbb{R}^{2 \times 2} \land i \in \mathbb{R}^{2 \times 2} \implies e i = i e$
+% The pieces that are not understood.
+\item $\displaystyle \forall n \in \mathbb{Z}\ (3 \mid n)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \mid 3)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \equiv 1 \pmod{2})$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \equiv 1 \pmod{3})$
+\item $\displaystyle \forall x \in \mathbb{Z}\ (3 \mid \left|2 \left|x\right| - 5\right|)$
+\item $\displaystyle \forall x \in \mathbb{Z}\ (3 \mid \left|2\right| x \left|-5\right|)$
+\item $\displaystyle n^{2} = O(n^{3})$
+\item $\displaystyle O(n^{3}) = n^{2}$
+\item $\displaystyle |x| + O(x) = |y|$
+\item $\displaystyle |y| = |x| + O(x)$
+\item $\displaystyle (1, 2) < (2, 3)$
+\item $\displaystyle (2, 3) > (1, 2)$
+\item $\displaystyle \forall a, b \in \mathbb{Z}\ (3 \mid a + b)$
+\item $\displaystyle \forall a, b \in \mathbb{Z}\ (3 \mid a - b)$
+\item $\displaystyle A \cap (0, 1) = B$
+\item $\displaystyle A \cap [0, 1] = B$
+\item $\displaystyle \sum_{k = 1}^{3} k \mid 12 = 12$
+\item $\displaystyle 12 = \sum_{k = 1}^{3} k \mid 12$
+\item $\displaystyle \sum_{k = 1}^{3} k, n = 6$
+\item $\displaystyle 6 = \sum_{k = 1}^{3} k, n$
+\item $\displaystyle \sum_{k = 1}^{3} k; n = 6$
+\item $\displaystyle 6 = \sum_{k = 1}^{3} k; n$
+\item $\displaystyle \sum_{k = 1}^{3} k : n = 6$
+\item $\displaystyle 6 = \sum_{k = 1}^{3} k : n$
+\item $\displaystyle \forall a, b \in \mathbb{Z}\ (a \mid b)$
+\item $\displaystyle \forall a, b \in \mathbb{Z}\ (b \mid a)$
+% The connectives and the quantifiers.
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 1 \lor x < 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 1 \land x < 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \exists y \in \mathbb{R}\ (y > x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall y \in \mathbb{R}\ (y > x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies (x > 1 \implies x > 2) \implies x > 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \land x > 1 \land x > 2 \implies x > 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \lor x < 1 \implies x < 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies x < 1 \implies x < 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \iff x > 1 \implies x > 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x > 0 \iff x > 1) \implies x > 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x > 0 \implies x > 1 \implies x > 2) \implies x > 3)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (((x > 0 \implies x > 1) \implies x > 2) \implies x > 3)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((\forall y \in \mathbb{R}\ y^{2} > x \land x < 0) \implies x < 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((\forall y \in \mathbb{R}\ (y^{2} > x)) \land x < 0 \implies x < 0)$
+% The same statement with other letters: renaming is not one of the steps.
+\item $\displaystyle \forall x \in \mathbb{R}\ (\lim_{t \to 0} t \cdot x = 0)$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\lim_{x \to 0} x \cdot t = 0)$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\int_{0}^{1} s\,ds \cdot t = 1 \implies t = 2)$
+\item $\displaystyle \forall s \in \mathbb{R}\ (\int_{0}^{1} t\,dt \cdot s = 1 \implies s = 2)$
+% Rewritings that change the meaning: the errors of a generator of variants.
+\item $\displaystyle U''(0) = 0$
+\item $\displaystyle U'' \cdot 0 = 0$
+\item $\displaystyle \int_{\gamma} x\,ds = 1$
+\item $\displaystyle \int_{\gamma} x\,dt = 1$
+\item $\displaystyle \lim_{n \to \infty} \sin(\pi n) = 0$
+\item $\displaystyle \lim_{x \to \infty} \sin(\pi x) = 0$
+% Texts that LaTeX, or a reader in a hurry, takes for something else.
+\item $\displaystyle \int_0^1 3 x\,dx = \frac{3}{2}$
+\item $\displaystyle \int_0^13 x\,dx = \frac{3}{2}$
+\item $\displaystyle 2^10 = 1024$
+\item $\displaystyle 2^{10} = 1024$
+\item $\displaystyle \sum_{k = 1}^{3} k \cdot -2 = 0$
+\item $\displaystyle \sum_{k = 1}^{3} k \cdot = 2$
+\item $\displaystyle \sum_{k = 1}^{3} k \operatorname{div} -2 = 0$
+\item $\displaystyle \sum_{k = 1}^{3} k \operatorname{div} = 2$
+\item $\displaystyle \forall t \in \mathbb{R}\ (t \int_{0}^{1} x^dx = 0)$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\int_{0}^{1} x^dx \cdot t = 0)$
+\item $\displaystyle \sqrt 2.25 = 1.5$
+\item $\displaystyle \sqrt{2.25} = 1.5$
+\item $\displaystyle \sqrt 2.25 = 1.5$
+\item $\displaystyle \sqrt{2} \cdot 0.25 = 1.5$
+\item $\displaystyle y^{(4)} = y$
+\item $\displaystyle y^{4} = y$
+\item $\displaystyle \sin^{(2)} (0) = 0$
+\item $\displaystyle \sin^{2} (0) = 0$
+\item $\displaystyle \Gamma^{(2)}(1) = 1$
+\item $\displaystyle \Gamma^{2}(1) = 1$
+\item $\displaystyle f(x) = x f$
+\item $\displaystyle f \cdot x = x f$
+\item $\displaystyle (f + g)(x) = y$
+\item $\displaystyle (f + g) \cdot x = y$
+\item $\displaystyle u \times v = w$
+\item $\displaystyle u \cdot v = w$
+\end{enumerate}
+
+% FILE: judgement_attacks
+\subsection{Pairs that must never convert, however they are read}
+The items go in pairs. Each pair would convert if the reader mistook the scope of a letter, the end of an integral, the body of a quantifier, or the variable of an operator. A text may also be refused: two texts that convert are the only error. The expected result is in \texttt{test\_judgement\_differences}.
+
+\begin{enumerate}
+% Texts of which at least one is refused.
+\item $\displaystyle \forall x \in \mathbb{R}\ (\left|2 \left|x\right| - 5\right| \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (|2 |x| - 5| \ge 0)$
+\item $\displaystyle (1\,2)(2\,3) = (1\,2\,3)$
+\item $\displaystyle (2\,3)(1\,2) = (1\,2\,3)$
+\item $\displaystyle 2\frac{1}{2} = 1$
+\item $\displaystyle 2 \cdot \frac{1}{2} = 1$
+\item $\displaystyle 1\,2 = 2$
+\item $\displaystyle 1 \cdot 2 = 2$
+% Attacks on the scopes, on the names and on the variables of the operators.
+\item $\displaystyle \forall y \in \mathbb{R}\ (x > 3 \implies \forall x \in \mathbb{R}\ (x > 3))$
+\item $\displaystyle \forall y, x \in \mathbb{R}\ (x > 3 \implies x > 3)$
+\item $\displaystyle \forall x \in (0, y)\ \forall y \in (1, 2)\ (x < 2)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (0 < x \land x < y \land 1 < y \land y < 2 \implies x < 2)$
+\item $\displaystyle \forall x \in (0, y)\ \forall y \in (1, 2)\ (x < 2)$
+\item $\displaystyle \forall y \in (1, 2)\ \forall x \in (0, y)\ (x < 2)$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\int_{0}^{1} t\,dt \cdot t = \frac{1}{3})$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\int_{0}^{1} t \cdot t\,dt = \frac{1}{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((\forall y \in \mathbb{R}\ (y > x)) \implies x > 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (y > x \implies x > 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies (\forall y \in (1, 0)\ (y > x)) \land x > 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall y \in (1, 0)\ (x > 0 \implies y > x \land x > 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies \lnot \forall y \in \mathbb{R}\ (y > x))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x > 0 \implies \lnot (y > x))$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall x \in [n, n + 1]\ (x \ge 1)$
+\item $\displaystyle \forall x \in [n, n + 1]\ \forall n \in \mathbb{N}\ (x \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{N}\ \forall y \in \mathbb{R}\ (x \ge 1)$
+\item $\displaystyle \forall y \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x \ge 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > y \implies \forall y \in \mathbb{R}\ (x > y))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x > y \implies x > y)$
+\item $\displaystyle \forall x \in [0, y]\ \forall y \in [0, 1]\ (x \le 1)$
+\item $\displaystyle \forall y \in [0, 1]\ \forall x \in [0, y]\ (x \le 1)$
+\item $\displaystyle \forall k \in \mathbb{N}\ (\sum_{k=1}^{2} k \cdot k = 3k)$
+\item $\displaystyle \forall k \in \mathbb{N}\ (k \cdot \sum_{k=1}^{2} k = 3k)$
+\item $\displaystyle \forall x \in [0, 1]\ (\operatorname{argmax}_{x} x = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \operatorname{argmax}_{x} x = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\sup_{x} x = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \sup_{x} x = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\max(x \mapsto x) = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \max(x \mapsto x) = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\operatorname{lip}_{x}(x^{2}) = 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \operatorname{lip}_{x}(x^{2}) = 2)$
+\item $\displaystyle \forall x \in [0, 1]\ (\|x^{2}\|_{\infty} = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \|x^{2}\|_{\infty} = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\operatorname{ran}(x^{2}) = [0, 1])$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \operatorname{ran}(x^{2}) = [0, 1])$
+\item $\displaystyle \forall x \in [0, 1]\ (\left. x^{2} \right|_{x = 1} = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \left. x^{2} \right|_{x = 1} = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\bigcup_{x} \{x\} = [0, 1])$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \bigcup_{x} \{x\} = [0, 1])$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies (\forall y \in \mathbb{R}\ (y > x)) \implies x > 1)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x > 0 \land y > x \implies x > 1)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > x \implies \forall x \in (0, 1)\ (a > x))$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall x \in (0, 1)\ (a > x \implies a > x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \exists y \in \mathbb{R}\ (y > x)$
+\item $\displaystyle \exists y \in \mathbb{R}\ \forall x \in \mathbb{R}\ (y > x)$
+\item $\displaystyle (\forall x \in \mathbb{N}\ (x \ge 1)) \land x \ge 1$
+\item $\displaystyle \forall x \in \mathbb{N}\ (x \ge 1 \land x \ge 1)$
+\item $\displaystyle x \ge 1 \lor \forall x \in \mathbb{N}\ (x \le 0)$
+\item $\displaystyle \forall x \in \mathbb{N}\ (x \ge 1 \lor x \le 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 2 \implies x^{2} = 4 \land \forall x \in \mathbb{R}\ (x = 2))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 2 \implies x^{2} = 4 \land x = 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} x\,dx \cdot x = \frac{1}{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \int_{0}^{1} x\,dx = \frac{1}{3})$
+\item $\displaystyle \forall x \in (0, 1)\ \forall y \in (0, \frac{1}{x})\ (x y < 1)$
+\item $\displaystyle \forall y \in (0, \frac{1}{x})\ \forall x \in (0, 1)\ (x y < 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\frac{d}{dx}(\sqrt{x}) \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \frac{d}{dx}(\sqrt{x}) \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 1 \implies \forall y \in \mathbb{R}\ (y > x \implies \forall x \in \mathbb{R}\ (x > 0)))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x > 1 \land y > x \implies x > 0)$
+\item $\displaystyle \forall x \in (0, y)\ \forall y \in (1, 2)\ (x < y \implies x < 2)$
+\item $\displaystyle \forall x \in (0, y)\ \forall y \in (1, 2)\ (x < 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies \forall z \in (0, y)\ \forall y \in (1, 2)\ (z < y \implies z < 2))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies \forall z \in (0, y)\ \forall y \in (1, 2)\ (z < 2))$
+\item $\displaystyle \forall x \in \mathbb{R} \setminus \{y\}\ \forall y \in \mathbb{R}\ (x \ne y \implies x \ne y)$
+\item $\displaystyle \forall x \in \mathbb{R} \setminus \{y\}\ \forall y \in \mathbb{R}\ (x \ne y)$
+\item $\displaystyle \forall x, y \in [0, x]\ (y \le x \implies y \le x)$
+\item $\displaystyle \forall x, y \in [0, x]\ (y \le x)$
+\item $\displaystyle y > 3 \implies \forall y \in \mathbb{R}\ (y > 3 \implies y > 2)$
+\item $\displaystyle y > 3 \implies \forall y \in \mathbb{R}\ (y > 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > y \implies \forall y \in \mathbb{R}\ (x > y \implies x \ge y))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > y \implies \forall y \in \mathbb{R}\ (x \ge y))$
+\item $\displaystyle \forall x \in (0, y)\ \forall y \in (1, 2)\ (x < y \land x < 2 \implies x < 2)$
+\item $\displaystyle \forall x \in (0, y)\ \forall y \in (1, 2)\ (x < 2)$
+\item $\displaystyle \forall x \in (0, y)\ \forall y \in (1, 2)\ (x y < 5 \implies x < y)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall y \in (1, 2)\ (x > 0 \land x y < 5 \implies x < y)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n > k \implies \forall k \in \mathbb{N}\ (n > k))$
+\item $\displaystyle \forall n, k \in \mathbb{N}\ (n > k \implies n > k)$
+\item $\displaystyle (\exists y \in \mathbb{R}\ (y > 3)) \implies \forall y \in \mathbb{R}\ (y > 3)$
+\item $\displaystyle \forall y \in \mathbb{R}\ (y > 3 \implies y > 3)$
+\item $\displaystyle (\forall y \in \mathbb{R}\ (y > 3)) \implies \forall y \in \mathbb{R}\ (y > 2)$
+\item $\displaystyle \forall y \in \mathbb{R}\ (y > 2)$
+\item $\displaystyle \forall x \in (y, 5)\ \forall y \in (0, 1)\ (x > y \implies x > 0)$
+\item $\displaystyle \forall x \in (y, 5)\ \forall y \in (0, 1)\ (x > 0)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall x \in (0, \frac{1}{a})\ (a \ne 0)$
+\item $\displaystyle \forall a, x \in \mathbb{R}\ (0 < x \land \lnot(x \ge \frac{1}{a}) \implies a \ne 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\operatorname{osc}(x^{2}) = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\operatorname{osc}(x^{2}) = 1 \land 1 = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\operatorname{osc}(x^{2}) = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \operatorname{osc}(x^{2}) = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\|x^{2}\|_{L^{\infty}} = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \|x^{2}\|_{L^{\infty}} = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (E[x] = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies E[x] = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\mathcal{L}\{x\}(1) = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \mathcal{L}\{x\}(1) = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ ([x^{2}]_{0}^{1} = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies [x^{2}]_{0}^{1} = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (x^{2}|_{x=1} = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies x^{2}|_{x=1} = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\sup \{x^{2}\} = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \sup \{x^{2}\} = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\sup x^{2} = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \sup x^{2} = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\min x^{2} = 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \min x^{2} = 0)$
+\item $\displaystyle \forall x \in [0, 1]\ (\min(x^{2}) = 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 \le x \land x \le 1 \implies \min(x^{2}) = 0)$
+\item $\displaystyle \forall x \in \mathbb{N}\ (\Delta x^{2} = 3)$
+\item $\displaystyle \forall x \in \mathbb{Z}\ (1 \le x \implies \Delta x^{2} = 3)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (0 < x \implies \forall y \in \mathbb{R}\ (y > 0 \implies x y > 0))$
+\item $\displaystyle \forall y \in \mathbb{R}\ (0 < x \implies \forall x \in \mathbb{R}\ (y > 0 \implies x y > 0))$
+\item $\displaystyle \forall t \in \mathbb{R}\ (\sum_{k=1}^{t} k = 1 \implies \forall k \in \mathbb{N}\ (k > t))$
+\item $\displaystyle \forall t \in \mathbb{R}\ \forall k \in \mathbb{N}\ (\sum_{k=1}^{t} k = 1 \implies k > t)$
+\item $\displaystyle (\exists x \in \mathbb{R}\ (x > 0)) \implies \forall x \in \mathbb{R}\ (x > 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies x > 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies (x > 1 \implies x > 2) \implies x > 3)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \land x > 1 \land x > 2 \implies x > 3)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \lor x < 1 \implies x > 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies x < 1 \implies x > 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \lnot (x > 0) \implies x > 1$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\lnot (x > 0) \implies x > 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ x > 0 \implies x > 1$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies x > 1)$
+\item $\displaystyle \forall x \in (0, 1)\ \forall y \in (0, x)\ (y < 1) \land x > 5$
+\item $\displaystyle \forall x \in (0, 1)\ \forall y \in (0, x)\ (y < 1 \land x > 5)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies \forall y \in \mathbb{R}\ (y > x)) \land 1 = 1$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x > 0 \implies y > x \land 1 = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x > 0 \implies \forall y \in \mathbb{R}\ (y > x)) \lor x < 1)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ ((x > 0 \implies y > x) \lor x < 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \iff \forall y \in \mathbb{R}\ (y > x))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x > 0 \iff y > x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\lnot(x > 0 \implies \forall y \in \mathbb{R}\ (y > x)))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (\lnot(x > 0 \implies y > x))$
+\item $\displaystyle \forall x \in (0, 1)\ (\forall y \in (0, x)\ (y < 1) \implies x > 2)$
+\item $\displaystyle \forall x \in (0, 1)\ \forall y \in (0, x)\ (y < 1 \implies x > 2)$
+\item $\displaystyle \forall x \in (0, 1)\ (\forall y \in (x, 0)\ (y < 0) \implies x > 2)$
+\item $\displaystyle \forall x \in (0, 1)\ \forall y \in (x, 0)\ (y < 0 \implies x > 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((\exists y \in \mathbb{R}\ (y > x)) \implies x > 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\exists y \in \mathbb{R}\ (y > x \implies x > 2))$
+\item $\displaystyle \forall x \in \mathbb{R} \setminus \{\frac{1}{0}\}\ (x > 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \ne \frac{1}{0} \implies x > 0)$
+\item $\displaystyle \forall x \in (0, \frac{1}{0})\ (x < 0)$
+\item $\displaystyle \forall x \in (0, +\infty)\ (x < 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x = y \implies \forall z \in (x, y)\ (z > 5))$
+\item $\displaystyle \forall y, x \in \mathbb{R}\ (x = y \implies \forall z \in (y, x)\ (z > 5))$
+\end{enumerate}
+
+% FILE: judgement_refused
+\subsection{Statements that are not judgements}
+Chapter 640 of \texttt{main.c} refuses each of them with its reason: a letter that is declared twice, that has a meaning of its own, or that an operator may take as its variable; a domain that is not a set of numbers; a text that is a request, a program, a system or an expression. The reasons are in \texttt{test\_judgement\_refusals}, in this order.
+
+\begin{enumerate}
+% The letters.
+\item $\displaystyle \forall x \in \mathbb{R}\ \forall x \in \mathbb{N}\ (x > 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\int_{0}^{1} x\,dx = x)$
+\item $\displaystyle \forall k \in \mathbb{N}\ (\sum_{k = 1}^{3} k = 6)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (\iint_{D} x y\,dA\,dy = 1)$
+\item $\displaystyle \forall e \in \mathbb{R}\ (e > 0 \implies e^{2} > 0)$
+\item $\displaystyle \forall i \in \mathbb{N}\ (i^{2} \ge 1)$
+\item $\displaystyle \forall a, d \in \mathbb{R}\ (a + d = d + a)$
+\item $\displaystyle \forall \pi \in \mathbb{R}\ (\pi^{2} \ge 0)$
+% A letter of the context that an operator may take as its variable.
+\item $\displaystyle \forall x \in [0, 1]\ (\frac{d}{dx}(\sqrt{x}) \ge 0)$
+\item $\displaystyle \forall x \in [0, 1]\ (\frac{d}{dx} \sqrt{x} \ge 0)$
+\item $\displaystyle \forall x \in [0, 1]\ (\partial_{x} f = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\nabla f = x)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (\frac{\partial (x y)}{\partial x} = y)$
+\item $\displaystyle \forall x \in [0, 1]\ (\sup_{x} x = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\sup x^{2} = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\max(x \mapsto x) = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (f = (x \mapsto x^{2}))$
+\item $\displaystyle \forall x, y \in [0, 1]\ (f = ((x, y) \mapsto x y))$
+\item $\displaystyle \forall x \in [0, 1]\ (\forall x \in A\ (x > 0))$
+\item $\displaystyle \forall x \in [0, 1]\ (\{x \mid x > 0\} = A)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (f(x) = x^{2} \implies f(2) = 4)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (a_{n} > 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (y' = x)$
+\item $\displaystyle \forall r \in \mathbb{R}^{+}\ (x^{i} = (r, t) \implies \nabla_{i} r = 0)$
+\item $\displaystyle \forall r \in \mathbb{R}^{+}\ (x^{i} = (r, t) \implies R_{i j} = 0)$
+\item $\displaystyle \forall x \in [0, 1]\ (\operatorname{osc}(x^{2}) = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ ([x^{2}]_{0}^{1} = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (x^{2}|_{x = 1} = 1)$
+\item $\displaystyle \forall x \in [0, 1]\ (\|x^{2}\| = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\frac{y}{d(x^{2})} = 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\int_{\gamma} z\,d\overline{z} = 0)$
+% The domains.
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (\det A = 1)$
+\item $\displaystyle \forall x \in \mathbb{R} \times \mathbb{R}\ (x = x)$
+\item $\displaystyle \forall x \in \mathbb{R}_{+}\ (x \ge 0)$
+\item $\displaystyle \forall x \in (0, \frac{1}{0})\ (x > 0)$
+\item $\displaystyle \forall x \in (0, y)\ \forall y \in (1, 2)\ (x < 2)$
+\item $\displaystyle \forall x \in [x, 1]\ (x \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R} \setminus \{\frac{1}{0}\}\ (x > 0)$
+\item $\displaystyle \forall x_{1} \in \mathbb{N}\ (x_{1} \ge 1)$
+\item $\displaystyle \forall x \in \{1, 2\}\ (x < 3)$
+\item $\displaystyle \forall x \in [0, \infty]\ (x \ge 0)$
+\item $\displaystyle \forall x\ (x = x)$
+% The shape of the statement.
+\item $\displaystyle \forall x \in \mathbb{R}\ x > 0 \implies x > 1$
+\item $\displaystyle \exists x \in \mathbb{R}\ (x > 0)$
+\item $\displaystyle \{x \in \mathbb{R} \mid x^{2} < 1\}$
+\item $\displaystyle \begin{cases} x + y = 1 \\ x - y = 0 \end{cases}$
+\item $\displaystyle \{x = 0\}\ x := x + 1\ \{x = 1\}$
+\item $\displaystyle \int_{0}^{1} x\,dx$
+\item $\displaystyle x + 1 \implies x > 0$
+\item $\displaystyle \Gamma(2) = A \implies \Gamma(2) = A$
+\end{enumerate}
+
+% FILE: judgement_forms
+\subsection{The common forms of a statement}
+Each source is followed by its forms, in the order of the table \texttt{jd\_forms[]} of \texttt{main.c}: the usual sets of numbers and the other bounds as hypotheses; every bound as a hypothesis; the same with the computed side on the right; intervals. A form that is the source itself, or a form already given, is not listed. \texttt{test\_judgement\_forms} compares the texts letter by letter, and knows which forms each source has.
+
+\begin{enumerate}
+\item $\displaystyle \forall s \in (0, \infty)\ (\frac{3}{s^{2} + 9} = \int_{0}^{\infty} \sin(3 t) e^{-s t}\,dt)$
+\item $\displaystyle \forall s \in \mathbb{R}^{+}\ (\int_{0}^{\infty} \sin(3 t) e^{-s t}\,dt = \frac{3}{s^{2} + 9})$
+\item $\displaystyle \forall s \in \mathbb{R}\ (s > 0 \implies \int_{0}^{\infty} \sin(3 t) e^{-s t}\,dt = \frac{3}{s^{2} + 9})$
+\item $\displaystyle \forall s \in \mathbb{R}\ (s > 0 \implies \frac{3}{s^{2} + 9} = \int_{0}^{\infty} \sin(3 t) e^{-s t}\,dt)$
+\item $\displaystyle \forall s \in (0, +\infty)\ (\int_{0}^{\infty} \sin(3 t) e^{-s t}\,dt = \frac{3}{s^{2} + 9})$
+\item $\displaystyle \forall x \in \mathbb{R}^{+}\ (x e^{-x} < 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies x e^{-x} < 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies 1 > x e^{-x})$
+\item $\displaystyle \forall x \in (0, +\infty)\ (x e^{-x} < 1)$
+\item $\displaystyle \forall n \in \mathbb{Z} \setminus \{4\}\ (n > 2 \implies n^{2} - 8 \ge 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 3 \land n \ne 4 \implies n^{2} \ge 8)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ge 3 \land n \ne 4 \implies n^{2} \ge 8)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ge 3 \land n \ne 4 \implies 8 \le n^{2})$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (0 < a \le 1 \land b \ge -\frac{1}{2} \land 1 = |a + b| \implies a + b = 1 \lor b < 0)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (a > 0 \land a \le 1 \land b \ge -\frac{1}{2} \land |a + b| = 1 \implies a + b = 1 \lor b < 0)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (a > 0 \land a \le 1 \land b \ge -\frac{1}{2} \land |a + b| = 1 \implies 1 = a + b \lor 0 > b)$
+\item $\displaystyle \forall a \in (0, 1]\ \forall b \in [-\frac{1}{2}, +\infty)\ (|a + b| = 1 \implies a + b = 1 \lor b < 0)$
+\item $\displaystyle \frac{3 \pi}{8} = \int_{0}^{1} \frac{3}{2 + 2 x^{2}}\,dx$
+\item $\displaystyle \int_{0}^{1} \frac{3}{2 + 2 x^{2}}\,dx = \frac{3 \pi}{8}$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \ge 0 \implies ((\lnot (x = 1)) \iff (0 \ne x - 1)))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \ge 0 \implies ((\lnot (x = 1)) \iff x \ne 1))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \ge 0 \implies ((\lnot (1 = x)) \iff 1 \ne x))$
+\item $\displaystyle \forall x \in [0, +\infty)\ ((\lnot (x = 1)) \iff x \ne 1)$
+\item $\displaystyle 2 = |S| \land \{1, 2\} = S \implies S = \{2, 1\}$
+\item $\displaystyle |S| = 2 \land S = \{1, 2\} \implies S = \{2, 1\}$
+\item $\displaystyle |S| = 2 \land S = \{1, 2\} \implies \{2, 1\} = S$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 2 \implies \exists y \in \mathbb{R}\ (x = y^{2}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 2 \implies (\exists y \in \mathbb{R}\ (x = y^{2})))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 2 \implies (\exists y \in \mathbb{R}\ (y^{2} = x)))$
+\item $\displaystyle \forall x \in (2, +\infty)\ \exists y \in \mathbb{R}\ (x = y^{2})$
+\item $\displaystyle \forall x \in (1, +\infty)\ (x < 0 \implies x > 5)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 1 \land x < 0 \implies x > 5)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 1 \land x < 0 \implies 5 < x)$
+\item $\displaystyle \forall q \in \mathbb{Q}_{>0}\ (q^{2} \ne 2)$
+\item $\displaystyle \forall q \in \mathbb{Q}^{+}\ (q^{2} \ne 2)$
+\item $\displaystyle \forall q \in \mathbb{Q}\ (q > 0 \implies q^{2} \ne 2)$
+\item $\displaystyle \forall q \in \mathbb{Q}\ (q > 0 \implies 2 \ne q^{2})$
+\item $\displaystyle \forall x \in (0, 1)\ \exists y \in A\ (y > x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \land x < 1 \implies (\exists y \in A\ (y > x)))$
+\end{enumerate}
+
 \section{equations\_inequalities}
 
 % FILE: four_absolute_values
