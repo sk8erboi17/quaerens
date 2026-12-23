@@ -486281,6 +486281,8 @@ typedef struct {
     const PhyVariable *var;              /* n coordinate in ordine di dichiarazione */
     const PhyLaw *law;                   /* le laws equazioni, anche implicite */
     Frac lo[32], hi[32];                 /* scatola iniziale in unità SI coerenti */
+    int branch;                          /* getto iniziale con tassi prescritti */
+    Frac rate[32];                       /* derivate SI solo per branch */
     Frac start, end, accuracy;           /* istanti in secondi, tolleranza pura */
     int steps, equilibrium, reachable;   /* passi richiesti (0 automatico), due varianti logiche */
     const PhyLaw *stop;                  /* evento nullo o uguaglianza di arresto */
@@ -486369,6 +486371,25 @@ static int phy_flow_data(PhyFlow *f, int *box) {
     return 1;
 }
 
+/* I tassi prescritti completano il getto del ramo locale. Non sono nuove
+ * leggi: i loro valori sono vincolanti soltanto all'istante specificato. */
+static int phy_flow_rates(PhyFlow *f) {
+    PhyLaw *rates = NULL;
+    int seen[32] = {0}, count = 0;
+    if (!phy_need_char(';') || !phy_take_word(PHY_T_KEYWORD, "rates") ||
+        !phy_read_laws(&rates, &count, phy_body, 0) || count != f->n)
+        return phy_expected("one prescribed rate per coordinate");
+    for (int k = 0; k < count; k++) {
+        const PhyLaw *law = &rates[k];
+        int i = phy_flow_index(f, law->left);
+        if (i < 0 || seen[i] || law->left->order != 1 ||
+            !phy_homogeneous(&phy.system, law, 1) || !phy_flow_constant(law->right, &f->rate[i], 0))
+            return phy_error("expected a first derivative and its constant rate");
+        seen[i] = 1;
+    }
+    return 1;
+}
+
 /* Legge una lista di confronti tra espressioni nelle coordinate e nel
  * tempo. Una lista di assegnazioni richiede il segno di uguaglianza. */
 static int phy_flow_conditions(const PhyFlow *f, const PhyLaw **list, int *count, int equations) {
@@ -486454,12 +486475,13 @@ static int phy_flow_read(PhyFlow *f, const char *source) {
     else if (phy_take_word(PHY_T_KEYWORD, "simulate")) {
         f->kind = PHY_SIMULATE;
         if (!phy_flow_span(f)) return 0;
-    } else if (phy_take_word(PHY_T_KEYWORD, "tangent")) {
+    } else if (phy_take_word(PHY_T_KEYWORD, "tangent") || (f->branch = phy_take_word(PHY_T_KEYWORD, "branch"))) {
         f->kind = PHY_TANGENT;
         const PhyNode *t = phy_read_sum(0);
         if (!t || t->kind != PHY_N_TIME || !phy_need_char('=')) return phy_expected("the initial time t");
         const PhyNode *a = phy_read_sum(0);
         if (!phy_read_bound(a) || !phy_flow_constant(a, &f->start, 0)) return phy_expected("a rational time");
+        if (f->branch && !phy_flow_rates(f)) return 0;
     } else if (!phy_flow_program(f)) return 0;
     return !failure && !syntax_error && (phy_token.kind == PHY_T_END || phy_expected("the end of the question"));
 }
@@ -487025,7 +487047,8 @@ static Verdict phy_flow_rk(const PhyFlow *f) {
  *
  * P17a. Leggi razionali e punto iniziale nel medesimo anello (91).
  * P17b. Eliminazione dei tassi e derivazione dei vincoli nascosti.
- * P17c. Certificato dei perni, delle derivate e della risposta locale (871).
+ * P17c. Il ramo di un getto iniziale prescritto.
+ * P17d. Certificato dei perni, delle derivate e della risposta locale (871).
  *
  * Kunkel e Mehrmann, seconda edizione, §§4.2 e 6.2: un vincolo di posizione
  * può imporre vincoli sulle velocità, e questi sulle accelerazioni. La nostra
@@ -487058,7 +487081,8 @@ static int phy_dae_degree(QpPoly p, int n) {
 }
 
 /* Valore razionale del nodo, con le unità già ridotte da P4. Ogni divisore
- * deve essere indipendente dai tassi e non nullo nel punto di partenza.
+ * deve essere non nullo nel punto di partenza. Solo se i tassi sono
+ * prescritti il divisore può dipendere anche da questi.
  * Anche un quoziente cancellato da una somma o elevato a zero deve esistere.
  * L'ordine della verifica assicura la regolarità in un intorno del punto. */
 static int phy_dae_expression(const PhyFlow *f, const PhyNode *x, const Frac *at, int depth, MwFraction *out) {
@@ -487081,7 +487105,7 @@ static int phy_dae_expression(const PhyFlow *f, const PhyNode *x, const Frac *at
     case PHY_N_POWER:
         if (!phy_dae_expression(f, x->a, at, depth+1, &a)) return 0;
         if (k <= 0) {
-            if (phy_dae_degree(a.num, f->n) || frac_is_zero(qp_eval(a.num, at))) return 0;
+            if ((!f->branch && phy_dae_degree(a.num, f->n)) || frac_is_zero(qp_eval(a.num, at))) return 0;
             a = (MwFraction){a.den, a.num};
             k = -k;
         }
@@ -487090,7 +487114,7 @@ static int phy_dae_expression(const PhyFlow *f, const PhyNode *x, const Frac *at
     case PHY_N_ADD: case PHY_N_SUB: case PHY_N_MUL: case PHY_N_DIV:
         if (!phy_dae_expression(f, x->a, at, depth+1, &a) || !phy_dae_expression(f, x->b, at, depth+1, &b)) return 0;
         if (x->kind == PHY_N_DIV) {
-            if (phy_dae_degree(b.num, f->n) || frac_is_zero(qp_eval(b.num, at))) return 0;
+            if ((!f->branch && phy_dae_degree(b.num, f->n)) || frac_is_zero(qp_eval(b.num, at))) return 0;
             b = (MwFraction){b.den, b.num};
         }
         *out = x->kind == PHY_N_ADD || x->kind == PHY_N_SUB ? mw_fraction_add(a, b, x->kind == PHY_N_ADD ? 1 : -1)
@@ -487199,7 +487223,66 @@ static int phy_dae_cycle(const PhyDaeChain *head, QpPoly d, int n, int row, PhyT
     return 1;
 }
 
-/* P17c. Il certificato conserva i numeri delle leggi e dei perni, non i
+/* P17c. Un ramo regolare di equazioni implicite anche non lineari nei
+ * tassi. Kunkel e Mehrmann, §§4.1–4.2, in particolare es. 4.1.18: più
+ * velocità possono corrispondere allo stesso stato. Con il getto assegnato
+ * si può applicare il teorema delle funzioni implicite solo nelle vicinanze
+ * di quella velocità. Le leggi algebriche impongono anche la loro derivata. */
+static Verdict phy_dae_branch(const PhyFlow *f, QpPoly *row, const Frac *at) {
+    int m = f->laws, n = f->n;
+    for (int i = 0; i < m && !failure && !qp_exhausted && qa_work(1); i++) {
+        int mismatch = !frac_is_zero(qp_eval(row[i], at));
+        if (!mismatch && !phy_dae_degree(row[i], n)) {
+            row[i] = phy_dae_derivative(row[i], n);
+            mismatch = !frac_is_zero(qp_eval(row[i], at));
+        }
+        if (mismatch && !failure && !qp_exhausted && !qa_stopped)
+            return phy_flow_checked(f, SOLVED, "by exact local DAE branch analysis",
+                                    "inconsistent prescribed rates", phy_say("mismatch %d\n", i+1));
+    }
+    if (m > n) return (Verdict){.outcome=NOT_PROVED, .reason="DAE branch needs a full row rank rate Jacobian"};
+
+    /* Il coefficiente di grado k contribuisce k volte al grado k-1.
+     * Horner calcola solo il valore della derivata nel getto, senza
+     * sostituirlo nel polinomio prima di aver estratto i coefficienti. */
+    Frac jac[PHY_DAE_VARS][PHY_DAE_VARS];
+    for (int i = 0; i < m && !failure && !qp_exhausted && !qa_stopped; i++) for (int j = 0; j < n; j++) {
+        int v = n+j;
+        Frac d = frac_int(0);
+        for (int k = qp_degree_in(row[i], v); k > 0 && !failure && !qp_exhausted && qa_work(1); k--) {
+            Frac c = qp_eval(qp_coefficient(row[i], v, k), at);
+            d = frac_add(frac_mul(d, at[v]), frac_mul(frac_int(k), c));
+        }
+        jac[i][j] = d;
+    }
+
+    if (failure || qp_exhausted || qa_stopped)
+        return (Verdict){.outcome=NOT_PROVED, .reason="DAE branch budget exhausted"};
+
+    /* Un minore di rango pieno basta. Indichiamo al verificatore l'ordine
+     * delle colonne che dà perni non nulli, senza imporgli la ricerca. */
+    PhyText proof = {0};
+    phy_put(&proof, "regular");
+    for (int i = 0; i < m && !failure && !qp_exhausted && qa_work(n*n); i++) {
+        int j = 0;
+        while (j < n && frac_is_zero(jac[i][j])) j++;
+        if (j == n) return (Verdict){.outcome=NOT_PROVED, .reason="singular DAE branch rate Jacobian"};
+        phy_put(&proof, " %d", j+1);
+        for (int k = i+1; k < m && !failure; k++) {
+            Frac q = frac_div(jac[k][j], jac[i][j]);
+            for (int h = 0; h < n; h++)
+                jac[k][h] = frac_add(jac[k][h], frac_neg(frac_mul(q, jac[i][h])));
+        }
+    }
+    if (failure || qp_exhausted || qa_stopped)
+        return (Verdict){.outcome=NOT_PROVED, .reason="DAE branch budget exhausted"};
+    phy_put(&proof, "\n");
+    const char *answer = m == n ? "locally consistent prescribed rates, unique nearby branch"
+        : phy_say("locally consistent prescribed rates, free rates nearby = %d", n-m);
+    return phy_flow_checked(f, SOLVED, "by exact local DAE branch analysis", answer, proof.text);
+}
+
+/* P17d. Il certificato conserva i numeri delle leggi e dei perni, non i
  * polinomi: il verificatore ricava le righe dalla sorgente. In ogni giro si
  * sceglie un nuovo perno o si deriva un vincolo. Una riga che conserva
  * tassi ma non ha più un perno regolare non basta a dire che il problema
@@ -487213,7 +487296,7 @@ static Verdict phy_flow_dae(const PhyFlow *f) {
         if (!frac_same(f->lo[j], f->hi[j]))
             return (Verdict){.outcome=UNSUPPORTED, .reason="DAE reduction needs point initial data"};
         at[j] = f->lo[j];
-        at[n+j] = frac_int(0);
+        at[n+j] = f->branch ? f->rate[j] : frac_int(0);
     }
     at[2*n] = f->start;
     QpPoly *row = arena_alloc((size_t)m * sizeof *row);
@@ -487233,14 +487316,17 @@ static Verdict phy_flow_dae(const PhyFlow *f) {
         if (law->relation != PHY_EQ || !phy_dae_expression(f, law->left, at, 0, &a) ||
             !phy_dae_expression(f, law->right, at, 0, &b)) {
             if (failure || qp_exhausted || qa_stopped) goto exhausted;
-            return (Verdict){.outcome=UNSUPPORTED, .reason="DAE laws need rational expressions with regular state divisors"};
+            return (Verdict){.outcome=UNSUPPORTED, .reason="DAE laws need rational expressions with regular divisors"};
         }
         row[i] = mw_fraction_add(a, b, -1).num;
-        if (phy_dae_degree(row[i], n) > 1)
+        if (!f->branch && phy_dae_degree(row[i], n) > 1)
             return (Verdict){.outcome=UNSUPPORTED, .reason="DAE laws must be affine in the rates"};
         derived[i] = 0;
         chain[i] = NULL;
     }
+
+    if (failure || qp_exhausted || qa_stopped) goto exhausted;
+    if (f->branch) return phy_dae_branch(f, row, at);
 
     /* Le righe non nulle sono già ridotte rispetto ai perni precedenti.
      * Se nessun tasso ha coefficiente non nullo nel punto, una costante

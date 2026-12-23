@@ -249550,6 +249550,8 @@ typedef struct {
     int n, laws;                         /* da 1 a 32 coordinate, almeno una legge */
     const CkNetSlot *var;                /* n coordinate, in ordine di dichiarazione */
     const CkNetLaw *law;                 /* laws uguaglianze del sistema */
+    int branch;                          /* test del getto iniziale */
+    CkNum rate[32];                      /* tassi del getto in unità coerenti */
     CkNum lo[32], hi[32], start, end;   /* estremi iniziali SI, tempi in secondi */
     int steps, equilibrium, reachable;    /* numero di passi o 0, varianti della domanda */
     int domains, guards, resets, cuts, goals; /* numeri di confronti nelle liste */
@@ -249614,6 +249616,30 @@ static void ck_flow_given(CkFlow *f, const CkNetScope *body, int *seen, CkNetNod
     f->lo[i] = ck_flow_scalar(a);
     f->hi[i] = a == b ? f->lo[i] : ck_flow_scalar(b);
     if (ck_net_fine() && ck_num_cmp(f->lo[i], f->hi[i]) > 0) ck_reject("empty initial box");
+}
+
+/* I dati del ramo sono una permutazione delle derivate prime, ognuna
+ * accompagnata dal proprio valore esatto con la dimensione richiesta. */
+static int ck_flow_rates(CkFlow *f, const CkNetScope *body) {
+    CkNet *q = f->q;
+    int seen[32] = {0};
+    ck_net_expect(q, ";");
+    ck_net_expect(q, "\\mathbf{rates}");
+    for (int k = 0; k < f->n; k++) {
+        if (k) ck_net_expect(q, ",");
+        if (!ck_net_fine()) return 0;
+        CkNetLaw law = ck_net_comparison(q, 1, NULL);
+        if (!ck_net_fine()) return 0;
+        ck_net_measure_law(q, body, &law);
+        const CkNetNode *x = law.left;
+        if (!ck_net_fine() || x->kind != CK_NET_NAME || x->power != 1 || !x->path ||
+            x->path->names != 1 || x->path->parameter || x->path->time || x->path->forever) return 0;
+        int j = x->path->index;
+        if (j < 0 || j >= f->n || seen[j]) return 0;
+        seen[j] = 1;
+        f->rate[j] = ck_flow_scalar(law.right);
+    }
+    return ck_net_fine();
 }
 
 /* Un gruppo di condizioni: una catena denota la congiunzione degli
@@ -249703,12 +249729,13 @@ static int ck_flow_read(CkFlow *f, const char *source) {
         }
     } else if (ck_net_take(q, "\\mathbf{equilibrium}")) f->equilibrium = 1;
     else if (box) return 0;
-    else if (ck_net_take(q, "\\mathbf{tangent}")) {
+    else if (ck_net_take(q, "\\mathbf{tangent}") || (f->branch = ck_net_take(q, "\\mathbf{branch}"))) {
         rule = 871;
         ck_net_expect(q, "t");
         ck_net_expect(q, "=");
         if (!ck_net_fine()) return 0;
         f->start = ck_flow_scalar(ck_net_read_edge(q, &still));
+        if (f->branch && !ck_flow_rates(f, &body)) return 0;
     } else {
         rule = 873;
         q->asking = 1;
@@ -249784,7 +249811,8 @@ static int ck_dae_affine(CkPoly p, int n, int maximum) {
 }
 
 /* Da un albero di 845 a una funzione razionale. Un divisore deve essere
- * invertibile già prima di semplificare e senza scegliere i tassi. */
+ * invertibile già prima di semplificare. Può dipendere dai tassi solo
+ * se sono prescritti nel getto iniziale. */
 static int ck_dae_read(const CkFlow *f, const CkNetNode *node, const CkNum *point, CkRat *out) {
     if (!node || !ck_net_work(1)) return 0;
     const int n = f->n;
@@ -249798,7 +249826,7 @@ static int ck_dae_read(const CkFlow *f, const CkNetNode *node, const CkNum *poin
         break;
     case CK_NET_POWER:
         if (!ck_dae_read(f, node->child, point, out)) return 0;
-        if (node->power <= 0 && (!ck_dae_affine(out->num, n, 0) || ck_num_is_zero(ck_ag_value(out->num, point)))) return 0;
+        if (node->power <= 0 && ((!f->branch && !ck_dae_affine(out->num, n, 0)) || ck_num_is_zero(ck_ag_value(out->num, point)))) return 0;
         *out = ck_rat_power(*out, node->power);
         break;
     case CK_NET_SUM: case CK_NET_PRODUCT:
@@ -249809,7 +249837,7 @@ static int ck_dae_read(const CkFlow *f, const CkNetNode *node, const CkNum *poin
             if (node->kind == CK_NET_SUM) *out = ck_rat_add(*out, x, a->flag);
             else if (!a->flag) *out = ck_rat_mul(*out, x);
             else {
-                if (!ck_dae_affine(x.num, n, 0) || ck_num_is_zero(ck_ag_value(x.num, point))) return 0;
+                if ((!f->branch && !ck_dae_affine(x.num, n, 0)) || ck_num_is_zero(ck_ag_value(x.num, point))) return 0;
                 *out = ck_rat_div(*out, x);
             }
         }
@@ -249923,6 +249951,74 @@ static int ck_dae_reduce(CkDaeLine *line, CkDaeLine **basis, int rank) {
     return ck_net_fine();
 }
 
+/* Teorema per branch. Il getto è dato: ogni denominatore è verificato
+ * in (t0,x0,v0) e rimane non nullo vicino al getto. I numeratori senza
+ * tassi devono valere zero nello stato iniziale e si sostituiscono con
+ * la loro derivata totale. Una violazione esclude solo il getto assegnato.
+ *
+ * Se il sistema così ottenuto si annulla e il minore indicato del suo
+ * Jacobiano nei tassi è invertibile, il teorema delle funzioni implicite
+ * fornisce un campo liscio per quei tassi in funzione di tempo, stato e
+ * tassi rimanenti. Questi ultimi possono essere fissati ai valori dati:
+ * esiste allora una curva locale che realizza il getto e conserva tutti
+ * i vincoli. Nel caso quadrato essa è unica nel ramo vicino a v0, senza
+ * escludere altri rami (Kunkel e Mehrmann, §4.1, es. 4.1.18). Altrimenti
+ * il numero dei tassi liberi vicini è la dimensione del grafico in v
+ * a tempo e stato fissati. La prova non garantisce un tempo finale. */
+static int ck_dae_branch(const CkFlow *f, CkDaeLine *line, const CkNum *at, const char *answer) {
+    const int m = f->laws, n = f->n;
+    int bad = 0, col[CK_MAX_VARS];
+    if (ck_word("mismatch")) {
+        if (!ck_tr_int(&bad, 1, m) || !ck_tr_line() || strcmp(answer, "inconsistent prescribed rates")) return 0;
+    } else {
+        if (m > n || !ck_word("regular")) return 0;
+        for (int i = 0; i < m; i++) {
+            if (!ck_tr_int(&col[i], 1, n)) return 0;
+            for (int k = 0; k < i; k++) if (col[i] == col[k]) return 0;
+        }
+        if (!ck_tr_line()) return 0;
+    }
+
+    /* Per un controesempio basta la riga indicata. Negli altri casi
+     * devono valere tutti i vincoli e tutte le equazioni ridotte. */
+    for (int i = bad ? bad-1 : 0; i < (bad ? bad : m) && ck_net_work(1); i++) {
+        CkPoly r = line[i].residual;
+        int miss = !ck_num_is_zero(ck_ag_value(r, at));
+        if (!miss && ck_dae_affine(r, n, 0)) {
+            CkPoly d = ck_dae_partial(r, 2*n);
+            for (int k = 0; k < n && ck_net_fine(); k++)
+                d = ck_poly_add(d, ck_poly_mul(ck_dae_partial(r, k), ck_poly_variable(n+k)), 0);
+            miss = !ck_num_is_zero(ck_ag_value(d, at));
+            line[i].residual = d;
+        }
+        if (bad) return ck_net_fine() && miss;
+        if (miss) return 0;
+    }
+    if (bad || !ck_net_work((unsigned long long)m*m*m)) return 0;
+
+    /* Ricostruzione esatta del minore tramite derivate formali. Il perno
+     * è fissato dal certificato. Si eliminano le colonne con un prodotto
+     * incrociato e si divide per il perno precedente (non nullo)
+     * per contenere la crescita dei coefficienti. */
+    CkNum a[CK_MAX_VARS/2][CK_MAX_VARS/2];
+    for (int i = 0; i < m && ck_net_fine(); i++) for (int j = 0; j < m; j++)
+        a[i][j] = ck_ag_value(ck_dae_partial(line[i].residual, n+col[j]-1), at);
+    for (int j = 0; j < m && ck_net_fine(); j++) {
+        if (ck_num_is_zero(a[j][j])) return 0;
+        CkNum scale = j ? ck_num_inv(a[j-1][j-1]) : ck_num_int(1);
+        for (int i = j+1; i < m && ck_net_fine(); i++) for (int k = j+1; k < m; k++) {
+            CkNum left = ck_num_mul(a[j][j], a[i][k]);
+            CkNum right = ck_num_mul(a[i][j], a[j][k]);
+            a[i][k] = ck_num_mul(scale, ck_num_add(left, ck_num_neg(right)));
+        }
+    }
+    if (!ck_net_fine()) return 0;
+    if (m == n) return !strcmp(answer, "locally consistent prescribed rates, unique nearby branch");
+    char wanted[96];
+    snprintf(wanted, sizeof wanted, "locally consistent prescribed rates, free rates nearby = %d", n-m);
+    return !strcmp(answer, wanted);
+}
+
 /* Le righe e le colonne del certificato partono da 1. Un perno non si
  * riusa. Ogni vincolo derivato deve valere nel punto e non contenere
  * derivate, anche dopo aver eliminato i perni delle righe precedenti. */
@@ -249935,7 +250031,7 @@ static int ck_flow_dae(const CkFlow *f, const char *answer) {
     for (int j = 0; j < n; j++) {
         if (!ck_num_same(f->lo[j], f->hi[j])) return 0;
         point[j] = f->lo[j];
-        point[n+j] = ck_num_int(0);
+        point[n+j] = f->branch ? f->rate[j] : ck_num_int(0);
     }
     point[2*n] = f->start;
     CkDaeLine *line = ck_net_array((size_t)m, sizeof *line);
@@ -249945,8 +250041,9 @@ static int ck_flow_dae(const CkFlow *f, const char *answer) {
         if (f->law[i].relation != CK_NET_ZERO || !ck_dae_read(f, f->law[i].left, point, &a) ||
             !ck_dae_read(f, f->law[i].right, point, &b)) return 0;
         line[i].residual = ck_rat_add(a, b, 1).num;
-        if (!ck_net_fine() || !ck_dae_affine(line[i].residual, n, 1)) return 0;
+        if (!ck_net_fine() || (!f->branch && !ck_dae_affine(line[i].residual, n, 1))) return 0;
     }
+    if (f->branch) return ck_dae_branch(f, line, point, answer);
     while (ck_net_work(1)) {
         if (ck_word("tangent")) {
             if (!ck_tr_line()) return 0;

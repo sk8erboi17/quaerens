@@ -285083,7 +285083,7 @@ static int test_flow_dae(void) {
         free(wanted);
     }
     free(data);
-    check(count == 36 && solved == 28, "all DAE items and all local certificates were read");
+    check(count == 51 && solved == 36, "all DAE items and all local certificates were read");
     return failures != before;
 }
 
@@ -302143,6 +302143,23 @@ static int test_flow_dae_certificates(void) {
                         "\\dot{x}=y\\,\\mathrm{Hz}, \\dot{y}=(-2 x+3 y)\\,\\mathrm{Hz}, x=0;\\ "
                         "\\mathbf{initially}\\ x=0,y=0;\\ \\mathbf{tangent}\\ t=0";
     const char *pair = "locally consistent, initial rates in SI = (0, 0)";
+    const char *jet = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "
+                      "y=x^{2}+t\\,\\mathrm{Hz}, \\dot{x}^{2}=y\\,\\mathrm{Hz^2};\\ \\mathbf{initially}\\ x=0,y=4;\\ "
+                      "\\mathbf{branch}\\ t=4\\,\\mathrm{s};\\ \\mathbf{rates}\\ \\dot{y}=1\\,\\mathrm{Hz},\\dot{x}=-2\\,\\mathrm{Hz}";
+    const char *badjet = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "
+                         "y=x^{2}+t\\,\\mathrm{Hz}, \\dot{x}^{2}=y\\,\\mathrm{Hz^2};\\ \\mathbf{initially}\\ x=0,y=4;\\ "
+                         "\\mathbf{branch}\\ t=4\\,\\mathrm{s};\\ \\mathbf{rates}\\ \\dot{y}=0,\\dot{x}=-2\\,\\mathrm{Hz}";
+    const char *critical = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
+                           "\\dot{x}^{2}=0;\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{branch}\\ t=0;\\ \\mathbf{rates}\\ \\dot{x}=0";
+    const char *openjet = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "
+                          "\\dot{x}\\dot{y}=0;\\ \\mathbf{initially}\\ x=0,y=0;\\ \\mathbf{branch}\\ t=0;\\ "
+                          "\\mathbf{rates}\\ \\dot{x}=0,\\dot{y}=2\\,\\mathrm{Hz}";
+    const char *dupjet = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "
+                         "\\dot{x}\\dot{y}=0;\\ \\mathbf{initially}\\ x=0,y=0;\\ \\mathbf{branch}\\ t=0;\\ "
+                         "\\mathbf{rates}\\ \\dot{y}=0,\\dot{y}=2\\,\\mathrm{Hz}";
+    const char *branch = "locally consistent prescribed rates, unique nearby branch";
+    const char *partial = "locally consistent prescribed rates, free rates nearby = 1";
+    const char *bad = "inconsistent prescribed rates";
     const char *proof = "pivot 1 1\nderive 2\nderive 2\npivot 2 2\ntangent\n";
     const char *contradiction = "pivot 1 1\nderive 2\ninconsistent 2\n";
     const char *rates = "locally consistent, initial rates in SI = (1, 0)";
@@ -302172,6 +302189,23 @@ static int test_flow_dae_certificates(void) {
         {cycle, pair, "pivot 1 1\npivot 2 2\nderive 3\ncycle 3\nmultiple 2 -2/1 0 0 0\nmultiple 0 3/1 0 0 0\nclosed\ntangent\n", CK_REJECTED},
         {cycle, pair, "pivot 1 1\npivot 2 2\nderive 3\ncycle 3\nmultiple 1 -2/1 0 0 1\nmultiple 0 3/1 0 0 0\nclosed\ntangent\n", CK_REJECTED},
         {cycle, pair, "pivot 1 1\npivot 2 2\ncycle 3\nmultiple 0 1/1 0 0 0\nclosed\ntangent\n", CK_REJECTED},
+        {jet, branch, "regular 2 1\n", CK_ACCEPTED},
+        {jet, branch, "regular 1 2\n", CK_REJECTED},
+        {jet, branch, "regular 2 2\n", CK_REJECTED},
+        {jet, branch, "regular 2\n", CK_REJECTED},
+        {jet, bad, "mismatch 1\n", CK_REJECTED},
+        {jet, rates, "regular 2 1\n", CK_REJECTED},
+        {badjet, bad, "mismatch 1\n", CK_ACCEPTED},
+        {badjet, empty, "mismatch 1\n", CK_REJECTED},
+        {badjet, bad, "mismatch 2\n", CK_REJECTED},
+        {badjet, branch, "regular 2 1\n", CK_REJECTED},
+        {critical, branch, "regular 1\n", CK_REJECTED},
+        {critical, bad, "mismatch 1\n", CK_REJECTED},
+        {openjet, partial, "regular 1\n", CK_ACCEPTED},
+        {openjet, branch, "regular 1\n", CK_REJECTED},
+        {openjet, partial, "regular 2\n", CK_REJECTED},
+        {dupjet, partial, "regular 1\n", CK_REJECTED},
+        {regular, branch, "regular 1 2\n", CK_REJECTED},
         {fixed, zero, "pivot 1 1\npreserve 2\ntangent\n", CK_ACCEPTED},
         {regular, one, "pivot 1 1\npreserve 2\ntangent\n", CK_REJECTED},
         {pole, zero, "pivot 1 1\ntangent\n", CK_REJECTED},

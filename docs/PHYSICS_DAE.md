@@ -23,7 +23,7 @@ Changing the initial value of $z$ to 3 leaves the original position and
 velocity constraints true at zero but yields *inconsistent initial data*.
 This is a certified answer to the consistency question.
 
-## Supported inputs and results
+## Tangent inputs and results
 
 Use the explicit laws and initial data of a flat physical system. Supply
 every initial coordinate exactly once and give a rational time with units
@@ -53,7 +53,7 @@ The method supplies neither a minimal index nor a trajectory over a
 prescribed time span. It does not project incomplete or incompatible data
 to nearby consistent data.
 
-## Certificate and justification
+## Tangent certificate and justification
 
 The physical-flow envelope carries the exact source and answer. Proof
 steps refer to law and state numbers starting at one. P17 uses the
@@ -97,6 +97,63 @@ derivatives. It reduces each row only as needed for a step.
    columns. Checking just the original residuals at the point would miss
    the hidden constraints in the example.
 
+## Prescribed rates and nonlinear branches
+
+A branch query supplies a complete first-order jet. It asks whether
+a local solution can realize the stated time, coordinates and rates.
+Here a law may be rational in the first derivatives, including joint
+products, powers and denominators that are nonzero at the specified jet.
+Give every derivative once with a rational value of the correct physical
+dimension, in any order. Keep the point-valued initial state separate.
+
+~~~tex
+\mathbf{system}\
+\mathbf{variables}\ x,y \colon 1;\
+\mathbf{laws}\ y=x^{2}+t\,\mathrm{Hz}, \dot{x}^{2}=y\,\mathrm{Hz^2};\
+\mathbf{initially}\ x=0,y=4;\
+\mathbf{branch}\ t=4\,\mathrm{s};\
+\mathbf{rates}\ \dot{y}=1\,\mathrm{Hz},\dot{x}=-2\,\mathrm{Hz}
+~~~
+
+At that time the algebraic equation requires a unit rate for $y$ in
+SI coordinates. Both signs of $\dot x$ occur on regular branches.
+Specifying the negative rate selects one. A zero rate for $y$ would
+make this jet inconsistent even though the state admits solutions.
+
+| Checked answer | Meaning |
+| --- | --- |
+| locally consistent prescribed rates, unique nearby branch | A unique local solution realizes the jet. Other initial rates at the same state can give other solutions. |
+| locally consistent prescribed rates, free rates nearby = k | A local solution realizes the jet. At fixed time and state the admissible rate vectors near this one form a smooth graph of dimension k. |
+| inconsistent prescribed rates | No local continuously differentiable solution realizes this jet. Other initial rates have not been tested. |
+
+Both programs check all domains before clearing denominators. A
+rate-independent numerator must vanish at the point. Its total derivative
+then replaces it once, as in the tangent proof. A **mismatch i** proof
+identifies a law whose original or required differentiated residual is
+nonzero. A **regular** proof gives one distinct rate column per law, in
+pivot order with indices starting at one. For a positive answer the
+checker evaluates every residual and verifies the indicated square minor
+of the reduced Jacobian with respect to the rates. The producer uses
+polynomial coefficients and Horner evaluation for each derivative.
+The checker differentiates symbolically and eliminates by scaled cross
+products in the indicated order.
+
+A nonzero minor of size $m$ for $m$ equations in $n$ rates lets the
+implicit function theorem express the selected rates smoothly in terms
+of time, state and $n-m$ remaining rates. Taking those remaining rates
+constant at their prescribed values produces a smooth local vector field
+and a solution through the jet. The same argument realizes each nearby
+admissible rate. When $m=n$ the field is unique within the selected
+neighborhood. Continuity keeps the solution in that neighborhood for
+some positive time in each direction.
+
+The method accepts up to 15 coordinates. A positive proof requires full
+row rank after this one differentiation of algebraic laws. Redundant
+equations, more laws than rates or a singular minor can therefore lead
+to NOT PROVED. A zero denominator gives UNSUPPORTED. Branch analysis
+does not enumerate roots, follow a branch in time or perform the full
+iterative constraint reduction available for tangent queries.
+
 ## Source and adaptation
 
 Peter Kunkel and Volker Mehrmann, *Differential-Algebraic Equations.
@@ -106,6 +163,7 @@ refer to the printed pages.
 | Book | Use in P17 and 871 |
 | --- | --- |
 | §4.1, Theorems 4.1.14 and 4.1.15, pp. 249–251 | The two directions of local reduction have separate hypotheses. Here each certificate step directly preserves local solutions through the fixed point. |
+| §4.1, pp. 248–252, especially Example 4.1.18 | Branch analysis uses a local implicit function with a regular rate minor. A prescribed jet distinguishes nearby solutions from other velocity branches through the same state. |
 | §4.2, Theorems 4.2.2 and 4.2.4, pp. 254 and 257 | Regular semi-explicit systems and hidden constraints motivate testing rate coefficients and the Jacobian of each differentiated constraint. |
 | §4.2, Theorems 4.2.9 and 4.2.10, Example 4.2.11, pp. 264–265 | Index reduction by successive differentiation, including the velocity and acceleration constraints of (4.2.9) and (4.2.10). The implementation differentiates general residuals and checks each discarded level at the initial point. |
 | §4.3, (4.3.8) and Theorem 4.3.2, pp. 270–271 | The reduced equations may contain free functions and identities. Here the triangular certificate establishes the dimension of the initial rate space constructively. |
@@ -119,9 +177,9 @@ general derivative-array rank hypotheses from the book without evidence.
 ## Reproduction
 
 Run the test groups **physics/test_flow_dae** and
-**checker/test_flow_dae_certificates**. The first includes all 36
+**checker/test_flow_dae_certificates**. The first includes all 51
 items of the flow_dae block in quaerens/tests/all.tex and replays its
-28 certified answers. The second runs with the checker alone and includes
+36 certified answers. The second runs with the checker alone and includes
 forged pivots, missing derivative steps, poles and altered answers.
 
 ~~~sh
@@ -145,3 +203,14 @@ linear first coordinate and a polynomial feedback equation at the end.
 The known solution fixes every remaining coordinate to zero. All 629
 consistent instances closed a cycle and all 571 incompatible points
 were detected. All proofs replayed and all 2,400 mutations were rejected.
+
+~~~sh
+python3 -I tools/fuzz/fuzz_physical_dae.py ./mathresearcher ./checker 2400 231781 "$work/branches" --branches
+~~~
+
+The branch oracle used independent square and cube roots of two linear
+combinations, a time-dependent graph with a rational rate law, a free
+product constraint and triangular power systems. Of 2,400 jets, 909
+selected a unique nearby branch, 299 had nearby free rates and 1,192
+were incompatible. Every answer matched and replayed. The standalone
+checker rejected all 4,800 source and answer mutations.

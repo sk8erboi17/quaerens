@@ -109466,6 +109466,8 @@ The query asks for derivatives in coherent SI units, in declaration order.
 The cases distinguish regular local solutions, free rates, inconsistent data,
 a singular reduction, undefined expressions and unsupported syntax.
 The geometry examples change only the initial velocity or multiplier.
+The last group checks local branches through prescribed rates and
+distinguishes an inconsistent jet from an incompatible initial state.
 The test compares every outcome and replays every certificate.
 \begin{enumerate}
 % EXPECT: locally consistent, initial rates in SI = (3, 6)
@@ -109540,6 +109542,36 @@ The test compares every outcome and replays every certificate.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, \dot{y}=z\,\mathrm{Hz}, \dot{z}=(x t\,\mathrm{Hz}+y^{2}+z)\,\mathrm{Hz}, x=0;\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{tangent}\ t=0$
 % EXPECT: locally consistent, initial rates in SI = (1, 0)
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=(y+1)\,\mathrm{Hz}, \dot{y}=((x-t\,\mathrm{Hz})+2 y)\,\mathrm{Hz}, x=t\,\mathrm{Hz};\ \mathbf{initially}\ x=3,y=0;\ \mathbf{tangent}\ t=3\,\mathrm{s}$
+% EXPECT: locally consistent prescribed rates, unique nearby branch
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}^{2}=4\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=2\,\mathrm{Hz}$
+% EXPECT: locally consistent prescribed rates, unique nearby branch
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}^{2}=4\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=-2\,\mathrm{Hz}$
+% EXPECT: inconsistent prescribed rates
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}^{2}=4\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=3\,\mathrm{Hz}$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}^{2}=0;\ \mathbf{initially}\ x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=0$
+% EXPECT: locally consistent prescribed rates, unique nearby branch
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ y=x^{2}+t\,\mathrm{Hz}, \dot{x}^{2}=y\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0,y=4;\ \mathbf{branch}\ t=4\,\mathrm{s};\ \mathbf{rates}\ \dot{y}=1\,\mathrm{Hz},\dot{x}=-2\,\mathrm{Hz}$
+% EXPECT: inconsistent prescribed rates
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ y=x^{2}+t\,\mathrm{Hz}, \dot{x}^{2}=y\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0,y=4;\ \mathbf{branch}\ t=4\,\mathrm{s};\ \mathbf{rates}\ \dot{y}=0,\dot{x}=-2\,\mathrm{Hz}$
+% EXPECT: inconsistent prescribed rates
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ y=x^{2}+t\,\mathrm{Hz}, \dot{x}^{2}=y\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0,y=4;\ \mathbf{branch}\ t=3\,\mathrm{s};\ \mathbf{rates}\ \dot{y}=1\,\mathrm{Hz},\dot{x}=-2\,\mathrm{Hz}$
+% EXPECT: locally consistent prescribed rates, free rates nearby = 1
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}\dot{y}=x\,\mathrm{Hz^2};\ \mathbf{initially}\ x=6,y=4;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=2\,\mathrm{Hz},\dot{y}=3\,\mathrm{Hz}$
+% EXPECT: locally consistent prescribed rates, unique nearby branch
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon \mathrm{m};\ \mathbf{laws}\ \frac{1\,\mathrm{m/s}}{\dot{x}}=2;\ \mathbf{initially}\ x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=50\,\mathrm{cm/s}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon \mathrm{m};\ \mathbf{laws}\ \frac{1\,\mathrm{m/s}}{\dot{x}}=2;\ \mathbf{initially}\ x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=0$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}\dot{y}=6\,\mathrm{Hz^2}, 2 \dot{x}\dot{y}=12\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=2\,\mathrm{Hz},\dot{y}=3\,\mathrm{Hz}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}^{2}=4\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=2\,\mathrm{m}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}^{2}=4\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ x=2$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}\dot{y}=6\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=2\,\mathrm{Hz},\dot{x}=3\,\mathrm{Hz}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}\dot{y}=6\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=2\,\mathrm{Hz}$
 \end{enumerate}
 
 % FILE: physical_hybrid

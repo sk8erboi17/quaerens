@@ -1,6 +1,6 @@
 r"""Confronta le derivate iniziali con famiglie di soluzioni note.
 
-Uso: python3 -I tools/fuzz/fuzz_physical_dae.py PROGRAM CHECKER COUNT SEED FOLDER [--cycles]
+Uso: python3 -I tools/fuzz/fuzz_physical_dae.py PROGRAM CHECKER COUNT SEED FOLDER [--cycles|--branches]
 
 Ogni prova ha un dato compatibile e uno incompatibile, a equazioni invariate.
 L'oracolo usa frazioni e identità esplicite delle famiglie generate, senza
@@ -106,6 +106,67 @@ def case(rng, index, suite):
     return source(True), "inconsistent initial data", source(False), rates_text(0)
 
 
+def branch_case(rng, index):
+    time, x, y = (rng.randint(1, 5) for _ in range(3))
+    if index % 4 == 0:
+        # Due combinazioni indipendenti di quadrato e cubo. Scelto il
+        # segno positivo del primo, le velocità seguono da due rette
+        # con pendenze diverse e radicandi localmente non nulli.
+        a, b = rng.randint(1, 5), rng.randint(2, 6)
+        dx, dy = x, x+y
+        h, k = dx+a*dy, dx-b*dy
+        u = rf"((\dot{{x}}+{a}\dot{{y}})\,\mathrm{{s}})^{{2}}-{h*h}+(x-{x})"
+        v = rf"((\dot{{x}}-{b}\dot{{y}})\,\mathrm{{s}})^{{3}}+{-k**3}+(y-{y})"
+        laws = [f"{u}+{p}({v})=0" for p in rng.sample(range(1, 9), 2)]
+        initial, rates, changed = dict(x=x, y=y), dict(x=dx, y=dy), "x"
+    elif index % 4 == 1:
+        # Una traiettoria esatta è x(t)=x0 exp(±(t-t0)). Il grafico
+        # determina y. Cambiare solo il suo tasso viola la tangenza.
+        a, k, dx = rng.randint(1, 8), rng.randint(1, 4), rng.choice([-x, x])
+        laws = [rf"y=x^{{{k}}}+{a} t\,\mathrm{{Hz}}",
+                r"\dot{x}=\frac{x^{2}\,\mathrm{Hz^2}}{\dot{x}}"]
+        initial = dict(x=x, y=x**k+a*time)
+        rates, changed = dict(x=dx, y=k*x**(k-1)*dx+a), "y"
+    elif index % 4 == 2:
+        # Qualunque velocità non nulla della seconda lettera determina
+        # la prima per divisione. Le altre sono del tutto libere.
+        names = "xyzuvw"[:rng.randint(2, 6)]
+        initial = dict.fromkeys(names, 0)
+        rates = {k: rng.randint(1, 8) for k in names}
+        initial["x"] = rates["x"]*rates["y"]
+        laws, changed = [r"\dot{x}\dot{y}=x\,\mathrm{Hz^2}"], "x"
+    else:
+        # In ordine inverso ciascuna potenza ha radice positiva e fissa
+        # un'altra velocità. Tutti i tassi sono costanti sulla curva.
+        names = "xyzuvw"[:rng.randint(2, 6)]
+        initial = dict.fromkeys(names, 0)
+        rates = {k: rng.randint(1, 6) for k in names}
+        laws, changed = [], rng.choice(names)
+        for i, key in enumerate(names):
+            power, total = rng.randint(2, 4), rates[key]
+            lhs = rf"\dot{{{key}}}"
+            if i+1 < len(names):
+                total += rates[names[i+1]]
+                lhs += rf"+\dot{{{names[i+1]}}}"
+            laws.append(rf"(({lhs})\,\mathrm{{s}})^{{{power}}}={total**power}")
+    order = list(initial)
+    rng.shuffle(order)
+    rng.shuffle(laws)
+    prefix = (r"\displaystyle \mathbf{system}\ \mathbf{variables}\ " + ",".join(order) +
+              r" \colon 1;\ \mathbf{laws}\ " + ", ".join(laws) + r";\ \mathbf{initially}\ " +
+              ",".join(f"{key}={v}" for key, v in initial.items()) +
+              rf";\ \mathbf{{branch}}\ t={time}\,\mathrm{{s}};\ \mathbf{{rates}}\ ")
+    rng.shuffle(order)
+
+    def source(bad):
+        return prefix + ",".join(rf"\dot{{{k}}}={rates[k]+int(bad and k == changed)}\,\mathrm{{Hz}}" for k in order)
+
+    free = len(initial)-len(laws)
+    good = "locally consistent prescribed rates, " + (f"free rates nearby = {free}" if free else "unique nearby branch")
+    bad = "inconsistent prescribed rates"
+    return (source(True), bad, source(False), good) if rng.randrange(2) else (source(False), good, source(True), bad)
+
+
 def field(name, value):
     data = value.encode("ascii")
     return f"{name} {len(data)} {data.hex()}"
@@ -116,7 +177,8 @@ def main(program, checker, count, seed, folder, suite):
         raise SystemExit("positive count required")
     folder.mkdir(exist_ok=True, parents=True)
     rng = random.Random(seed)
-    cases = [case(rng, i, suite) for i in range(count)]
+    cases = [case(rng, i, suite) if suite else branch_case(rng, i) for i in range(count)]
+    method = "reduction" if suite else "branch analysis"
     doc, proof = folder / "items.tex", folder / "good.cert"
     doc.write_text("\\begin{enumerate}\n" + "".join("\\item $" + c[0] + "$\n" for c in cases) + "\\end{enumerate}\n")
     run = subprocess.run([program, "--physics", "--certificates", proof, doc], capture_output=True, text=True)
@@ -124,7 +186,7 @@ def main(program, checker, count, seed, folder, suite):
     results = re.findall(r"^\s*\d+\. (.*)$", run.stdout, re.M)
     bad = []
     for i, (result, c) in enumerate(zip(results, cases), 1):
-        if result != "SOLVED by exact local DAE reduction, certificate checked: " + c[1]:
+        if result != f"SOLVED by exact local DAE {method}, certificate checked: " + c[1]:
             bad.append(f"{i}. {c[0]}\nExpected {c[1]}\nObserved {result}")
     (folder / "findings.txt").write_text("\n".join(bad))
     if bad or run.returncode or len(results) != count:
@@ -152,7 +214,9 @@ def main(program, checker, count, seed, folder, suite):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 6 and sys.argv[6:] != ["--cycles"]:
-        raise SystemExit("Usage: python3 -I tools/fuzz/fuzz_physical_dae.py PROGRAM CHECKER COUNT SEED FOLDER [--cycles]")
-    selected = (cycles,) if len(sys.argv) == 7 else (coupled, chain, constrained)
+    if len(sys.argv) != 6 and sys.argv[6:] not in (["--cycles"], ["--branches"]):
+        raise SystemExit("Usage: python3 -I tools/fuzz/fuzz_physical_dae.py PROGRAM CHECKER COUNT SEED FOLDER [--cycles|--branches]")
+    selected = (cycles,) if sys.argv[6:] == ["--cycles"] else (coupled, chain, constrained)
+    if sys.argv[6:] == ["--branches"]:
+        selected = ()
     main(*sys.argv[1:3], int(sys.argv[3]), int(sys.argv[4]), Path(sys.argv[5]), selected)
