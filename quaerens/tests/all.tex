@@ -42636,7 +42636,9 @@ to 66 are true statements, among them that an exponential law has no memory, tha
 Cauchy and the law of Laplace are symmetric, and that the mean of a power law exists for $k>1$.
 Items 67 to 82 are false: each one fails at the point that the test prints, often in a region
 where the usual formula of the probability does not hold. Items 83 and 84 stay open, because
-nothing says for which $k$ the mean is infinite.
+nothing says for which $k$ the mean is infinite. So do items 85 to 87, where the size of a
+binomial law is a letter, a case that has no row in the table of the domains: reading them used to
+end the program.
 \begin{enumerate}
 \item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Gamma}(1,1)}(X\le m)=\frac{1}{2}\}$
 \item $\displaystyle \{m \in \mathbb{R} \mid \operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)=\frac{1}{4}\}$
@@ -42722,6 +42724,9 @@ nothing says for which $k$ the mean is infinite.
 \item $\displaystyle \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Laplace}(m,1)}(|X|<1)\le \frac{3}{5})$
 \item $\displaystyle \forall k \in \mathbb{R}\ (\operatorname{Mean}_{X\sim\operatorname{Pareto}(1,k)}(X)=\frac{k}{k-1})$
 \item $\displaystyle \forall k \in \mathbb{R}\ (k>0\implies \operatorname{Mean}_{X\sim\operatorname{Pareto}(1,k)}(X)=\frac{k}{k-1})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{Mean}_{X\sim\operatorname{Bin}(n,p)}(X)=np)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{Var}_{X\sim\operatorname{Bin}(n,\frac{1}{2})}(X)=\frac{n}{2})$
+\item $\displaystyle \{k \in \mathbb{R} \mid \operatorname{Mean}_{X\sim\operatorname{Bin}(k,\frac{1}{2})}(X)=3\}$
 \end{enumerate}
 
 % FILE: normal_partitions

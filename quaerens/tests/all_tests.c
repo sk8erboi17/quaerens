@@ -42819,11 +42819,13 @@ static int test_interval_probability_statements(void) {
 }
 
 /* 16.41. Probabilità e medie nella lettera di un quantificatore (capitolo 432): quantili,
- * parametri da un momento, enunciati veri e falsi. Le soluzioni si confrontano per intero. Le due
- * voci aperte hanno medie che esistono solo per alcuni valori della lettera, e nessuna
- * ipotesi che li escluda. */
+ * parametri da un momento, enunciati veri e falsi. Le soluzioni si confrontano per intero. Le prime
+ * due voci aperte hanno medie che esistono solo per alcuni valori della lettera, e nessuna
+ * ipotesi che li escluda. Le ultime tre fissano un errore corretto: la grandezza di una legge
+ * binomiale è la lettera, il dominio non è nella tabella, e la regione si divideva senza
+ * essere stata scritta, chiudendo il programma. */
 static int test_letter_regions(void) {
-    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFNN";
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFNNNNN";
     static const char *const parts[sizeof outcomes] = {
         "m = \\ln 2", "m = 1", "m = \\frac{2 - \\sqrt{3}}{2}", "m = \\frac{1}{2}", "m = \\ln \\left(\\frac{1}{4}\\right)", "m = 1", "m = 3", "p = 6",
         "r = \\ln 4", "r = 6", "m = 3\\ln \\left(\\frac{4}{3}\\right)", "m = 3\\ln 10", "m \\le 0", "\\nexists m \\in \\mathbb{R}", "m = 2", "m = 2\\ln 2",

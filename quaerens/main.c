@@ -395635,7 +395635,10 @@ static void gq_region(GqCell *cell, const char *source, const Composition *list,
     }
     Composition c = {.given = given};
     if (!broken) composition_rewrite(&c, &plain, source, strlen(source), 0);
-    broken |= c.why || plain.broken || domain.broken || all.broken || cases.broken || !gq_split(plain.text, &own) || !gq_split(source, &whole);
+
+    /* Se broken è già vero, per esempio perché una legge non è nella tabella dei domini, plain non è
+     * stato scritto e non si può dividere: per questo || e non |=, che calcola sempre il membro destro. */
+    broken = broken || c.why || plain.broken || domain.broken || all.broken || cases.broken || !gq_split(plain.text, &own) || !gq_split(source, &whole);
     if (!broken) {
         gq_write(&cell->full, plain.text, &own, all.used ? all.text : "", 1, own.claim, own.claim_length);
         gq_write(&cell->bare, plain.text, &own, "", 0, own.claim, own.claim_length);
