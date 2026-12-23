@@ -39,8 +39,9 @@
  * Per physical-flow (870) si assumono le leggi scritte e le coordinate
  * reali in unità coerenti. La tangente certifica la compatibilità locale
  * dei dati per soluzioni C1 e gli eventuali tassi, oppure l'incompatibilità.
+ * La domanda branch riguarda solo lo stato e i tassi assegnati insieme.
  * Una inclusione copre al tempo finale tutti i dati della scatola iniziale;
- * per l'equilibrio scalare si provano esistenza, unicità e localizzazione
+ * per un equilibrio si provano esistenza, unicità e localizzazione
  * nella scatola. La sicurezza riguarda tutte le esecuzioni finite del
  * programma ibrido. La raggiungibilità o la violazione di un invariante
  * si dimostrano con una singola esecuzione esatta. Nessuna di queste

@@ -22413,10 +22413,11 @@ initial value can also have its own rate equation, including a zero rate.
 ```text
 flowQuestion := \mathbf{simulate}\ span \mathbf{accuracy}\ eps [\mathbf{until}\ L=R]
               | \mathbf{tangent}\ t=a
+              | \mathbf{branch}\ t=a; \mathbf{rates}\ \dot{x}=r, ...
               | [box] \mathbf{enclose}\ span [\mathbf{steps}\ N]
               | [box] \mathbf{equilibrium}
-              | [\mathbf{domain}\ comparisons;] [\mathbf{guard}\ comparisons;]
-                [\mathbf{reset}\ assignments;] [\mathbf{cut}\ comparisons;]
+              | [\mathbf{domain}\ comparisons;] { [\mathbf{guard}\ comparisons;] \mathbf{reset}\ assignments; }
+                [\mathbf{cut}\ comparisons;]
                 (\mathbf{invariant}\ comparisons | \mathbf{reachable}\ comparisons)
 box          := \mathbf{box}\ x\in [l,u], ...;
 span         := a \le t \le b
@@ -22427,10 +22428,10 @@ assignments  := x=R, ...
 
 Use first derivatives in the laws. Introduce extra state coordinates for
 higher derivatives. Conditions and reset expressions use time and bare
-coordinates without derivatives or sample times. Write `x\cdot(y+1)`
+coordinates without derivatives or sample times. The special `rates` section assigns each first derivative exactly once. Write `x\cdot(y+1)`
 for a product in a condition. A form such as `x(0)` is refused there.
 A span requires finite time bounds with `a<b`. Initial data refer to `a`
-for a span or tangent query and to zero for a hybrid program. Numerical
+for a span, tangent or branch query and to zero for a hybrid program. Numerical
 values in the answer use coherent SI units in declaration order.
 
 ```tex
@@ -22446,11 +22447,14 @@ Changing the question changes what the result establishes.
 | --- | --- |
 | [simulate](docs/PHYSICS_RK.md) | Dormand–Prince 5(4) for regular nonstiff systems affine in the first derivatives. The positive dimensionless `eps` controls a scaled local estimate. One optional equality requests a numerical event search. The output remains `NOT PROVED`, including at a detected event. |
 | [tangent](docs/PHYSICS_DAE.md) | Exact local consistency at the prescribed point for rational implicit laws affine in the first derivatives, up to 15 coordinates. A `SOLVED` answer gives incompatibility, unique initial rates, or the number of free rates. An unresolved singularity stays open. |
+| [branch](docs/PHYSICS_DAE.md) | Check a rational initial rate for every coordinate, including systems nonlinear in the rates. A local branch requires a full row rank rate Jacobian after any algebraic constraints have been differentiated once. A mismatch rules out the prescribed rates. Other rates at this point may be consistent. |
 | [enclose](docs/PHYSICS_BOX.md) | For explicit smooth fields, a checked tube on each step and an enclosure of all final states from the initial box. `N` is a minimum partition count from 1 to 4096. The default is 8. The search may refine by doubling. |
-| [equilibrium](docs/PHYSICS_BOX.md) | A scalar autonomous field or algebraic residual with a verified strict derivative sign. A checked bracket contains the unique zero in the specified search interval. |
+| [equilibrium](docs/PHYSICS_BOX.md) | Autonomous square systems of explicit fields or algebraic residuals. Use a scalar derivative sign and bracket, or a verified Krawczyk inclusion and contraction on a box in several dimensions. The answer encloses the unique zero in the supplied search box. |
 | [invariant and reachable](docs/PHYSICS_DL.md) | Polynomial fields on at most 31 coordinates and a clock. A program may repeatedly choose a continuous evolution inside the domain or a guarded simultaneous reset. The empty execution is included. Invariants quantify over every finite execution. Reachability needs one exact witness. |
 
-A reset may omit its guard. A guard needs a reset. All assignments read
+Braces in the grammar allow zero through 32 discrete alternatives.
+Each reset may omit its guard. Each guard needs its own reset. The
+program can choose any enabled branch without priority. All assignments read
 the pre-jump state and leave unassigned coordinates and the clock unchanged.
 A cut on an invariant must be proved. It adds no assumption to the input.
 A failed search for a finite execution cannot establish unreachability.

@@ -486076,7 +486076,7 @@ static int phy_events_find(const char *source, const char **answer, const char *
  * modello di riferimento risolto, solved[1] quello più semplice, se è un
  * altro; NULL quando mancano. Li azzera phy_decide() prima di leggere la voce. */
 static struct {
-    int built, flow, kind, equilibrium, reachable;
+    int built, flow, kind, equilibrium, reachable, branch;
     PhySolution *solved[2];
     int sample_top, sample_bottom;   /* P13: eventuale istante positivo della smentita in secondi */
     const char *proof;    /* P15: soli passi accettati, nell'arena della voce */
@@ -488339,6 +488339,7 @@ static Verdict phy_flow_decide(const char *source) {
     phy_found.kind = f.kind;
     phy_found.equilibrium = f.equilibrium;
     phy_found.reachable = f.reachable;
+    phy_found.branch = f.branch;
     Verdict v;
     switch (f.kind) {
     case PHY_SIMULATE: v = phy_flow_rk(&f); break;
@@ -489021,7 +489022,13 @@ static void phy_doc_flow(PhyText *t) {
         if (sscanf(line, "pivot %d %d", &i, &j) == 2)
             phy_put(t, "Use row %d to eliminate $\\dot{%s}$ from the remaining rows. ", i,
                     phy_name_text[phy.system.variable[j-1].name]);
-        else if (sscanf(line, "derive %d", &i) == 1)
+        else if (sscanf(line, "mismatch %d", &i) == 1)
+            phy_put(t, "The proposed state and rates violate row %d or its required derivative. ", i);
+        else if (!strncmp(line, "regular ", 8)) {
+            phy_put(t, "Substitute the supplied rates and differentiate each algebraic constraint once. "
+                       "The rate Jacobian has a nonsingular minor in columns %.*s (declaration order). ",
+                    (int)(end-line-8), line+8);
+        } else if (sscanf(line, "derive %d", &i) == 1)
             phy_put(t, "Differentiate the constraint in reduced row %d along the flow. ", i);
         else if (sscanf(line, "inconsistent %d", &i) == 1)
             phy_put(t, "Reduced row %d has a nonzero residual at the initial point. ", i);
@@ -489031,10 +489038,21 @@ static void phy_doc_flow(PhyText *t) {
             phy_put(t, "Divide the time interval into %d equal steps. On each step a strict inclusion bounds the trajectory. "
                        "The Taylor remainder on that tube bounds the error in the next box. ", i);
             break;
+        } else if (sscanf(line, "krawczyk %d", &i) == 1) {
+            phy_put(t, "The preconditioned Jacobian bound gives a strict contraction on the search box. "
+                       "The first Krawczyk image lies inside that box. "
+                       "The checker verified %d enclosure steps. ", i);
+            break;
         } else if (sscanf(line, "newton %d %d", &i, &j) == 2)
             phy_put(t, "Endpoint signs bracket a root. The derivative is %s throughout the search interval "
                        "as verified on %d subintervals. Interval Newton searches for a narrower bracket. ", i > 0 ? "positive" : "negative", j);
         else if (!strncmp(line, "trace\n", 6)) phy_put(t, "Start at the prescribed point. ");
+        else if (sscanf(line, "jump %d", &i) == 1)
+            phy_put(t, "Check the guard of branch %d and apply its simultaneous reset. ", i);
+        else if (sscanf(line, "reset %d", &i) == 1)
+            phy_put(t, "Check preservation under branch %d whenever its guard holds. ", i);
+        else if (!strncmp(line, "reset\n", 6))
+            phy_put(t, "Check preservation under the enabled reset. ");
         else if (!strncmp(line, "jump\n", 5)) phy_put(t, "Check the guard and apply the simultaneous reset. ");
         else if (sscanf(line, "move %d", &i) == 1) {
             const char *a = strchr(line + 5, ' ') + 1, *b = strchr(a, ' ');
@@ -489059,11 +489077,14 @@ static void phy_doc_guarantee(PhyText *t, const Verdict *v) {
                        "A sampled crossing does not establish that the event occurs or that it is the first.");
         else if (!v->certificate)
             phy_put(t, "No conclusion about this flow has been verified.");
+        else if (phy_found.branch)
+            phy_put(t, "The decision concerns the given state and prescribed rates together. "
+                       "Any uniqueness is local to that branch. Other initial rates may belong to a different branch.");
         else if (phy_found.kind == PHY_TANGENT)
             phy_put(t, "The checker verified the local consistency decision and any reported initial rates at the given point. "
                        "This gives no bound on the time of existence.");
         else if (phy_found.kind == PHY_ENCLOSE && phy_found.equilibrium)
-            phy_put(t, "The checker verified existence and uniqueness in the search interval and the enclosure of that equilibrium.");
+            phy_put(t, "The checker verified existence and uniqueness in the search box and the enclosure of that equilibrium.");
         else if (phy_found.kind == PHY_ENCLOSE)
             phy_put(t, "The checker validated a tube on every step for all the initial data. "
                        "The reported box bounds the values at the final time.");
