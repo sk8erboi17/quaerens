@@ -197319,6 +197319,11 @@ static size_t ck_mi_operator(const char *s, const char *word, const char **insid
     return head + group;
 }
 
+/* Controlla che la lettera c sia dichiarata: un parametro, una variabile, o il numero e. */
+static void ck_mi_source_letter(const CkMi *m, char c) {
+    if (c != 'e' && !memchr(m->parameter, c, (size_t)m->parameters) && !memchr(m->variable, c, (size_t)m->variables)) ck_reject("the source has a letter that is not declared");
+}
+
 /* 429a. Aggiunge a out la riscrittura dei primi n byte di s. Con random 0 le
  * variabili stanno solo dentro le medie. */
 static void ck_mi_rewrite(CkMi *m, CkPbText *out, const char *s, size_t n, int random) {
@@ -197373,7 +197378,7 @@ static void ck_mi_rewrite(CkMi *m, CkPbText *out, const char *s, size_t n, int r
             const char *v = isalpha((unsigned char)s[i]) ? memchr(m->variable, s[i], (size_t)m->variables) : NULL;
             step = 1;
             if (v && !random) { ck_unsupported("a random variable outside an expectation in the conclusion"); return; }
-            if (isalpha((unsigned char)s[i]) && !v && s[i] != 'e' && !memchr(m->parameter, s[i], (size_t)m->parameters)) { ck_reject("the source has a letter that is not declared"); return; }
+            if (isalpha((unsigned char)s[i])) ck_mi_source_letter(m, s[i]);
             if (v) m->uses |= 1u << (v - m->variable);
             ck_mi_put(out, v ? &m->value[v - m->variable] : s + i, 1);
         }
@@ -197849,9 +197854,14 @@ static const CkNode *ck_mi_value(CkMi *m, const char *s, size_t n, int atom) {
             if (sign < 0) value = ck_pair(CK_NEG, value, NULL);
             step = length + 2;
         } else for (step = 1; s[i] == '\\' && i + step < n && isalpha((unsigned char)s[i + step]);) step++;
-        if (!value) { ck_mi_put(&out, s + i, step); continue; }
+        if (!value) {
+            if (isalpha((unsigned char)s[i])) ck_mi_source_letter(m, s[i]);
+            ck_mi_put(&out, s + i, step);
+            continue;
+        }
 
-        /* Un valore prende il posto di una lettera che la sorgente non usa. */
+        /* Un valore prende il posto di una lettera che la sorgente non usa: una non dichiarata
+         * si respinge, e quindi non può avere lo stesso nome. */
         while (next <= 'z' && (!isalpha((unsigned char)next) || next == 'e' || next == 'i' || letters[(unsigned char)next] || memchr(m->variable, next, (size_t)m->variables))) next++;
         if (next > 'z') { ck_unsupported("too many expectations in one expression"); break; }
         letters[(unsigned char)next] = ck_ev_fill(value, none);

@@ -151371,6 +151371,9 @@ static int test_mean_inequality_certificates(void) {
         {0, "a parameter without a value", LAW, "given a (/ 1 10)", "given b (/ 1 10)"},
         {0, "a law where the statement holds", LAW, "(/ -36 5)", "(/ -7 5)"},
         {0, "a missing atom", LAW, "atoms 2", "atoms 1"},
+        /* Il verificatore dà a ogni media il nome della prima lettera libera, A. */
+        {0, "a law for a letter that nothing declares", "@source \\forall X \\in L^{2}\\ (A + 0 \\cdot \\mathbb{E}[X] = A + 0 \\cdot \\mathbb{E}[X^{2}])\n@answer false\n"
+            "given\natoms 1\natom 1 2\n", NULL, NULL},
         {0, "a joint independence", PAIRS, "X\\perp Y\\land Y\\perp Z\\land X\\perp Z", "X\\perp Y\\perp Z"},
         {0, "a law that is not independent in pairs", PAIRS, "-3 (/ 1 2)", "-3 3"},
     };
@@ -151613,6 +151616,9 @@ static int test_mean_existence_certificates(void) {
         {0, "a mean as the exponent of minus one, read as a real letter", MEAN_EXPONENT_SAME, NULL, NULL},
         {0, "a law with a negative base and a letter as the exponent", NEGATIVE_BASE, NULL, NULL},
         {0, "a law with a negative number and a letter as the exponent", NEGATIVE_BASE, "X^{a}", "(-2)^{a}"},
+        {0, "a law with a negative base inside a sum", NEGATIVE_BASE, "X^{a}\\ge 1", "1+X^{a}\\ge 2"},
+        {0, "a law with the base zero and a letter as the exponent", "@source \\forall a \\in \\mathbb{R}\\ \\forall X \\in L^{2}\\ (a=2\\land X^{a}\\le 0\\implies\\mathbb{E}[X^{2}]>0)\n"
+            "@answer false\ngiven a 2\natoms 1\natom 1 0\n", NULL, NULL},
         {0, "a law with a negative base and a variable as the exponent", NEGATIVE_BASE, "X^{a}", "X^{Y}"},
         {0, "a law with a negative base and a letter that cancels in the exponent", NEGATIVE_BASE, "X^{a}", "X^{2+a-a}"},
         {0, "a law with a negative base and a letter inside the mean of the exponent", NEGATIVE_BASE, "X^{a}", "X^{\\mathbb{E}[a\\cdot Y]}"},
