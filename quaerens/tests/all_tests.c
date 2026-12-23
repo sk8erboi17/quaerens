@@ -860,6 +860,7 @@
  *       25.1121 test_lie_representation_certificates
  *       25.1122 test_linear_arithmetic_certificates
  *       25.1123 test_lie_exponential_certificates
+ *       25.1124 test_source_scope_certificates
  *       25.1090 test_switch_minimum_certificates
  *       25.1091 test_pin_wiring_certificates
  *       25.1092 test_process_system_certificates
@@ -149324,6 +149325,127 @@ static int test_lie_exponential_certificates(void) {
 }
 
 /* -----------------------------------------------------------------------------
+ * 25.1124 test_source_scope_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Una lettera dichiarata di nuovo dove è già in vista (1a di checker.c). La
+ * tabella prova la lettura da sola: prima i testi da fermare, con indici,
+ * strutture, insiemi, casi e programmi; poi quelli leciti, in cui un nome torna
+ * dopo la sua portata, o torna in un insieme, in una somma o in un limite.
+ *
+ * Seguono certificati giusti di tre famiglie. La prima porta la sua sorgente, e la
+ * regola sta in ck_expect_theorem(); le altre due leggono quella della richiesta con
+ * un lettore (43f) che rifiuta da sé. Con una lettera ripetuta non si sanno più
+ * controllare; con due lettere diverse, o senza sorgente, restano accettati.
+ */
+static int test_source_scope_certificates(void) {
+    static const struct { int twice; const char *source; } cases[]={
+        {1,"\\forall x \\in \\mathbb{N}\\ \\forall x \\in \\mathbb{R}\\ (x \\ge 1)"},
+        {1,"\\forall x, x \\in \\mathbb{R}\\ (x \\ge 1)"},
+        {1,"\\forall x \\in \\mathbb{N}\\ (\\forall x \\in \\mathbb{R}\\ (x \\ge 1))"},
+        {1,"\\forall x \\in \\mathbb{N}\\ (x \\ge 1 \\implies \\forall x \\in \\mathbb{R}\\ (x \\ge 1))"},
+        {1,"\\forall x \\in \\mathbb{N}\\ \\forall y \\in \\mathbb{R}\\ \\forall x_{1}, x \\in \\mathbb{R}\\ (x \\ge 1)"},
+        {1,"\\exists! x_{1} \\in \\mathbb{R}\\ \\exists x_1 \\in \\mathbb{R}\\ (x_1 > 0)"},
+        {1,"\\forall (X, d) \\in \\mathbf{Met}\\ \\forall d \\in \\mathbb{N}\\ (d > 0)"},
+        {1,"\\forall (X, d_{X}), (Y, d_{X}) \\in \\mathbf{Met}\\ (0 = 0)"},
+        {1,"\\forall \\alpha \\in \\mathbb{R}\\ (\\lnot \\nexists \\alpha \\in \\mathbb{R}\\ (\\alpha > 0))"},
+        {1,"\\forall \\mathbf{x} \\in V\\ \\forall \\mathbf{x} \\in V\\ (0 = 0)"},
+        {1,"\\forall x' \\in A\\ \\forall x' \\in A\\ (0 = 0)"},
+        {1,"\\forall x \\in (0, 1]\\ (\\forall x \\in [0, 1)\\ (x \\ge 0))"},
+        {1,"\\forall x \\in \\mathbb{R}\\ \\begin{cases} x > 0 \\\\ \\exists x \\in \\mathbb{R}\\ (x > 0) \\end{cases}"},
+        {1,"\\{x \\in \\mathbb{R} \\mid \\exists x \\in \\mathbb{Z}\\ (x > 0)\\}"},
+        {1,"\\{x \\in \\mathbb{R} \\mid x > 0 \\land \\exists x \\in \\mathbb{Z}\\ (x > 0)\\}"},
+        {1,"\\{(x, y) \\in \\mathbb{R}^{2} \\mid y > 0 \\lor \\forall y \\in \\mathbb{Z}\\ (y > x)\\}"},
+        {1,"\\forall x^{*}, y \\in \\mathbb{R}\\ \\exists y \\in \\mathbb{R}\\ (y > 0)"},
+        {1,"\\forall x_{1}, \\ldots, x_{n} \\in \\mathbb{R}\\ \\exists x_{n} \\in \\mathbb{R}\\ (0 = 0)"},
+        {1,"\\{ (\\{1, 2\\} = \\{2\\}) \\land \\forall x \\in A\\ (\\forall x \\in B\\ (x > 0)) \\}"},
+        {1,"\\forall a \\in \\mathbb{Z}^{*}\\ \\forall k \\in \\mathbb{Z}\\ \\{\\forall k \\in \\mathbb{Z}\\ (a[k] = 0)\\}\\ \\mathbf{skip}\\ \\{\\mathbf{true}\\}"},
+        {1,"\\forall a,a"},
+        {1,"R = \\{(x, y) \\in \\mathbb{Z}^{2} \\mid \\forall x \\in \\mathbb{Z}\\ (x = y)\\} \\implies (0, 0) \\in R"},
+        {1,"\\forall n \\in \\mathbb{N}\\ ((\\forall n \\in \\mathbb{R}\\ (n \\ge 1)) \\land n \\ge 1)"},
+        {1,"\\forall x \\in \\mathbb{N}, x \\in \\mathbb{R}\\ (x \\ge 1)"},
+        {1,"\\forall x \\in \\mathbb{N}, (y, x) \\in \\mathbb{R}^{2}\\ (x \\ge 1)"},
+        {1,"\\forall {x} \\in \\mathbb{N}\\ \\forall x \\in \\mathbb{R}\\ (x \\ge 1)"},
+        {1,"\\forall (V, \\|\\cdot\\|), (W, \\|\\cdot\\|) \\in \\mathbf{Nrm}\\ \\forall W \\le V\\ (0 = 0)"},
+        {1,"\\forall |x| < 1"},
+
+        {0,"(\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0)) \\land (\\forall x \\in \\mathbb{N}\\ (x \\ge 1))"},
+        {0,"\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0) \\land \\forall x \\in \\mathbb{N}\\ (x \\ge 1)"},
+        {0,"\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0) \\implies \\forall x \\in \\mathbb{N}\\ (x \\ge 1)"},
+        {0,"\\forall y\\ ((x, y) \\in R \\implies \\forall x\\ ((x, y) \\in S))"},
+        {0,"\\forall x, x_{1}, x', \\mathbf{x}, X \\in \\mathbb{R}\\ (x > 0)"},
+        {0,"\\forall a \\in \\mathbb{R}\\ ((\\exists k \\in \\mathbb{Z}\\ (a = k)) \\lor (\\exists k \\in \\mathbb{Z}\\ (a = 2k)))"},
+        {0,"\\begin{cases} \\forall x \\in A\\ (x > 0) \\\\ \\forall x \\in B\\ (x > 0) \\end{cases}"},
+        {0,"\\forall x \\in \\{y \\in \\mathbb{R} \\mid \\forall z \\in \\mathbb{R}\\ (y > z)\\}\\ \\forall z \\in \\mathbb{R}\\ (x > z)"},
+        {0,"\\forall f \\colon A \\to B\\ \\forall g \\colon B \\to A\\ (f = g)"},
+        {0,"\\forall x \\in \\mathbb{R}\\ (x > \\int_{0}^{1} x \\, dx)"},
+        {0,"\\forall x, y \\in \\mathbb{R}\\ (\\{x, y\\} = \\{y, x\\})"},
+        {0,"\\forall x \\in \\mathbb{R}\\ (\\{(1, x), (x, 2)\\} \\subseteq B \\land \\exists y \\in \\mathbb{R}\\ (y > x))"},
+        {0,"\\{x \\in \\mathbb{R} \\mid x > 0\\} \\cap \\{x \\in \\mathbb{R} \\mid x < 1\\}"},
+        {0,"\\{x \\in \\mathbb{R} \\mid (\\exists k \\in \\mathbb{Z}\\ (x = k)) \\lor \\exists k \\in \\mathbb{Z}\\ (x = 2k)\\}"},
+        {0,"\\forall x_{1}, \\ldots, x_{n} \\in \\mathbb{R}\\ \\forall y_{1}, \\ldots, y_{n} \\in \\mathbb{R}\\ (0 = 0)"},
+        {0,"\\{x > 0\\}\\ y := x\\ \\{\\forall x \\in \\mathbb{Z}\\ (x = x)\\}"},
+        {0,"\\forall x \\in \\mathbb{R}\\ (\\{x \\in \\mathbb{R} \\mid x > 0\\} \\ne \\emptyset)"},
+        {0,"\\{(x, x) \\mid x \\in G\\} \\subseteq R"},
+        {0,"\\{(a, b) \\in \\mathbb{R}^{2} \\mid \\forall y \\in \\{y \\in C^{2}(\\mathbb{R}) \\mid \\forall x \\in \\mathbb{R}\\ (y = 0)\\}\\ (\\lim_{x \\to 0} y(x) = a)\\}"},
+        {0,"\\forall x \\in \\mathbb{R}\\ (\\sum_{k=1}^{3} k = 6 \\land \\exists k \\in \\mathbb{Z}\\ (k = x))"},
+        {0,"(\\forall n \\in \\mathbb{N}\\ (n \\ge 1)) \\land (\\forall n \\in \\mathbb{R}\\ (n^{2} \\ge 0))"},
+        {0,"\\forall H \\in \\mathbb{R}^{m \\times m}, X, Y \\in \\mathbb{R}^{m}\\ (0 = 0)"},
+        {0,"\\forall x \\in \\mathbb{R}\\ f(x) = 0, x > 0"},
+        {0,"\\forall (V, \\|\\cdot\\|), (W, \\|\\cdot\\|) \\in \\mathbf{Nrm}\\ (0 = 0)"},
+    };
+    int passed=1;
+    for (size_t i=0;i<sizeof cases/sizeof *cases;i++) if ((ck_scope_twice(cases[i].source)!=NULL)!=cases[i].twice) {
+        fprintf(stderr,"scope of %s: a letter declared twice is %s\n",cases[i].source,cases[i].twice?"not seen":"seen where there is none");
+        passed=0;
+    }
+
+    /* Nomi e quantificatori oltre i limiti: non si sa, e quindi non si accetta. */
+    static char crowded[8192];
+    size_t used=0;
+    for (int i=0;i<300;i++) used+=(size_t)snprintf(crowded+used,sizeof crowded-used,"\\forall x_{%d}\\ ",i);
+    if (!ck_scope_twice(crowded)) passed=0;
+    snprintf(crowded,sizeof crowded,"\\forall x_{%0100d} \\in \\mathbb{R}\\ (0 = 0)",1);
+    if (!ck_scope_twice(crowded)) passed=0;
+
+    /* Un certificato con la richiesta source, o senza; carried è la sorgente che il
+     * certificato porta con sé, se la porta. */
+#define PARITY(letter) "\\forall " letter " \\in \\mathbb{R}\\ \\exists n \\in \\mathbb{Z}\\ (2n = 1)"
+#define PARITY_BODY "answer false\ngrain 1\nconjugates 0\nuse 0 0 1 1 1 0\nopen 1 0\nopen 2 1 2 2 1 1 1 1 -1 1 0 1 1 1 0\nimpossible 0\nend\n"
+#define SIGNS "certificate signs\nvariable x\ndomain reals\ncondition (<= 1 x)\nclaim forall false\nfactor (+ x -1)\ninterval -1 false\npoint 1 true\ninterval 3 true\nend\n"
+#define NUMBERS(letter) "certificate numbers\nkind real\nstatement (forall (var 120) (set) (forall (var " letter ") (set) (lesseq 1 (var " letter "))))\nfails\nwitness 0 1\nwitness 1 0\nend\n"
+    static const struct { CkAnswer want; const char *source, *carried, *text; } bound[]={
+        {CK_ACCEPTED,PARITY("m"),PARITY("m"),PARITY_BODY},
+        {CK_UNSUPPORTED,PARITY("n"),PARITY("n"),PARITY_BODY},
+        {CK_ACCEPTED,NULL,PARITY("m"),PARITY_BODY},
+        {CK_UNSUPPORTED,NULL,PARITY("n"),PARITY_BODY},
+        {CK_ACCEPTED,"\\forall x \\in \\mathbb{R}\\ (\\forall y \\in \\mathbb{R}\\ (y \\ge 1))",NULL,NUMBERS("121")},
+        {CK_UNSUPPORTED,"\\forall x \\in \\mathbb{R}\\ (\\forall x \\in \\mathbb{R}\\ (x \\ge 1))",NULL,NUMBERS("120")},
+        {CK_UNSUPPORTED,"\\forall x \\in \\mathbb{N}\\ (\\forall x \\in \\mathbb{R}\\ (x \\ge 1))",NULL,SIGNS},
+        {CK_ACCEPTED,NULL,NULL,SIGNS},
+    };
+#undef PARITY
+#undef PARITY_BODY
+#undef SIGNS
+#undef NUMBERS
+    for (size_t i=0;i<sizeof bound/sizeof *bound;i++) {
+        char text[1024]="certificate lie-exponentials\nversion 1\n";
+        const char *at=bound[i].text,*why=NULL;
+        CkExpected expected={bound[i].source,"false"};
+        if (bound[i].carried) {
+            expectation_entry(text,sizeof text,"source",bound[i].carried);
+            snprintf(text+strlen(text),sizeof text-strlen(text),"%s",at);
+            at=text;
+        }
+        CkAnswer got=bound[i].source?ck_check_request(&at,&why,0,&expected):ck_check(&at,&why,0);
+        if (got==bound[i].want) continue;
+        fprintf(stderr,"certificate %zu of the source scopes: answer %d, %s\n",i,(int)got,why?why:"");
+        passed=0;
+    }
+    return passed?0:1;
+}
+
+/* -----------------------------------------------------------------------------
  * 25.86 test_normal_product_certificates
  * -----------------------------------------------------------------------------
  *
@@ -296537,6 +296659,7 @@ static const Test tests[] = {
     {"checker/test_lie_representation_certificates", CHECKER_ONLY, IN_CHECKER(test_lie_representation_certificates)},
     {"checker/test_linear_arithmetic_certificates", CHECKER_ONLY, IN_CHECKER(test_linear_arithmetic_certificates)},
     {"checker/test_lie_exponential_certificates", CHECKER_ONLY, IN_CHECKER(test_lie_exponential_certificates)},
+    {"checker/test_source_scope_certificates", CHECKER_ONLY, IN_CHECKER(test_source_scope_certificates)},
     {"checker/test_curvature_certificates_cv", CHECKER_ONLY, IN_CHECKER(test_curvature_certificates_cv)},
     {"checker/test_curvature_facts_cv", CHECKER_ONLY, IN_CHECKER(test_curvature_facts_cv)},
     {"checker/test_curvature_points_cv", CHECKER_ONLY, IN_CHECKER(test_curvature_points_cv)},

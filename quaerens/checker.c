@@ -1982,7 +1982,7 @@
  *
  * INDICE DEI CAPITOLI
  *
- *    1. Include, limiti, esiti
+ *    1. Include, limiti, esiti (1a: una lettera, un oggetto)
  *    2. Memoria
  *    3. Numeri razionali (3a: interi di lavoro; 3b: la memoria dei numeri
  *       grandi; 3c: i razionali)
@@ -2684,11 +2684,168 @@ typedef struct {
     const char *result;
 } CkExpected;
 
+/* 1a. UNA LETTERA, UN OGGETTO. La sorgente di un certificato non può dichiarare di
+ * nuovo una lettera che è già in vista. In
+ *
+ *   \forall x \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x \ge 1)
+ *
+ * la x della tesi è il numero reale, e l'enunciato è falso; ma chi prende il
+ * naturale lo dimostra. Quasi trecento famiglie rileggono la sorgente da sole, e
+ * ognuna dovrebbe scegliere ogni volta l'oggetto giusto: la regola sta perciò qui,
+ * una volta sola, dove passano quasi tutte (ck_expect_theorem). Rifiutare non è mai
+ * un errore, perché la risposta è "non lo so controllare", e per avere un
+ * certificato basta un'altra lettera.
+ *
+ * Warning: una famiglia che confronta la sorgente senza passare di lì deve rifiutare
+ * da sé un nome già in vista. Oggi lo fanno la richiesta di numbers, extrema e signs
+ * (43f), real-analysis, i programmi e vector-space-proof.
+ *
+ * LA PORTATA è quella della notazione (INSTRUCTION.md, 4.2): un quantificatore vale
+ * per quello che lo segue subito. Il suo nome resta in vista fino al primo
+ * connettivo alla stessa profondità di parentesi, o fino alla parentesi che chiude
+ * il gruppo. Quindi:
+ *
+ *   - le parentesi attorno al secondo quantificatore non cambiano nulla;
+ *   - dopo la sua portata un nome si può usare di nuovo, come in
+ *     (\forall n\ A(n)) \land (\forall n\ B(n));
+ *   - \forall x \in A, y \in B dichiara anche y;
+ *   - anche \{x \in A \mid P\} dichiara x, che è in vista per i quantificatori di P.
+ *
+ * Un quantificatore di cui qui non si legge il nome, come \forall |x| < 1, non si
+ * sa controllare: potrebbe ripeterne uno.
+ *
+ * QUELLO CHE NON GUARDA, e di cui risponde ogni famiglia: un insieme, una somma, un
+ * limite o un integrale che usa di nuovo una lettera, come in
+ * \forall y \in \{y \in A \mid P\}, che la notazione ammette; una lettera che
+ * compare dove non è in vista, perché può legarla qualcosa che qui non si legge;
+ * x_{1}, che può essere una lettera o un termine di x. */
+#define CK_SCOPE_NAMES 256 /* nomi in vista insieme, al più */
+#define CK_SCOPE_NAME 64   /* byte di un nome, con lo zero finale */
+#define CK_SCOPE_LINKS "\\land \\wedge \\lor \\vee \\implies \\Rightarrow \\Longrightarrow \\iff \\Leftrightarrow \\Longleftrightarrow \\\\"
+
+/* Un nome dichiarato e ancora in vista. */
+typedef struct {
+    char text[CK_SCOPE_NAME]; /* il nome, senza spazi né graffe: x_1 è anche x_{1} */
+    int level;                /* 2 volte le parentesi aperte dove è dichiarato, più 1 se da un quantificatore */
+} CkScopeName;
+
+/* Il prossimo segno del LaTeX da *at, che va dopo di lui: un comando, una
+ * coppia come \{ o un carattere, lungo *length; 0 alla fine del testo. Spazi,
+ * commenti e comandi che cambiano solo l'aspetto si saltano. */
+static const char *ck_scope_token(const char **at, int *length) {
+    static const char *const layout[] = {"\\,", "\\;", "\\:", "\\!", "\\quad", "\\qquad", "\\displaystyle", "\\textstyle", "\\limits", "\\left", "\\right"};
+    for (;;) {
+        const char *p = *at;
+        while (isspace((unsigned char)*p)) p++;
+        int n = *p != 0, skip = *p == '%';
+        if (skip) n = (int)strcspn(p, "\n");
+        if (*p == '\\' && p[1]) {
+            n = 2, skip = isspace((unsigned char)p[1]) != 0;
+            while (isalpha((unsigned char)p[1]) && isalpha((unsigned char)p[n])) n++;
+        }
+        for (size_t i = 0; i < sizeof layout / sizeof *layout && !skip; i++) skip = strlen(layout[i]) == (size_t)n && !strncmp(p, layout[i], (size_t)n);
+        *at = p + n;
+        if (!skip) { *length = n; return p; }
+    }
+}
+
+/* Vero se il segno p, lungo n, è una delle parole di list, separate da uno
+ * spazio. */
+static int ck_scope_is(const char *p, int n, const char *list) {
+    for (size_t word; (word = strcspn(list, " ")) > 0; list += word + (list[word] == ' '))
+        if (word == (size_t)n && !strncmp(p, list, word)) return 1;
+    return 0;
+}
+
+/* Legge il nome che comincia con il segno p, lungo n: una lettera, un comando con
+ * il suo argomento (\mathbf{x}) o un gruppo ({\le_{S}}), con gli indici, gli
+ * esponenti e gli apici. *at, che sta dopo p, va alla fine del nome. Ritorna 0 se
+ * p non comincia un nome, -1 se il nome non entra in text. */
+static int ck_scope_name(const char *p, int n, const char **at, char text[CK_SCOPE_NAME]) {
+    int argument = n > 1 && isalpha((unsigned char)p[1]), used = 0;
+    if (!argument && !isalpha((unsigned char)*p) && *p != '{') return 0;
+    for (int open = 0;; argument = 0) {
+        /* Il segno p è del nome: si copia, se non è una graffa. */
+        do {
+            int brace = ck_scope_is(p, n, "{") - ck_scope_is(p, n, "}");
+            if (!brace && used + n >= CK_SCOPE_NAME) return -1;
+            if (!brace) memcpy(text + used, p, (size_t)n), used += n;
+            open += brace;
+            if (open) p = ck_scope_token(at, &n);
+        } while (open && n);
+        text[used] = 0;
+
+        /* Il prossimo segno continua il nome, o no. Un indice è un segno solo,
+         * o un gruppo. */
+        const char *next = *at;
+        p = ck_scope_token(&next, &n);
+        if (ck_scope_is(p, n, "_ ^")) {
+            if (used + 1 >= CK_SCOPE_NAME) return -1;
+            text[used++] = *p;
+            p = ck_scope_token(&next, &n);
+        } else if (!ck_scope_is(p, n, "'") && !(argument && ck_scope_is(p, n, "{"))) return 1;
+        *at = next;
+    }
+}
+
+/* Ritorna NULL se nessun quantificatore di source dichiara un nome già in
+ * vista, altrimenti il perché il certificato non si sa controllare. */
+static const char *ck_scope_twice(const char *source) {
+    CkScopeName seen[CK_SCOPE_NAMES];
+    int count = 0, first = 0, depth = 0, base = 0, list = 0, set = 0, more = 0, body = 0;
+    for (int n = 1; n;) {
+        const char *p = ck_scope_token(&source, &n);
+        int quantifier = ck_scope_is(p, n, "\\forall \\exists \\nexists");
+
+        /* L'elenco dei nomi: list è 1 dove ne viene uno, 2 dopo averlo letto.
+         * Una parentesi aperta lì è di una struttura, (X, d); una norma,
+         * \|\cdot\|, e i puntini stanno al posto di un nome. */
+        if (list == 1 && ck_scope_is(p, n, "! (")) { depth += *p == '('; continue; }
+        if (list == 1 && ck_scope_is(p, n, "\\ldots \\dots \\|")) {
+            if (p[1] == '|') do p = ck_scope_token(&source, &n); while (n && !ck_scope_is(p, n, "\\|"));
+            list = 2;
+            continue;
+        }
+        if (list == 1 && !quantifier) {
+            int name = count < CK_SCOPE_NAMES ? ck_scope_name(p, n, &source, seen[count].text) : -1;
+            if (name < 0) return "the source declares too many letters, or a name too long";
+            if (name) { seen[count++].level = 2 * base + !set, list = 2; continue; }
+            if (!set && !more) return "the source declares something that is not read as a letter";
+        }
+        if (list && (ck_scope_is(p, n, ",") || (depth > base && ck_scope_is(p, n, ")")))) { depth -= *p == ')', list = *p == ',' ? 1 : 2; continue; }
+
+        /* L'elenco è finito. Quello di un quantificatore non ripete nomi in
+         * vista. Quello dopo una graffa, o dopo la virgola di un quantificatore,
+         * dichiara solo se segue un insieme o una condizione: \{x \in A \mid ...\},
+         * ma non \{x, y\}; \forall x \in A, y \in B, ma non \forall x \in A\ f(x) = 0, x > 0. */
+        if (list && (set || more) && !ck_scope_is(p, n, "\\in \\mid \\colon \\subseteq")) count = first;
+        for (int i = list && !set ? first : count; i < count; i++)
+            for (int j = 0; j < i; j++) if (!strcmp(seen[i].text, seen[j].text)) return "the source declares again a letter that is already in scope";
+
+        /* Una parentesi chiusa toglie i nomi dichiarati dentro; un connettivo,
+         * o la parola di un programma dopo un corpo tra parentesi, quelli dei
+         * quantificatori alla sua stessa profondità. */
+        depth += ck_scope_is(p, n, "( [ { \\{ \\begin") - ck_scope_is(p, n, ") ] } \\} \\end");
+        int limit = 2 * depth + !(ck_scope_is(p, n, CK_SCOPE_LINKS) || (body && ck_scope_is(p, n, "\\mathbf")));
+        while (count && seen[count - 1].level > limit) count--;
+        body = ck_scope_is(p, n, ")");
+        set = ck_scope_is(p, n, "\\{");
+        more = ck_scope_is(p, n, ",") && count && seen[count - 1].level == 2 * depth + 1;
+        list = set || more || quantifier;
+        first = count, base = depth;
+    }
+    return NULL;
+}
+
 /* Confronta solo ciò che il verificatore della famiglia rilegge e dimostra.
  * Un certificato valido per un'altra voce resta inutilizzabile per questa;
- * senza un contratto sulla sorgente il confronto rimane non controllabile. */
+ * senza un contratto sulla sorgente il confronto rimane non controllabile.
+ * Anche senza una richiesta la sorgente deve rispettare la regola di 1a. */
 static void ck_expect_theorem(const CkExpected *expected,const char *source,const char *result) {
-    if (!expected || ck_status!=CK_ACCEPTED) return;
+    if (ck_status!=CK_ACCEPTED) return;
+    const char *twice=source?ck_scope_twice(source):NULL;
+    if (twice) { ck_unsupported(twice); return; }
+    if (!expected) return;
     if (!source || !result) ck_unsupported("the certificate does not bind this source and result");
     else if (strcmp(source,expected->source) || strcmp(result,expected->result))
         ck_reject("the certified source or result differs from the expected request");
