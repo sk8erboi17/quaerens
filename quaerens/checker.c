@@ -2913,6 +2913,8 @@ static const char *ck_scope_twice(const char *source) {
     "\\equiv \\sim \\simeq \\cong \\approx \\propto \\mid \\nmid \\middle \\parallel \\perp \\vdash \\models \\colon \\prec \\preceq \\succ \\succeq \\triangleleft \\trianglelefteq \\leftarrow \\gets \\leftrightarrow " \
     "\\impliedby \\Leftarrow \\forall \\exists \\nexists \\lnot \\neg " CK_SCOPE_LINKS
 #define CK_SIGN_FRACTIONS "\\frac \\dfrac \\tfrac \\cfrac"
+/* Le lettere greche che una sorgente usa come nomi. \pi è un numero. */
+#define CK_GREEK "\\alpha \\beta \\gamma \\delta \\epsilon \\varepsilon \\zeta \\eta \\theta \\vartheta \\iota \\kappa \\lambda \\mu \\nu \\xi \\rho \\varrho \\sigma \\tau \\upsilon \\phi \\varphi \\chi \\psi \\omega"
 #define CK_SIGN_BARS "| \\vert \\| \\Vert"
 
 /* Le sbarre senza lato di un tratto, tutte | o tutte \|. */
@@ -2951,6 +2953,12 @@ static int ck_sign_length(const char *p) {
     if (*p != '\\' || !p[1]) return *p != 0;
     while (isalpha((unsigned char)p[1]) && isalpha((unsigned char)p[n])) n++;
     return n;
+}
+/* Vero se il segno p è una lettera, latina o greca, o \pi: ciò che un numero prende con sé
+ * nell'argomento di una funzione senza parentesi. \sin 2\theta x è \sin(2\theta x), mentre
+ * \sin 2\sqrt{x} è \sin(2) \sqrt{x} (INSTRUCTION.md, 4.4). */
+static int ck_sign_letter(const char *p) {
+    return isalpha((unsigned char)*p) || ck_scope_is(p, ck_sign_length(p), CK_GREEK " \\pi");
 }
 /* Dove comincia il primo segno da p in poi che non cambia solo l'aspetto. */
 static const char *ck_sign_skip(const char *p) {
@@ -125344,8 +125352,10 @@ static const CkNode *ck_sc_literal(CkLaSource *s,int one) {
     return value;
 }
 
-/* Le funzioni riconosciute conservano il loro argomento. I logaritmi in
- * base esplicita si traducono nel rapporto dei due logaritmi naturali. */
+/* Le funzioni riconosciute conservano il loro argomento: senza parentesi un
+ * fattore con la sua potenza, e un numero prende anche le lettere dopo di sé
+ * (ck_sign_letter). I logaritmi in base esplicita si traducono nel rapporto
+ * dei due logaritmi naturali. */
 static const CkNode *ck_sc_function(CkScReader *r,CkKind kind,int logarithm) {
     CkLaSource *s=&r->input;
     const CkNode *exponent=NULL,*base=NULL,*argument;
@@ -125363,7 +125373,7 @@ static const CkNode *ck_sc_function(CkScReader *r,CkKind kind,int logarithm) {
         int coefficient=isdigit((unsigned char)*s->at);
         argument=ck_sc_factor_source(r);
         ck_la_space(s);
-        while (argument && coefficient && (isalpha((unsigned char)*s->at) || ck_la_command_at(s->at,"\\pi"))) {
+        while (argument && coefficient && ck_sign_letter(s->at)) {
             const CkNode *factor=ck_sc_factor_source(r);
             if (!factor) return NULL;
             argument=ck_pair(CK_MUL,argument,factor);
@@ -150726,7 +150736,7 @@ static CkWpSum ck_wp_function_argument(void) {
     while (number && ck_status == CK_ACCEPTED) {
         ck_la_space(s);
         if (ck_wp.form == CK_WP_DIGITS && (isdigit((unsigned char)*s->at) || ck_la_command_at(s->at, "\\frac"))) { ck_unsupported("a number is followed by another number in the argument of a function"); break; }
-        if (!isalpha((unsigned char)*s->at) && !ck_la_command_at(s->at, "\\pi")) break;
+        if (!ck_sign_letter(s->at)) break;
         v = ck_wp_factor();
         if (ck_status == CK_ACCEPTED && v.kind == CK_WP_NUMBER) a = ck_wp_sum_mul(a, v.at[0]);
     }
@@ -241468,7 +241478,6 @@ enum {
 /* Dove finisce la portata di un quantificatore senza parentesi. */
 #define CK_RW_STOPS CK_SCOPE_LINKS " , ;"
 #define CK_RW_NAMED "\\operatorname \\mathrm \\mathbb \\mathcal \\mathbf \\mathit \\mathsf \\mathfrak \\mathscr \\mathtt \\boldsymbol \\text \\textrm \\textit \\textbf \\mbox"
-#define CK_RW_GREEK "\\alpha \\beta \\gamma \\delta \\epsilon \\varepsilon \\zeta \\eta \\theta \\vartheta \\iota \\kappa \\lambda \\mu \\nu \\xi \\rho \\varrho \\sigma \\tau \\upsilon \\phi \\varphi \\chi \\psi \\omega"
 
 /* Un segno: un comando, un carattere, un numero, un nome con le sue graffe, una lettera con
  * il suo indice di cifre. pair è la parentesi, o la sbarra, che gli corrisponde, -1 se non
@@ -241502,7 +241511,7 @@ static int ck_rw_number(const CkRw *r, int at) { return ck_sign_number(r->token[
 /* Il segno è una lettera, latina o greca, forse con il suo indice? */
 static int ck_rw_letter(const CkRw *r, int at) {
     const char *p = r->token[at].at;
-    return isalpha((unsigned char)*p) || ck_scope_is(p, ck_sign_length(p), CK_RW_GREEK);
+    return isalpha((unsigned char)*p) || ck_scope_is(p, ck_sign_length(p), CK_GREEK);
 }
 static int ck_rw_same_token(const CkRw *a, int i, const CkRw *b, int j) {
     return a->token[i].length == b->token[j].length && !memcmp(a->token[i].at, b->token[j].at, (size_t)a->token[i].length);
@@ -241525,7 +241534,7 @@ static int ck_rw_length(const char *p) {
         do open += (*q == '{') - (*q == '}'); while (open && *++q);
         return *q == '}' ? (int)(q - p) + 1 : n;
     }
-    if (*q != '_' || !(isalpha((unsigned char)*p) || ck_scope_is(p, n, CK_RW_GREEK))) return n;
+    if (*q != '_' || !(isalpha((unsigned char)*p) || ck_scope_is(p, n, CK_GREEK))) return n;
     q = ck_sign_skip(q + 1);
     const int brace = *q == '{';
     if (brace) q = ck_sign_skip(q + 1);

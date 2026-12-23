@@ -105827,6 +105827,20 @@ points is feasible and their midpoint fails the constraint.
 \item $\displaystyle \{(r,s)\in\mathbb{R}^{2}\mid r^{2}+s^{2}>1\}\in\operatorname{ConvexSets}(\mathbb{R}^{2})$
 \end{enumerate}
 
+% FILE: curvature_greek_arguments
+\subsection{A number and a Greek letter in the argument of a function}
+Without parentheses the argument of a function takes a number together with the
+letters after it, Greek letters included. The first two memberships are true and
+the last two are false; with $e^{2}\,\theta$ and $(\ln 2)\,\theta$ in place of the
+functions, the last two would be true.
+
+\begin{enumerate}
+\item $\displaystyle (\theta \mapsto \exp 2\theta) \in \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle \forall \lambda \in \mathbb{R}\ (x \mapsto \exp 2\lambda x) \in \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle (\theta \mapsto \exp 2\theta) \in \operatorname{Concave}(\mathbb{R})$
+\item $\displaystyle (\theta \mapsto \ln 2\theta) \in \operatorname{Convex}(\mathbb{R}^{+})$
+\end{enumerate}
+
 % FILE: optimality_book
 \subsection{Minima and points of minimum of a textbook}
 From S.~Boyd and L.~Vandenberghe, \emph{Convex Optimization}: exercises 2.5,

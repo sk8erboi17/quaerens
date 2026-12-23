@@ -67416,6 +67416,7 @@ static int test_curvature_rules_cv(void) {
     static const char outcomes[] = "PPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFNNNNXXX";
     static const char *const parts[sizeof outcomes] = {0};
     if (test_checked_block("reflected_segments", "certificate curvature\n", "PFF", parts)) return 1;
+    if (test_checked_block("curvature_greek_arguments", "certificate curvature\n", "PPFF", parts)) return 1;
     return test_checked_block("curvature_rules", "certificate curvature\n", outcomes, parts);
 }
 
@@ -149263,6 +149264,8 @@ static int curvature_answers(const CurvatureCase *cases, size_t count) {
 static int test_curvature_certificates_cv(void) {
 #define EVERY_N "\\forall n \\in \\mathbb{N}\\ (n \\ge 1 \\implies "
 #define LETTER "letter A x_{i}\n" RULES
+#define GREEK(e, class, domain) "(\\theta \\mapsto " e ") \\in \\operatorname{" class "}(" domain ")"
+#define THETA "letter A \\theta\n" RULES
     static const CurvatureCase cases[] = {
         {1, "a square", FN("x^{2}", "Convex", REAL), "true", RULES},
         {1, "a square, strictly", FN("x^{2}", "StrictlyConvex", REAL), "true", RULES},
@@ -149322,9 +149325,24 @@ static int test_curvature_certificates_cv(void) {
         {0, "the answer turned over", FN("x^{2}", "Convex", REAL), "false", RULES},
         {0, "the negation of a true membership", "(x \\mapsto x^{2}) \\notin \\operatorname{Convex}(" REAL ")", "true", RULES},
         {1, "the same negation said to be false", "(x \\mapsto x^{2}) \\notin \\operatorname{Convex}(" REAL ")", "false", RULES},
+
+        /* Senza parentesi un numero prende con sé anche le lettere greche: \exp 2\theta è
+         * e^{2\theta}, non e^{2} \theta, che sarebbe anche concava. */
+        {1, "a number and a Greek letter in an exponential", GREEK("\\exp 2\\theta", "Convex", REAL), "true", THETA},
+        {0, "the same exponential, concave", GREEK("\\exp 2\\theta", "Concave", REAL), "true", THETA},
+        {1, "the same number alone in the argument", GREEK("\\exp(2)\\theta", "Concave", REAL), "true", THETA},
+        {1, "a number and a Greek letter in a logarithm", GREEK("\\ln 2\\theta", "Concave", POSITIVE), "true", THETA},
+        {0, "the same logarithm, convex", GREEK("\\ln 2\\theta", "Convex", POSITIVE), "true", THETA},
+        {0, "the same logarithm on the whole line", GREEK("\\ln 2\\theta", "Concave", REAL), "true", THETA},
+        {1, "a Greek parameter between a number and the variable", "\\forall \\lambda \\in " REAL "\\ " FN("\\exp 2\\lambda x", "Convex", REAL), "true", "letter A \\lambda\n" RULES},
+        {0, "the same parameter, concave", "\\forall \\lambda \\in " REAL "\\ " FN("\\exp 2\\lambda x", "Concave", REAL), "true", "letter A \\lambda\n" RULES},
+        {0, "a power of a Greek letter in the argument", GREEK("\\exp 2\\theta^{2}", "LogConcave", REAL), "true", THETA},
+        {1, "the same power, log-convex", GREEK("\\exp 2\\theta^{2}", "LogConvex", REAL), "true", THETA},
     };
 #undef EVERY_N
 #undef LETTER
+#undef GREEK
+#undef THETA
     return curvature_answers(cases, sizeof cases / sizeof *cases);
 }
 
