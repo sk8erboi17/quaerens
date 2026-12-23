@@ -35722,6 +35722,81 @@ in the test.
 \item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} = 1 \iff x = -1 \lor x = 1)$
 \end{enumerate}
 
+% FILE: plain_groups
+\subsection*{Braces that only group}
+Braces that are neither a script, nor an argument, nor a set are not printed:
+the text \verb|{1 + 1} \cdot 3| reads $1 + 1 \cdot 3$, which is $4$, and
+\verb|\ln{5}^{2}| reads $\ln 5^{2}$, the logarithm of $25$. Some readers took
+them for parentheses, and proved $6$ and $(\ln 5)^{2}$. A group is accepted only
+where the text without its braces says the same: one piece, such as
+\verb|{2}^{2}|, or a whole operand, such as an entry of a matrix. The statements
+ask the readers of numerical values, matrices, integrals with parameters,
+complex numbers, real numbers and connectives; beside each refused text stands
+the same with parentheses. The last three are read through a claim that the
+engine writes. The test gives the verdict of each statement.
+\begin{enumerate}
+\item $\displaystyle \operatorname{value}_{\mathbb{R}}({1 + 1} \cdot 3) = 6$
+\item $\displaystyle \operatorname{value}_{\mathbb{R}}({1 + 1} \cdot 3) = 4$
+\item $\displaystyle \operatorname{value}_{\mathbb{R}}((1 + 1) \cdot 3) = 6$
+\item $\displaystyle \operatorname{value}_{\mathbb{R}}(1 + 1 \cdot 3) = 4$
+\item $\displaystyle \operatorname{value}_{\mathbb{R}}(5 - {2 - 1}) = 4$
+\item $\displaystyle \operatorname{value}_{\mathbb{R}}(5 - (2 - 1)) = 4$
+\item $\displaystyle \operatorname{value}_{\mathbb{R}}({-2}^{2}) = 4$
+\item $\displaystyle \operatorname{value}_{\mathbb{R}}((-2)^{2}) = 4$
+\item $\displaystyle \operatorname{value}_{\mathbb{R}}(-{2}^{2}) = -4$
+\item $\displaystyle \operatorname{value}_{\mathbb{R}}(-{2}^{2}) = 4$
+\item $\displaystyle \operatorname{value}_{\mathbb{R}}({2^{2}}^{3}) = 64$
+\item $\displaystyle \operatorname{value}_{\mathbb{R}}((2^{2})^{3}) = 64$
+\item $\displaystyle \det\begin{pmatrix} {1 + 1} \cdot 3 & 0 \\ \pi & 1 \end{pmatrix} = 6$
+\item $\displaystyle \det\begin{pmatrix} (1 + 1) \cdot 3 & 0 \\ \pi & 1 \end{pmatrix} = 6$
+\item $\displaystyle \det\begin{pmatrix} {1 + 1} & 0 \\ \pi & 1 \end{pmatrix} = 2$
+\item $\displaystyle \det\begin{pmatrix} {1 + 1} & 0 \\ \pi & 1 \end{pmatrix} = 1$
+\item $\displaystyle \det\begin{pmatrix} 0 & \sqrt{{-2}^{2} + 3} \\ \sqrt{7} & 4 \end{pmatrix}$
+\item $\displaystyle \det\begin{pmatrix} 0 & \sqrt{(-2)^{2} + 3} \\ \sqrt{7} & 4 \end{pmatrix}$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \int_{0}^{1} e^{a x} \, dx + {a + 1} \cdot 2 = \frac{e^{a} - 1}{a} + 2 a + 2)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \int_{0}^{1} e^{a x} \, dx + (a + 1) \cdot 2 = \frac{e^{a} - 1}{a} + 2 a + 2)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \int_{0}^{1} e^{a x} \, dx + {2 a}^{2} = \frac{e^{a} - 1}{a} + 4 a^{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \int_{0}^{1} e^{a x} \, dx + (2 a)^{2} = \frac{e^{a} - 1}{a} + 4 a^{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \int_{0}^{1} e^{a x} \, dx + 2 {a}^{2} = \frac{e^{a} - 1}{a} + 2 a^{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \int_{0}^{1} e^{a x} \, dx + \sin{a + 1} = \frac{e^{a} - 1}{a} + \sin(a + 1))$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \int_{0}^{1} e^{a x} \, dx + \sin(a + 1) = \frac{e^{a} - 1}{a} + \sin(a + 1))$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \int_{0}^{1} e^{a x} \, dx + \ln{a}^{2} = \frac{e^{a} - 1}{a} + (\ln(a))^{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \int_{0}^{1} e^{a x} \, dx + \ln(a)^{2} = \frac{e^{a} - 1}{a} + (\ln(a))^{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \int_{0}^{1} e^{a x} \, dx + \sin 2{a} = \frac{e^{a} - 1}{a} + \sin(2) \cdot a)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \int_{0}^{1} e^{a x} \, dx + \sin 2{a} = \frac{e^{a} - 1}{a} + \sin(2 a))$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \int_{0}^{1} e^{a x} \, dx + \sin 2 a = \frac{e^{a} - 1}{a} + \sin(2 a))$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \int_{0}^{1} e^{a x} \, dx + \sin\frac{1}{2}{a} = \frac{e^{a} - 1}{a} + \sin(\frac{1}{2}) \cdot a)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 1 \implies \int_{0}^{1} e^{a x} \, dx + \sin a{a} = \frac{e^{a} - 1}{a} + \sin(a^{2}))$
+\item $\displaystyle \forall d \in \mathbb{R}\ (d > 1 \implies \int_{0}^{1} e^{d x} {d}x \, dx = \frac{(d - 1) e^{d} + 1}{d})$
+\item $\displaystyle \forall d \in \mathbb{R}\ (d > 1 \implies \int_{0}^{1} e^{d x} d{x} \, dx = \frac{(d - 1) e^{d} + 1}{d})$
+\item $\displaystyle \forall d \in \mathbb{R}\ (d > 1 \implies \int_{0}^{1} e^{d x} d \cdot x \, dx = \frac{(d - 1) e^{d} + 1}{d})$
+\item $\displaystyle \operatorname{Re}(\ln{5}^{2}) = (\ln(5))^{2}$
+\item $\displaystyle \operatorname{Re}(\ln{5}^{2}) = 2 \cdot \ln(5)$
+\item $\displaystyle \operatorname{Re}(\ln(5)^{2}) = (\ln(5))^{2}$
+\item $\displaystyle \operatorname{Re}(\ln 5^{2}) = 2 \cdot \ln(5)$
+\item $\displaystyle \operatorname{Re}(\ln{5} + 1) = 1 + \ln(5)$
+\item $\displaystyle \operatorname{Re}(\sin{5 + 1}) = \sin(6)$
+\item $\displaystyle \operatorname{Re}(\sin(5 + 1)) = \sin(6)$
+\item $\displaystyle \operatorname{Re}(\sin{2} \pi) = \sin(2) \cdot \pi$
+\item $\displaystyle \operatorname{Re}(\sin 2\pi) = 0$
+\item $\displaystyle \operatorname{Re}(\sin{5}\cos{5}) = \sin(5) \cdot \cos(5)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}{z}^{2} = (\operatorname{Re}(z))^{2})$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\Re{z}^{2} = (\operatorname{Re}(z))^{2})$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}{(z)}^{2} = (\operatorname{Re}(z))^{2})$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}{(z)}^{2} = \operatorname{Re}(z^{2}))$
+\item $\displaystyle \forall x \in \mathbb{R}\ (2 \cdot {x + 1} = 2 x + 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (2 \cdot (x + 1) = 2 x + 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ({x > 1 \lor x < 0} \land x > 2 \implies x > 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x > 1 \lor x < 0) \land x > 2 \implies x > 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ({x > 1 \lor x < 0} \land x > 2 \implies x > 3)$
+\item $\displaystyle {0.1}\overline{6} = 0.6$
+\item $\displaystyle (0.1)\overline{6} = 0.6$
+\item $\displaystyle 0.1\overline{6} = \frac{1}{6}$
+\item $\displaystyle \forall n \in \mathbb{N}\ (2 \mid (1 + \sqrt{3})^{n} + (1 - \sqrt{3})^{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (3 \mid (1 + \sqrt{3})^{n} + (1 - \sqrt{3})^{n})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (2^{n} \mid (3 + \sqrt{5})^{n} + (3 - \sqrt{5})^{n})$
+\end{enumerate}
+
 % FILE: repeated_names
 \subsection*{A quantifier that declares a name again (49)}
 The innermost declaration of a name is the one that counts, so a reader that

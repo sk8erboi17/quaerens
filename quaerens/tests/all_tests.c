@@ -196,6 +196,7 @@
  *       7.33ws-2 test_nested_bars
  *       7.33ws-3 test_bare_scripts
  *       7.33ws-4 test_several_readings
+ *       7.33ws-5 test_plain_groups
  *       7.33a3 test_repeated_names
  *       7.33a4 test_operator_reach
  *       7.33a5 test_claim_frames
@@ -15149,6 +15150,7 @@ static int test_bound_names_block(const char *block, const char *outcomes, const
         {'A', "next to each other"}, {'A', "next to a number"},   /* due numeri accostati */
         {'B', "plain bars"},                                      /* barre semplici con due letture */
         {'D', "a decimal would be cut in two"},                   /* un decimale senza graffe */
+        {'C', "braces that only group"},                          /* graffe che non si stampano */
         {'E', "is the sign alone"},                               /* un esponente che è un segno */
         {'G', "needs parentheses"},                               /* un segno dopo un'operazione */
         {'H', "stands for two values"},                           /* \pm */
@@ -15407,7 +15409,7 @@ static int test_several_readings(void) {
         {"2*x = 6", "x = 3"}, {"x*2 = 6", "x = 3"}, {"x = 2^3*4", "x = 32"}, {"x = 3 * (-2)", "x = -6"}, {"\\frac12*3x = 3", "x = 2"},
         {"\\frac12 3x = 3", NULL}, {"x^-1 = 2", NULL}, {"x = \\pm 2", NULL}, {"x = 1{,}5", NULL},
     };
-    test_bound_names_block("several_readings", "AAAAAAAAPPPPPPPFPPPPFEEEPPPIIIIPPPPMMMMMPMPMPMPNPNPNPNPNPNPNPNPNSPVVGGGGGGPPPGHHP", parts);
+    test_bound_names_block("several_readings", "AAAAAAAAPPPPPPPFPPPPFEEEPPPIIIIPPPPMMMMMPMPMPMPNPNPNPNPNPNPNPNPNSPVVGGGGCGPPPGHHP", parts);
     check_entries(scripts, sizeof scripts / sizeof *scripts, "one exponent and one subscript", "one exponent and one subscript");
     check_entries(doors, sizeof doors / sizeof *doors, "needs parentheses", "the inverse function in some books");
     check_typed(typed, sizeof typed / sizeof *typed, "a relation typed in the chat reads * as a product, and refuses what has more than one reading");
@@ -15440,6 +15442,117 @@ static void check_direct_entries_refuse(const char *text, const char *relation, 
     check(alone.outcome == UNSUPPORTED && alone.reason && strstr(alone.reason, refusal), "a method asked alone does not read a name with two meanings");
     Verdict solved = solve_real_relation(relation);
     check(solved.outcome == UNSUPPORTED && solved.reason && strstr(solved.reason, refusal), "the direct entry of the relations in one unknown refuses a name with two meanings");
+}
+
+/* 7.33ws-5. Le graffe che raggruppano soltanto non si stampano (59a-4): un
+ * gruppo si accetta dove il testo senza graffe dice la stessa cosa. I lettori che
+ * le prendevano per parentesi dimostravano ({1 + 1} \cdot 3) = 6 e
+ * \ln{5}^{2} = (\ln 5)^{2}, con certificati accettati. Accanto a ogni testo
+ * rifiutato c'è lo stesso con le parentesi, che si accetta; NULL dove non ha
+ * senso. Nel blocco i numeri 58-60 chiedono a 13i un'affermazione che scrive il
+ * motore: anche quella rispetta la regola. */
+static int test_plain_groups(void) {
+    static const char refusal[] = "braces that only group are not printed";
+    static const char *const parts[] = {"-7"};
+    static const char *const alike[] = {
+        /* 3a. un pezzo solo */
+        "{x}^{2} = 4", "-{2}^{2} = -4", "{1.5}^{2} = 2.25", "{(1 + 2)} \\cdot 3 = 9", "{(1 + 2)}^{2} = 9", "{\\frac{1}{2}}^{2} = \\frac{1}{4}",
+        "{\\sqrt{2}}^{2} = 2", "{x_{1}} + {x^{2}} = 1", "{|x + 1|}^{2} = 1", "{\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}}^{2} = A",
+        "{3}! = 6", "{n!} + 1 = 7", "{f'}(x) = 1", "{5}\\% = 0.05", "{5\\%} + 1 = 1.05", "{0.1\\overline{6}} + 1 = 1", "{f}(x) = 1", "a {\\cdot} b = 1", "({\\le} \\subseteq S \\times S)", "\\sum_{k=1}^{n} {k}^{2} = 1",
+        "\\forall x \\in \\mathbb{R}\\ {x}^{2} \\ge 0", "\\lnot {(p \\lor q)}", "{\\frac12}^{2} = \\frac{1}{4}", "{\\sqrt[3]{x}}^{2} = 4",
+        "{|(|x| + 1)|}^{2} = 1", "{|1 - \\|v\\||}^{2} = 1", "{(\\begin{pmatrix} 1 \\end{pmatrix})} \\cdot 2 = A",
+        /* dopo un segno che non è una funzione */
+        "a \\cdot {x}^{2} = 1", "x \\le {y}^{2}", "p \\lor {x}^{2} = 1", "\\pi{x}^{2} = 1", "\\exists {x}_{1} \\in A\\ (p)", "\\lnot {p}_{1} \\lor q",
+        "\\sqrt 2{x} = 1", "\\frac12{x} = 1",
+        /* dopo una funzione l'argomento finisce con il gruppo */
+        "\\sin{x} = 0", "\\sin{x}\\cos{x} = 0", "\\ln{x} + 1 = 0", "\\log_{2}{8} = 3", "\\sin{(x)}^{2} = 1", "\\operatorname{Re}{z} = 1",
+        "\\operatorname{Re}{(z)}^{2} = 1", "\\int_{0}^{\\pi} \\sin{x}\\,dx = 2", "y = \\sin{x} \\land p",
+        /* o era finito prima: dopo una lettera, una frazione, una parentesi */
+        "\\sin x{y} = 0", "\\sin\\frac{1}{2}{x} = 0", "\\sin(2){x} = 0", "\\sin 2{(x)} = 0", "\\sin 2 \\cdot {x} = 0", "\\sin 2\\cos{x} = 0",
+        "\\sum_{k=1}^{n} 2{k} = 1", "\\lim_{x \\to 0} 2^{3}{x} = 0",
+        /* 3b. un operando intero */
+        "a = {b + c}", "({b + c}) \\cdot 2 = 4", "f({x + 1}, {y - 1}) = 0", "{x = 1} \\lor {x = 2}", "x^{{a + b}} = 1", "\\frac{{a + b}}{2} = 1",
+        "a = {\\sin x + \\alpha - \\frac{1}{2}}", "a = {2 \\ell + \\infty}", "A = {\\emptyset \\cup \\varnothing}", "{\\partial_{x} f} = g",
+        "F({a + b}; c) = 1", "{f + g} : A \\to B", "{f + g} \\colon A \\to B",
+        "\\begin{cases} {x = 1} \\\\ {y + 1 = 2} \\end{cases}", "\\begin{array}{cc} {a + b} & {c - d} \\end{array} = A", "\\left|{x + 1}\\right| = 2",
+        /* uno dentro l'altro, vuoti, e graffe che non raggruppano soltanto */
+        "{{x}} + 1 = 2", "a = {{b} + c}", "{({b + c})}^{2} = 4", "{}_{2}F_{1}(a, b; c; z) = 1", "T^{i}{}_{j}{}^{k} = 1", "a{} + {{}}b = 1",
+        /* un punto e una barra che non sono di un decimale */
+        "\\exists {x}. x = 1", "\\exists x. {(x = 1)}", "{2}\\overline{z} = 1",
+        "\\overset{\\frown}{ABD} = 1", "\\binom{n + 1}{2} = 1", "\\sqrt[3]{x + 1} = 2", "\\underbrace{a + b}_{c} = 1", "\\{x + 1, y\\} = A",
+        "\\operatorname*{argmax}_{x \\in A} f = 1",
+    };
+    static const struct { const char *text, *parentheses; } apart[] = {
+        /* il segno accanto lega quanto quelli di dentro, o di più */
+        {"{1 + 1} \\cdot 3 = 6", "(1 + 1) \\cdot 3 = 6"}, {"5 - {2 - 1} = 4", "5 - (2 - 1) = 4"}, {"{2 a}^{2} = 4 a^{2}", "(2 a)^{2} = 4 a^{2}"},
+        {"{-2}^{2} = 4", "(-2)^{2} = 4"}, {"{a + 1}! = 2", "(a + 1)! = 2"}, {"\\sum_{k=1}^{3} {k + 1} = 9", "\\sum_{k=1}^{3} (k + 1) = 9"},
+        {"{p \\lor q} \\land r", "(p \\lor q) \\land r"}, {"{p \\implies q} \\implies r", "(p \\implies q) \\implies r"},
+        {"{\\forall x \\in A\\ (p)} \\lor q", "(\\forall x \\in A\\ (p)) \\lor q"}, {"{\\lnot p} \\lor q", "(\\lnot p) \\lor q"},
+        {"{\\nexists x \\in A\\ (p)} \\lor q", "(\\nexists x \\in A\\ (p)) \\lor q"}, {"x = {a {=} b}", "x = (a = b)"}, {"x = {a \\bowtie b}", "x = (a \\bowtie b)"},
+        {"x \\wedge {y = x}", "x \\wedge (y = x)"}, {"{x = y} \\wedge z", "(x = y) \\wedge z"}, {"x \\vee {y = x}", "x \\vee (y = x)"}, {"{x = y} \\vee z", "(x = y) \\vee z"},
+        /* un indice o un esponente dopo un pezzo che ne ha già uno */
+        {"{2^{2}}^{3} = 64", "(2^{2})^{3} = 64"}, {"{x_{1}}^{2} = 1", "(x_{1})^{2} = 1"}, {"{n!}! = 1", "(n!)! = 1"}, {"{f'}^{2} = 1", "(f')^{2} = 1"},
+        {"{5\\%}^{2} = 1", "(5\\%)^{2} = 1"},
+        /* l'argomento di una funzione non finisce con il gruppo */
+        {"\\ln{5}^{2} = 1", "\\ln(5)^{2} = 1"}, {"\\sin{2} \\pi = 0", "\\sin(2) \\pi = 0"}, {"\\sin{2} x = 0", "\\sin(2) x = 0"},
+        {"\\sin{a + 1} = 0", "\\sin(a + 1) = 0"}, {"\\log_{2}{8}^{2} = 6", "\\log_{2}(8)^{2} = 6"}, {"\\sin^{2}{x}^{2} = 1", "\\sin^{2}(x)^{2} = 1"},
+        {"\\sin{(x)^{2}} = 1", "\\sin((x)^{2}) = 1"}, {"\\sin{\\lfloor x \\rfloor}^{2} = 1", "\\sin(\\lfloor x \\rfloor)^{2} = 1"}, {"\\sin{x} d = 1", "\\sin(x) d = 1"},
+        {"\\mathrm{Re}{z}^{2} = 1", "\\mathrm{Re}(z)^{2} = 1"}, {"\\int_{0}^{1} \\sin{\\pi} dx = 0", "\\int_{0}^{1} \\sin(\\pi) dx = 0"},
+        {"\\sin 2{x} = 0", "\\sin(2) x = 0"}, {"\\cos 2^{3}{\\pi} = 0", "\\cos(2^{3} \\pi) = 0"}, {"\\log_{2} 3x^{2}y{z} = 0", "\\log_{2}(3x^{2}y z) = 0"},
+        {"\\operatorname{Re} 2\\bar{z}{w} = 0", "\\operatorname{Re}(2\\bar{z} w) = 0"}, {"\\sin 2{{x}} = 0", "\\sin(2 x) = 0"},
+        {"\\sin 1.5{x} = 0", "\\sin(1.5) x = 0"}, {"\\sin 0.1\\overline{6}{x} = 0", "\\sin(0.1\\overline{6}) x = 0"}, {"\\sin 0.\\overline{3}{x} = 0", "\\sin(0.\\overline{3}) x = 0"},
+        {"\\sin 2\\%{\\pi} = 0", "\\sin(2\\%) \\pi = 0"}, {"\\sin 2{\\bar{z}} = 0", "\\sin(2) \\bar{z} = 0"},
+        {"\\operatorname{Re}{z}^{2} = 1", "\\operatorname{Re}(z)^{2} = 1"}, {"\\Re{z}^{2} = 1", "\\Re(z)^{2} = 1"}, {"\\int_{0}^{1} \\sin{2}dx = 1", "\\int_{0}^{1} \\sin(2)dx = 1"},
+        /* due segni che stampati vicini ne fanno uno */
+        {"{1}.5 = 1.5", NULL}, {"1{.5} = 1.5", NULL}, {"1{}.5 = 1.5", NULL}, {"0.{\\overline{6}} = 1", NULL},
+        {"{0.1}\\overline{6} = 0.6", "(0.1)\\overline{6} = 0.6"}, {"0.1{\\overline{6}} = 0.6", "0.1(\\overline{6}) = 0.6"}, {"\\int_{0}^{1} {d}x \\,dx = 1", "\\int_{0}^{1} (d) x \\,dx = 1"},
+        {"\\int_{0}^{1} d{x} \\,dx = 1", "\\int_{0}^{1} d(x) \\,dx = 1"},
+        /* dentro altre graffe, e graffe che tagliano un pezzo */
+        {"a = {{1 + 1} \\cdot 3}", "a = {(1 + 1) \\cdot 3}"}, {"\\frac{{1 + 1} \\cdot 3}{2} = 3", "\\frac{(1 + 1) \\cdot 3}{2} = 3"},
+        {"x^{{1 + 1} \\cdot 3} = 1", "x^{(1 + 1) \\cdot 3} = 1"}, {"{(a} + b) = 1", NULL}, {"({a) + (b}) = 1", NULL}, {"{x^}{2} = 1", NULL},
+        {"2 \\cdot ({a) + b} = 1", NULL}, {"2 \\cdot (a {)} = 1", NULL}, {"x = \\begin{cases} {1 \\end{cases} + 2}", NULL},
+    };
+    static const EntryCase cases[] = {
+        {ALONE, "signs", "$\\displaystyle \\forall x \\in \\mathbb{R}\\ (x = 1 \\implies {x + 1} \\cdot 3 = 6)$", UNSUPPORTED},
+        {ALONE, "signs", "$\\displaystyle \\forall x \\in \\mathbb{R}\\ (x = 1 \\implies (x + 1) \\cdot 3 = 6)$", PROVED},
+        {DIRECT, NULL, "\\operatorname{Re}(\\ln{5}^{2}) = (\\ln(5))^{2}", UNSUPPORTED},
+        {DIRECT, NULL, "\\operatorname{Re}(\\ln(5)^{2}) = (\\ln(5))^{2}", PROVED},
+        {PHYSICS, NULL, "\\{x\\in\\mathbb{R}\\mid x\\mathrm{km}={1+1}\\cdot 10^{3}\\mathrm{m}\\}", UNSUPPORTED},
+        {PHYSICS, NULL, "\\{x\\in\\mathbb{R}\\mid x\\mathrm{km}=(1+1)\\cdot 10^{3}\\mathrm{m}\\}", SOLVED},
+        {RELATION, NULL, "{x + 1} \\cdot 3 = 6", UNSUPPORTED},
+        {RELATION, NULL, "(x + 1) \\cdot 3 = 6", SOLVED},
+    };
+    for (size_t i = 0; i < sizeof alike / sizeof *alike; i++) {
+        NormalShape shape = normal_rules_check(alike[i]);
+        if (shape.status != NF_SHAPE_VALID) printf("  %s: %s\n", alike[i], shape.reason);
+        check(shape.status == NF_SHAPE_VALID, "braces that only group are accepted where the text without them says the same");
+    }
+    for (size_t i = 0; i < sizeof apart / sizeof *apart; i++) {
+        NormalShape shape = normal_rules_check(apart[i].text), written = apart[i].parentheses ? normal_rules_check(apart[i].parentheses) : (NormalShape){0};
+        int ok = shape.status == NF_SHAPE_MALFORMED && strstr(shape.reason, refusal) && written.status == NF_SHAPE_VALID;
+        if (!ok) printf("  %s: %s; %s\n", apart[i].text, shape.reason, written.reason);
+        check(ok, "braces that only group are refused where the text without them says something else, and parentheses are accepted there");
+    }
+
+    /* Il conto cresce con la lunghezza: centomila gruppi, uno dentro l'altro e
+     * uno accanto all'altro. */
+    enum { GROUPS = 100000 };
+    char *deep = malloc(2 * GROUPS + 8), *wide = malloc(3 * GROUPS + 8);
+    check(deep && wide, "the long texts have their memory");
+    if (deep && wide) {
+        memset(deep, '{', GROUPS);
+        deep[GROUPS] = 'x';
+        memset(deep + GROUPS + 1, '}', GROUPS);
+        strcpy(deep + 2 * GROUPS + 1, "=1");
+        for (int i = 0; i < GROUPS; i++) memcpy(wide + 3 * i, "{x}", 3);
+        strcpy(wide + 3 * GROUPS, "=1");
+        check(normal_rules_check(deep).status == NF_SHAPE_VALID && normal_rules_check(wide).status == NF_SHAPE_VALID, "many groups are read in one pass");
+    }
+    free(deep), free(wide);
+
+    test_bound_names_block("plain_groups", "CCPPCPCPPFCPCPPFCSCPCPPCPCPCCPPFCCPCCPPPCPCPPCCPFCPCPCCPPPFP", parts);
+    check_entries(cases, sizeof cases / sizeof *cases, refusal, refusal);
+    return failures != 0;
 }
 
 /* 7.33a3. Un quantificatore che dichiara un nome già dichiarato (59j): conta
@@ -301290,6 +301403,7 @@ static const Test tests[] = {
     {"engine/test_nested_bars", WITH_ENGINE, IN_ENGINE(test_nested_bars)},
     {"engine/test_bare_scripts", WITH_ENGINE, IN_ENGINE(test_bare_scripts)},
     {"engine/test_several_readings", WITH_ENGINE, IN_ENGINE(test_several_readings)},
+    {"engine/test_plain_groups", WITH_ENGINE, IN_ENGINE(test_plain_groups)},
     {"engine/test_repeated_names", WITH_ENGINE, IN_ENGINE(test_repeated_names)},
     {"engine/test_operator_reach", WITH_ENGINE, IN_ENGINE(test_operator_reach)},
     {"engine/test_claim_frames", WITH_ENGINE, IN_ENGINE(test_claim_frames)},

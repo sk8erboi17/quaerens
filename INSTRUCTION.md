@@ -442,11 +442,21 @@ The reader accepts:
   numbers are never juxtaposed: `1 2` and `1\,2` read as 12, or as a cycle
   of a permutation (section 5.13), and `3\frac{1}{2}` reads as the mixed number
   3 + 1/2, so all three are refused, in every domain and before any method
-  (59a); write `1 \cdot 2`, `3 \cdot \frac{1}{2}` or `3 + \frac{1}{2}`. Braces
-  that only group are not printed and change nothing: `3{\frac{1}{2}}` is
-  refused too, and so is a number after a fraction of two numbers,
-  `\frac{1}{2} 3`. After a power, a parenthesis or a term with a letter a number
-  is a factor again: `2^{3} 3^{2}` is 72 and `\frac{x}{2} 3` is `\frac{3x}{2}`;
+  (59a); write `1 \cdot 2`, `3 \cdot \frac{1}{2}` or `3 + \frac{1}{2}`.
+  `3{\frac{1}{2}}` is refused too, because those braces are not printed, and so
+  is a number after a fraction of two numbers, `\frac{1}{2} 3`. After a power, a
+  parenthesis or a term with a letter a number is a factor again: `2^{3} 3^{2}`
+  is 72 and `\frac{x}{2} 3` is `\frac{3x}{2}`;
+- braces that only group, those that are not a script, the argument of a command
+  or a set. They are not printed, and the text without them is what a reader
+  sees: `{1 + 1} \cdot 3` is `1 + 1 \cdot 3`, `{2a}^{2}` is `2a^{2}`,
+  `\ln{5}^{2}` is the logarithm of 25. They are accepted around one piece, as in
+  `{x}^{2}` and `\sin{x} + 1`, and around a whole operand, whose signs bind more
+  than the ones beside it, as in `a = {b + c}` and in an entry of a matrix.
+  Everywhere else the statement is refused, in every domain and before any
+  method (59a-4): write parentheses, or no braces. So are braces inside an
+  argument written without parentheses, `\sin 2{x}`, and braces that cut a
+  decimal or a differential, `{0.1}\overline{6}` and `{d}x`;
 - powers `a^{b}`, roots `\sqrt{x}` and `\sqrt[n]{x}`, and absolute value
   `|x|` or `\left|x\right|`; a bar inside new parentheses or braces never
   closes one opened outside them, so `|\sin(2|x|)|` is read as written.

@@ -1377,6 +1377,7 @@
  *            59a-1. Le regole di ogni grammatica, su ogni strada
  *            59a-2. Le barre annidate, per chi toglie \left e \right
  *            59a-3. Le altre scritture con più letture
+ *            59a-4. Le graffe che non si stampano
  *       59b. Alberi logici posseduti, passi, rilettura e confronti esatti
  *       59c. Ingresso dei metodi e certificato originale/canonico
  *       59d. Intervalli comuni e casi affini del valore assoluto
@@ -41566,13 +41567,14 @@ static void mt_write_node(int n, void (*put)(const char *, ...)) {
  * chiamato da questa lettura.
  *
  * Un enunciato che questa lettura non riconosce puo' averlo un capitolo con
- * un lettore suo, e i metodi si chiedono lo stesso. Quattro regole invece
+ * un lettore suo, e i metodi si chiedono lo stesso. Cinque regole invece
  * valgono in ogni grammatica, e il loro rifiuto e' la risposta su ogni strada
  * (59a-1, prima di prove_named()): due numeri accostati (9k) non sono un
  * prodotto, tranne i cicli; un decimale vuole le graffe quando è un esponente,
  * un pedice o un argomento di \frac (8a); barre semplici che si leggono in due
- * modi non dicono quale valore assoluto contiene l'altro (59a-2); le altre
- * scritture con più letture, come 2^{3}^{2} e \sin^{-1} x (59a-3).
+ * modi non dicono quale valore assoluto contiene l'altro (59a-2); 2^{3}^{2},
+ * \sin^{-1} x e le altre scritture con più letture non ne scelgono una (59a-3);
+ * graffe che non si stampano non raggruppano per chi legge la pagina (59a-4).
  *
  * Le posizioni sono intervalli di byte nella stringa originale; il testo
  * dell'errore conta i caratteri UTF-8 da uno. Non si sottraggono puntatori
@@ -41591,7 +41593,8 @@ typedef struct {
     NfTokenKind kind;
     int ch, interval, comma;
     int inner;      /* Di una barra: 1 se apre, -1 se chiude un valore assoluto che va fra parentesi (59a-2). */
-    int grouped;    /* Vero se subito dopo finisce un gruppo di graffe tolte da nf_drop_plain_braces(). */
+    int opened, closed;  /* Le graffe tolte che si aprono subito prima e si chiudono subito dopo, quelle vuote a parte (59a-4). */
+    int cut;             /* 1 se subito prima c'era una graffa tolta, anche vuota. */
     size_t at, end, mate;
 } NfToken;
 typedef struct {
@@ -42119,17 +42122,30 @@ static int nf_formula(NfReader *r,size_t from,size_t to,int depth) {
  * argomenti, script e ambienti senza attribuire loro proprieta' matematiche.
  * Un simbolo non definito resta un simbolo: riconoscerne la scrittura non
  * e' una prova che sia una funzione totale o che il metodo lo sappia usare. */
+/* 1 se il token i mette in relazione i termini ai suoi lati, o manda uno
+ * nell'altro come \to. */
+static int nf_order(const NfReader *r,size_t i) {
+    static const char *const names[]={"mid","to","rightarrow","longrightarrow","mapsto","subset","supset","subsetneq","supsetneq","succ","prec","succeq","preceq","trianglelefteq","equiv","cong"};
+    for(size_t k=0;k<sizeof names/sizeof *names;k++)if(nf_word(r,i,names[k]))return 1;
+    return nf_relation(r,i);
+}
 static int nf_binary(const NfReader *r,size_t i) {
-    if(nf_relation(r,i))return 1;
+    if(nf_order(r,i))return 1;
     if(r->token[i].kind==NF_MARK&&strchr("+-*/=<>:,;&",r->token[i].ch))return 1;
-    static const char *const names[]={"cdot","times","div","bmod","cup","cap","setminus","triangle","circ","ast","star","oplus","otimes","mid","to","rightarrow","longrightarrow","mapsto","subset","supset","subsetneq","supsetneq","succ","prec","succeq","preceq","trianglelefteq","equiv","cong"};
+    static const char *const names[]={"cdot","times","div","bmod","cup","cap","setminus","triangle","circ","ast","star","oplus","otimes"};
     for(size_t k=0;k<sizeof names/sizeof *names;k++)if(nf_word(r,i,names[k]))return 1;
     return nf_char(r,i,256+'\\');
 }
-static int nf_prefix(const NfReader *r,size_t i) {
-    static const char *const names[]={"sin","cos","tan","cot","sec","csc","sinh","cosh","tanh","ln","log","exp","arcsin","arccos","arctan","arccot","arcsinh","arccosh","arctanh","det","dim","deg","ker","rank","tr","Pr","sup","inf","max","min","gcd","lim","limsup","liminf","sum","prod","bigcup","bigcap","int","iint","iiint","nabla","nexists"};
+/* 1 se il token i è un operatore che ha per corpo il prodotto che segue. */
+static int nf_operator(const NfReader *r,size_t i) {
+    static const char *const names[]={"lim","limsup","liminf","sum","prod","bigcup","bigcap","int","iint","iiint"};
     for(size_t k=0;k<sizeof names/sizeof *names;k++)if(nf_word(r,i,names[k]))return 1;
-    return nf_negation(r,i);
+    return 0;
+}
+static int nf_prefix(const NfReader *r,size_t i) {
+    static const char *const names[]={"sin","cos","tan","cot","sec","csc","sinh","cosh","tanh","ln","log","exp","arcsin","arccos","arctan","arccot","arcsinh","arccosh","arctanh","det","dim","deg","ker","rank","tr","Pr","sup","inf","max","min","gcd","nabla","nexists"};
+    for(size_t k=0;k<sizeof names/sizeof *names;k++)if(nf_word(r,i,names[k]))return 1;
+    return nf_operator(r,i)||nf_negation(r,i);
 }
 /* 1 se il token i è un comando che scrive una frazione. */
 static int nf_fraction(const NfReader *r,size_t i) {
@@ -42152,12 +42168,27 @@ static size_t nf_number_fraction(const NfReader *r,size_t q) {
     return bottom==q+1||end==bottom?q:end;
 }
 
+/* Quanti argomenti tra graffe prende il comando i: 0 se dopo di lui una graffa
+ * raggruppa soltanto, come dopo \sin, \pi, \cdot e i comandi che qui non ci
+ * sono. Alcuni la notazione non li legge, e il motivo del rifiuto deve restare
+ * il loro.
+ * Warning: un comando con argomenti che entra nella notazione va aggiunto qui. */
+static int nf_arity(const NfReader *r,size_t i) {
+    static const char *const two[]={"binom","dbinom","tbinom","cfrac","overset","underset","stackrel"};
+    static const char *const one[]={"sqrt","operatorname","begin","end","pmod","mathbb","mathbf","mathrm","mathcal","mathfrak","mathsf","mathit","mathtt",
+        "mathscr","boldsymbol","bm","mathop","mathrel","mathbin","text","textbf","textit","texttt","textrm","mbox","overline","underline","bar","hat",
+        "widehat","tilde","widetilde","vec","dot","ddot","overrightarrow","overleftarrow","overleftrightarrow","underbrace","overbrace","substack",
+        "xrightarrow"};
+    for(size_t k=0;k<sizeof two/sizeof *two;k++)if(nf_word(r,i,two[k]))return 2;
+    for(size_t k=0;k<sizeof one/sizeof *one;k++)if(nf_word(r,i,one[k]))return 1;
+    return nf_fraction(r,i)?2:0;
+}
+
 /* 1 se il token i, un numero o una graffa aperta, comincia un indice, un
  * esponente o l'argomento di un comando, e quindi non un fattore: in x_1 2 e
  * in \frac12 3 sono fattori solo il 2 e il 3. Un numero senza graffe è un
- * argomento dopo le frazioni, \binom e \sqrt; una graffa lo è dopo ogni
- * comando che non sia un operatore, una funzione come \sin o una lettera
- * come \pi. Legge il mate delle parentesi chiuse. */
+ * argomento dopo le frazioni, \binom e \sqrt; una graffa lo è dopo i comandi
+ * di nf_arity(). Legge il mate delle parentesi chiuse. */
 static int nf_argument(const NfReader *r,size_t i) {
     if(!i)return 0;
     const NfToken *before=&r->token[i-1];
@@ -42166,41 +42197,15 @@ static int nf_argument(const NfReader *r,size_t i) {
     /* Il secondo argomento segue il primo, che comincia in first: una graffa
      * o un token solo in \frac{1}{2}, \frac1{2} e \frac a2, una quadra in
      * \sqrt[3]{2}. Non c'è un primo da solo in \frac12, che li ha tutti e due
-     * nello stesso token, né dopo la graffa aperta di \frac{2 x}{3}. */
+     * nello stesso token, né dopo la graffa aperta di \frac{2 x}{3}. In
+     * \begin{array}{cc} il secondo dice come stanno le colonne. */
     int closed=before->kind==NF_CLOSE&&(before->ch=='}'||before->ch==']');
     int single=before->kind!=NF_OPEN&&!(before->kind==NF_NUMBER&&before->end-before->at>=2);
     size_t first=closed?before->mate:i-1;
-    if(single&&first>0&&first<i&&(before->ch==']'?nf_word(r,first-1,"sqrt"):nf_fraction(r,first-1)||nf_word(r,first-1,"binom")))return 1;
+    if(single&&first>0&&first<i&&(before->ch==']'?nf_word(r,first-1,"sqrt"):nf_arity(r,first-1)==2||
+        (nf_word(r,first-1,"begin")&&nf_group_word(r,first,"array"))))return 1;
 
-    return r->token[i].kind==NF_OPEN&&before->kind==NF_COMMAND&&!nf_binary(r,i-1)&&!nf_prefix(r,i-1)&&
-        !nf_name_start(r,i-1)&&!nf_joint(r,i-1)&&!nf_quantifier(r,i-1);
-}
-
-/* Toglie dai token le graffe che raggruppano soltanto. LaTeX non le stampa:
- * 2{\frac{1}{2}} si legge 2\frac{1}{2}, e {1}{2} si legge 12. Quelle di
- * nf_argument() restano, appaiate fra loro come le quadre di \sqrt[3]{2}. */
-static void nf_drop_plain_braces(NfReader *r) {
-    size_t kept=0,open=(size_t)-1;   /* open: l'ultima rimasta aperta; il suo mate è quella che la contiene */
-    size_t index=(size_t)-1;         /* la quadra aperta di un \sqrt[3] */
-    int outside=0;                   /* le tolte ancora aperte fuori da ogni rimasta; dentro una le conta il suo comma */
-    for(size_t i=0;i<r->count;i++) {
-        NfToken *t=&r->token[kept];
-        int *plain=open==(size_t)-1?&outside:&r->token[open].comma;
-        *t=r->token[i];
-        if(t->kind==NF_OPEN&&t->ch=='{') {
-            if(!nf_argument(r,kept)){++*plain;continue;}
-            t->mate=open;open=kept;
-        } else if(t->kind==NF_CLOSE&&t->ch=='}') {
-            if(*plain){--*plain;if(kept)r->token[kept-1].grouped=1;continue;}
-            if(open!=(size_t)-1) {
-                size_t outer=r->token[open].mate;
-                r->token[open].mate=kept;t->mate=open;open=outer;
-            }
-        } else if(t->kind==NF_OPEN&&t->ch=='['&&kept&&nf_word(r,kept-1,"sqrt"))index=kept;
-        else if(t->kind==NF_CLOSE&&t->ch==']'){t->mate=index;index=(size_t)-1;}
-        kept++;
-    }
-    r->count=kept;
+    return r->token[i].kind==NF_OPEN&&(nf_arity(r,i-1)>0||(i>1&&nf_char(r,i-1,'*')&&nf_word(r,i-2,"operatorname")));
 }
 
 /* I numeri accostati di (1\,2\,3) sono i punti di un ciclo, non fattori. La
@@ -42770,9 +42775,10 @@ static size_t nf_script_end(const NfReader *r,size_t i) {
     return q;
 }
 
-/* Una base ha un esponente e un indice. In {2^{3}}^{2} la base è nuova: la
- * graffa che la chiudeva non c'è più, e lo ricorda grouped. Dal secondo segno
- * di una catena si ripete il controllo di una parte, senza danno. */
+/* Una base ha un esponente e un indice. In T^{i}{}_{j}{}^{k} il gruppo vuoto ne
+ * comincia una nuova, e lo ricorda cut; {2^{3}}^{2} l'ha già rifiutato
+ * nf_plain_groups(). Dal secondo segno di una catena si ripete il controllo di
+ * una parte, senza danno. */
 static int nf_script_once(NfReader *r,size_t i) {
     int used=0;
     for(size_t p=i;nf_char(r,p,'^')||nf_char(r,p,'_');) {
@@ -42784,7 +42790,7 @@ static int nf_script_once(NfReader *r,size_t i) {
         }
         used|=mark;
         p=nf_script_end(r,p);
-        if(p>r->count||r->token[p-1].grouped)return 1;
+        if(p>=r->count||r->token[p].cut)return 1;
     }
     return 1;
 }
@@ -42845,7 +42851,7 @@ static int nf_token_rules(NfReader *r,size_t i) {
     int joined=!after&&(nf_char(r,i-1,'+')||nf_char(r,i-1,'-')||nf_char(r,i-1,'/')||nf_word(r,i-1,"cdot")||nf_word(r,i-1,"times"));
     const char *wrong=
         nf_char(r,i,'*')&&!compact_relation_input&&!script&&(right||(left&&!nf_argument(r,i-1)))?ASTERISK_REFUSED:
-        nf_char(r,i,',')&&t->grouped&&left&&right?
+        nf_char(r,i,',')&&t->closed&&left&&right?
             "a comma in braces between two digits is read in two ways, 1{,}000 as a thousand and 1{,}5 as a decimal: write 1000 and 1.5":
         (nf_char(r,i,'+')||nf_char(r,i,'-'))&&joined?
             "a sign right after +, -, \\cdot, \\times or / needs parentheses: write 3 + (-2)":
@@ -42856,21 +42862,302 @@ static int nf_token_rules(NfReader *r,size_t i) {
     return 0;
 }
 
+/* 59a-4. LE GRAFFE CHE NON SI STAMPANO. Una coppia di graffe che non è un
+ * indice, un esponente, l'argomento di un comando o un insieme raggruppa
+ * soltanto, e sulla pagina non si vede: {1+1} \cdot 3 si stampa 1+1 \cdot 3, che
+ * vale 4, e \ln{5}^{2} si stampa \ln 5^{2}, il logaritmo di 25. Molti lettori
+ * però prendono le graffe per parentesi, e dimostravano 6 e (\ln 5)^{2}.
+ *
+ * Un gruppo {E} si accetta quindi solo dove il testo senza le due graffe dice
+ * la stessa cosa. Succede in due casi:
+ *   3a. E è un pezzo solo, come è stampato: un segno, un numero, una parentesi,
+ *       un comando con i suoi argomenti, ognuno con i suoi indici ed esponenti.
+ *       Ciò che gli sta accanto si applica comunque a lui, tranne un indice o un
+ *       esponente quando E ne ha già uno. Dopo il nome di una funzione non
+ *       basta: senza parentesi lei prende anche la potenza, e con un numero le
+ *       lettere che seguono. Dopo {E} il suo argomento deve finire, e {E} non
+ *       deve stare dove l'argomento continua: \sin{x} + 1 si accetta,
+ *       \ln{5}^{2}, \sin{2} x e \sin 2{x} no;
+ *   3b. E è un operando intero: ai due lati ha un'estremità, una parentesi o un
+ *       segno che lega meno di tutti quelli di E, come = in a = {b + c}. Fra due
+ *       connettivi E non può contenerne altri: {p \lor q} \land r si stampa
+ *       p \lor q \land r, dove \land lega prima.
+ * Altri gruppi sono innocui, come in a + {b \cdot c}: si rifiutano lo stesso, e
+ * il motivo dice di togliere le graffe o di scrivere le parentesi. Un gruppo
+ * vuoto tiene il posto di un indice, T^{i}{}_{j}, e si accetta sempre. Le
+ * graffe non separano nemmeno due segni che stampati vicini ne fanno uno: {1}.5
+ * si legge 1.5, {0.1}\overline{6} è il decimale periodico di 1/6, e {d}x è un
+ * differenziale anche se d è un numero.
+ *
+ * Tolte le graffe, le altre regole guardano ciò che si stampa: {1}{2} è 12, e
+ * 2{\frac{1}{2}} è un numero misto.
+ * Warning: checker.c rilegge l'enunciato scritto e deve rifiutare le stesse
+ * graffe: altrimenti accetta il certificato di un'altra formula. */
+
+/* Un gruppo {E} mentre se ne legge il contenuto. Ciò che sta dentro una
+ * parentesi, un argomento o un ambiente è parte di un pezzo, e non si conta. */
+typedef struct {
+    size_t from;    /* Il primo token di E. */
+    size_t pieces;  /* I pezzi letti finora. */
+    size_t depth;   /* Le parentesi aperte dentro E. */
+    int bar;        /* La barra che ha aperto la prima di queste, o 0. */
+    int owed;       /* Gli argomenti, gli indici e gli esponenti che mancano all'ultimo pezzo. */
+    int script;     /* 1 se un pezzo ha un indice, un esponente, un apice, un ! o un \%. */
+    int applied;    /* nf_applied() del primo token. */
+    int level;      /* Il nf_inner_level() più basso dei segni di E; 0 se E chiude una parentesi di fuori. */
+} NfGroup;
+
+/* 1 se il token i è attaccato al pezzo che lo precede. */
+static int nf_postfix(const NfReader *r,size_t i) {
+    return nf_char(r,i,'^')||nf_char(r,i,'_')||nf_char(r,i,'!')||nf_char(r,i,'\'')||nf_char(r,i,256+'%');
+}
+
+/* 1 se il token i continua il decimale che finisce in i - 1: è il suo punto, le
+ * cifre dopo il punto, o il periodo di 0.1\overline{6}. */
+static int nf_decimal_goes_on(const NfReader *r,size_t i) {
+    int digits=r->token[i-1].kind==NF_NUMBER,point=nf_char(r,i-1,'.');
+    if(nf_char(r,i,'.'))return digits;
+    if(nf_word(r,i,"overline"))return point||(digits&&i>1&&nf_char(r,i-2,'.'));
+    return point&&r->token[i].kind==NF_NUMBER;
+}
+
+/* 1 se i token i - 1 e i, stampati vicini, sono un segno solo: un pezzo di
+ * decimale e il seguente, o la d di un differenziale e la sua variabile. Due
+ * numeri vicini li giudica nf_number_alone(). */
+static int nf_one_sign(const NfReader *r,size_t i) {
+    const NfToken *before=&r->token[i-1];
+    return nf_decimal_goes_on(r,i)||(before->kind==NF_NAME&&before->ch=='d'&&nf_name_start(r,i));
+}
+
+/* Rifiuta le graffe intorno ai token da from a to. Ritorna 0. */
+static int nf_braces_refused(NfReader *r,size_t from,size_t to) {
+    size_t at=r->token[from].at;
+    while(at&&r->text[at]!='{')at--;
+    nf_problem(r,NF_SHAPE_MALFORMED,at,r->token[to].end,(size_t)-1,"parentheses, or no braces",
+        "braces that only group are not printed: write parentheses, or drop the braces if the text says the same without them");
+    return 0;
+}
+
+/* Toglie dai token le graffe che raggruppano soltanto, e scrive nei token
+ * rimasti quante se ne aprono prima e se ne chiudono dopo; di un gruppo vuoto
+ * resta solo cut. Quelle di nf_argument() restano, appaiate fra loro come le
+ * quadre di \sqrt[3]{2}. Ritorna 0, con il motivo nella forma, se una graffa
+ * tolta separava due segni che ne fanno uno. */
+static int nf_drop_plain_braces(NfReader *r) {
+    size_t kept=0,open=(size_t)-1;   /* open: l'ultima rimasta aperta; il suo mate è quella che la contiene */
+    size_t index=(size_t)-1;         /* la quadra aperta di un \sqrt[3] */
+    int outside=0;                   /* le tolte ancora aperte fuori da ogni rimasta; dentro una le conta il suo comma */
+    int opened=0,cut=0;              /* opened e cut del prossimo token che resta */
+    for(size_t i=0;i<r->count;i++) {
+        NfToken *t=&r->token[kept];
+        int *plain=open==(size_t)-1?&outside:&r->token[open].comma;
+        *t=r->token[i];
+        if(t->kind==NF_OPEN&&t->ch=='{') {
+            if(!nf_argument(r,kept)){++*plain;opened++;cut=1;continue;}
+            t->mate=open;open=kept;
+        } else if(t->kind==NF_CLOSE&&t->ch=='}') {
+            if(*plain) {
+                --*plain;cut=1;
+                if(opened)opened--;else r->token[kept-1].closed++;
+                continue;
+            }
+            if(open!=(size_t)-1) {
+                size_t outer=r->token[open].mate;
+                r->token[open].mate=kept;t->mate=open;open=outer;
+            }
+        } else if(t->kind==NF_OPEN&&t->ch=='['&&kept&&nf_word(r,kept-1,"sqrt"))index=kept;
+        else if(t->kind==NF_CLOSE&&t->ch==']'){t->mate=index;index=(size_t)-1;}
+        if(cut&&kept&&nf_one_sign(r,kept))return nf_braces_refused(r,kept,kept);
+        t->opened=opened;t->cut=cut;opened=cut=0;
+        kept++;
+    }
+    r->count=kept;
+    return 1;
+}
+
+/* Quanto lega il segno i: 1 se separa enunciati, voci di un elenco o celle, 2 se
+ * mette in relazione due termini, 3 se non fa né l'uno né l'altro. */
+static int nf_level(const NfReader *r,size_t i) {
+    if(nf_joint(r,i)||nf_char(r,i,',')||nf_char(r,i,';')||nf_char(r,i,':')||nf_word(r,i,"colon")||nf_char(r,i,'&')||nf_char(r,i,256+'\\'))return 1;
+    return nf_order(r,i)?2:3;
+}
+
+/* nf_level() di un segno dentro il gruppo. Vale 1 anche per una negazione o un
+ * quantificatore, che prendono ciò che segue, e per un comando che la notazione
+ * non ha, che può essere qualunque segno. */
+static int nf_inner_level(const NfReader *r,size_t i) {
+    static const char *const names[]={"infty","partial","ell","emptyset","varnothing"};
+    int level=nf_level(r,i);
+    if(level<3||r->token[i].kind!=NF_COMMAND)return level;
+    if(nf_negation(r,i)||nf_word(r,i,"nexists"))return 1;
+    for(size_t k=0;k<sizeof names/sizeof *names;k++)if(nf_word(r,i,names[k]))return 3;
+    return nf_binary(r,i)||nf_prefix(r,i)||nf_name_start(r,i)||nf_arity(r,i)?3:1;
+}
+
+/* Legge il token i, che sta nel gruppo g e in nessuno più interno. */
+static void nf_group_read(const NfReader *r,NfGroup *g,size_t i) {
+    const NfToken *t=&r->token[i];
+    int begin=nf_word(r,i,"begin"),end=nf_word(r,i,"end");
+    int bar=nf_char(r,i,'|')||nf_char(r,i,256+'|')?t->ch:0;
+
+    /* Dentro una parentesi si cerca soltanto la sua fine. */
+    if(g->depth) {
+        if(t->kind==NF_OPEN||begin)g->depth++;
+        else if((t->kind==NF_CLOSE||end||(bar&&g->depth==1&&bar==g->bar))&&!--g->depth)g->owed+=end;   /* il nome dell'ambiente */
+        return;
+    }
+    if(nf_postfix(r,i)) {
+        g->script=1;
+        g->owed+=nf_char(r,i,'^')||nf_char(r,i,'_');
+        return;
+    }
+
+    /* Un argomento di ciò che precede, il seguito di un decimale, o un pezzo
+     * nuovo. \frac12 ha i due argomenti in un token solo. */
+    if(g->owed)g->owed-=g->owed>1&&t->kind==NF_NUMBER&&t->end-t->at>1?2:1;
+    else if(i==g->from||!nf_decimal_goes_on(r,i)) {
+        int level=nf_inner_level(r,i);
+        g->pieces++;
+        if(level<g->level)g->level=level;
+    }
+
+    /* Un gruppo che chiude una parentesi di fuori non è mai innocuo: in
+     * 2 \cdot ({a) + b} un lettore che accoppia ogni parentesi con ogni graffa
+     * moltiplica anche b. */
+    if(t->kind==NF_OPEN||begin||bar) { g->depth=1;g->bar=bar; }
+    else if(t->kind==NF_CLOSE||end) { g->pieces++;g->level=0; }
+    else g->owed+=nf_arity(r,i)+(nf_word(r,i,"sqrt")&&i+1<r->count&&r->token[i+1].ch=='[');   /* \sqrt[3]{2} ne ha due */
+}
+
+/* 1 se davanti al token i non c'è un operando: c'è l'inizio del testo, una
+ * parentesi che si apre o l'inizio di un ambiente, con i suoi argomenti. */
+static int nf_opens(const NfReader *r,size_t i) {
+    if(!i||r->token[i-1].kind==NF_OPEN)return 1;
+    while(r->token[i-1].kind==NF_CLOSE&&r->token[i-1].ch=='}'&&r->token[i-1].mate<i&&r->token[i-1].mate>0) {
+        i=r->token[i-1].mate;
+        if(nf_word(r,i-1,"begin"))return 1;
+    }
+    return 0;
+}
+
+/* Dove finisce, prima del token i, la base del pezzo che gli sta davanti: salta
+ * tutto ciò che le è attaccato, gli indici e gli esponenti con il loro testo. */
+static size_t nf_base_end(const NfReader *r,size_t i) {
+    while(i) {
+        size_t last=i-1,first=r->token[last].kind==NF_CLOSE&&r->token[last].ch=='}'?r->token[last].mate:last;
+        if(nf_postfix(r,last))i=last;
+        else if(first&&first<=last&&(nf_char(r,first-1,'^')||nf_char(r,first-1,'_')))i=first-1;
+        else break;
+    }
+    return i;
+}
+
+/* 1 se davanti al token i, indici ed esponenti a parte, c'è il nome di una
+ * funzione: \sin, \log_{2}, \operatorname{Re}. Un comando che la notazione non
+ * ha può esserlo. */
+static int nf_applied(const NfReader *r,size_t i) {
+    size_t base=nf_base_end(r,i),last=base-1;
+    if(!base)return 0;
+    if(r->token[last].kind==NF_CLOSE&&r->token[last].ch=='}') {
+        size_t name=r->token[last].mate;
+        return name&&name<last&&(nf_word(r,name-1,"operatorname")||nf_word(r,name-1,"mathrm"));
+    }
+    return r->token[last].kind==NF_COMMAND&&nf_level(r,last)==3&&!nf_binary(r,last)&&!nf_operator(r,last)&&!nf_name_start(r,last)&&
+        !nf_quantifier(r,last)&&!nf_negation(r,last)&&!nf_arity(r,last);
+}
+
+/* 1 se il token i è una lettera, anche ornata come \bar{z}, che una funzione
+ * senza parentesi prende già nell'argomento: un numero vi prende le lettere che
+ * seguono, e \sin 2{x} si stampa \sin 2x. Risale le lettere e i comandi con
+ * argomenti; si ferma dove finisce un altro gruppo, che è già stato accettato,
+ * così ogni token si guarda una volta. */
+static int nf_reached(const NfReader *r,size_t i) {
+    if(!nf_name_start(r,i)&&!nf_arity(r,i))return 0;
+    while(i&&!r->token[i-1].closed) {
+        size_t base=nf_base_end(r,i),last=base-1;
+        if(!base)return 0;
+        if(r->token[last].kind==NF_NUMBER||nf_char(r,last,'.')) {
+            while(last&&nf_decimal_goes_on(r,last))last--;
+            return nf_applied(r,last);
+        }
+        if(r->token[last].kind==NF_CLOSE&&r->token[last].ch=='}'&&r->token[last].mate<last)i=r->token[last].mate;
+        else if(nf_name_start(r,last)||nf_arity(r,last))i=last;
+        else return 0;
+    }
+    return 0;
+}
+
+/* 1 se il gruppo g, seguito dal token to, dice la stessa cosa senza le sue
+ * graffe. */
+static int nf_group_alike(const NfReader *r,const NfGroup *g,size_t to) {
+    if(g->depth||g->owed)return 0;
+
+    /* 3b. \vee e \wedge sono connettivi, o le operazioni di un reticolo, che
+     * legano più di =: accanto al gruppo non si sa. */
+    int last=to==r->count||r->token[to].kind==NF_CLOSE||nf_word(r,to,"end");
+    int before=nf_opens(r,g->from)?0:nf_word(r,g->from-1,"vee")||nf_word(r,g->from-1,"wedge")?3:nf_level(r,g->from-1);
+    int after=last?0:nf_word(r,to,"vee")||nf_word(r,to,"wedge")?3:nf_level(r,to);
+    if(g->level>before&&g->level>after)return 1;
+
+    /* 3a. \sin{(x)}^{2} si stampa con le parentesi, che chiudono l'argomento. */
+    if(g->pieces!=1||(g->script&&nf_postfix(r,to)))return 0;
+    if(!g->applied)return 1;
+    const NfToken *first=&r->token[g->from];
+    if(first->kind==NF_OPEN&&first->ch=='(')return !g->script;
+    int letter=nf_name_start(r,g->from)&&!nf_word(r,g->from,"pi");
+    int differential=!last&&r->token[to].kind==NF_NAME&&r->token[to].ch=='d'&&nf_name_start(r,to+1);
+    return last||nf_binary(r,to)||nf_joint(r,to)||nf_prefix(r,to)||(letter&&differential);
+}
+
+/* Giudica i gruppi che nf_drop_plain_braces() ha tolto. Ogni token si legge una
+ * volta: il contenuto di un gruppo che si chiude passa a quello che lo contiene,
+ * perché le sue graffe non si stampano. Ritorna 0, con il motivo nella forma, se
+ * un gruppo cambia la lettura o manca la memoria. */
+static int nf_plain_groups(NfReader *r) {
+    NfGroup *stack=NULL;
+    size_t room=0,top=0,groups=0;
+    int good=1;
+    for(size_t i=0;i<r->count;i++)groups+=(size_t)r->token[i].opened;
+    if(!groups)return 1;
+    if(!work_reserve((void **)&stack,&room,groups,sizeof *stack)) {
+        nf_problem(r,NF_SHAPE_RESOURCE,0,0,(size_t)-1,"available memory",OUT_OF_MEMORY);return 0;
+    }
+    for(size_t i=0;i<r->count&&good;i++) {
+        if(r->token[i].opened) {
+            int applied=nf_applied(r,i);
+            for(int k=0;k<r->token[i].opened;k++)stack[top++]=(NfGroup){.from=i,.applied=applied,.level=3};
+            if(nf_reached(r,i))good=nf_braces_refused(r,i,i);
+        }
+        if(top)nf_group_read(r,&stack[top-1],i);
+        for(int k=0;k<r->token[i].closed&&good;k++) {
+            const NfGroup *g=&stack[--top];
+            good=nf_group_alike(r,g,i+1)||nf_braces_refused(r,g->from,i);
+            if(!top||stack[top-1].depth)continue;
+            NfGroup *outer=&stack[top-1];   /* due che finiscono insieme hanno lo stesso seguito: script l'ha già giudicato g */
+            outer->pieces+=g->pieces;
+            if(g->level<outer->level)outer->level=g->level;
+        }
+    }
+    free(stack);
+    return good;
+}
+
 /* Le regole che valgono in ogni grammatica: 9k sui numeri accostati, 8a sui
  * decimali senza graffe, 59a-2 sulle barre semplici, 59a-3 sulle altre
- * scritture con più letture. Aprono la forma comune, e servono ai capitoli che
- * leggono un enunciato prima di lei e su ogni strada (59a-1). Guardano soltanto
- * i token: i delimitatori sono della grammatica di chi legge, e un intervallo
- * [0, \infty) fuori posto per la forma comune non deve nascondere un
- * 2\frac{1}{2}. Un testo che non si divide in token è rifiutato. */
+ * scritture con più letture, 59a-4 sulle graffe che non si stampano, che si
+ * guardano prima perché le altre leggono ciò che si stampa. Aprono la forma
+ * comune, e servono ai capitoli che leggono un enunciato prima di lei e su ogni
+ * strada (59a-1). Guardano soltanto i token: i delimitatori sono della
+ * grammatica di chi legge, e un intervallo [0, \infty) fuori posto per la forma
+ * comune non deve nascondere un 2\frac{1}{2}. Un testo che non si divide in
+ * token è rifiutato. */
 static NormalShape normal_rules_check(const char *text) {
     NfReader r={.text=text,.length=strlen(text),.shape={.status=NF_SHAPE_VALID,.opening=(size_t)-1,.family="formal statement",.expected="a complete statement"}};
     int saved_guard=stack_guard;
     size_t saved_chains=stack_chain_levels;
     stack_guard=r.length>=MAX_FORMULA;   /* un ciclo lo legge un lettore ricorsivo */
     stack_chain_levels=0;
-    if(nf_lex(&r)&&nf_pair_bars(&r)) {
-        nf_drop_plain_braces(&r);
+    if(nf_lex(&r)&&nf_pair_bars(&r)&&nf_drop_plain_braces(&r)&&nf_plain_groups(&r)) {
         for(size_t i=0,good=1;i<r.count&&good;i++)good=nf_token_rules(&r,i);
     }
     free(r.token);
@@ -196369,8 +196656,8 @@ static int angular_bound(const char *formula, int variable, long long base, int 
 static Verdict quadratic_trace(const char *formula, int n, int has_base, long long base) {
     Verdict verdict = {.outcome = UNSUPPORTED, .reason = "I did not find a trace with integer sum and product"};
     size_t len = strlen(formula);
-    const char *open = strstr(formula, "}{");
-    if (!has_base || base < 0 || base > MAX_UNROLL || !open || !len || len >= MAX_FORMULA || formula[len - 1] != '}') return verdict;
+    const char *open = strstr(formula, "}(");
+    if (!has_base || base < 0 || base > MAX_UNROLL || !open || !len || len >= MAX_FORMULA || formula[len - 1] != ')') return verdict;
     int parity = !strncmp(formula, "\\operatorname{integer}", 22) ? -1 : !strncmp(formula, "\\operatorname{odd}", 18);
     const char *begin = open + 2, *end = formula + len - 1;
     int floor = end - begin >= 25 && !strncmp(begin, "\\left\\lfloor", 12) && !strncmp(end - 13, "\\right\\rfloor", 13);
@@ -322801,8 +323088,8 @@ done:
  * (1 + \sqrt{3})^{n} + (1 - \sqrt{3})^{n}. Con d = 2 è "X è un intero pari",
  * e con X = Y - 1 "Y è un intero dispari"; con un altro d è "X / d è un
  * intero". L'item porta queste tre affermazioni nella forma interna che
- * legge la regola delle tracce quadratiche (13i): \operatorname{even}{X},
- * \operatorname{odd}{Y}, \operatorname{integer}{(X)/(d)}.
+ * legge la regola delle tracce quadratiche (13i): \operatorname{even}(X),
+ * \operatorname{odd}(Y), \operatorname{integer}((X)/(d)).
  *
  * Il caso base è il primo degli interi di A per cui le condizioni su n
  * valgono, quando quegli interi sono proprio tutti quelli da lì in su
@@ -322965,8 +323252,8 @@ static int divisibility_text(const char *from, const char *to, char *claim_text,
             odd = y_end > x;
         }
     }
-    int length = two ? snprintf(claim_text, size, "\\operatorname{%s}{%.*s}", odd ? "odd" : "even", (int)((odd ? y_end : x_end) - x), x) :
-                       snprintf(claim_text, size, "\\operatorname{integer}{(%.*s)/(%.*s)}", (int)(x_end - x), x, (int)(d_end - d), d);
+    int length = two ? snprintf(claim_text, size, "\\operatorname{%s}(%.*s)", odd ? "odd" : "even", (int)((odd ? y_end : x_end) - x), x) :
+                       snprintf(claim_text, size, "\\operatorname{integer}((%.*s)/(%.*s))", (int)(x_end - x), x, (int)(d_end - d), d);
     return length > 0 && (size_t)length < size;
 }
 
@@ -398292,8 +398579,8 @@ static Verdict prove_core_body(const Item *item) {
         return linear;
     }
 
-    if (!strncmp(formula,"\\operatorname{integer}{",23) || !strncmp(formula,"\\operatorname{odd}{",19) ||
-        !strncmp(formula,"\\operatorname{even}{",20)) return quadratic_trace(formula,variable,has_base,base);
+    if (!strncmp(formula,"\\operatorname{integer}(",23) || !strncmp(formula,"\\operatorname{odd}(",19) ||
+        !strncmp(formula,"\\operatorname{even}(",20)) return quadratic_trace(formula,variable,has_base,base);
 
     /* Una matrice scritta per esteso: un enunciato del capitolo 32, prima
      * di ogni altra lettura. Tranne quando l'enunciato è sulle funzioni di
