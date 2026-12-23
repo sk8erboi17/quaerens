@@ -42822,7 +42822,14 @@ stay without a verdict. Items 65 to 75 are true: where a hypothesis holds its te
 exist, and an event such as $\frac{1}{X}>0$ has a probability even if $X$ can be zero.
 Items 76 to 79 are false for a variable that can be zero, and stay without a verdict
 too: $0^{0}=1$ says nothing about $X$, and where $X=0$ neither $\frac{1}{X}>0$ nor
-$\frac{1}{X}\le 0$ holds. A finite law refutes items 80 to 84.
+$\frac{1}{X}\le 0$ holds. A finite law refutes items 80 to 84. Items 85 to 96 are pairs again.
+A power or a root in a hypothesis tells something about its base: the true statement uses
+exactly that, and the other one needs a little more. Thus $X^{\frac{1}{2}}\ge 0$ says that
+$X\ge 0$, and $X$ can still be zero. Items 97 to 106 are refuted by $X=0$ or $X=-1$: the
+exponent is an integer written in another way, or a number whose value is not computed, so
+nothing follows for the base. In items 94 and 102 the letter of the exponent cancels. The
+manual does not decide such a power where the base is not positive, so nothing follows
+either. In item 107 the root has no value for any $X$.
 \begin{enumerate}
 \item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=\mathbb{E}[X]+\sqrt{0})$
 \item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X]=\mathbb{E}[X]+\sqrt{-1})$
@@ -42908,6 +42915,29 @@ $\frac{1}{X}\le 0$ holds. A finite law refutes items 80 to 84.
 \item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (a>0\implies\frac{\mathbb{E}[X]}{a}=\mathbb{E}[X])$
 \item $\displaystyle \forall X\in L^{1}\ (\Pr(\frac{1}{X}>0)+\Pr(\frac{1}{X}\le 0)=1\implies\mathbb{E}[X]\ge 0)$
 \item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}\ (\Pr(\frac{1}{X}>0)=\frac{1}{2}\land a>0\land\mathbb{E}[X^{2}]=1\implies\Pr(|X|\ge a)\le\frac{1}{2a^{2}})$
+\item $\displaystyle \forall X\in L^{1}\ (X^{\frac{1}{2}}\ge 0\implies\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (X^{\frac{1}{2}}\ge 0\implies 0\cdot\mathbb{E}[\frac{1}{X}]=0)$
+\item $\displaystyle \forall X\in L^{1}\ (X^{-\frac{1}{2}}\ge 0\implies 0\cdot\mathbb{E}[\frac{1}{X}]=0)$
+\item $\displaystyle \forall X\in L^{1}\ (X^{-\frac{1}{2}}\ge 0\implies 0\cdot\mathbb{E}[\frac{1}{\ln X}]=0)$
+\item $\displaystyle \forall X\in L^{1}\ (X^{-\frac{4}{2}}\ge 0\implies 0\cdot\mathbb{E}[\frac{1}{X}]=0)$
+\item $\displaystyle \forall X\in L^{1}\ (X^{-\frac{4}{2}}\ge 0\implies\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (\sqrt[4]{X}\ge 0\implies\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (\sqrt[3]{X}\ge-2\implies\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall t\in\mathbb{R}\ \forall X\in L^{1}\ (X^{t}\ge 0\implies 0\cdot\mathbb{E}[\frac{1}{X}]=0)$
+\item $\displaystyle \forall t\in\mathbb{R}\ \forall X\in L^{1}\ (X^{2+t-t}\ge 0\implies 0\cdot\mathbb{E}[\frac{1}{X}]=0)$
+\item $\displaystyle \forall X\in L^{1}\ (X^{X}\ge 0\implies 0\cdot\mathbb{E}[\frac{1}{X}]=0)$
+\item $\displaystyle \forall X\in L^{1}\ (X^{\sqrt{2}}\ge 0\implies 0\cdot\mathbb{E}[\frac{1}{X}]=0)$
+\item $\displaystyle \forall X\in L^{1}\ (X^{\frac{4}{2}}\ge 0\implies\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (X^{1+1}\ge 0\implies 0\cdot\mathbb{E}[\frac{1}{X}]=0)$
+\item $\displaystyle \forall X\in L^{1}\ (X^{\sqrt{4}}\ge 0\implies\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (X^{|2|}\ge 0\implies\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (X^{\Pr(1>0)}\ge-5\implies\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall t\in\mathbb{R}\ \forall X\in L^{1}\ (X^{\frac{t+1}{t+1}}\ge-5\implies\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (X^{e}\ge 0\implies 0\cdot\mathbb{E}[\frac{1}{X}]=0)$
+\item $\displaystyle \forall X\in L^{1}\ (X^{\ln 1}=1\implies\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (\mathbb{E}[X^{\frac{1}{2}}]\ge 0\implies 0\cdot\mathbb{E}[\frac{1}{X}]=0)$
+\item $\displaystyle \forall X\in L^{1}\ (\sqrt[3]{X}\le 0\implies\mathbb{E}[\sqrt{X}]\ge 0)$
+\item $\displaystyle \forall X\in L^{1}\ (X\ge 0\implies 0\cdot\mathbb{E}[\sqrt[0]{X}]=0)$
 \end{enumerate}
 
 % FILE: claim_conjunctions

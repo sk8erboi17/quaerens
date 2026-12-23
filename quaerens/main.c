@@ -392981,12 +392981,19 @@ static Verdict cvx_minimum(const char *formula, Verdict before) {
  * 429f. I TERMINI SENZA VALORE. Un confronto vale solo dove i suoi due membri hanno un
  * valore. La radice di u diventa una lettera g con g >= 0 e g^2 = u: se u può essere
  * negativo quelle due ipotesi si contraddicono, e ne segue qualunque cosa. Perciò la
- * lettura raccoglie le condizioni con cui esistono i divisori, le radici e i logaritmi:
+ * lettura raccoglie le condizioni con cui esistono i divisori, le radici, le potenze e i
+ * logaritmi:
  *
- *   - un'ipotesi le dà: dove vale, i suoi termini esistono;
- *   - la tesi le deve;
+ *   - la tesi le deve: chiede ciò che basta a far esistere i suoi termini;
  *   - le deve anche un evento, come \Pr(1/X > 0), dentro un'ipotesi. Finché non sono
- *     provate quell'ipotesi non si usa: la ragione è in 429d di checker.c.
+ *     provate quell'ipotesi non si usa: la ragione è in 429d di checker.c;
+ *   - un'ipotesi dà ciò che segue dall'esistenza dei suoi, che esistono dove vale.
+ *
+ * Ciò che basta e ciò che segue non sono sempre la stessa cosa (INSTRUCTION.md, 4.4). Chi
+ * deve x^{1/2} prova x > 0, ma da x^{1/2} >= 0 segue solo x >= 0, perché 0^{1/2} = 0; chi
+ * deve \sqrt[3]{x} prova x >= 0, ma la radice cubica esiste anche di un numero negativo e
+ * non dà niente. Con la stessa condizione nei due versi si dimostrava \forall X \in L^{1}\
+ * (X^{1/2} >= 0 \implies 0 \cdot E[1/X] = 0), falso se X è 0.
  *
  * Molte condizioni dovute si vedono da com'è scritta l'espressione o sono la differenza di
  * un'ipotesi. Le altre si provano come la tesi, e prima della tesi: sono confronti, 0 <= u o
@@ -393659,31 +393666,65 @@ static int mi_condition(const char *text, int sign, int mode) {
     return 1;
 }
 
-/* Mette in list, dopo le prime count, le condizioni con cui esiste l'albero n, dalle più
- * interne. Ritorna il loro numero, o -1 se n ha una funzione che il verificatore non
- * tratta. */
-static int mi_walk(const Node *n, MiNeed list[MI_NEEDS], int count) {
-    const Node *of = NULL;
+/* 1 se l'espressione n cambia con le lettere dell'enunciato: è una somma di monomi in
+ * quelle lettere, e non un numero. Una lettera introdotta dalla lettura non conta, perché
+ * può stare per un numero, come \sqrt{4}; una che si cancella, come in 2 + t - t, non
+ * resta nella somma. */
+static int mi_varies(const Node *n) {
+    Rat value = eval(n);
+    int letters = 0, others = !poly_is_one(value.den) || failure;
+    for (int i = 0; i < value.num.count && !others; i++)
+        for (int f = 0; f < value.num.term[i].mono.count; f++) {
+            const Atom *a = &atoms[value.num.term[i].mono.factor[f].atom];
+            int written = a->kind == ATOM_VAR && (memchr(mi.value, a->id, (size_t)mi.variables) || memchr(mi.parameter, a->id, (size_t)mi.parameters));
+            letters |= written;
+            others |= !written;
+        }
+    failure = NULL;
+    return letters && !others;
+}
+
+/* La condizione sulla base di una potenza di esponente b, nel codice di MiNeed, o -1 se
+ * non ce n'è (INSTRUCTION.md, 4.4). Con given è ciò che segue dall'esistenza della potenza,
+ * altrimenti ciò che basta. Un esponente che cambia con una lettera vuole la base
+ * positiva. Di uno che non cambia conta il valore: se non si sa calcolare può essere un
+ * intero, e dall'esistenza non segue niente. */
+static int mi_base_sign(const Node *b, int given) {
     long long power;
+    Frac value;
+    if (numbers_exponent(b, &power)) return power < 0 ? 0 : -1;
+    if (!given || mi_varies(b)) return 2;
+    if (!numbers_constant(b, &value)) return -1;
+    if (frac_is_int(value)) return frac_sign(value) < 0 ? 0 : -1;
+    return frac_sign(value) < 0 ? 2 : 1;
+}
+
+/* Mette in list, dopo le prime count, le condizioni con cui esiste l'albero n, dalle più
+ * interne: quelle che ne seguono con given, quelle che bastano senza. Ritorna il loro
+ * numero, o -1 se n ha una funzione che il verificatore non tratta, o una radice il cui
+ * indice non è un intero positivo scritto. */
+static int mi_walk(const Node *n, int given, MiNeed list[MI_NEEDS], int count) {
+    const Node *of = n ? n->a : NULL;
+    long long index = 2;
     int sign = 0;
     if (!n || count < 0) return count;
-    count = mi_walk(n->b, list, mi_walk(n->a, list, count));
+    count = mi_walk(n->b, given, list, mi_walk(n->a, given, list, count));
     switch (n->kind) {
     case N_NUM: case N_VAR: case N_NEG: case N_ADD: case N_SUB: case N_MUL: return count;
     case N_DIV: of = n->b; break;
     case N_POW:
-        if ((n->a->kind == N_VAR && n->a->name == 'e') || (numbers_exponent(n->b, &power) && power >= 0)) return count;
-        of = n->a;
-        sign = numbers_exponent(n->b, &power) ? 0 : 2;
+        if (n->a->kind == N_VAR && n->a->name == 'e') return count;
+        sign = mi_base_sign(n->b, given);
         break;
     case N_CALL:
         if (n->op == FN_SIN || n->op == FN_COS || n->op == FN_ARCTAN) return count;
-        if (n->op != FN_LN && n->op != FN_LOG && n->op != FN_ROOT) return -1;
-        of = n->a;
-        sign = n->op == FN_ROOT ? 1 : 2;
+        if (n->op == FN_LN || n->op == FN_LOG) { sign = 2; break; }
+        if (n->op != FN_ROOT || (n->b && (!numbers_exponent(n->b, &index) || index < 1))) return -1;
+        sign = given && index % 2 ? -1 : 1;    /* una radice di indice dispari esiste sempre */
         break;
     default: return -1;
     }
+    if (sign < 0) return count;
     /* \log_{b} u è \ln u / \ln b: anche b > 0, e \ln b diverso da zero. */
     int base = n->kind == N_CALL && n->op == FN_LOG, first = count;
     if (count < 0 || count + 1 + 2 * base > MI_NEEDS) return -1;
@@ -393711,7 +393752,7 @@ static int mi_exists(const char *text, int mode) {
     for (int k = 0; k < mi.declared && known; k++) if (mi.letter[k].relation != MI_MOMENT && mi_names(text, mi.letter[k].letter)) known = mi_meet(k, mode);
     mi_reset();
     const Node *n = text_tree(text);
-    int count = n ? mi_walk(n, list, 0) : -1;
+    int count = n ? mi_walk(n, mode == MI_GRANTED, list, 0) : -1;
     failure = syntax_error = NULL;
     if (count < 0 && mode != MI_NEEDED) mi.stuck = "the statement on expectations contains an expression that is not handled";
     for (int k = 0; k < count && known; k++) known = mi_condition(list[k].text, list[k].sign, mode);

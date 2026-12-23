@@ -5622,7 +5622,10 @@ the same integer $p$ from 1 to 12; `\forall a\in\mathbb{R}` declares real parame
   and the argument of a logarithm, like the base of a power with a fraction or a letter
   in the exponent, is positive. Each of these conditions needs a proof. Without it the
   verdict is `NOT PROVED`, and the reason names the condition. The terms of a hypothesis
-  exist where it holds, so a hypothesis may give the condition. An event is different:
+  exist where it holds, so a hypothesis may give the condition. It gives what follows
+  from their existence (4.4), which can be less than the conclusion needs:
+  `X^{\frac{1}{2}}\ge 0` gives `X\ge 0` and not `X>0`, because `0^{\frac{1}{2}}=0`, and a
+  root with an odd index gives nothing. An event is different:
   where one of its terms has no value it does not hold, and it still has a probability.
   A hypothesis with an event is therefore used only after the terms of the event are
   proved to exist.
@@ -5632,6 +5635,8 @@ the same integer $p$ from 1 to 12; `\forall a\in\mathbb{R}` declares real parame
 \forall X\in L^{1}\ (X\ge 0\implies\mathbb{E}[\sqrt{X}]\ge 0)                               % true
 \forall X\in L^{4}\ (\sqrt{\mathbb{E}[X^{4}]-\mathbb{E}[X^{2}]^{2}}\ge 0)                     % true: the radicand is a variance
 \forall X\in L^{1}\ (\Pr(\frac{1}{X}>0)+\Pr(\frac{1}{X}\le 0)=1)                            % not proved: where X=0 neither event holds
+\forall X\in L^{1}\ (X^{-\frac{1}{2}}\ge 0\implies 0\cdot\mathbb{E}[\frac{1}{X}]=0)              % true: the hypothesis says X>0
+\forall X\in L^{1}\ (X^{\frac{1}{2}}\ge 0\implies 0\cdot\mathbb{E}[\frac{1}{X}]=0)               % not proved: X may be 0
 ```
 
 No inequality is known by name. The expectation is linear and monotone, so a

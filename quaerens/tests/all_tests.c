@@ -43265,10 +43265,11 @@ static int test_moment_hypotheses(void) {
  * un radicando è negativo o un divisore è zero. È falso, perché un confronto vale solo dove
  * i suoi membri hanno un valore, e non deve mai essere dimostrato. Poi vengono le ipotesi:
  * dove valgono i loro termini esistono, tranne quelli di un evento, come 1/X > 0, che ha una
- * probabilità anche quando X può essere zero. */
+ * probabilità anche quando X può essere zero. Le ultime 23 dicono che cosa segue, per la
+ * base, da una potenza o da una radice che esiste: meno di ciò che serve a farla esistere. */
 static int test_mean_existence(void) {
     static const char outcomes[] = "PNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPN"
-                                   "PPPPPPPPPPPNNNNFFFFF";
+                                   "PPPPPPPPPPPNNNNFFFFF" "PNPNPNPNPNPNNNNNNNNNNNN";
     static const char *const parts[sizeof outcomes] = {0};
     return test_checked_block("mean_existence", "certificate mean-inequality\n", outcomes, parts);
 }
