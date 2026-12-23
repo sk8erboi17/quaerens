@@ -17879,12 +17879,13 @@ static const SetCase parameter_cases[] = {
 
     /* Tre lettere reali, o una variabile che non varia su tutti i reali:
      * fino al quarto grado le decide ora 18p-28 con certificato, dal sesto
-     * grado le medie pesate di 18p-260; quello che resta fuori il motore
-     * non deve fingere di trattarlo. */
+     * grado le medie pesate di 18p-260. Con \mathbb{R}^{+} la stessa domanda
+     * si scrive con l'ipotesi x > 0 (641); dove x può essere zero è falsa. */
     {"three real letters with a degree four sum of squares are proved", "\\forall a \\in \\mathbb{R}\\ \\forall b \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (x^{4} + a^{2} + b^{2} \\ge 0)", PROVED},
     {"three real letters with a term of degree six are proved by the weighted means (18p-260)", "\\forall a \\in \\mathbb{R}\\ \\forall b \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (x^{6} + a^{2} + b^{2} \\ge 0)", PROVED},
     {"a positive variable with a square under a parameter is proved", "\\forall a \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}^{+}\\ (x + a^{2} > 0)", PROVED},
-    {"a degree six term on the positive reals under a parameter is beyond the rules", "\\forall a \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}^{+}\\ (x^{6} + a^{2} > 0)", UNSUPPORTED},
+    {"a degree six term on the positive reals under a parameter is proved", "\\forall a \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}^{+}\\ (x^{6} + a^{2} > 0)", PROVED},
+    {"a degree six term on all the reals under a parameter may vanish", "\\forall a \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (x^{6} + a^{2} > 0)", REFUTED},
 
     /* Ciò che è vero per ogni x reale può non esserlo dove un'espressione
      * non ha valore per un valore del parametro. */
@@ -293449,7 +293450,9 @@ static int test_parameter_equations(void) {
     return !check_book_chapter("parameter_equations", cases, sizeof cases / sizeof *cases);
 }
 
-/* Una firma diversa o una famiglia non supportata non determina il risultato. */
+/* Una firma diversa o una famiglia non supportata non determina il risultato. Gli enunciati
+ * 5-8 sono falsi, e li smentisce un punto con un certificato: la stessa domanda si scrive
+ * con le ipotesi al posto di \mathbb{R}_{>0} (641). Gli altri restano senza verdetto. */
 static int test_parameter_equations_invalid(void) {
     engine_init();
     char *data=read_domain_file("parameter_equations_invalid");
@@ -293458,7 +293461,8 @@ static int test_parameter_equations_invalid(void) {
     int count=0,ok=1;
     while (next_item(&at,&a,&b)) {
         Verdict v=prove_item(a,b);
-        if (v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
+        int refuted=count>=4 && count<8;
+        if (refuted ? v.outcome!=REFUTED || !v.certificate : v.certificate || (v.outcome!=NOT_PROVED && v.outcome!=UNSUPPORTED)) {
             fprintf(stderr,"Unexpected parameter equations result at item %d\n",count+1);
             ok=0;
         }
