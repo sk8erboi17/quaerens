@@ -339,6 +339,11 @@ A quantifier binds **what immediately follows it**, so put its body in
 parentheses: `\forall x \in A\ (P \lor Q)`. The `\ ` after the set is only a
 space, but it makes the formula readable.
 
+An equivalence under a hypothesis needs parentheses of its own:
+`G \implies (P \iff Q)`. Since `\iff` is the weakest connective,
+`G \implies P \iff Q` is `(G \implies P) \iff Q`, which is false where `G` and
+`Q` fail together.
+
 A quantifier must not declare a name that is already declared where it stands:
 `\forall x \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x \ge 1)` is `UNSUPPORTED`,
 and the reason names the letter. If a parenthesis opens between the two
@@ -787,6 +792,10 @@ a_{0} = 0 \land a_{1} = 1 \land \forall n \in \mathbb{N}\ (a_{n+1} = a_{n} + a_{
 0 < x < \frac{\pi}{2} \land a_{0} = \cos x \land \forall n \in \mathbb{N}_{0}\ \left(a_{n+1} = \sqrt{\frac{1 + a_{n}}{2}}\right)
     \implies \forall n \in \mathbb{N}_{0}\ \left(a_{n} = \cos\frac{x}{2^{n}}\right)
 ```
+
+Only `\land` joins the parts of the premise. With a `\lor` or an `\iff` outside
+parentheses section 4.2 reads another statement, which is not taken as a
+recurrence.
 
 The quantifiers range over `\mathbb{N}` or `\mathbb{N}_{0}`, possibly with
 a premise `n \ge q`, and use the same letter. The rule must hold exactly
@@ -2487,6 +2496,10 @@ of integration, written with `\forall` in front, over `\mathbb{R}`,
 interval can contain letters declared before it, as in
 `\forall a \in (0, 1)\ \forall b \in (a, 1)`. A letter left free in an integral is
 a real parameter too, with no hypothesis. With an infinite endpoint, see 5.40.
+The statement must be the claim about the integral under those `\forall`s and
+hypotheses. With a `\lnot`, an `\exists` or another connective around the claim it
+is another statement, which these rules leave to the other methods, also when
+the integral itself is proved.
 
 ```latex
 \forall a \in \mathbb{R}\ \int_{0}^{1} \sin(a x)\,dx                                     % solved by cases
@@ -2520,7 +2533,10 @@ front (the Fourier coefficients of a book). Each integral is computed for
 every real `n \neq 0`, an absolute value `|\alpha x + \beta|` of the
 variable splitting the interval at its zero, and the identity that remains
 is decided over the integers (`\sin(\pi n) = 0`, `\cos(\pi n) =
-(-1)^{n}`). The replacement has no certificate, and the verdict says so.
+(-1)^{n}`). The hypothesis must stand before the whole claim, as in
+`\forall n \in \mathbb{Z}\ (n \neq 0 \implies (P \iff Q))`: the values are not
+used where `n = 0` is allowed. The replacement has no certificate, and the
+verdict says so.
 
 ```latex
 \forall n \in \mathbb{N}\ \left(n \ge 1 \implies \int_{-\pi}^{\pi} x^{2} \cos(n x) \, dx = (-1)^{n} \frac{4 \pi}{n^{2}}\right)
@@ -5768,7 +5784,11 @@ necessary and sufficient condition for convergence. For example,
 
 ```tex
 \forall a,b\in\mathbb{R}\ (\int_0^{+\infty}x^{2a-3b}e^{-3x^2}\,dx\in\mathbb{R}\iff 2a+1>3b)
+\forall u\in\mathbb{R}\ (u>0\implies(\int_0^{+\infty}x^{(u-2)/2-1}e^{-x/2}\,dx\in\mathbb{R}\iff u>2))
 ```
+
+Under a hypothesis the equivalence has its own parentheses (section 4.2): without
+them the second statement is false at `u = 0`.
 
 The certificate uses `criterion L R q` in place of `value V`. It verifies
 that the coefficient cannot vanish, the rate is positive, the two sides
@@ -11966,7 +11986,11 @@ U(x, y) = x^{3} + xy + y^{2} \implies \nabla U = (3x^{2} + y, x + 2y)   % a pote
   `\forall` (over `\mathbb{R}` or `\mathbb{R}^{+}`, also with a hypothesis
   before `\implies`), when chapter 30 decides the single integrals that
   remain. Each single integral is asked under the same `\forall`; the lower
-  end of each arc is proved to be at most the upper one. In the reduced
+  end of each arc is proved to be at most the upper one. Nothing else may stand
+  around the integral, neither before it nor after the parentheses of the `\forall`.
+  `FALSE` names values of the parameters, admitted by the sets and by the
+  hypothesis, at which the two sides differ; without such values the answer is
+  `NOT PROVED`. In the reduced
   integrand a square root whose radicand is a square, `\sqrt{B^{2}} = |B|`
   (also with sines and cosines: `\sqrt{\sin^{2} t + \cos^{2} t} = 1`,
   `\sqrt{1 - \cos^{2} t} = |\sin t|`), or has a square factor,

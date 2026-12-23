@@ -33775,6 +33775,164 @@ $\sum_{k=1}^{3} (k)^{2}$ is $1 + 4 + 9$. The false statements hold with the othe
 \item $\displaystyle \lim_{x \to 2} \left( x \right)^{2} = 4$
 \end{enumerate}
 
+% FILE: claim_frames
+\subsection*{One integral, limit or series, and what stands around it (87)}
+Some methods read one claim $T$ about an integral, a limit, a series or a condition of convergence, under
+quantifiers and with at most one hypothesis: $\forall a \in A\ (G \implies T)$. They used to cut the claim out of
+the text without reading what they left around it, so that $\forall a \in A\ \lnot T$,
+$\forall a \in A\ \exists x \in B\ T$ and $\forall a \in A\ (T) \land 1 = 2$ received the answer of
+$\forall a \in A\ T$: proved when they are false, and false when they are true. Now the
+text around the claim is read by the precedence of the connectives, and any other statement is left to the other methods.
+In each group the first items are statements that the method answers. The others differ from them only in
+what stands around the claim, and the comment before them says which ones are true. A true
+statement without a verdict is a known limit; a false one must never be proved.
+\begin{enumerate}
+% The claim alone under its quantifiers, also in parentheses of its own.
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{0}^{a} t \, dt = \frac{a^{2}}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ ((\int_{0}^{1} a t\,dt = \frac{a}{2}))$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a \ne 0 \implies (\int_{0}^{1} \cos(a t)\,dt = \frac{\sin(a)}{a}))$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in (0, 1)\ (a \ne 0 \implies \int_{0}^{b} \cos(a t)\,dt = \frac{\sin(a b)}{a})$
+% A negation between the quantifier and the claim. False, false, true (once proved by the same defect), true (once declared false).
+\item $\displaystyle \forall a \in \mathbb{R}\ \lnot (\int_{0}^{a} t \, dt = \frac{a^{2}}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ \lnot \lnot \lnot (\int_{0}^{a} t \, dt = \frac{a^{2}}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ \lnot \lnot (\int_{0}^{a} t \, dt = \frac{a^{2}}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ \lnot (\int_{0}^{1} t \, dt = 3)$
+% Another quantifier there. The first four are false: (2, 1) is empty, and the equality holds for every x.
+\item $\displaystyle \forall a \in \mathbb{R}\ \exists x \in (2, 1)\ (\int_{0}^{x} t \, dt = \frac{x^{2}}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ \exists! x \in \mathbb{R}\ (\int_{0}^{x} t \, dt = \frac{x^{2}}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ \lnot \exists x \in \mathbb{R}\ (\int_{0}^{x} t \, dt = \frac{x^{2}}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ \lnot \forall x \in \mathbb{R}\ (\int_{0}^{x} t \, dt = \frac{x^{2}}{2})$
+% These four are true. The last three were declared false, the integral having been read under \forall x.
+\item $\displaystyle \forall a \in \mathbb{R}\ \exists x \in \mathbb{R}\ (\int_{0}^{x} t \, dt = \frac{x^{2}}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ \exists x \in \mathbb{R}\ (\int_{0}^{x} t \, dt = a^{2})$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ \exists c \in \mathbb{R}\ (\int_{0}^{1} (a t + b) \, dt = c)$
+\item $\displaystyle \forall a \in (0, +\infty)\ \exists x \in \mathbb{R}\ (\int_{0}^{x} t \, dt = a)$
+% Another formula beside the quantified one: false, since a = 2 does not hold for every a.
+\item $\displaystyle \forall a \in \mathbb{R}\ (a = 2) \land \forall a \in \mathbb{R}\ (\int_{0}^{a} t \, dt = \frac{a^{2}}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a = 2) \iff \forall a \in \mathbb{R}\ (\int_{0}^{a} t \, dt = \frac{a^{2}}{2})$
+% Improper integrals.
+\item $\displaystyle \forall s \in \mathbb{R}\ (s > 0 \implies \int_{0}^{+\infty} t e^{-s t}\,dt = \frac{1}{s^{2}})$
+\item $\displaystyle \forall s \in \mathbb{R}\ (s > 0 \Rightarrow \int_{0}^{+\infty} t e^{-s t}\,dt = \frac{1}{s^{2}})$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \lnot (\int_{0}^{\infty} e^{-a t} \, dt = \frac{1}{a})$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \exists b \in (2, 1)\ (\int_{0}^{\infty} e^{-a t} \, dt = \frac{1}{a})$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \exists! b \in \mathbb{R}\ (\int_{0}^{\infty} e^{-a t} \, dt = \frac{1}{a})$
+% A connective beside the claim. The first is true, the others are false: the third is (G \implies I) \iff 1 = 2, and at s = 1/2
+% the fourth has a false left side and a true right side.
+\item $\displaystyle \forall s \in \mathbb{R}\ (s > 0 \implies \int_{0}^{+\infty} t e^{-s t}\,dt = \frac{1}{s^{2}} \lor 1 = 2)$
+\item $\displaystyle \forall s \in \mathbb{R}\ (s > 0 \implies \int_{0}^{+\infty} t e^{-s t}\,dt = \frac{1}{s^{2}} \land 1 = 2)$
+\item $\displaystyle \forall s \in \mathbb{R}\ (s > 0 \implies \int_{0}^{+\infty} t e^{-s t}\,dt = \frac{1}{s^{2}} \iff 1 = 2)$
+\item $\displaystyle \forall s \in \mathbb{R}^{+}\ (s > 1 \iff \int_{0}^{+\infty} t e^{-s t}\,dt = \frac{1}{s^{2}})$
+\item $\displaystyle \forall s \in \mathbb{R}\ (s > 0 \implies \int_{0}^{+\infty} t e^{-s t}\,dt = \frac{1}{s^{2}}) \implies 1 = 2$
+% An integral proved by induction on the letter. The last one fails at n = 0, where both sides of the implication hold and n \ge 2 does not.
+\item $\displaystyle \forall n \in \mathbb{N}\ (\int_{0}^{1} t^{n} \, dt = \frac{1}{n + 1})$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ (n \ge 2 \implies \int_{0}^{1} x^{n} \, dx = \frac{1}{n + 1})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \lnot (\int_{0}^{1} t^{n} \, dt = \frac{1}{n + 1})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \lnot \exists m \in \mathbb{N}\ (\int_{0}^{1} t^{n} \, dt = \frac{1}{n + 1})$
+\item $\displaystyle \forall n \in \mathbb{N}\ \exists! m \in \mathbb{N}\ (\int_{0}^{1} t^{n} \, dt = \frac{1}{n + 1})$
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ (n \ge 2 \iff 1 = 1 \implies \int_{0}^{1} x^{n} \, dx = \frac{1}{n + 1})$
+% Antiderivatives. The third is true: the derivative of x^{2} is not x.
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int a x \, dx = \frac{a x^{2}}{2} + c)$
+\item $\displaystyle \forall w \in \mathbb{R}\ \lnot (\int x \, dx = \frac{x^{2}}{2} + c)$
+\item $\displaystyle \forall w \in \mathbb{R}\ \lnot (\int x \, dx = x^{2} + c)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \exists b \in (2, 1)\ (\int a x \, dx = \frac{a x^{2}}{2} + c)$
+% Limits with parameters. The negated ones are false.
+\item $\displaystyle \forall a \in \mathbb{R}\ (\lim_{x \to 0} \frac{\sin(a x)}{x} = a)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\lim_{t \to 0} \frac{(x + t)^{2} - x^{2}}{t} = 2x)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 0 \implies \lim_{x \to 0^{+}} x^{a} = 0)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \lnot (\lim_{x \to 0} \frac{\sin(a x)}{x} = a)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \lnot \exists b \in \mathbb{R}\ (\lim_{x \to 0} \frac{\sin(a x)}{x} = a)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \lnot (\lim_{x \to 0} \frac{e^{a x} - 1}{x} = a)$
+\item $\displaystyle \forall x \in \mathbb{R}\ \lnot (\lim_{t \to 0} \frac{(x + t)^{2} - x^{2}}{t} = 2x)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 0 \implies \lnot (\lim_{x \to 0^{+}} x^{a} = 0))$
+% Classical series. The last four are false: the sum is right, and what stands beside it is not.
+\item $\displaystyle \sum_{n=0}^{\infty} \frac{2^{n}}{n!} = e^{2}$
+\item $\displaystyle \forall x \in \mathbb{R}^{+}\ (\sum_{n=0}^{\infty} \frac{x^{n}}{n!} = e^{x})$
+\item $\displaystyle \forall x \in \mathbb{R}^{+}\ (\sum_{n=0}^{\infty} \frac{x^{n}}{n!} = e^{x} \implies x = 2)$
+\item $\displaystyle \sum_{n=0}^{\infty} \frac{2^{n}}{n!} = e^{2} \land 1 = 2$
+\item $\displaystyle \sum_{n=0}^{\infty} \frac{2^{n}}{n!} = e^{2} \implies 1 = 2$
+\item $\displaystyle \sum_{n=0}^{\infty} \frac{2^{n}}{n!} = e^{2} \implies \sum_{n=0}^{\infty} \frac{2^{n}}{n!} = e^{3}$
+% Criteria of convergence. The next four stood in this file as true statements: without parentheses around the equivalence they are
+% (G \implies I \in \mathbb{R}) \iff C, and are false where G and C fail together, at b = 2, a = 0; n = 0, r = 1; n = 0, r = 1; u = 0.
+\item $\displaystyle \forall u\in\mathbb{R}^{+}\ (\int_0^{+\infty}x^{(u-2)/2-1}e^{-x/2}\,dx\in\mathbb{R}\iff u>2)$
+\item $\displaystyle \forall p \in \mathbb{R}\ (\int_{0}^{1} x^{p}\,dx \in \mathbb{R} \iff p > -1)$
+\item $\displaystyle \forall p \in \mathbb{R}\ (\sum_{n=1}^{\infty} \frac{1}{n^{p}} \in \mathbb{R} \iff p > 1)$
+\item $\displaystyle \forall a,b\in\mathbb{R}\ (b>2\implies\int_0^{+\infty}x^{a-b}e^{-(b-2)x}\,dx\in\mathbb{R}\iff a>b-1)$
+\item $\displaystyle \forall n,r\in\mathbb{R}\ ((n>1\land r>0)\implies\int_0^{+\infty}x^{(n-1-r)/2-1}e^{-x/2}\,dx\in\mathbb{R}\iff n>r+1)$
+\item $\displaystyle \forall n,r\in\mathbb{R}\ ((n>1\land r>0)\implies\int_0^{+\infty}x^{(n-1-2r)/2-1}e^{-x/2}\,dx\in\mathbb{R}\iff n>2r+1)$
+\item $\displaystyle \forall u\in\mathbb{R}\ (u>0\implies\int_0^{+\infty}x^{(u-2)/2-1}e^{-x/2}\,dx\in\mathbb{R}\iff u>2)$
+\item $\displaystyle \forall u\in\mathbb{R}\ (u>0\implies \int_{0}^{\infty} e^{-u x}\,dx \in \mathbb{R} \iff u > 0)$
+\item $\displaystyle \forall p \in \mathbb{R}\ \lnot (\int_{0}^{1} x^{p}\,dx \in \mathbb{R} \iff p > -1)$
+% The text 0 = 0 written by the user is a formula like any other. False at p = -1, p = -1/2, a = 1, a = 1; the last one is true.
+\item $\displaystyle \forall p \in \mathbb{R}\ (0 = 0 \iff \int_{0}^{1} x^{p}\,dx \in \mathbb{R})$
+\item $\displaystyle \forall p \in \mathbb{R}\ (0 = 0 \land \int_{0}^{1} x^{p}\,dx \in \mathbb{R} \iff p > 0)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a = 2 \implies 0 = 0 \iff \int_{0}^{1} a t\,dt = a)$
+\item $\displaystyle \forall a \in \mathbb{R}\ ((a = 2 \implies 0 = 0) \implies \int_{0}^{1} a t\,dt = a)$
+\item $\displaystyle \forall a \in \mathbb{R}\ ((a = 2 \implies 0 = 0) \implies \int_{0}^{1} a t\,dt = \frac{a}{2})$
+% Integrals over curves and regions with parameters.
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y) = (a \cos t, a \sin t) \mid t \in [0, \pi]\}} y \, ds = 2a^{2})$
+\item $\displaystyle \forall a, b \in \mathbb{R}^{+}\ (a > b \implies \int_{\{(x, y) = (-a\cos t, b\sin t) \mid t \in [0, \pi]\}} (y^{2}, x^{2}) \cdot dP = \frac{4}{3} a b^{2})$
+\item $\displaystyle \forall b \in \mathbb{R}\ (b > 0 \implies \int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} \le b^{2}\}} 1 \, dx \, dy = \pi b^{2})$
+% True, false, true. The first and the third were declared false.
+\item $\displaystyle \forall w \in \mathbb{R}\ \lnot \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y) = (a \cos t, a \sin t) \mid t \in [0, \pi]\}} y \, ds = 2a)$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \lnot (\int_{\{(x, y) = (a \cos t, a \sin t) \mid t \in [0, \pi]\}} y \, ds = 2a^{2})$
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ \exists b \in \mathbb{R}\ (\int_{\{(x, y) = (a \cos t, a \sin t) \mid t \in [0, \pi]\}} y \, ds = b)$
+% What stands after the bracket of the quantifier: all false, all once proved.
+\item $\displaystyle \forall a \in \mathbb{R}^{+}\ (\int_{\{(x, y) = (a \cos t, a \sin t) \mid t \in [0, \pi]\}} y \, ds = 2a^{2}) \land 1 = 2$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 0 \implies \int_{\{(x, y) = (a \cos t, a \sin t) \mid t \in [0, \pi]\}} y \, ds = 2a^{2}) \iff 1 = 2$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 0 \implies \int_{\{(x, y) = (a \cos t, a \sin t) \mid t \in [0, \pi]\}} y \, ds = 2a^{2}) \implies 1 = 2$
+\item $\displaystyle \forall b \in \mathbb{R}\ (b > 0 \implies \int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} \le b^{2}\}} 1 \, dx \, dy = \pi b^{2}) \land 1 = 2$
+\item $\displaystyle \forall b \in \mathbb{R}\ (b > 0 \implies \int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} \le b^{2}\}} 1 \, dx \, dy = \pi b^{2}) \implies 1 = 2$
+% An integer parameter (30r): the values found for the integrals hold for n \ne 0 only.
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ne 0 \implies \int_{-\pi}^{\pi} \cos(n x) \, dx \ge 0)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ne 0 \implies (\int_{-\pi}^{\pi} \cos(n x) \, dx \ge 0 \iff n \ne 0))$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ge 1 \Rightarrow n \ge 1 \implies \int_{-\pi}^{\pi} \cos(n x) \, dx \ge 0)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ge 1 \land n \ge 2 \implies \int_{-\pi}^{\pi} \cos(n x) \, dx \ge 0 \land \int_{-\pi}^{\pi} \cos(n x) \, dx \le 0)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ne 0 \implies \int_{-\pi}^{\pi} \cos(n x) \, dx \ge 0 \lor 1 = 2)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ne 0 \implies \int_{-\pi}^{\pi} \cos(n x) \, dx \ge 0 \land 1 = 2)$
+% At n = 0 the integral is 2\pi: the first is false there, and was proved.
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ne 0 \iff 1 = 1 \implies \int_{-\pi}^{\pi} \cos(n x) \, dx \ge 0)$
+% These three were answered rightly, the first true and the others false at n = 0, but with a value of the integral that is
+% wrong at n = 0. They stay without a verdict until a rule computes the case n = 0 as well.
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ne 0 \implies \int_{-\pi}^{\pi} \cos(n x) \, dx \ge 0 \iff 1 = 1)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ne 0 \implies 1 = 1 \iff \int_{-\pi}^{\pi} \cos(n x) \, dx \le 0)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ne 0 \implies \int_{-\pi}^{\pi} \cos(n x) \, dx \ge 0 \iff n \ne 0)$
+\end{enumerate}
+
+% FILE: recurrence_frames
+\subsection*{A recurrence and the connectives of its premise (19)}
+The reader of sequences defined by a recurrence cuts the premise at each $\land$ outside parentheses. A $\lor$ or an
+$\iff$ outside parentheses binds less than $\land$, so the text is another statement: the
+reader took the piece that contained it for one more hypothesis, and eight of these false statements were proved.
+\begin{enumerate}
+% The recurrence as it is documented, and the same with a wrong closed form.
+\item $\displaystyle a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
+\item $\displaystyle a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n + 1)$
+% Other hypotheses joined by \land, also one with an \lor in its own parentheses: true.
+\item $\displaystyle (1 = 1 \lor 1 = 2) \land a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
+\item $\displaystyle x > 0 \land a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
+% An \lor outside parentheses: the premise is true for every sequence, so the statement is false.
+\item $\displaystyle a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \land 1 = 1 \lor 1 = 1 \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
+\item $\displaystyle 1 = 1 \lor a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} - a_{0} = n)$
+\item $\displaystyle 1 = 1 \lor x = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \land a_{0} = 0 \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
+\item $\displaystyle 1 = 1 \lor 1 = 2 \land a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
+\item $\displaystyle a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \land 1 = 1 \vee 1 = 1 \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
+\item $\displaystyle a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \land \forall k \in \mathbb{N}\ (k = 1) \lor 1 = 1 \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
+\item $\displaystyle x = x \lor a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = a_{0} + n)$
+% Here the premise holds for the constant sequence 1.
+\item $\displaystyle \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n}) \land a_{0} = 0 \lor a_{0} = 1 \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = 0)$
+% An \iff outside parentheses, false for a_{n} = n: one side holds and the other does not.
+\item $\displaystyle a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \land 1 = 2 \iff 1 = 1 \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
+\item $\displaystyle 1 = 2 \iff 1 = 1 \land a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
+\item $\displaystyle a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \land 1 = 2 \Leftrightarrow 1 = 1 \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
+% After the claim, or before it: false.
+\item $\displaystyle a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n) \land 1 = 2$
+\item $\displaystyle a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n) \iff 1 = 2$
+\item $\displaystyle a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \implies \lnot \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
+% True, and once proved: the reader took the \Rightarrow for a part of the hypothesis before it. Without a verdict until the reader
+% accepts two implications in a row.
+\item $\displaystyle a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \land 1 = 1 \Rightarrow 1 = 1 \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
+\end{enumerate}
+
 % FILE: normal_form_diagnostics
 \section*{Typed canonical inputs and useful method refusals}
 \begin{enumerate}
@@ -41877,7 +42035,7 @@ certificate (chapters 88 and 89 of \texttt{checker.c}).
 \item $\displaystyle \forall a\in\mathbb{R}\ (a>0\implies\int_0^{+\infty}x^{-2}\frac{x^{a+2-1}e^{-x/2}}{2^{a+2}\Gamma(a+2)}\,dx=\frac{1}{4a(a+1)})$
 \item $\displaystyle \forall a,b\in\mathbb{R}\ (\int_0^{+\infty}x^{2a-3b}e^{-3x^2}\,dx\in\mathbb{R}\iff 2a+1>3b)$
 \item $\displaystyle \forall a\in\mathbb{R}\ (\int_0^{+\infty}-3x^{1-2a}e^{-x^3}\,dx\in\mathbb{R}\iff a<1)$
-\item $\displaystyle \forall a,b\in\mathbb{R}\ (b>2\implies\int_0^{+\infty}x^{a-b}e^{-(b-2)x}\,dx\in\mathbb{R}\iff a>b-1)$
+\item $\displaystyle \forall a,b\in\mathbb{R}\ (b>2\implies(\int_0^{+\infty}x^{a-b}e^{-(b-2)x}\,dx\in\mathbb{R}\iff a>b-1))$
 \end{enumerate}
 
 
@@ -49730,8 +49888,8 @@ boundary conditions are checked below.
 \item $\displaystyle \forall s,t\in\mathbb{R}\ ((s>0\land t>0)\implies\int_0^{+\infty}x^{s-1}e^{-t x}\,dx=\Gamma(s)/t^s)$
 \item $\displaystyle \forall u,r\in\mathbb{R}\ ((u>0\land r>0)\implies\int_0^{+\infty}x^{(u+r)/2-1}e^{-x/2}\,dx=2^{(u+r)/2}\Gamma((u+r)/2))$
 \item $\displaystyle \forall u,r\in\mathbb{R}\ ((u>r\land r>0)\implies\int_0^{+\infty}x^{(u-r)/2-1}e^{-x/2}\,dx=2^{(u-r)/2}\Gamma((u-r)/2))$
-\item $\displaystyle \forall n,r\in\mathbb{R}\ ((n>1\land r>0)\implies\int_0^{+\infty}x^{(n-1-r)/2-1}e^{-x/2}\,dx\in\mathbb{R}\iff n>r+1)$
-\item $\displaystyle \forall n,r\in\mathbb{R}\ ((n>1\land r>0)\implies\int_0^{+\infty}x^{(n-1-2r)/2-1}e^{-x/2}\,dx\in\mathbb{R}\iff n>2r+1)$
+\item $\displaystyle \forall n,r\in\mathbb{R}\ ((n>1\land r>0)\implies(\int_0^{+\infty}x^{(n-1-r)/2-1}e^{-x/2}\,dx\in\mathbb{R}\iff n>r+1))$
+\item $\displaystyle \forall n,r\in\mathbb{R}\ ((n>1\land r>0)\implies(\int_0^{+\infty}x^{(n-1-2r)/2-1}e^{-x/2}\,dx\in\mathbb{R}\iff n>2r+1))$
 \item $\displaystyle \forall n\in\mathbb{R}\ (n\ge2\implies(0<n-1\land n-1<n\land 2(n-1)\ge n-1))$
 \item $\displaystyle \forall n\in\mathbb{R}\ (n\ge2\implies(0<(n-1)/2\land(n-1)/2<n-1\land 2((n-1)/2)=n-1))$
 \item $\displaystyle \forall u,r\in\mathbb{R}\ ((r>0\land r\ge u)\implies (r-u)/2\ge0)$
@@ -49741,7 +49899,7 @@ boundary conditions are checked below.
 \item $\displaystyle \forall d\in\mathbb{R}\ (d>0\implies\int_0^{+\infty}x^{d/2}e^{-x/2}\,dx=d\cdot 2^{d/2}\Gamma(d/2))$
 \item $\displaystyle \forall m,n,s\in\mathbb{R}\ ((m>1\land n>1)\implies ((m-1)s+(n-1)s)/(m+n-2)=s)$
 \item $\displaystyle \forall u\in\mathbb{R}\ (u>1\implies\int_0^{+\infty}x^{(u-1)/2-1}e^{-x/2}\,dx=2^{(u-1)/2}\Gamma((u-1)/2))$
-\item $\displaystyle \forall u\in\mathbb{R}\ (u>0\implies\int_0^{+\infty}x^{(u-2)/2-1}e^{-x/2}\,dx\in\mathbb{R}\iff u>2)$
+\item $\displaystyle \forall u\in\mathbb{R}\ (u>0\implies(\int_0^{+\infty}x^{(u-2)/2-1}e^{-x/2}\,dx\in\mathbb{R}\iff u>2))$
 \item $\displaystyle \forall m,n\in\mathbb{R}\ ((m\ge2\land n\ge2)\implies(m+n-2>1\land(m+n-2>2\iff(m>2\lor n>2))))$
 \item $\displaystyle \forall m,n,g,a\in\mathbb{R}\ ((m>0\land n>0\land g>0)\implies (ma+gna)/(m+gn)=a)$
 \item $\displaystyle \forall m,n,g,x,y,a\in\mathbb{R}\ (m(x-a)^2+gn(y-a)^2=mx^2+gny^2-2a(mx+gny)+(m+gn)a^2)$

@@ -1369,6 +1369,7 @@
  *       59b. Alberi logici posseduti, passi, rilettura e confronti esatti
  *       59c. Ingresso dei metodi e certificato originale/canonico
  *       59d. Intervalli comuni e casi affini del valore assoluto
+ *       59d-2. La cornice di un'affermazione che legge un altro capitolo
  *       59e. Guardie positive senza spostare i quantificatori
  *       59f. Vista logica intermedia per i metodi preesistenti
  *       59g. Rifiuti strutturati del metodo e della clausola effettivi
@@ -19909,6 +19910,24 @@ static const char *top_level_command(const char *from, const char *to, const cha
     return NULL;
 }
 
+/* 21b. Ritorna dove finisce l'affermazione che comincia da claim: a un
+ * connettivo, o alla parentesi che ne chiude una aperta prima di lei, o alla
+ * fine del testo. Non guarda dentro le parentesi che apre lei; \begin e \end
+ * valgono come parentesi. Un connettivo che mancasse dall'elenco resterebbe
+ * nel testo dell'affermazione, e il suo lettore la rifiuterebbe. */
+static const char *claim_close(const char *claim) {
+    static const char *const connective[] = {"land", "wedge", "lor", "vee", "implies", "Rightarrow", "Longrightarrow",
+                                             "iff", "Leftrightarrow", "Longleftrightarrow"};
+    const char *end = claim;
+    for (int depth = 0; *end; end++) {
+        if ((strchr(")]}", *end) || command_at(end, "end")) && depth-- == 0) break;
+        depth += strchr("([{", *end) || command_at(end, "begin");
+        for (size_t i = 0; !depth && i < sizeof connective / sizeof *connective; i++)
+            if (command_at(end, connective[i])) return end;
+    }
+    return *end && end - claim >= 6 && !strncmp(end - 6, "\\right", 6) ? end - 6 : end;
+}
+
 /* 21b. Legge [from, to) come "\forall v \in A\ (C)", con A uno tra
  * \mathbb{N} e \mathbb{N}_{0}, le parentesi anche nella forma \left(
  * \right), e C che può cominciare con la guardia "v \ge q \implies". Mette
@@ -20013,7 +20032,10 @@ static const char *normal_shape_problem(const char *from, const char *to);
  *
  *     H_1 \land ... \land H_k \implies \forall n \in A\ (C)
  *
- * dove tra le ipotesi H_i c'è la regola, \forall n \in B\ (a_{n+r} = ...),
+ * dove ogni H_i finisce al suo \land, o al \implies: con un \lor o un \iff
+ * fuori dalle parentesi le precedenze danno un altro enunciato, che qui non si
+ * legge (1 = 1 \lor H_1 \land H_2 \implies T dice T senza ipotesi). Tra le
+ * H_i c'è la regola, \forall n \in B\ (a_{n+r} = ...),
  * e le altre sono i valori iniziali (a_{0} = 0), un segno (a_{0} > 0), o
  * condizioni sui parametri. Per esempio
  *
@@ -20070,6 +20092,7 @@ static int read_recurrence(const char *from, const char *to, Item *out, const ch
     const char *malformed = NULL;   /* perché un'ipotesi non usata non è una formula */
     for (const char *part = from; part < arrow;) {
         const char *next = top_level_command(part, arrow, "land"), *stop = next ? next : arrow;
+        if (claim_close(part) != stop) return 0;
         const char *first = item_content(part, stop), *last = stop;
         while (last > first && isspace((unsigned char)last[-1])) last--;
         part = next ? next + 5 : arrow;
@@ -42251,6 +42274,64 @@ static Formula *interval_guard(const ReadInterval *r, int name, Formula *body, F
  * (-\infty, +\infty) è un intervallo senza estremi, e non ha guardia. */
 static const Formula *quantified_body(const Formula *f) {
     return f->interval && (f->interval->lower || f->interval->upper) ? f->a->b : f->a;
+}
+
+/* 59d-2. LA CORNICE DI UN'AFFERMAZIONE
+ *
+ * Un integrale, un limite o una serie li legge il loro capitolo, non la
+ * grammatica dei quantificatori. Di "\forall a \in A\ (G \implies C)", con C
+ * un'affermazione così, la grammatica legge la cornice: lo stesso testo con
+ * il segnaposto 0 = 0 al posto di C. Il metodo che ha letto C la dimostra per
+ * ogni valore delle lettere che la cornice ammette.
+ *
+ * C è un'affermazione sola, e finisce prima di un connettivo (claim_close(),
+ * 21b). Tutto il resto sta nella cornice: che cosa lega ogni connettivo lo
+ * dice quindi la grammatica, con le precedenze di ogni altro enunciato. In
+ * G \implies C \iff D il \iff lega l'implicazione intera; l'ipotesi vale per
+ * tutti e due i lati solo in G \implies (C \iff D).
+ *
+ * Dimostrare C dimostra l'enunciato solo se la cornice non ha altro. In
+ *
+ *     \forall a \in A\ \lnot (C)            \forall a \in A\ (C \implies D)
+ *     \forall a \in A\ \exists! b \in B\ (C)    \forall a \in A\ (D \land C)
+ *
+ * C può essere vera per ogni valore e l'enunciato falso, o C falsa in un
+ * punto e l'enunciato vero. Una cornice ha quindi una forma sola: dei \forall,
+ * al più un'ipotesi G, e il segnaposto. La controlla framed_claim(),
+ * sull'albero letto: nel testo servirebbe un elenco dei comandi vietati, e un
+ * comando dimenticato farebbe dimostrare il falso.
+ *
+ * Il segnaposto si riconosce da dove sta nella cornice, mai da com'è scritto:
+ * l'enunciato può avere uno 0 = 0 suo. */
+static const char claim_mark[] = "0 = 0";
+
+/* 59d-2. Scrive in frame, di size byte, la cornice dell'affermazione
+ * [claim, end) dell'enunciato text. Ritorna il segnaposto, dentro frame, o
+ * NULL se la cornice non ci sta. */
+static const char *claim_frame(const char *text, const char *claim, const char *end, char *frame, size_t size) {
+    int length = snprintf(frame, size, "%.*s%s%s", (int)(claim - text), text, claim_mark, end);
+    return length > 0 && (size_t)length < size ? frame + (claim - text) : NULL;
+}
+
+/* 59d-2. Ritorna 1 se f è il segnaposto mark della cornice da cui è letta. */
+static int claim_placeholder(const Formula *f, const char *mark) {
+    return f->start == mark && f->end == mark + strlen(claim_mark);
+}
+
+/* 59d-2. Toglie dalla cornice letta in f i \forall che ha davanti e l'ipotesi,
+ * che mette in *guard (NULL se non c'è). Ritorna ciò che resta. */
+static const Formula *frame_thesis(const Formula *f, const Formula **guard) {
+    while (f->kind == F_FORALL) f = quantified_body(f);
+    *guard = f->kind == F_IMPLIES ? f->a : NULL;
+    return *guard ? f->b : f;
+}
+
+/* 59d-2. Ritorna 1 se la cornice letta in f dice che l'affermazione, il
+ * segnaposto mark, vale per ogni valore delle lettere dei \forall, sotto
+ * l'ipotesi *guard se non è NULL, e nient'altro. Chi toglie i \forall di una
+ * cornice deve chiederlo. */
+static int framed_claim(const Formula *f, const char *mark, const Formula **guard) {
+    return claim_placeholder(frame_thesis(f, guard), mark);
 }
 
 typedef struct { int name[NF_TREE_BOUND], base[NF_TREE_BOUND], count; } NfScope;
@@ -227591,6 +227672,8 @@ typedef struct {
     int integrals, certified;
     int unbounded;   /* 1 se un ramo di una superficie (113) può essere illimitato */
     char nonzero[REGION_TEXT];   /* condizioni sui parametri che 110j lascia da dimostrare */
+    char point[REGION_TEXT];     /* dopo una smentita con dei parametri, i loro valori in cui
+                                    i due lati differiscono, come "a = 2" (112a, 114a) */
     /* L'ultima dilatazione (114b): la lettera dilated[i] è factor[i] per quella
      * della riduzione; 0 se non c'è. Serve al capitolo 530. */
     int dilated[REGION_LETTERS];
@@ -230330,7 +230413,8 @@ static int section_thin(const char *g, const int *letter, int count, char *nonze
  * Le regole.
  *
  *   112a. I PARAMETRI. Il capitolo 75 legge l'integrale dentro "\forall a,
- *         b \in \mathbb{R}^{+}\ (H \implies ...)". La riduzione 76b vale per
+ *         b \in \mathbb{R}^{+}\ (H \implies ...)", e la cornice (59d-2) dice
+ *         che l'enunciato non ha altro. La riduzione 76b vale per
  *         ogni valore dei parametri: \int_{\gamma} f \, ds = \int_a^b f(e(t))
  *         |e'(t)| dt è la definizione, con e di classe C^1 per ogni valore.
  *         Ogni integrale di una variabile si chiede allora al capitolo 30
@@ -230419,8 +230503,10 @@ typedef struct {
 
 /* 112a. Legge in *p il prefisso dei parametri di formula (un enunciato del
  * capitolo 75). Ritorna NULL, anche se non ci sono parametri, o il motivo
- * se il prefisso non si legge. */
+ * se il prefisso non si legge o l'enunciato non è l'integrale per ogni valore
+ * dei parametri (59d-2). */
 static const char *curve_parameters_read(const char *formula, CurveParameters *p) {
+    static char frame[MAX_FORMULA];
     memset(p, 0, sizeof *p);
     const char *s = region_space(formula);
     if (strncmp(s, "\\displaystyle", 13) == 0) s = region_space(s + 13);
@@ -230431,6 +230517,13 @@ static const char *curve_parameters_read(const char *formula, CurveParameters *p
     while (open && open > s && open[-1] != ' ' && open[-1] != '\\') open = strchr(open + 1, '(');
     const char *start = region_unquantified(s, NULL, 0);
     if (!open || start == s || (size_t)(open - s) >= sizeof p->quantifier) return "the parameters of the integral cannot be read";
+    Scratch before = scratch_mark();
+    const char *mark = claim_frame(s, start, claim_close(start), frame, sizeof frame);
+    const Formula *whole = mark ? condition_reread(frame) : NULL, *guard;
+    int framed = whole && framed_claim(whole, mark, &guard);
+    failure = NULL;
+    scratch_drop(before);
+    if (!framed) return "around the integral only \\forall and one hypothesis before \\implies are read";
     memcpy(p->quantifier, s, (size_t)(open - s));
     p->quantifier[open - s] = 0;
     const char *implies = strstr(open, "\\implies");
@@ -230477,8 +230570,8 @@ static int curve_uses_parameters(const char *text, const CurveParameters *p) {
  * un enunciato con =, o un confronto) sotto i parametri: prima con
  * l'ipotesi, poi, se la si rifiuta, senza (112d), e allora un FALSO non
  * conta. Scrive il passo, con chi ha deciso (by); mette il valore di una
- * richiesta in value (può essere NULL); conta il certificato. Ritorna
- * l'esito. */
+ * richiesta in value (può essere NULL), e in w->point il punto di una
+ * smentita, vuoto se non ne ha uno; conta il certificato. Ritorna l'esito. */
 static Outcome curve_parameters_ask(RegionWork *w, const CurveParameters *p, const char *claim, const char *by, char *value, size_t size) {
     static char text[REGION_TEXT * 10];
     for (int hypothesis = 1; hypothesis >= 0; hypothesis--) {
@@ -230500,6 +230593,7 @@ static Outcome curve_parameters_ask(RegionWork *w, const CurveParameters *p, con
             region_step(w, "Refuted without the hypothesis, which says nothing about the values that the hypothesis allows.\n\n");
             return NOT_PROVED;
         }
+        if (v.outcome == REFUTED) snprintf(w->point, sizeof w->point, "%s", v.detail && strstr(v.detail, " = ") ? v.detail : "");
         return v.outcome == SOLVED && !solved ? NOT_PROVED : v.outcome;
     }
     return NOT_PROVED;
@@ -231757,6 +231851,16 @@ static void dilation_constants(const CurveParameters *p, int choice) {
         section_constants.letter[i] = p->letter[i], section_constants.num[i] = num[choice][i], section_constants.den[i] = den[choice][i];
 }
 
+/* 114a. Scrive in out, di size byte, i valori dei parametri di p nella scelta
+ * choice, come "a = \frac{13}{10}, b = \frac{7}{10}". */
+static void dilation_point(const CurveParameters *p, int choice, char *out, size_t size) {
+    out[0] = 0;
+    dilation_constants(p, choice);
+    for (int i = 0; i < p->count; i++)
+        text_add(out, size, "%s%c = \\frac{%lld}{%lld}", i ? ", " : "", p->letter[i], section_constants.num[i], section_constants.den[i]);
+    section_constants.count = 0;
+}
+
 /* 114b. Gli esponenti del monomio m: alpha[i] della lettera letter[i] (n
  * lettere), beta[j] del parametro j di p. Ritorna 0 se un fattore dipende
  * da una lettera o da un parametro senza esserlo (\sqrt{x^2 + b}): allora
@@ -232042,8 +232146,8 @@ static int dilation_allowed(const CurveParameters *p, int choice) {
  * l'uguaglianza tra numeri chiesta a prove(). Un punto dove è falsa smentisce
  * l'enunciato, se è ammesso: i numeri sono positivi, quindi ogni parametro
  * deve essere dichiarato in \mathbb{R} o in \mathbb{R}^{+}, e l'ipotesi
- * deve essere dimostrata nel punto. Ritorna REFUTED, o NOT_PROVED; scrive il
- * passo del punto che smentisce. */
+ * deve essere dimostrata nel punto. Ritorna REFUTED, con il punto in w->point
+ * e nel passo, o NOT_PROVED. */
 static Outcome dilation_refute(RegionWork *w, const CurveParameters *p, const char *computed, const char *value) {
     static char side[2][REGION_TEXT * 2], claim[REGION_TEXT * 4];
     for (const char *in = strstr(p->quantifier, "\\in"); in; in = strstr(in + 3, "\\in")) {
@@ -232067,11 +232171,8 @@ static Outcome dilation_refute(RegionWork *w, const CurveParameters *p, const ch
         if (!text_add(claim, sizeof claim, "%s = %s", side[0], side[1])) return NOT_PROVED;
         Verdict v = prove(claim, 'n', 0, 0);
         if (v.outcome != REFUTED) continue;
-        region_step(w, "At the values $");
-        dilation_constants(p, choice);
-        for (int i = 0; i < p->count; i++) region_step(w, "%s%c = \\frac{%lld}{%lld}", i ? ", " : "", p->letter[i], section_constants.num[i], section_constants.den[i]);
-        section_constants.count = 0;
-        region_step(w, "$ of the parameters the value of the integral and the value written differ: \\[ %s \\] (refuted).\n\n", claim);
+        dilation_point(p, choice, w->point, sizeof w->point);
+        region_step(w, "At the values $%s$ of the parameters the value of the integral and the value written differ: \\[ %s \\] (refuted).\n\n", w->point, claim);
         return REFUTED;
     }
     return NOT_PROVED;
@@ -232379,7 +232480,7 @@ static int dilation_translated_integral(const char *source, const RegionIntegral
     verdict->certificate = certificate_text;
     verdict->proof = w->steps;
     if (o == SOLVED) verdict->detail = computed;
-    else if (o == REFUTED) verdict->detail = "the value of the translated integral";
+    else if (o == REFUTED) verdict->detail = w->point;
     return 1;
 }
 /* 114a, 114b. Come region_set_integral() (capitolo 110), con i parametri p
@@ -234652,11 +234753,13 @@ static const char *sv_attempt(Verdict *verdict, const char *formula, const Regio
      * dalla riduzione, se è più corto: il verificatore lo confronta con il suo. */
     int shorter = verdict->outcome == SOLVED && strlen(sum) < strlen(verdict->detail), accepted = 0;
     const char *why = "the certificate is too long";
-    for (int choice = 0; choice < (p->count && verdict->outcome == REFUTED ? 3 : 1) && !accepted; choice++)
+    int choice = 0;
+    for (int choices = p->count && verdict->outcome == REFUTED ? 3 : 1; choice < choices && !accepted; choice += !accepted)
         accepted = sv_submit(verdict->outcome, formula, &all, shorter ? sum : verdict->detail, p, choice, &why);
     if (accepted) {
         static char answer[SV_TEXT];
         if (shorter) snprintf(answer, sizeof answer, "%s", sum), verdict->detail = answer;
+        if (p->count && verdict->outcome == REFUTED) dilation_point(p, choice, answer, sizeof answer), verdict->detail = answer;
         verdict->certificate = certificate_text;
         why_not[0] = 0;
     } else snprintf(why_not, sizeof why_not, "%s", why);
@@ -235058,7 +235161,7 @@ static Verdict prove_region_integral(const char *formula) {
             snprintf(reason, sizeof reason, "%sthe reduction to single integrals (chapter 76) is not in the certificate notation; %d of the %d single integrals "
                      "and comparisons have their certificate checked", boundary, w.certified, w.integrals);
         verdict.reason = reason;
-        if (o == REFUTED) verdict.detail = "the value of the reduced integral";
+        if (o == REFUTED) verdict.detail = parameters.count ? w.point : "the value of the reduced integral";
         /* 530. Il certificato dell'intera riduzione, dove si sa scrivere. */
         {
             const char *missing = sv_certify(&verdict, formula, &r, &flat, &parameters, &w);
@@ -235072,7 +235175,9 @@ static Verdict prove_region_integral(const char *formula) {
         const RegionIntegral *on = r.kind == ON_SURFACE || r.kind == ON_GRAPH ? &flat : &r;
         int inner = on == &flat || (r.kind == ON_BOUNDARY && r.boundary_of == ON_SURFACE);
         const char *conditions = r.kind == ON_CURVE || r.kind == ON_IMPLICIT ? "" : inner ? on->piece[0].conditions : r.conditions;
-        if (!region_thin(&w, &parameters, conditions, inner ? on->param : r.coord, inner ? 2 : r.coords))
+        if (o == REFUTED && parameters.count && !w.point[0])
+            gap = "no value of the parameters is found at which the integral and the value written differ (rule 114a)";
+        else if (!region_thin(&w, &parameters, conditions, inner ? on->param : r.coord, inner ? 2 : r.coords))
             gap = "an inequality of the set may hold with equality on more than a null set (rule 111d-3)";
         else if (!region_defined(&w, &parameters, &r, &flat)) gap = "it is not proved that the function, the field or the parametrization is defined on the whole domain (rule 111d-2)";
         else if ((r.kind == ON_SET && !region_integrable(&w, &parameters, r.field[0], r.conditions, r.coord, r.coords)) ||
@@ -265414,10 +265519,11 @@ static void gamma_shift_proof(const GammaLower *shift) {
 
 /* 128f. Se text è \int_0^{+\infty} f(x)\,dx (= V), con le lettere positive
  * e quelle nonzero delle ipotesi, e f ha la forma della 128f, mette il
- * verdetto in *verdict e ritorna 1; altrimenti ritorna 0. Svuota l'arena e
- * la tabella degli atomi. */
+ * verdetto in *verdict e ritorna 1; altrimenti ritorna 0. Con criterion (128f-2)
+ * text è \int_0^{+\infty} f(x)\,dx \in \mathbb{R}, e l'enunciato dice che
+ * equivale a criterion. Svuota l'arena e la tabella degli atomi. */
 static int gamma_integral(const char *text, const char *positive, const char *nonzero, const GammaLower *shift,
-                          const char *criterion, Verdict *verdict) {
+                          const Formula *criterion, Verdict *verdict) {
     static char answer[ANSWER_BYTES];
     char piece[3][ANSWER_BYTES];
     IntegralStatement st;
@@ -265446,18 +265552,11 @@ static int gamma_integral(const char *text, const char *positive, const char *no
      * convergenza equivale a p+1>0. Cerchiamo una costante razionale
      * positiva che trasformi la differenza proposta in p+1. Il
      * verificatore ricalcola l'identità e controlla i domini originali. */
-    Formula *condition = NULL;
     Frac factor = frac_int(1);
     if (criterion) {
-        cursor = criterion;
-        next_token();
-        condition = logic_formula();
-        if (syntax_error || failure || token.kind != T_END || !condition || condition->kind != F_LESS || count != 1) {
-            failure = syntax_error = NULL;
-            return 0;
-        }
-        Rat small = eval(gamma_translate(condition->left, shift, 0));
-        Rat large = eval(gamma_translate(condition->right, shift, 0));
+        if (criterion->kind != F_LESS || count != 1) return 0;
+        Rat small = eval(gamma_translate(criterion->left, shift, 0));
+        Rat large = eval(gamma_translate(criterion->right, shift, 0));
         Rat delta = rat_add(large, small, 1);
         Rat shape = rat_add(term[0].p, rat_int(1), 0);
         Poly a = poly_mul(shape.num, delta.den), b = poly_mul(delta.num, shape.den);
@@ -265529,11 +265628,11 @@ static int gamma_integral(const char *text, const char *positive, const char *no
         for (int k = 0; k < 3; k++) { cert_add(k ? " " : "\nterm "); cert_node(tree[k]); }
         cert_add(" %lld", term[i].d);
     }
-    if (condition) {
+    if (criterion) {
         cert_add("\ncriterion ");
-        cert_node(condition->left);
+        cert_node(criterion->left);
         cert_add(" ");
-        cert_node(condition->right);
+        cert_node(criterion->right);
         cert_add(" (/ %lld %lld)", frac_num(factor), frac_den(factor));
     } else {
         cert_add("\nvalue ");
@@ -265563,16 +265662,16 @@ static int gamma_integral(const char *text, const char *positive, const char *no
         put_rat(part[2]);
         proof_add("$, $d = %lld$%s", term[i].d, i + 1 < count ? ";" : ".");
     }
-    if (condition) {
+    if (criterion) {
         proof_add(" Here $c\\ne0$ and $m>0$. If $p+1>0$, substitution $t=m%c^d$ gives the finite value "
                   "$c\\Gamma((p+1)/d)/(d m^{(p+1)/d})$. Otherwise, for $0<%c<1$, the integrand has constant sign and "
                   "absolute value at least $|c|e^{-m}%c^p$, whose integral diverges. In the original parameters "
                   "$p+1=", x, x, x);
         put_frac(factor);
         proof_add("\\left((");
-        put_node(condition->right, 0);
+        put_node(criterion->right, 0);
         proof_add(")-(");
-        put_node(condition->left, 0);
+        put_node(criterion->left, 0);
         proof_add(")\\right)$, which establishes the stated equivalence.");
         *verdict = proof_broken ? (Verdict){.outcome=NOT_PROVED, .reason="Gamma convergence proof too long"} :
             (Verdict){.outcome=PROVED, .method="by two-sided comparison at zero and the Gamma integral",
@@ -266026,29 +266125,23 @@ static int classical_series(const char *formula, Verdict *verdict) {
     SeriesStatement st;
     if (!parse_series_here(at, &st) || st.claim != SERIES_VALUE) { syntax_error = failure = NULL; return 0; }
 
-    /* La cornice: l'enunciato con 0 = 0 al posto della serie, per leggere
-     * i quantificatori e le ipotesi. Senza nulla davanti, nessuna. */
-    const char *head = formula;
-    while (isspace((unsigned char)*head)) head++;
-    if (!strncmp(head, "\\displaystyle", 13)) head += 13;
-    while (isspace((unsigned char)*head)) head++;
-    if (head != st.start) {
-        snprintf(frame, sizeof frame, "%.*s0 = 0%s", (int)(st.start - formula), formula, st.end);
-        Formula *thesis = closed_statement(frame, NULL);
-        if (!thesis) { syntax_error = failure = NULL; return 0; }
-        const Formula *body = thesis;
-        for (; body->kind == F_FORALL; body = body->a) {
-            const NumberSet *set = &body->numbers;
-            if (set->complex || body->pair || set->holes || body->variable >= 128 || !islower(body->variable)) return 0;
-            if (set->integers && set->bounded && frac_sign(frac_int(set->low)) >= 0)
-                classical_bound(&bounds[body->variable], 0, frac_int(set->low), set->strict);
-            else if (set->reals && set->bounded) classical_bound(&bounds[body->variable], 0, frac_int(set->low), set->strict);
-        }
-        if (body->kind == F_IMPLIES) { classical_hypotheses(body->a, bounds); body = body->b; }
-        if (body->kind != F_EQUAL) return 0;
-        series_restart();
-        if (!parse_series_here(at, &st)) { syntax_error = failure = NULL; return 0; }
+    /* La cornice (59d-2): i quantificatori e le ipotesi, che danno i limiti
+     * delle lettere. Il testo dopo la serie ne fa parte: la serie può essere
+     * l'ipotesi di un'altra affermazione. */
+    const char *mark = claim_frame(formula, st.start, st.end, frame, sizeof frame);
+    const Formula *thesis = mark ? closed_statement(frame, NULL) : NULL, *guard;
+    if (!thesis || !framed_claim(thesis, mark, &guard)) { syntax_error = failure = NULL; return 0; }
+    for (const Formula *q = thesis; q->kind == F_FORALL; q = quantified_body(q)) {
+        const NumberSet *set = &q->numbers;
+        if (set->complex || q->pair || set->holes || q->variable >= 128 || !islower(q->variable)) return 0;
+        if (set->integers && set->bounded && frac_sign(frac_int(set->low)) >= 0)
+            classical_bound(&bounds[q->variable], 0, frac_int(set->low), set->strict);
+        else if (set->reals && set->bounded) classical_bound(&bounds[q->variable], 0, frac_int(set->low), set->strict);
+        if (quantified_body(q) != q->a) classical_hypotheses(q->a->a, bounds);
     }
+    classical_hypotheses(guard, bounds);
+    series_restart();
+    if (!parse_series_here(at, &st)) { syntax_error = failure = NULL; return 0; }
     for (int c = 'a'; c <= 'z'; c++)
         if (classical_positive(&bounds[c]) && strlen(positive) + 1 < sizeof positive) { size_t n = strlen(positive); positive[n] = (char)c; positive[n + 1] = 0; }
 
@@ -318390,54 +318483,24 @@ static int divisibility_text(const char *from, const char *to, char *claim_text,
     return length > 0 && (size_t)length < size;
 }
 
-/* 18n-2. Divide il testo di un'induzione scritta con il quantificatore,
- * "\forall n \in A\ (G \implies C)" o "\forall n \in A\ (C)", nella cornice e
- * nell'affermazione, senza leggere C. Serve quando C è fuori dalla
- * grammatica delle regole sui quantificatori, come un integrale, che legge
- * il suo capitolo. Mette in frame "\forall n \in A\ (G)", con al posto di G
- * la condizione n = n se G manca: così l'insieme A e la guardia si leggono
- * con la grammatica di sempre. Mette in [*claim, *claim_end) il testo di C.
- * Ritorna 2 se c'è la guardia G, 1 se manca, 0 se il testo non ha questa
- * forma o la cornice non sta in size byte. */
-static int induction_frame(const char *text, char *frame, size_t size, const char **claim, const char **claim_end) {
-    /* \displaystyle davanti non conta: next_token() lo salta. */
-    const char *p = text;
-    while (isspace((unsigned char)*p)) p++;
-    if (!strncmp(p, "\\displaystyle", 13) && !isalpha((unsigned char)p[13])) p += 13;
-    while (isspace((unsigned char)*p)) p++;
-    if (strncmp(p, "\\forall", 7) || isalpha((unsigned char)p[7])) return 0;
-    const char *letter = p + 7;
-    while (isspace((unsigned char)*letter)) letter++;
-    const char *in = strstr(letter, "\\in");
-    const char *open = in ? strchr(in, '(') : NULL;
-    if (!isalpha((unsigned char)*letter) || !open) return 0;
-    const char *prefix_end = open >= text + 5 && !strncmp(open - 5, "\\left", 5) ? open - 5 : open;
-
-    /* La parentesi che chiude il corpo, e dopo di lei solo spazi. */
-    int depth = 0;
-    const char *close = open;
-    for (; *close; close++) {
-        if (*close == '(') depth++;
-        else if (*close == ')' && --depth == 0) break;
-    }
-    const char *rest = *close ? close + 1 : close;
-    while (isspace((unsigned char)*rest)) rest++;
-    if (!*close || *rest) return 0;
-    const char *body_end = close >= text + 6 && !strncmp(close - 6, "\\right", 6) ? close - 6 : close;
+/* 18n-2. Trova l'affermazione C di un'induzione scritta con il
+ * quantificatore, "\forall n \in A\ (G \implies C)" o "\forall n \in A\ (C)",
+ * senza leggerla, e ne scrive la cornice in frame, di size byte (59d-2). Serve
+ * quando C è fuori dalla grammatica delle regole sui quantificatori, come un
+ * integrale, che legge il suo capitolo. Mette in [*claim, *claim_end) il testo
+ * di C e ritorna il segnaposto; NULL se un corpo tra parentesi non c'è o la
+ * cornice non ci sta. */
+static const char *induction_frame(const char *text, char *frame, size_t size, const char **claim, const char **claim_end) {
+    const char *quantifier = skip_layout(text);
+    const char *in = !strncmp(quantifier, "\\forall", 7) ? strstr(quantifier, "\\in") : NULL, *open = in ? strchr(in, '(') : NULL;
+    if (!open) return NULL;
 
     /* Il primo \implies fuori dalle parentesi del corpo divide G da C. */
-    const char *body = open + 1, *arrow = NULL;
-    depth = 0;
-    for (const char *q = body; q < body_end && !arrow; q++) {
-        if (*q == '(' || *q == '{') depth++;
-        else if (*q == ')' || *q == '}') depth--;
-        else if (!depth && !strncmp(q, "\\implies", 8) && !isalpha((unsigned char)q[8])) arrow = q;
-    }
-    *claim = arrow ? arrow + 8 : body;
-    *claim_end = body_end;
-    int length = arrow ? snprintf(frame, size, "%.*s(%.*s)", (int)(prefix_end - text), text, (int)(arrow - body), body)
-                       : snprintf(frame, size, "%.*s(%c = %c)", (int)(prefix_end - text), text, *letter, *letter);
-    return length > 0 && (size_t)length < size ? 1 + (arrow != NULL) : 0;
+    const char *body = open + 1, *arrow = claim_close(body);
+    while (*arrow == '\\' && !command_at(arrow, "implies")) arrow = claim_close(arrow + 1);
+    *claim = *arrow == '\\' ? arrow + 8 : body;
+    *claim_end = claim_close(*claim);
+    return claim_frame(text, *claim, *claim_end, frame, size);
 }
 
 /* 18n-2. Se l'enunciato di item, scritto con il quantificatore, ha la forma
@@ -318458,15 +318521,15 @@ static int formal_induction(const Item *item, Item *out) {
 
     /* L'enunciato intero, oppure, se l'affermazione è fuori dalla grammatica
      * delle regole sui quantificatori, la sua cornice (induction_frame()):
-     * allora il testo dell'affermazione è quello scritto, e la guardia, o la
-     * condizione sempre vera che ne tiene il posto, è il corpo della
-     * cornice. */
+     * allora il testo dell'affermazione è quello scritto. */
     unsigned long long parameters = 0;
-    const char *claim_start = NULL, *claim_end = NULL;
+    const char *claim_start = NULL, *claim_end = NULL, *framed = NULL;
+    const Formula *guard = NULL;
     Formula *thesis = closed_statement(item->formula, &parameters);
-    int framed = thesis ? 0 : induction_frame(item->formula, frame, sizeof frame, &claim_start, &claim_end);
-    if (framed && !(thesis = closed_statement(frame, &parameters))) return 0;
-    if (!thesis) return 0;
+    if (!thesis) {
+        framed = induction_frame(item->formula, frame, sizeof frame, &claim_start, &claim_end);
+        if (!framed || !(thesis = closed_statement(frame, &parameters)) || !framed_claim(thesis, framed, &guard)) return 0;
+    }
 
     /* I quantificatori in testa: quello sugli interi dà la variabile
      * dell'induzione; accanto a lui, in qualunque ordine perché due \forall
@@ -318493,15 +318556,17 @@ static int formal_induction(const Item *item, Item *out) {
 
     /* L'affermazione, dopo la guardia se c'è. */
     int name = integers->variable;
-    const Formula *claim = body, *guard = claim->kind == F_IMPLIES ? claim->a : NULL;
+    const Formula *claim = body;
     int divides = 0;
     if (framed) {
-        guard = framed == 2 ? claim : NULL;
         while (claim_start < claim_end && isspace((unsigned char)*claim_start)) claim_start++;
         if (!(formula_letters(claim_start, claim_end) & letter_bit(name))) return 0;
         divides = top_level_command(claim_start, claim_end, "mid") != NULL;
     } else {
-        if (guard) claim = claim->b;
+        if (claim->kind == F_IMPLIES) {
+            guard = claim->a;
+            claim = claim->b;
+        }
         divides = claim->kind == F_DIVIDES && !claim->swapped;
         if ((!divides && claim->kind != F_EQUAL && claim->kind != F_LESS && claim->kind != F_LESS_EQ) || !claim->start ||
             !formula_uses_letter(claim, name))
@@ -318597,10 +318662,9 @@ static Verdict outside_hypotheses(Verdict refuted) {
  * divide per a (30j-1). Un'altra ipotesi, come a > 1, non si legge:
  * l'integrale andrebbe dimostrato solo lì, e il certificato non sa dirlo.
  *
- * La cornice, \forall a \in A\ (G), si legge con la grammatica delle regole
- * sui quantificatori, come in 18n-2 (al posto di G, se manca, la condizione
- * sempre vera a = a); l'integrale con quella del capitolo 30. Poi lo
- * decide 30j-1, che dei domini usa due cose:
+ * La cornice (59d-2) si legge con la grammatica delle regole sui
+ * quantificatori, come in 18n-2; l'integrale con quella del capitolo 30. Poi
+ * lo decide 30j-1, che dei domini usa due cose:
  *
  *   - il segno. Le lettere di a > 0, di \mathbb{R}^{+} e di un intervallo
  *     come (0, 1] sono positive; quelle di a \neq 0 e di un intervallo come
@@ -318612,54 +318676,16 @@ static Verdict outside_hypotheses(Verdict refuted) {
  * Una lettera complessa non è mai un numero reale, e qui non si legge:
  * \ln(e^{z}) = z vale per z reale, e per z = 2 \pi i no. */
 
-/* 18n-3. Divide formula, un integrale con dei \forall davanti (vedi sopra),
- * nella cornice e nell'integrale: mette in frame, di size byte,
- * "\forall a \in A\ (G)", con a = a al posto di G se manca, e in
- * [*claim, *claim_end) il testo dell'integrale. Ritorna 2 se c'è la
- * guardia G, 1 se manca, 0 se il testo non ha questa forma o la cornice
- * non sta in size byte. */
-static int integral_frame(const char *formula, char *frame, size_t size, const char **claim, const char **claim_end) {
-    const char *p = formula;
-    while (isspace((unsigned char)*p)) p++;
-    if (!strncmp(p, "\\displaystyle", 13) && !isalpha((unsigned char)p[13])) p += 13;
-    while (isspace((unsigned char)*p)) p++;
-    const char *letter = p + 7, *integral = strstr(p, "\\int");
-    if (strncmp(p, "\\forall", 7) || isalpha((unsigned char)p[7]) || !integral) return 0;
-    while (isspace((unsigned char)*letter)) letter++;
-    if (!isalpha((unsigned char)*letter)) return 0;
-
-    /* Il corpo tra parentesi, se l'ultima parentesi chiusa ne apre una
-     * prima dell'integrale; altrimenti il corpo è l'integrale e basta. */
-    const char *end = formula + strlen(formula), *open = NULL;
-    while (end > integral && isspace((unsigned char)end[-1])) end--;
-    if (end > integral && end[-1] == ')') {
-        int depth = 0;
-        for (const char *q = end - 1; q >= formula && !open; q--) {
-            if (*q == ')') depth++;
-            else if (*q == '(' && --depth == 0) open = q;
-        }
-        if (open && open > integral) open = NULL;
-    }
-    const char *prefix_end = integral, *body = integral, *body_end = end;
-    if (open) {
-        prefix_end = open >= formula + 5 && !strncmp(open - 5, "\\left", 5) ? open - 5 : open;
-        body = open + 1;
-        body_end = end - 1 >= formula + 6 && !strncmp(end - 7, "\\right", 6) ? end - 7 : end - 1;
-    }
-
-    /* Un \implies prima dell'integrale divide G da I; senza parentesi non
-     * si sa dove finisce l'insieme e comincia G, e la forma non vale. */
-    const char *arrow = NULL;
-    for (const char *q = body; q < integral; q++)
-        if (!strncmp(q, "\\implies", 8) && !isalpha((unsigned char)q[8])) arrow = q;
-    if (arrow && !open) return 0;
-    for (const char *q = arrow ? arrow + 8 : body; q < integral; q++)
-        if (!isspace((unsigned char)*q)) return 0;
-    *claim = integral;
-    *claim_end = body_end;
-    int length = arrow ? snprintf(frame, size, "%.*s(%.*s)", (int)(prefix_end - formula), formula, (int)(arrow - body), body)
-                       : snprintf(frame, size, "%.*s(%c = %c)", (int)(prefix_end - formula), formula, *letter, *letter);
-    return length > 0 && (size_t)length < size ? 1 + (arrow != NULL) : 0;
+/* 18n-3. Trova in formula, un enunciato con dei \forall davanti, il primo
+ * integrale, e scrive in frame, di size byte, la cornice dell'affermazione che
+ * comincia lì (59d-2). Mette in [*claim, *claim_end) il testo
+ * dell'affermazione e ritorna il segnaposto; NULL se non c'è un \forall
+ * davanti o un integrale, o se la cornice non ci sta. */
+static const char *integral_frame(const char *formula, char *frame, size_t size, const char **claim, const char **claim_end) {
+    *claim = strstr(formula, "\\int");
+    if (!*claim || strncmp(skip_layout(formula), "\\forall", 7)) return NULL;
+    *claim_end = claim_close(*claim);
+    return claim_frame(formula, *claim, *claim_end, frame, size);
 }
 
 /* 18n-7. La cornice di un limite con parametri reali universali, su
@@ -318679,8 +318705,9 @@ static int qa_parameter_limit_letters(const Node *n,int x,unsigned long long par
 static int qa_parameter_limit_read(const char *source,LimitStatement *out,unsigned long long *parameters){
     if(!strstr(source,"\\forall")||!strstr(source,"\\lim"))return 0;
     char frame[MAX_FORMULA];static char claim_text[MAX_FORMULA];const char *from=NULL,*to=NULL;
-    if(induction_frame(source,frame,sizeof frame,&from,&to)!=1||!from||!to||(size_t)(to-from)>=sizeof claim_text)return 0;
-    const Formula *q=closed_statement(frame,NULL);if(!q)return 0;*parameters=0;
+    const char *mark=induction_frame(source,frame,sizeof frame,&from,&to);
+    if(!mark||(size_t)(to-from)>=sizeof claim_text)return 0;
+    const Formula *q=closed_statement(frame,NULL),*guard;if(!q||!framed_claim(q,mark,&guard)||guard)return 0;*parameters=0;
     while(q->kind==F_FORALL){
         if(q->pair||!q->numbers.reals||q->numbers.integers||q->numbers.bounded||q->numbers.holes||q->numbers.complex||q->variable=='e')return 0;
         *parameters|=letter_bit(q->variable);q=quantified_body(q);
@@ -318705,21 +318732,17 @@ typedef struct {
  * (quando presente), la lettera legata e il dominio positivo. */
 static int parameter_power_limit_read(const char *source,ParameterPowerLimit *q) {
     char frame[MAX_FORMULA];
-    const char *from=NULL,*to=NULL;
-    int grouped=induction_frame(source,frame,sizeof frame,&from,&to);
-    if (!grouped || !from || !to || (size_t)(to-from)>=MAX_FORMULA) return 0;
-    Formula *qf=closed_statement(frame,NULL);
-    if (!qf || qf->kind!=F_FORALL || !qf->numbers.reals || qf->numbers.integers || qf->numbers.complex ||
+    const char *from=NULL,*to=NULL,*mark=induction_frame(source,frame,sizeof frame,&from,&to);
+    if (!mark || (size_t)(to-from)>=MAX_FORMULA) return 0;
+    const Formula *qf=closed_statement(frame,NULL);
+    if (!qf || !framed_claim(qf,mark,&q->guard) || qf->kind!=F_FORALL || qf->a->kind==F_FORALL ||
+        !qf->numbers.reals || qf->numbers.integers || qf->numbers.complex ||
         qf->interval || qf->numbers.holes || qf->pair || qf->variable=='e' ||
         (qf->numbers.bounded && (qf->numbers.low || !qf->numbers.strict))) return 0;
     q->parameter=qf->variable;
     q->positive=qf->numbers.bounded;
-    const Formula *condition=qf->a;
-    if (grouped==2) {
-        if (condition->kind!=F_EQUAL && condition->kind!=F_DISTINCT &&
-            condition->kind!=F_LESS && condition->kind!=F_LESS_EQ) return 0;
-        q->guard=condition;
-    } else if (condition->kind!=F_EQUAL) return 0;
+    if (q->guard && q->guard->kind!=F_EQUAL && q->guard->kind!=F_DISTINCT &&
+        q->guard->kind!=F_LESS && q->guard->kind!=F_LESS_EQ) return 0;
 
     static char claim[MAX_FORMULA];
     memcpy(claim,from,(size_t)(to-from));
@@ -318827,10 +318850,15 @@ static int parameter_frame_decide(const char *formula, Verdict *verdict) {
     static char claim_text[MAX_FORMULA];
     GammaLower shift = {0};
     char frame[MAX_FORMULA], positive[53] = "", guard[53] = "";
-    const char *claim, *claim_end;
-    int framed = integral_frame(formula, frame, sizeof frame, &claim, &claim_end);
-    Formula *thesis = framed ? closed_statement(frame, NULL) : NULL;
-    if (!thesis || (size_t)(claim_end - claim) >= sizeof claim_text) return 0;
+    const char *claim, *claim_end, *mark = integral_frame(formula, frame, sizeof frame, &claim, &claim_end);
+    const Formula *thesis = mark ? closed_statement(frame, NULL) : NULL, *hypotheses, *criterion = NULL;
+    if (!thesis || thesis->kind != F_FORALL || (size_t)(claim_end - claim) >= sizeof claim_text) return 0;
+    const Formula *framed = frame_thesis(thesis, &hypotheses);
+    if (framed->kind == F_IFF) {
+        criterion = framed->b;
+        framed = framed->a;
+    }
+    if (!claim_placeholder(framed, mark)) return 0;
     const char *unread = "integral parameters require a \\neq 0 or a > 0 over \\mathbb{R}, \\mathbb{R}^{+} or an interval. Gamma and Beta integrals also allow a > L for sums, products and quotients of positive integers and unshifted positive parameters";
     ParameterPoint domain = {.frame = thesis};
     arena_keep = arena_used;
@@ -318839,9 +318867,8 @@ static int parameter_frame_decide(const char *formula, Verdict *verdict) {
      * o con dei punti tolti, se nessun intervallo la precede, si lascia ai
      * metodi che vengono dopo (30r e gli esponenziali), che la decidono con
      * un certificato che dice anche il dominio. */
-    const Formula *body = thesis;
     int interval = 0;
-    for (; body->kind == F_FORALL; body = quantified_body(body)) {
+    for (const Formula *body = thesis; body->kind == F_FORALL; body = quantified_body(body)) {
         const NumberSet *set = &body->numbers;
         interval = interval || body->interval;
         if (body->pair || set->complex || (!interval && (set->holes || set->integers))) return 0;
@@ -318852,7 +318879,7 @@ static int parameter_frame_decide(const char *formula, Verdict *verdict) {
      * ammesse anche soglie positive parametriche. Tra soglie intere
      * basta la più forte. Si controllano le dipendenze dopo le ipotesi. */
     const Formula *leaf[MAX_INDUCTION_GUARDS];
-    int leaves = framed == 2 ? guard_leaves(body, leaf, 0) : 0;
+    int leaves = hypotheses ? guard_leaves(hypotheses, leaf, 0) : 0;
     if (leaves < 0) return 0;
     for (int k = 0; k < leaves; k++) {
         const Formula *g = leaf[k];
@@ -318889,12 +318916,10 @@ static int parameter_frame_decide(const char *formula, Verdict *verdict) {
     }
     memcpy(claim_text, claim, (size_t)(claim_end - claim));
     claim_text[claim_end - claim] = 0;
-    const char *iff = top_level_command(claim_text, claim_text + strlen(claim_text), "iff");
-    if (shift.count || iff) {
-        if (iff) claim_text[iff - claim_text] = 0;
-        if (!gamma_integral(claim_text,positive,guard,&shift,iff?iff+4:NULL,verdict) &&
-            (iff || !special_beta_integral(claim_text,positive,guard,&shift,verdict)))
-            *verdict = (Verdict){.outcome=UNSUPPORTED, .reason=iff ?
+    if (shift.count || criterion) {
+        if (!gamma_integral(claim_text,positive,guard,&shift,criterion,verdict) &&
+            (criterion || !special_beta_integral(claim_text,positive,guard,&shift,verdict)))
+            *verdict = (Verdict){.outcome=UNSUPPORTED, .reason=criterion ?
                 "a Gamma convergence criterion requires a single term, membership in the reals and a strict inequality" : unread};
         return 1;
     }
@@ -319069,8 +319094,10 @@ static int integer_parameter_value(const char *request, int letter, int depth, c
  * che non ha più integrali, e che le regole sugli interi decidono (con
  * \sin(\pi n) = 0 e \cos(\pi n) = (-1)^{n} per n intero, per induzione). Un
  * verdetto dell'enunciato sostituito vale per l'enunciato scritto, perché
- * i due sono equivalenti sotto G; la sostituzione non è nella notazione
- * dei certificati, e il verdetto lo dice. Se un integrale non si calcola,
+ * i due sono equivalenti sotto G, purché la grammatica legga
+ * G \implies T: in A \iff G \implies T o G \implies T \iff A (59d-2)
+ * l'ipotesi non vale per tutti gli integrali. La sostituzione non è nella
+ * notazione dei certificati, e il verdetto lo dice. Se un integrale non si calcola,
  * o l'enunciato sostituito non si decide, la regola non dice nulla e
  * l'enunciato va alle altre (ritorna 0). Sta qui, accanto a 18n-3, perché
  * usa prove(). */
@@ -319144,6 +319171,9 @@ static int integer_parameter_frame(const char *formula, Verdict *verdict) {
     }
     if (!text_add(statement, sizeof statement, "%.*s)", (int)(end - q), q)) return 0;
     if (!integrals || strlen(statement) + 1 >= sizeof statement || strlen(steps) + 1 >= sizeof steps) return 0;
+    const Formula *read = closed_statement(statement, NULL), *hypothesis = NULL;
+    if (read) frame_thesis(read, &hypothesis);
+    if (!hypothesis) return 0;
 
     /* L'enunciato senza integrali, deciso dalle altre regole. */
     Verdict inner = prove(statement, letter, 0, 0);
@@ -340209,8 +340239,7 @@ static int series_comparison_equivalence(const char *source,char *out,size_t roo
         (original.claim!=SERIES_REAL && original.claim!=SERIES_NOT_REAL)) return 0;
     const char *end=original.end;
     char frame[MAX_FORMULA];
-    int written=snprintf(frame,sizeof frame,"%.*s0=0%s",(int)(start-source),source,end);
-    if (written<0 || (size_t)written>=sizeof frame) return 0;
+    if (!claim_frame(source,start,end,frame,sizeof frame)) return 0;
     const Formula *root=closed_statement(frame,NULL);
     if (!root || root->kind!=F_FORALL || !root->numbers.reals || root->numbers.integers || root->numbers.complex ||
         root->numbers.bounded || root->numbers.holes || root->interval || root->pair || root->a->kind!=F_IFF ||
@@ -340229,7 +340258,7 @@ static int series_comparison_equivalence(const char *source,char *out,size_t roo
     const char *relation=original.claim==SERIES_REAL?(increasing?"<":">"):(increasing?"\\ge":"\\le");
     snprintf(condition,sizeof condition,"%c %s ",parameter,relation);
     frac_latex(boundary,condition,sizeof condition);
-    written=snprintf(out,room,"%.*s\\left(%s\\right)%s",(int)(start-source),source,condition,end);
+    int written=snprintf(out,room,"%.*s\\left(%s\\right)%s",(int)(start-source),source,condition,end);
     return !failure && written>=0 && (size_t)written<room;
 }
 
@@ -340409,17 +340438,15 @@ static int prove_integral_power_test(const char *source,Verdict *answer) {
     const char *begin,*end;
     if (!integral_membership_span(source,&begin,&end)) return 0;
     char shell[MAX_FORMULA],part[MAX_FORMULA];
-    int length=snprintf(shell,sizeof shell,"%.*s0=0%s",(int)(begin-source),source,end);
-    if (length<0 || (size_t)length>=sizeof shell || (size_t)(end-begin)>=sizeof part) return 0;
+    const char *mark=claim_frame(source,begin,end,shell,sizeof shell);
+    if (!mark || (size_t)(end-begin)>=sizeof part) return 0;
     memcpy(part,begin,(size_t)(end-begin));part[end-begin]=0;
     Formula *outer=closed_statement(shell,NULL);
     if (!outer || (outer->kind!=F_FORALL && outer->kind!=F_SOLVE) || !outer->numbers.reals || outer->numbers.integers ||
         outer->numbers.bounded || outer->numbers.holes || outer->interval || outer->pair) return 0;
     int solve=outer->kind==F_SOLVE;
     if (!solve && outer->a->kind!=F_IFF) return 0;
-    const Formula *placeholder=solve?outer->a:outer->a->a;
-    if (placeholder->kind!=F_EQUAL || placeholder->left->kind!=N_NUM || placeholder->left->value ||
-        placeholder->right->kind!=N_NUM || placeholder->right->value) return 0;
+    if (!claim_placeholder(solve?outer->a:outer->a->a,mark)) return 0;
     IntegralPowerTest q={.parameter=outer->variable};
     if (!solve && !integral_comparisons(&q,outer->a->b)) return 0;
     IntegralStatement st;
@@ -340471,11 +340498,9 @@ static int qa_parameter_series(const char *source,Verdict *out){
     const char *at=series_start(source);if(!at)return 0;
     series_restart();SeriesStatement st;
     if(!parse_series_here(at,&st)||series_start(st.end)||(st.claim!=SERIES_REAL&&st.claim!=SERIES_NOT_REAL))return 0;
-    char shell[MAX_FORMULA];int size=snprintf(shell,sizeof shell,"%.*s0=0%s",(int)(st.start-source),source,st.end);
-    if(size<0||(size_t)size>=sizeof shell)return 0;
-    Formula *q=closed_statement(shell,NULL);
-    if(!q||q->kind!=F_SOLVE||!q->numbers.reals||q->numbers.integers||q->numbers.bounded||q->numbers.holes||q->pair||!q->a||q->a->kind!=F_EQUAL||
-       q->a->left->kind!=N_NUM||q->a->right->kind!=N_NUM||q->a->left->value||q->a->right->value)return 0;
+    char shell[MAX_FORMULA];const char *mark=claim_frame(source,st.start,st.end,shell,sizeof shell);
+    const Formula *q=mark?closed_statement(shell,NULL):NULL;
+    if(!q||q->kind!=F_SOLVE||!q->numbers.reals||q->numbers.integers||q->numbers.bounded||q->numbers.holes||q->pair||!claim_placeholder(q->a,mark))return 0;
     int parameter=q->variable;series_restart();
     if(!parse_series_here(at,&st)||parameter==st.index)return 0;
     Frac lower;Node *base,*weight;long long degree;
@@ -340487,7 +340512,7 @@ static int qa_parameter_series(const char *source,Verdict *out){
        !qa_ps_weight_degree(weight,st.index,parameter,frac_num(lower),&degree))return 0;
     char b[MAX_FORMULA];if(!node_latex(base,b,sizeof b))return 0;
     static char answer[2*MAX_FORMULA+128];const char *left=degree<0?"\\le":"<",*right=degree< -1?"\\le":"<";
-    size=snprintf(answer,sizeof answer,st.claim==SERIES_REAL?"-1%s(%s)\\land(%s)%s1":"\\lnot\\left(-1%s(%s)\\land(%s)%s1\\right)",left,b,b,right);
+    int size=snprintf(answer,sizeof answer,st.claim==SERIES_REAL?"-1%s(%s)\\land(%s)%s1":"\\lnot\\left(-1%s(%s)\\land(%s)%s1\\right)",left,b,b,right);
     if(size<0||(size_t)size>=sizeof answer)return 0;
     Formula *solution=condition_reread(answer);if(!solution)return 0;
     certificate_length=certificate_broken=0;cert_real=parameter;cert_signs=0;

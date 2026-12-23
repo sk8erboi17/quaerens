@@ -196,6 +196,7 @@
  *       7.33ws-2 test_nested_bars
  *       7.33a3 test_repeated_names
  *       7.33a4 test_operator_reach
+ *       7.33a5 test_claim_frames
  *       7.33 test_normal_form_text
  *       7.34 test_multiprecision_intervals
  *       7.34fz test_interval_products_fz
@@ -15298,6 +15299,41 @@ static int test_operator_reach(void) {
     for (size_t i = 0; i < sizeof refused / sizeof *refused; i++) {
         Verdict v = prove(refused[i].text, 'n', 0, 0);
         check(v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, refused[i].reason), "the refusal says how to write the statement");
+    }
+    return failures != 0;
+}
+
+/* 7.33a5. Che cosa c'è intorno a un'affermazione (59d-2). Un metodo che legge
+ * T = "un integrale vale V", o un limite, una serie, un criterio di convergenza,
+ * risponde a \forall a \in A\ (G \implies T) e a nient'altro. Prima tagliava T
+ * dal testo senza leggere il resto: dimostrava \forall a\ \lnot T quando T è
+ * vera, e diceva falso \forall a\ \exists x\ T, spesso con un certificato
+ * accettato, perché quei certificati non citano l'enunciato.
+ *
+ * Il terzo conto è nei commenti dei due blocchi: il punto in cui ogni enunciato
+ * falso lo è. I quattro criteri della Gamma senza parentesi attorno a \iff sono
+ * (G \implies I \in \mathbb{R}) \iff C, falsi dove G e C mancano insieme.
+ *
+ * Un FALSO sugli integrali lungo curve e su regioni deve dire per quali valori
+ * dei parametri: prima diceva "the value of the reduced integral", che non è un
+ * punto, e valeva anche dove l'ipotesi non lo ammette. */
+static int test_claim_frames(void) {
+    static const struct { const char *text, *point; } refuted[] = {
+        {"\\forall a \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x, y) = (a \\cos t, a \\sin t) \\mid t \\in [0, \\pi]\\}} y \\, ds = 2a)", "a = "},
+        {"\\forall a, b \\in \\mathbb{R}^{+}\\ (a > b \\implies \\int_{\\{(x, y) = (-a\\cos t, b\\sin t) \\mid t \\in [0, \\pi]\\}} (y^{2}, x^{2}) \\cdot dP = \\frac{5}{3} a b^{2})", "a = "},
+        {"\\forall c \\in \\mathbb{R}\\ (c > 100 \\implies \\int_{\\{(x, y) \\in \\mathbb{R}^{2} \\mid 0 \\le x \\land x \\le 1 \\land 0 \\le y \\land y \\le 1\\}} c x y \\, dx \\, dy = c)", "c = "},
+        {"\\forall b \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x,y) \\in \\mathbb{R}^{2} \\mid (x-1)^2+y^2\\le b\\}} 1 \\, dx \\, dy=\\pi)", "b = "},
+        {"\\forall b \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x,y,z) \\in \\mathbb{R}^{3} \\mid x^2+y^2+z^2 = b^2\\}} 1 \\, dS=3\\pi b^2)", "b = "},
+    };
+    test_bound_names_block("claim_frames",
+        "PPPPNNNNNNNNNNNNNNPPNNNNFNNNPPNNNNPNNNPPPNNNNNPPFF"
+        "NNPPPNNNNNNNNFFPPPPNNNNNNNNPPPPPFNNNN", NULL);
+    test_bound_names_block("recurrence_frames", "PFPPNNNNNNNNNNNNNNN", NULL);
+    for (size_t i = 0; i < sizeof refuted / sizeof *refuted; i++) {
+        Verdict v = prove(refuted[i].text, 'n', 0, 0);
+        int ok = v.outcome == REFUTED && v.detail && strstr(v.detail, refuted[i].point);
+        if (!ok) { printf("  %s: ", refuted[i].text); verdict_print(stdout, &v); putchar('\n'); }
+        check(ok, "a false statement on a curve or a region names the values of the parameters that refute it");
     }
     return failures != 0;
 }
@@ -297384,6 +297420,7 @@ static const Test tests[] = {
     {"engine/test_nested_bars", WITH_ENGINE, IN_ENGINE(test_nested_bars)},
     {"engine/test_repeated_names", WITH_ENGINE, IN_ENGINE(test_repeated_names)},
     {"engine/test_operator_reach", WITH_ENGINE, IN_ENGINE(test_operator_reach)},
+    {"engine/test_claim_frames", WITH_ENGINE, IN_ENGINE(test_claim_frames)},
     {"engine/test_several_angles", WITH_ENGINE, IN_ENGINE(test_several_angles)},
     {"engine/test_angle_zero_exponents", WITH_ENGINE, IN_ENGINE(test_angle_zero_exponents)},
     {"engine/test_notation_hints", WITH_ENGINE, IN_ENGINE(test_notation_hints)},
