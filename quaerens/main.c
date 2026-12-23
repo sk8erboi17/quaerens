@@ -39544,8 +39544,10 @@ typedef enum {
 /* Un nodo del grafo: un termine o una formula. sort è il genere (MT_BOOL
  * per le formule); a è la lettera (MT_VAR, MT_ALL, MT_EX), il simbolo
  * (MT_SYM) o il numero delle lettere (MT_LAM); num il valore di un
- * MT_NUM; i figli sono count interi di mt_kid a partire da first.
- * Invariante: nessun nodo uguale a un altro (165b). */
+ * MT_NUM; i figli sono count interi di mt_kid a partire da first; depth
+ * sono i livelli dell'albero, 1 per una foglia.
+ * Invarianti: nessun nodo uguale a un altro (165b); depth sta nella pila
+ * (MT_LEVEL_BYTES). */
 typedef struct {
     MtKind kind;
     int sort;
@@ -39553,6 +39555,7 @@ typedef struct {
     Frac num;
     int count;
     int first;
+    int depth;
 } MtNode;
 
 /* Un insieme scritto in una dichiarazione, dopo \in, \colon, \subseteq o
@@ -39747,12 +39750,26 @@ static int mt_rehash(void) {
     return 1;
 }
 
+/* Byte di pila che un livello di un termine o di una formula costa al più a
+ * chi lo visita: 800, misurati senza ottimizzazioni (a1_sift_term() con
+ * a1_menu_at()), e un margine. */
+#define MT_LEVEL_BYTES 1024
+
 /* Il nodo con questi campi: quello che c'è già, o uno nuovo (165b).
- * Ritorna -1 se la memoria manca. I numeri grandi (frac_is_big) non
- * hanno una forma unica nei campi: il loro nodo non si condivide. */
+ * Ritorna -1 se la memoria manca, o se il nodo avrebbe più livelli di quanti
+ * ne regge la pila (capitolo 2). Il limite sta qui, e non nei lettori, perché
+ * una catena, a \implies b \implies c, dà un livello per anello comunque la si
+ * legga, e perché anche i calcoli, come mt_nnf(), aggiungono livelli.
+ * I numeri grandi (frac_is_big) non hanno una forma unica nei campi: il loro
+ * nodo non si condivide. */
 static int mt_make(MtKind kind, int sort, int a, Frac num, int count, const int *kid) {
     if (failure) return -1;
-    for (int i = 0; i < count; i++) if (kid[i] < 0) return -1;
+    int below = 0;
+    for (int i = 0; i < count; i++) {
+        if (kid[i] < 0) return -1;
+        if (mt_node[kid[i]].depth > below) below = mt_node[kid[i]].depth;
+    }
+    if ((size_t)below >= stack_budget / MT_LEVEL_BYTES) { fail(STACK_EXHAUSTED); return -1; }
     if (kind != MT_NUM) num = frac_int(0);
     if (2 * ((size_t)mt_node_count + 1) > mt_hash_size && !mt_rehash()) return -1;
     unsigned h = mt_hash_of(kind, sort, a, num, count, kid);
@@ -39774,6 +39791,7 @@ static int mt_make(MtKind kind, int sort, int a, Frac num, int count, const int 
     n->num = num;
     n->count = count;
     n->first = (int)mt_kid_count;
+    n->depth = below + 1;
     if (count) memcpy(mt_kid + mt_kid_count, kid, (size_t)count * sizeof *kid);
     mt_kid_count += (size_t)count;
     mt_hash[at] = mt_node_count + 1;
@@ -309706,6 +309724,16 @@ static int a1_div, a1_real, a1_sum, a1_rational, a1_pow, a1_mark_sym;
 static int a1_formula(void);
 static int a1_term(void);
 
+/* 1 se la lettura può scendere ancora; altrimenti il motivo, in failure, è la
+ * pila (capitolo 2). Riguarda la pila di chi legge, per esempio parentesi una
+ * dentro l'altra, che non danno livelli; i livelli li conta mt_make(). La
+ * chiedono a1_unary() e a1_product(): di qui passa ogni ricorsione del lettore,
+ * salvo quella di a1_implication(), che legge prima un membro. */
+static int a1_room(void) {
+    if (!stack_room()) fail(STACK_EXHAUSTED);
+    return !failure;
+}
+
 /* Annota il primo motivo per cui il testo non si legge. */
 static int a1_syntax(const char *what) {
     static char text[200];
@@ -310139,6 +310167,7 @@ static int a1_number_ahead(void) {
 
 static int a1_product(void) {
     int x;
+    if (!a1_room()) return -1;
     if (a1_take("-")) {
         x = a1_product();
         return x < 0 ? -1 : mt_node[x].kind == MT_NUM ? mt_num(frac_neg(mt_node[x].num), mt_node[x].sort) : mt_scale(frac_int(-1), x);
@@ -310409,7 +310438,7 @@ static int a1_map_type(MtDomain *d) {
 static int a1_quantifier(int exists);
 
 static int a1_unary(void) {
-    if (failure) return -1;
+    if (!a1_room()) return -1;
     if (a1_take("\\lnot") || a1_take("\\neg")) { int f = a1_unary(); return f < 0 ? -1 : mt_not(f); }
     if (a1_take("\\forall")) return a1_quantifier(0);
     if (a1_take("\\exists")) return a1_quantifier(1);
@@ -310499,12 +310528,18 @@ static void a1_builtins(void) {
 
 /* Legge l'enunciato text: la formula chiusa, o -1 con il motivo in failure. */
 static int a1_read(const char *text) {
+    const int guard = stack_guard;
     mt_reset();
     failure = NULL;
     a1_names = a1_bars = mt_conditions = 0;
     a1_builtins();
     a1_at = text;
+
+    /* Qui arriva anche un enunciato lungo, che gli altri linguaggi rifiutano. La
+     * guardia si accende di nuovo: un sottoproblema corto può averla spenta. */
+    stack_guard = strlen(text) >= MAX_FORMULA;
     int f = a1_formula();
+    stack_guard = guard;
     if (f < 0 || failure) { a1_syntax("this statement"); return -1; }
     a1_take(".");
     a1_blank();
@@ -314212,8 +314247,14 @@ typedef struct { int var; A1Value value; } A1Bound;
 
 static A1Map a1_menu[1200];
 static int a1_menus;
-static A1Bound a1_bound[64];
+#define A1_BOUNDS 64             /* lettere con un valore scelto nello stesso momento */
+#define A1_SAMPLES 64            /* valori di prova di un quantificatore interno */
+static A1Bound a1_bound[A1_BOUNDS];
 static int a1_bounds_count;
+/* I valori di prova del quantificatore in corso, nella riga che dice quante
+ * lettere hanno già un valore. Non stanno sulla pila di a1_sift(), dove ogni
+ * livello della formula, anche un connettivo, ne pagherebbe 1536 byte. */
+static A1Value a1_sample[A1_BOUNDS][A1_SAMPLES];
 static int *a1_sift_roles;       /* per lettera, il suo ruolo (A1Part) o -1 */
 static size_t a1_sift_roles_cap;
 static int a1_sift_roles_known;
@@ -314305,7 +314346,7 @@ static A1Value a1_menu_at(const A1Map *m, Frac x) {
         k = (int)(r < 0 ? r + m->classes : r);
     } else for (int i = 0; i < m->breaks; i++) { int c = frac_cmp(x, m->at[i]); if (c >= 0) k = 2 * i + 1 + (c > 0); }
     if (mt_node[m->body[k]].kind == MT_TRUE || mt_node[m->body[k]].kind == MT_FALSE) return a1_exact(frac_int(mt_node[m->body[k]].kind == MT_TRUE));
-    if (a1_bounds_count == 64) return a1_dark;
+    if (a1_bounds_count == A1_BOUNDS) return a1_dark;
     a1_bound[a1_bounds_count++] = (A1Bound){m->letter, a1_exact(x)};
     A1Value v = a1_sift_term(m->body[k]);
     a1_bounds_count--;
@@ -314346,7 +314387,7 @@ static A1Value a1_sift_term(int t) {
         if (known == a1_sum) {
             A1Value low = a1_sift_term(mt_k(t, 2)), high = a1_sift_term(mt_k(t, 3));
             int f = mt_k(t, 1);
-            if (!low.known || !high.known || mt_node[f].kind != MT_LAM || a1_bounds_count == 64 || frac_cmp(high.v, frac_add(low.v, frac_int(60))) > 0) return a1_dark;
+            if (!low.known || !high.known || mt_node[f].kind != MT_LAM || a1_bounds_count == A1_BOUNDS || frac_cmp(high.v, frac_add(low.v, frac_int(60))) > 0) return a1_dark;
             Frac sum = frac_int(0);
             for (Frac k = low.v; frac_cmp(k, high.v) <= 0; k = frac_add(k, frac_int(1))) {
                 a1_bound[a1_bounds_count++] = (A1Bound){mt_node[mt_k(f, 0)].a, a1_exact(k)};
@@ -314445,10 +314486,10 @@ static int a1_sift(int f, int depth) {
     }
     case MT_APP: { A1Value v = a1_sift_term(f); return v.known ? !frac_is_zero(v.v) : -1; }
     case MT_ALL: case MT_EX: {
-        A1Value list[64];
+        if (a1_bounds_count == A1_BOUNDS) return -1;
+        A1Value *const list = a1_sample[a1_bounds_count];
         const int all = n.kind == MT_ALL;
-        int count = a1_samples(mt_var[n.a].sort, depth, a1_sift_role(n.a, all, mt_k(f, 0)), list, 64), unknown = !count;
-        if (a1_bounds_count == 64) return -1;
+        int count = a1_samples(mt_var[n.a].sort, depth, a1_sift_role(n.a, all, mt_k(f, 0)), list, A1_SAMPLES), unknown = !count;
         for (int i = 0; i < count; i++) {
             a1_bound[a1_bounds_count++] = (A1Bound){n.a, list[i]};
             int v = a1_sift(mt_k(f, 0), depth + 1);
@@ -314655,18 +314696,27 @@ static int prove_from_definitions(const char *formula, Verdict *verdict) {
     arena_used = arena_keep;
     big_restart();
     mt_clear_memos();
-    int read = a1_read(formula), decided = 0;
+    int read = a1_read(formula), form[2] = {-1, -1}, decided = 0;
     /* Il dominio di questi capitoli: mappe e insiemi qualsiasi, o reali e
      * interi insieme (la proprietà di Archimede). Solo reali, o solo interi,
      * hanno i loro metodi. */
-    if (read < 0 || !(a1_quantifies(read, 8) || (a1_quantifies(read, 1 << MT_REAL) && a1_quantifies(read, 1 << MT_INDEX)))) { failure = kept; return 0; }
+    const int mine = read >= 0 && (a1_quantifies(read, 8) || (a1_quantifies(read, 1 << MT_REAL) && a1_quantifies(read, 1 << MT_INDEX)));
     static A1Models models[2];
     a1_menus = a1_level_filled = 0;
-    for (int holds = 0; holds < 2; holds++) a1_sieve(mt_nnf(read, !holds), &models[holds]);
+    /* form[holds] è la formula da cui la ricerca parte: la negazione per
+     * dimostrare (holds = 1), l'enunciato per smentire. */
+    for (int holds = 0; holds < 2 && mine && !failure; holds++) {
+        form[holds] = mt_nnf(read, !holds);
+        if (!failure) a1_sieve(form[holds], &models[holds]);
+    }
+    /* Un enunciato troppo profondo, da leggere o in forma normale, si ferma
+     * qui, e il verdetto ne dice il motivo. */
+    if (failure == STACK_EXHAUSTED) stack_exhausted = 1;
+    if (!mine || failure) { failure = kept; return 0; }
     /* Ogni giro si paga prima, dalla quota comune se c'è (qa_work()). */
     for (size_t slice = 0; slice < sizeof A1_SLICES / sizeof *A1_SLICES && !decided && qa_work((unsigned long long)A1_SLICES[slice]); slice++)
         for (int holds = 1; holds >= 0 && !decided; holds--) {
-            int f = mt_nnf(read, !holds), root = a1_contradiction(f, &models[holds], A1_SLICES[slice]);
+            int f = form[holds], root = a1_contradiction(f, &models[holds], A1_SLICES[slice]);
             failure = NULL;
             if (root < 0) continue;
             certificate_length = 0;

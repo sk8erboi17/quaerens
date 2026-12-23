@@ -408,6 +408,7 @@
  *       13.9 test_sequence_algebra
  *       13.9a test_real_definitions_a1
  *       13.9b test_real_declarations_a1
+ *       13.9c test_deep_statements_a1
  *       13.10 test_extended_sequence_limits
  *       13.10a test_sequence_index_maps and test_sequence_cover
  *       13.10b test_sequence_bounds
@@ -31880,6 +31881,47 @@ static int test_real_declarations_a1(void) {
     definitions_block("real_declarations_beyond_a1", 7, 1, 0);
     check(check_all_unsupported("real_refused_writings_a1", 27), "no writing with two readings is given a verdict");
     check(unjustified_steps == 0, "no certificate from the declarations was rejected");
+    return failures ? 1 : 0;
+}
+
+/* 13.9c. Lo stesso lettore riceve anche gli enunciati lunghi, che gli altri
+ * linguaggi rifiutano. A cinquantamila livelli il programma si fermava: le
+ * parentesi una dentro l'altra finivano la pila di chi legge, e una catena, letta
+ * con un ciclo, quella di chi visita il suo albero. Ora il verdetto dice che la
+ * pila è finita. A poche centinaia di livelli gli stessi enunciati si dimostrano,
+ * e sono già più lunghi di MAX_FORMULA. */
+static int test_deep_statements_a1(void) {
+    /* open e close si ripetono una volta per livello; con levels livelli si dimostra. */
+    static const struct { const char *head, *open, *middle, *close, *tail; int levels; } shape[] = {
+        {"", "\\left(", "f(x) = f(x)", "\\right)", "", 320},
+        {"f(x) = ", "\\left(", "f(x)", "\\right)", "", 320},
+        {"", "\\lnot\\lnot ", "f(x) = f(x)", "", "", 400},
+        {"", "f(x) = 0 \\implies ", "f(x) = 0", "", "", 300},
+        {"", "f(x) = f(x) \\land ", "x = x", "", "", 300},
+        {"", "f(x) = 0 \\lor ", "f(x) \\ne 0", "", "", 300},
+        {"0 \\cdot (", "f(x) + ", "f(x)", "", ") = 0", 600},
+        {"0 \\cdot ", "f(x) \\cdot ", "x", "", " = 0", 400},
+        {"", "x = ", "x", "", "", 1100}
+    };
+    engine_init();
+    for (size_t i = 0; i < sizeof shape / sizeof *shape; i++)
+        for (int deep = 0; deep < 2; deep++) {
+            const int levels = deep ? 50000 : shape[i].levels;
+            NfText text = {0};
+            nf_text_add(&text, "\\forall f \\colon \\mathbb{R} \\to \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ (%s", shape[i].head);
+            for (int k = 0; k < levels; k++) nf_text_add(&text, "%s", shape[i].open);
+            nf_text_add(&text, "%s", shape[i].middle);
+            for (int k = 0; k < levels; k++) nf_text_add(&text, "%s", shape[i].close);
+            nf_text_add(&text, "%s)", shape[i].tail);
+            if (text.bad || text.length < MAX_FORMULA) { check(0, "the statement is written, and is long"); continue; }
+            Verdict v = prove(text.text, 'n', 0, 0);
+            int right = deep ? v.outcome == NOT_PROVED && v.reason && strstr(v.reason, "nested too deeply")
+                             : v.outcome == PROVED && v.certificate && !strncmp(v.certificate, "certificate epsilon\n", 20) && checker_answer(v.certificate) == CK_ACCEPTED;
+            if (!right) { printf("  shape %zu with %d levels: ", i + 1, levels); verdict_print(stdout, &v); putchar('\n'); }
+            check(right, deep ? "a statement nested too deeply is refused for that reason" : "a long statement is proved from the definitions");
+            free(text.text);
+        }
+    check(unjustified_steps == 0, "no certificate of a long statement was rejected");
     return failures ? 1 : 0;
 }
 
@@ -301737,6 +301779,7 @@ static const Test tests[] = {
     {"limits/test_arbitrary_sequence_limits", WITH_ENGINE, IN_ENGINE(test_arbitrary_sequence_limits)},
     {"analysis1/test_real_definitions_a1", WITH_ENGINE, IN_ENGINE(test_real_definitions_a1)},
     {"analysis1/test_real_declarations_a1", WITH_ENGINE, IN_ENGINE(test_real_declarations_a1)},
+    {"analysis1/test_deep_statements_a1", WITH_ENGINE, IN_ENGINE(test_deep_statements_a1)},
     {"limits/test_sequence_algebra", WITH_ENGINE, IN_ENGINE(test_sequence_algebra)},
     {"limits/test_extended_sequence_limits", WITH_ENGINE, IN_ENGINE(test_extended_sequence_limits)},
     {"limits/test_sequence_cover", WITH_ENGINE, IN_ENGINE(test_sequence_cover)},
