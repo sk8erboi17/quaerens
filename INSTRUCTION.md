@@ -45,6 +45,7 @@ Without one, the `.tex` file is still written.
 ./checker certificates.cert                                      # re-checks the certificates without the engine
 ./mathresearcher --cs programs.tex                               # one verdict per Hoare triple (section 5.12)
 ./mathresearcher --physics quantities.tex                        # scalar quantities and affine equations (Quaerens Physics)
+./mathresearcher --physics systems.tex                           # physical systems described by their components
 ./mathresearcher --cs --svg runs.svg --proofs programs.pdf programs.tex  # exact counterexample executions
 ./mathresearcher --cs --certificates programs.cert programs.tex  # also the certificates of the verification conditions
 ./mathresearcher --graph-json graph.jsonl exercises.tex          # also the semantic graph of each statement (section 9)
@@ -21594,6 +21595,184 @@ The last expression has incompatible dimensions and is unsupported.
   be constant and nonzero. Only the first power of a nonconstant affine
   expression is supported. Equations can yield a singleton, all reals, or
   the empty set. Algebraic cancellation cannot waive a denominator check.
+
+## Physical systems
+
+A physical system is described by its components, their parameters, the
+contacts between them, the initial conditions and the question. Nobody
+writes the equations. Quaerens Physics takes the laws of each component
+from a catalogue, writes one equation for each law and each contact,
+chooses the model, solves it exactly and has `checker.c` check the answer.
+
+```latex
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \operatorname{VoltageSource}\ s(V = 12\,\mathrm{V});\ \operatorname{Resistor}\ r(R = 2\,\mathrm{\Omega});\ \operatorname{Capacitor}\ c(C = 3\,\mathrm{F});\ \mathbf{connect}\ s.p, r.p;\ \mathbf{connect}\ r.n, c.p;\ \mathbf{connect}\ c.n, s.n;\ \mathbf{initially}\ c.v = 0;\ \mathbf{find}\ c.v(t), c.v(\infty)$
+\end{enumerate}
+```
+
+The answer is `c.v(t) = 12\,\mathrm{V} - 12\,\mathrm{V}\, e^{-\frac{1}{6}\,\mathrm{s^{-1}}\, t}, c.v(\infty) = 12\,\mathrm{V}`.
+The verdict is `SOLVED from the laws of the components, certificate checked`.
+An item that starts with `\mathbf{system}`, `\mathbf{class}` or
+`\mathbf{port}` is a system; every other item is a quantity of the
+previous sections.
+
+### Notation
+
+An item is a list of port classes and classes, then one system.
+
+```
+port    := \mathbf{port}\ \operatorname{Name}(var \colon unit, \mathbf{flow}\ var \colon unit, ...);
+class   := \mathbf{class}\ \operatorname{Name}(parameters) [\mathbf{extends}\ \operatorname{Name};] sections phenomena \mathbf{end};
+system  := \mathbf{system}\ sections; question
+section := \mathbf{ports}\ p, n \colon \operatorname{Pin}
+         | \mathbf{variables}\ v \colon \mathrm{V}, i \colon \mathrm{A}
+         | \mathbf{laws}\ v = R i, ...            (each law may carry \cite{...})
+         | \mathbf{requires}\ R > 0, ...           (conditions on the parameters)
+         | \operatorname{Resistor}\ r_1(R = 2\,\mathrm{\Omega}), r_2(R = R_2)
+         | \mathbf{connect}\ r_1.n, r_2.p, ...
+         | \mathbf{parameters}\ R_2 \colon \mathrm{\Omega}, ...   (system only: letters)
+         | \mathbf{model}\ c.\mathit{charge} = \mathit{equilibrium}, ...   (system only)
+         | \mathbf{initially}\ c.v = 0, ...       (system only)
+phenomenon := \mathbf{phenomenon}\ \mathit{name}\ [\mathbf{optional}]
+              \mathbf{fragment}\ \mathit{name}\ [\mathbf{approximates}\ \mathit{name}]\ [\mathbf{needs}\ \mathit{name}] \colon sections; ...
+question := \mathbf{find}\ c.v(t), c.v(6\,\mathrm{s}), c.v(\infty), r.i
+```
+
+- Names are Latin or Greek letters or `\mathit{word}`, with an optional
+  subscript; `R_1` and `R_{1}` are the same name. `e` and `t` are reserved.
+  A path joins names with `.`: `r_1.p.v` is the potential of the port `p`
+  of `r_1`.
+- Units are written in `\mathrm{...}`, with `\cdot` or a printed space
+  (`\,` `\;` `\ ` `~`) between two factors and at most one `/`:
+  `\mathrm{N \cdot m}`, `\mathrm{J/(kg \cdot K)}`, `\mathrm{m/s^2}`. A plain
+  space between two factors is an error, since `\mathrm{m s}` and
+  `\mathrm{ms}` print alike. The symbols are `kg m s A K mol cd g min h L
+  rad Hz N J W Pa C V \Omega S F H Wb T` with the prefixes `G M k d c m \mu
+  n p`. A dimensionless unit is `1`.
+- Expressions use numbers with units, names, `+`, `-`, products,
+  `\frac`, integer powers, `\sqrt`, `e^{...}`, `\sin`, `\cos`, `\pi`,
+  `\dot{x}`, `\ddot{x}` and `t`. Every sum is checked for dimensions.
+- A parameter declared `V(t)` may be a function of time:
+  `s(V = 12\,\mathrm{V} \sin(\omega t))`. A parameter of the system is a
+  letter; `\mathbf{requires}` states what is assumed about it.
+- In a question, `c.v(t)` is the quantity as a function of time,
+  `c.v(6\,\mathrm{s})` its value at an instant, `c.v(\infty)` its limit, and
+  a bare `c.v` means `c.v(t)`.
+- A flow is positive when it goes into the component. A force is the
+  force applied to the component. A source that delivers 2 A has
+  `i = -2\,\mathrm{A}`.
+- `\mathbf{within}` and `\mathbf{prove}` are read but not answered yet.
+
+### Catalogue
+
+The classes below can be used without declaring them. An item may declare
+its own classes in the same notation, and may extend these.
+
+| Class | Parameters | Ports | Phenomena: fragments |
+|---|---|---|---|
+| `Ground` | | `p` Pin | |
+| `TwoPin` | | `p, n` Pin | |
+| `Resistor` | `R` | Pin | `heating` (optional): `joule`, with a HeatPort `h` |
+| `Wire` | `R` | Pin | `resistance`: `ohmic`; `ideal` approximates it |
+| `Capacitor` | `C` | Pin | `charge`: `storage`; `equilibrium` approximates it |
+| `Inductor` | `L` | Pin | `flux`: `storage`; `equilibrium` approximates it |
+| `Battery` | `E, r` | Pin | `resistance`: `internal`; `ideal` approximates it |
+| `VoltageSource`, `CurrentSource` | `V(t)`, `I(t)` | Pin | |
+| `Fixed` | `s_0(t) = 0` | `p` Flange | |
+| `Mass` | `m, g` | `p` Flange | `weight`: `gravity`; `weightless` approximates it. `inertia`: `newton`; `static` approximates it |
+| `Link` | | `a, b` Flange | |
+| `Spring` | `k, l_0 = 0` | Flange | |
+| `Rod` | `l, k` | Flange | `elasticity`: `elastic`; `rigid` approximates it |
+| `Damper` | `c` | Flange | `heating` (optional): `friction`, with a HeatPort `h` |
+| `Force` | `F(t)` | `p` Flange | |
+| `FixedShaft` | `\theta_0(t) = 0` | `p` Shaft | |
+| `Inertia` | `I` | `p` Shaft | `inertia`: `newton`; `static` approximates it |
+| `Coupling`, `TorsionSpring`, `RotationalDamper` | `\kappa, \theta_0 = 0`; `c` | `a, b` Shaft | |
+| `Gear` | `r` | `a, b` Shaft | |
+| `Torque` | `M(t)` | `p` Shaft | |
+| `Wheel` | `R` | `a` Shaft, `b` Flange | |
+| `ThermalBody` | `C` | `p` HeatPort | `energy`: `storage`; `equilibrium` approximates it |
+| `ThermalConductor` | `G` | `a, b` HeatPort | |
+| `FixedTemperature`, `HeatSource` | `T_0(t)`, `P(t)` | `p` HeatPort | |
+| `Reservoir` | `p_0(t) = 0` | `a` FluidPort | |
+| `Tank` | `A, \rho, g` | `a` FluidPort | `level`: `storage`; `steady` approximates it |
+| `Pipe` | `R` | `a, b` FluidPort | |
+| `FlowSource` | `R_V(t)` | `a` FluidPort | |
+| `Machine` | `k` | Pin and `b` Shaft | |
+| `Piston` | `A` | `a` FluidPort, `b` Flange | |
+
+The port classes are `Pin(v, i)`, `Flange(s, f)`, `Shaft(\theta, \tau)`,
+`HeatPort(T, Q)` and `FluidPort(p, q)`, the second variable being the flow.
+Each law cites its page in Halliday, Resnick and Walker, *Fundamentals of
+Physics* (11th edition), or in Fritzson, *Principles of Object-Oriented
+Modeling and Simulation with Modelica 3.3* (2nd edition).
+
+### The model and the answer
+
+A fragment is applicable when its parameters have values, its ports touch
+something and its conditions follow from the hypotheses. The **reference
+model** takes in every phenomenon the most accurate applicable fragment.
+It defines the answer. A mass without `g` therefore has no weight along its
+axis: this is the horizontal oscillator. The verdict says when a more
+accurate law was not used for lack of a value, so a forgotten `g` is seen.
+
+The engine then looks for a **simpler model with the same answer**,
+one step at a time: a fragment replaced by one that approximates it, or an
+optional phenomenon left out. The verdict names the simplifications and,
+apart, the phenomena whose laws the answer does not use. It never says
+"simplest": two simplifications together can give the same answer when
+neither alone does. A simpler model starts where the reference starts if
+that point satisfies its equations; otherwise it keeps only the initial
+conditions that do not depend on the replaced laws, and is not tried when
+they do not fix its start. For each simplification that was tried and
+rejected the verdict says what would change.
+
+`\mathbf{model}` imposes a fragment, or `\mathbf{none}` for an optional
+phenomenon. The answer is then conditional on that choice.
+
+### Verdicts
+
+- `SOLVED from the laws of the components, certificate checked`: the
+  answer, with the model notes in brackets.
+- `NOT PROVED`, with the reason: equations that contradict each other
+  (they are listed), a quantity the model does not determine, a missing or
+  contradictory initial value, a sign that the hypotheses do not decide
+  (for example whether `c^2 - 4 k m` is positive), a quantity without a
+  limit, modes that are the roots of a factor of degree three or more of
+  the characteristic polynomial, two most accurate fragments of which
+  neither approximates the other (choose one with `\mathbf{model}`), or a
+  limit of size or work.
+- `UNSUPPORTED`: an error of the description, such as an undeclared name or
+  class, ports of different classes connected, a port named twice in one
+  connection, incompatible dimensions or a unit written with a plain space.
+
+### Certificate and checker
+
+Each solved system has a `physical-system` certificate (version 1). It
+contains the item, the answer and, for the reference model and for the
+simpler one, the fragments, the states, the derivation of every other
+quantity as a combination of the equations, the initial values and the
+closed forms. `checker.c` reads the item with its own reader and its own
+copy of the catalogue, finds the reference model by itself, builds the
+equations and checks every step by exact arithmetic. An accepted
+certificate proves: for every choice of the parameters that satisfies the
+hypotheses, the reference model has a smooth solution on `[0, \infty)`, in
+every solution each asked quantity has the value of the answer, and the
+simpler model is simpler and gives the same values. It does not prove that
+the model describes an experiment, and it does not check `\mathbf{valid}`
+conditions or that the hypotheses can hold together. Items with
+`\mathbf{within}`, `\mathbf{prove}`, `\mathbf{valid}`, `\tan`, `\ln`, or a
+divisor that contains a quantity of the model are outside version 1, and
+the checker answers that it cannot check them.
+
+```sh
+./mathresearcher --physics --certificates systems.cert systems.tex
+./checker systems.cert
+```
+
+Run `physics/test_physical_systems` and
+`checker/test_physical_system_certificates` for the engine and the
+independent checker.
 
 ## Certified significant digits and dimensionless expressions
 

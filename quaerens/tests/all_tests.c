@@ -278751,6 +278751,223 @@ static int test_physical_quantities(void) {
 }
 #endif
 
+/* 30. bis. Sistemi fisici descritti dai componenti (capitoli P2-P14 di
+ * main.c). Ogni voce del blocco physical_systems ha sopra di sé, in un
+ * commento "% EXPECT:", la riga del verdetto come la stampa il programma:
+ * esito, risposta e note sul modello scelto. Le risposte sono state
+ * confrontate con oracoli indipendenti (la struttura delle topologie, i conti
+ * dei casi tratti da Nayak) e il verificatore le ricontrolla qui una per una,
+ * con il suo lettore e la sua copia del catalogo.
+ *
+ * Per ogni certificato tre alterazioni devono essere respinte: la risposta
+ * raddoppiata, il primo valore iniziale spostato di uno, una risposta attesa
+ * diversa da quella scritta. Le voci con lo stesso "% GROUP:" sono lo stesso
+ * sistema scritto in un altro modo (unità, ordine, nomi, gerarchia) e devono
+ * avere la stessa risposta. */
+#ifdef ENGINE_BUILD
+/* Una copia malloc'ata di cert in cui la prima riga che comincia con head è
+ * sostituita da line; NULL se la riga non c'è o la memoria manca. */
+static char *ps_replace_line(const char *cert, const char *head, const char *line) {
+    const char *at = cert;
+    size_t h = strlen(head);
+    while (at && strncmp(at, head, h)) {
+        at = strchr(at, '\n');
+        if (at) at++;
+    }
+    if (!at || !*at) return NULL;
+    const char *end = strchr(at, '\n');
+    if (!end) end = at + strlen(at);
+    size_t before = (size_t)(at - cert), middle = strlen(line), after = strlen(end);
+    char *out = malloc(before + middle + after + 1);
+    if (!out) return NULL;
+    memcpy(out, cert, before);
+    memcpy(out + before, line, middle);
+    memcpy(out + before + middle, end, after + 1);
+    return out;
+}
+
+/* La riga "<field> <n> <esadecimali>" del testo text, come la scrive il
+ * motore; malloc'ata, NULL se la memoria manca. */
+static char *ps_hex_line(const char *field, const char *text) {
+    size_t n = strlen(text), size = strlen(field) + 32 + 2 * n;
+    char *out = malloc(size);
+    if (!out) return NULL;
+    int used = snprintf(out, size, "%s %zu ", field, n);
+    for (size_t i = 0; used > 0 && i < n; i++) snprintf(out + used + 2 * i, 3, "%02x", (unsigned)(unsigned char)text[i]);
+    return out;
+}
+
+/* Una copia malloc'ata dei primi length byte di text, terminata. */
+static char *ps_copy(const char *text, size_t length) {
+    char *copy = malloc(length + 1);
+    if (copy) { memcpy(copy, text, length); copy[length] = 0; }
+    return copy;
+}
+
+/* La risposta del verificatore al certificato text, senza risposta attesa. */
+static CkAnswer ps_check_alone(const char *text) {
+    const char *at = text, *why = NULL;
+    return text ? ck_check_request(&at, &why, 0, NULL) : CK_UNSUPPORTED;
+}
+
+/* Le tre alterazioni del certificato cert, che il motore ha scritto per la
+ * sorgente formula con la risposta answer. Ritorna 1 se sono respinte tutte;
+ * l'alterazione del valore iniziale si salta se il modello non ne ha. */
+static int ps_mutations_rejected(const char *formula, const char *answer, const char *cert) {
+    int ok = 1;
+
+    /* La risposta raddoppiata: un valore diverso, o una formula malformata
+     * se il valore è zero o comincia con un segno. */
+    const char *equal = strstr(answer, " = ");
+    size_t head = equal ? (size_t)(equal - answer) + 3 : 0;
+    char *doubled = malloc(strlen(answer) + 3);
+    if (!equal || !doubled) ok = 0;
+    else {
+        memcpy(doubled, answer, head);
+        memcpy(doubled + head, "2 ", 2);
+        strcpy(doubled + head + 2, answer + head);
+        char *line = ps_hex_line("answer", doubled), *text = line ? ps_replace_line(cert, "answer ", line) : NULL;
+        if (ps_check_alone(text) != CK_REJECTED) { ok = 0; printf("  doubled answer not rejected: %s\n", doubled); }
+        free(line);
+        free(text);
+    }
+    free(doubled);
+
+    /* Il primo valore iniziale spostato di uno: la combinazione delle
+     * condizioni iniziali non lo prova più. */
+    const char *start = strstr(cert, "\nstart ");
+    if (start) {
+        const char *end = strchr(start + 1, '\n');
+        size_t length = end ? (size_t)(end - start - 1) : strlen(start + 1);
+        char *line = malloc(length + 8);
+        if (line) {
+            memcpy(line, start + 1, length);
+            strcpy(line + length, " + 1");
+        }
+        char *text = line ? ps_replace_line(cert, "start ", line) : NULL;
+        if (ps_check_alone(text) != CK_REJECTED) { ok = 0; printf("  shifted start not rejected: %s\n", line ? line : "?"); }
+        free(line);
+        free(text);
+    }
+
+    /* Una risposta attesa diversa da quella scritta nel certificato. */
+    const char *at = cert, *why = NULL;
+    CkExpected other = {formula, "0"};
+    if (ck_check_request(&at, &why, 0, &other) != CK_REJECTED) { ok = 0; printf("  another expected answer not rejected\n"); }
+    return ok;
+}
+
+/* Il verdetto v come lo stampa verdict_print(), in una stringa malloc'ata. */
+static char *ps_verdict_text(const Verdict *v) {
+    FILE *out = tmpfile();
+    if (!out) return NULL;
+    verdict_print(out, v);
+    long size = ftell(out);
+    char *text = size >= 0 ? malloc((size_t)size + 1) : NULL;
+    rewind(out);
+    if (text && fread(text, 1, (size_t)size, out) != (size_t)size) { free(text); text = NULL; }
+    if (text) text[size] = 0;
+    fclose(out);
+    return text;
+}
+
+/* Il testo della riga di block che comincia con head ed è l'ultima prima
+ * della riga che contiene limit, malloc'ato senza head né a capo; NULL se non
+ * c'è. Si ferma alla riga "\item" precedente: un commento appartiene alla
+ * voce che lo segue. */
+static char *ps_comment_before(const char *block, const char *limit, const char *head) {
+    size_t h = strlen(head);
+    const char *at = limit;
+    while (at > block && at[-1] != '\n') at--;
+    while (at > block) {
+        const char *line = at - 1;
+        while (line > block && line[-1] != '\n') line--;
+        if (!strncmp(line, "\\item", 5)) return NULL;
+        if (!strncmp(line, head, h)) {
+            const char *end = strchr(line, '\n');
+            size_t length = (end ? (size_t)(end - line) : strlen(line)) - h;
+            char *text = malloc(length + 1);
+            if (text) { memcpy(text, line + h, length); text[length] = 0; }
+            return text;
+        }
+        at = line;
+    }
+    return NULL;
+}
+
+/* Il test del paragrafo: ogni voce del blocco, i suoi certificati, le loro
+ * alterazioni, i gruppi e il documento intero per la via pubblica. */
+static int test_physical_systems(void) {
+    engine_init();
+    char *data = read_domain_file("physical_systems");
+    if (!data) return 1;
+    const char *position = data, *start, *end;
+    int count = 0, correct = 0, solved = 0, before = failures;
+    char *group = NULL, *group_answer = NULL;
+    while (next_item(&position, &start, &end)) {
+        count++;
+        char *wanted = ps_comment_before(data, start, "% EXPECT: "), *name = ps_comment_before(data, start, "% GROUP: ");
+        Item item;
+        if (read_item(start, end, &item) || !wanted) { printf("  physical system %d: unreadable item or missing expectation\n", count); free(wanted); free(name); continue; }
+        Verdict v = phy_decide(item.formula);
+        char *printed = ps_verdict_text(&v);
+        int ok = printed && !strcmp(printed, wanted);
+        if (!ok) printf("  physical system %d:\n    expected %s\n    printed  %s\n", count, wanted, printed ? printed : "?");
+
+        /* Un sistema risolto: il certificato da capo, e le sue alterazioni. */
+        if (v.outcome == SOLVED) {
+            solved++;
+            const char *cert = v.certificate, *why = NULL;
+            CkExpected expected = {item.formula, v.detail};
+            int accepted = cert && v.detail && ck_check_request(&cert, &why, 0, &expected) == CK_ACCEPTED && !*cert;
+            if (!accepted) printf("  physical system %d: certificate not accepted again: %s\n", count, why ? why : "?");
+            int mutated = accepted && ps_mutations_rejected(item.formula, v.detail, v.certificate);
+            if (accepted && !mutated) printf("  physical system %d: an altered certificate was not rejected\n", count);
+            ok &= accepted && mutated;
+        }
+
+        /* Lo stesso sistema scritto in un altro modo: la stessa risposta. */
+        if (name && (!group || strcmp(name, group))) {
+            free(group);
+            free(group_answer);
+            group = name;
+            group_answer = v.detail ? ps_copy(v.detail, strlen(v.detail)) : NULL;
+            name = NULL;
+        } else if (name) {
+            int same = v.detail && group_answer && !strcmp(v.detail, group_answer);
+            if (!same) printf("  physical system %d: group %s answers otherwise\n", count, group);
+            ok &= same;
+        }
+        correct += ok;
+        free(printed);
+        free(wanted);
+        free(name);
+    }
+    free(group);
+    free(group_answer);
+
+    /* Il documento intero per la via pubblica: ogni voce un verdetto, ogni
+     * sistema risolto un certificato. */
+    FILE *out = tmpfile(), *stream = tmpfile();
+    int items = 0, certificates = 0;
+    char line[1 << 16];
+    int run = out && stream;
+    if (run) {
+        phy_run(data, 1, out, stream);
+        rewind(out);
+        while (fgets(line, sizeof line, out)) items += strchr(line, '\n') != NULL;
+        rewind(stream);
+        while (fgets(line, sizeof line, stream)) certificates += !strcmp(line, "certificate physical-system\n");
+    }
+    if (out) fclose(out);
+    if (stream) fclose(stream);
+    free(data);
+    printf("  %d physical systems, %d solved, %d as expected\n", count, solved, correct);
+    return !check_result(run && failures == before && count == 195 && correct == count && items == count && certificates == solved,
+                         "physical systems from their components: verdicts, certificates, altered certificates and equivalent descriptions");
+}
+#endif
+
 /* 30a. Esercizi numerati dei libri. La tabella viene consultata solo
  * dopo aver scelto il lettore. Ogni blocco contiene un capitolo con le
  * richieste nell'ordine del testo. Un esercizio può avere più parti. */
@@ -295381,6 +295598,127 @@ static int test_physical_certificates(void) {
           "earlier rejections do not change the affine claim");
     return failures != before;
 }
+
+/* 25.1101. Certificati di sistemi fisici scritti a mano dal progetto del
+ * certificato, senza il motore: 45 giusti, 217 sbagliati in un punto
+ * ciascuno (un passaggio, un coefficiente, un modello, un valore iniziale,
+ * una risposta) e 44 che chiedono più di quanto la versione 1 sappia
+ * verificare. Ognuno deve avere la sua risposta: accettato, respinto, non
+ * verificabile. Nel blocco la sorgente e la risposta stanno in chiaro, nelle
+ * righe source-text e answer-text (source-hex e answer-hex quando
+ * contengono un a capo), e il test le riscrive come le scrive il motore. */
+/* Aggiunge a *text, lungo *used su *size byte, la riga di un campo: "<field>
+ * <n> <esadecimali>". value è il testo in chiaro, o già in esadecimale se
+ * hex vale 1. Ritorna 0 se la memoria manca. */
+static int pc_add_field(char **text, size_t *used, size_t *size, const char *field, const char *value, size_t length, int hex) {
+    size_t need = *used + strlen(field) + 32 + (hex ? length : 2 * length);
+    if (need > *size) {
+        char *grown = realloc(*text, need * 2);
+        if (!grown) return 0;
+        *text = grown;
+        *size = need * 2;
+    }
+    *used += (size_t)snprintf(*text + *used, *size - *used, "%s %zu ", field, hex ? length / 2 : length);
+    if (hex) { memcpy(*text + *used, value, length); *used += length; }
+    else for (size_t i = 0; i < length; i++, *used += 2) snprintf(*text + *used, 3, "%02x", (unsigned)(unsigned char)value[i]);
+    (*text)[(*used)++] = '\n';
+    (*text)[*used] = 0;
+    return 1;
+}
+
+/* Una copia malloc'ata dei primi length byte di text, terminata. */
+static char *pc_copy(const char *text, size_t length) {
+    char *copy = malloc(length + 1);
+    if (copy) { memcpy(copy, text, length); copy[length] = 0; }
+    return copy;
+}
+
+/* Il testo in chiaro di un campo esadecimale di length cifre, malloc'ato. */
+static char *pc_unhex(const char *hex, size_t length) {
+    char *text = malloc(length / 2 + 1);
+    for (size_t i = 0; text && i < length / 2; i++) {
+        unsigned value = 0;
+        sscanf(hex + 2 * i, "%2x", &value);
+        text[i] = (char)value;
+    }
+    if (text) text[length / 2] = 0;
+    return text;
+}
+
+/* Il test del paragrafo: legge i casi uno per uno, ricostruisce ciascun
+ * certificato e confronta la risposta del verificatore con il tipo del caso. */
+static int test_physical_system_certificates(void) {
+    char *data = read_domain_file("physical_system_certificates");
+    if (!data) return 1;
+    int before = failures, cases = 0, counted[3] = {0, 0, 0};
+    const char *kinds[] = {"accepted", "rejected", "unsupported"};
+    const CkAnswer wanted[] = {CK_ACCEPTED, CK_REJECTED, CK_UNSUPPORTED};
+    char *at = data;
+    while ((at = strstr(at, "case ")) && (at == data || at[-1] == '\n')) {
+        /* La riga "case <tipo> <nome>". */
+        char kind[32] = "", name[128] = "";
+        char *line = strchr(at, '\n');
+        if (!line || sscanf(at, "case %31s %127s", kind, name) != 2) break;
+        int k = 0;
+        while (k < 3 && strcmp(kind, kinds[k])) k++;
+        check(k < 3, "a case of a known kind");
+        if (k == 3) break;
+
+        /* Le righe della versione, della sorgente e della risposta, poi il
+         * resto fino a "end" compreso. */
+        size_t size = 1 << 16, used = 0;
+        char *text = malloc(size), *source = NULL, *answer = NULL;
+        const char *row = line + 1;
+        const char *eol = strchr(row, '\n');
+        if (!text || !eol) break;
+        used = (size_t)snprintf(text, size, "certificate physical-system\n%.*s\n", (int)(eol - row), row);
+        for (int field = 0; field < 2; field++) {
+            row = eol + 1;
+            eol = strchr(row, '\n');
+            const char *names[] = {"source", "answer"};
+            size_t n = strlen(names[field]);
+            int hex = !strncmp(row + n, "-hex ", 5);
+            const char *value = row + n + (hex ? 5 : 6);
+            size_t length = (size_t)(eol - value);
+            char *plain = hex ? pc_unhex(value, length) : pc_copy(value, length);
+            if (field == 0) source = plain; else answer = plain;
+            if (!eol || strncmp(row, names[field], n) || !plain || !pc_add_field(&text, &used, &size, names[field], value, length, hex)) { free(text); text = NULL; break; }
+        }
+        const char *finish = text ? strstr(eol, "\nend\n") : NULL;
+        if (!finish) { free(text); free(source); free(answer); break; }
+        size_t rest = (size_t)(finish + 5 - (eol + 1));
+        if (used + rest + 1 > size) {
+            char *grown = realloc(text, used + rest + 1);
+            if (!grown) { free(text); free(source); free(answer); break; }
+            text = grown;
+        }
+        memcpy(text + used, eol + 1, rest);
+        text[used + rest] = 0;
+        at = (char *)finish + 5;
+
+        /* Il verdetto, e per i giusti anche il legame con la risposta. */
+        const char *cursor = text, *why = NULL;
+        CkAnswer got = ck_check_request(&cursor, &why, 0, NULL);
+        char what[256];
+        snprintf(what, sizeof what, "%s certificate %s", kind, name);
+        check(got == wanted[k], what);
+        if (k == 0) {
+            CkExpected bound = {source, answer}, other = {source, "0"};
+            cursor = text;
+            check(ck_check_request(&cursor, &why, 0, &bound) == CK_ACCEPTED, "an accepted certificate is bound to its source and answer");
+            cursor = text;
+            check(ck_check_request(&cursor, &why, 0, &other) == CK_REJECTED, "an accepted certificate is not bound to another answer");
+        }
+        counted[k]++;
+        cases++;
+        free(text);
+        free(source);
+        free(answer);
+    }
+    free(data);
+    check(cases == 306 && counted[0] == 45 && counted[1] == 217 && counted[2] == 44, "every hand-written physical-system certificate was read");
+    return failures != before;
+}
 #endif
 
 static const Test tests[] = {
@@ -295730,7 +296068,9 @@ static const Test tests[] = {
     {"books/manetti_goals", WITH_ENGINE, IN_ENGINE(test_manetti_goals)},
 #endif
     {"physics/test_physical_quantities", WITH_ENGINE, IN_ENGINE(test_physical_quantities)},
+    {"physics/test_physical_systems", WITH_ENGINE, IN_ENGINE(test_physical_systems)},
     {"checker/test_physical_certificates", CHECKER_ONLY, IN_CHECKER(test_physical_certificates)},
+    {"checker/test_physical_system_certificates", CHECKER_ONLY, IN_CHECKER(test_physical_system_certificates)},
     {"checker/test_principal_identity_certificates", CHECKER_ONLY, IN_CHECKER(test_principal_identity_certificates)},
     {"checker/test_cyclic_map_certificates", CHECKER_ONLY, IN_CHECKER(test_cyclic_map_certificates)},
     {"checker/test_quantified_root_certificates", CHECKER_ONLY, IN_CHECKER(test_quantified_root_certificates)},

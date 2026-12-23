@@ -151,9 +151,13 @@
  * sugli insiemi restano invece un linguaggio a parte, e così quelli sugli
  * insiemi qualsiasi con i loro elementi.
  *
- * L'ingresso --physics (P1) mantiene accanto al numero razionale gli
- * esponenti delle unità di base e risolve anche equazioni fisiche affini.
- * La verifica indipendente riguarda il calcolo sotto la relazione scritta.
+ * L'ingresso --physics (P1-P14) legge le formule con le unità: accanto al
+ * numero razionale tiene gli esponenti delle unità di base, e risolve anche
+ * equazioni affini (P1). Legge poi la descrizione di un sistema fisico: gli
+ * oggetti, ciò che si toccano, i dati e la domanda. Da lì genera le equazioni,
+ * sceglie quali fenomeni contano, risolve in forma chiusa e scrive un
+ * certificato (P2-P13). La verifica indipendente riguarda il calcolo sotto le
+ * leggi e le ipotesi del modello, non l'aderenza del modello al mondo.
  *
  * Il programma non si limita a dire vero o falso: risolve. Un enunciato della
  * forma \{x \in \mathbb{R} \mid condizione\} chiede per quali numeri reali
@@ -1663,7 +1667,20 @@
  *   C54. I profili di macchina: l'equivalenza esaustiva su un dominio finito
  *   C12. Il resoconto e quaerens_cs_main()
  *
- *   P1. Quaerens Physics: grandezze scalari, dimensioni ed equazioni affini
+ *   P1.  Quaerens Physics: grandezze scalari, unità ed equazioni affini
+ *   P2.  Sistemi fisici: nomi e lessico
+ *   P3.  Espressioni, classi e nomi
+ *   P4.  La lettura della descrizione e il controllo delle dimensioni
+ *   P5.  I coefficienti e il loro segno
+ *   P6.  Le funzioni del tempo, e come si scrivono con le unità (P6a)
+ *   P7.  Gli oggetti, il modello e le equazioni
+ *   P8.  La forma esplicita: stati, derivate, riduzione dell'indice
+ *   P9.  Le soluzioni in forma chiusa
+ *   P10. Il certificato
+ *   P11. La scelta del modello: di riferimento, poi uno più semplice
+ *   P12. Il catalogo delle leggi, con le fonti
+ *   P13. La risposta, riletta e controllata
+ *   P14. L'ingresso --physics
  *   23. main e ordine degli studi di funzione
  */
 
@@ -466752,7 +466769,53 @@ static int prove_file(const char *path, Report *report, FILE *out, Document *doc
 }
 
 /* =============================================================================
- * QUAERENS PHYSICS. P1. GRANDEZZE SCALARI E DIMENSIONI
+ * QUAERENS PHYSICS
+ * ============================================================================
+ *
+ * La fisica entra nel programma in due modi.
+ *
+ * Il primo è una formula già scritta, con le sue unità: \frac{72\mathrm{km}}
+ * {\mathrm{h}}, o un'uguaglianza fra grandezze. La si calcola (P1).
+ *
+ * Il secondo è una situazione. Una batteria, una resistenza e un condensatore
+ * sono collegati in un anello. Chi pone la domanda non scrive l'equazione del
+ * circuito: dice quali oggetti ci sono, che cosa si sa di ciascuno, che cosa
+ * tocca che cosa e che cosa vuole sapere.
+ *
+ *   \mathbf{system}\ \operatorname{VoltageSource}\ s(V = 12\,\mathrm{V});
+ *   \operatorname{Resistor}\ r(R = 2\,\mathrm{\Omega});
+ *   \operatorname{Capacitor}\ c(C = 3\,\mathrm{F});
+ *   \mathbf{connect}\ s.p, r.p;\ \mathbf{connect}\ r.n, c.p;
+ *   \mathbf{connect}\ c.n, s.n;\ \mathbf{initially}\ c.v = 0;
+ *   \mathbf{find}\ c.v(t)
+ *
+ * I capitoli P2-P13 fanno il resto, sempre con lo stesso metodo e senza
+ * riconoscere l'esercizio:
+ *
+ *   P2-P4    leggono la descrizione e le classi;
+ *   P5, P6   calcolano con i coefficienti, anche letterali, e con le funzioni
+ *            del tempo;
+ *   P7       generano un'equazione per ogni legge e per ogni contatto;
+ *   P8       portano il sistema alla forma esplicita;
+ *   P9       lo risolvono in forma chiusa dove si può;
+ *   P10      scrivono il certificato, che checker.c ricontrolla da solo;
+ *   P11      scelgono il modello: il più preciso, poi uno più semplice
+ *            che dà la stessa risposta;
+ *   P12      è il catalogo delle leggi, scritto nella stessa notazione della
+ *            domanda: è un dato, non codice;
+ *   P13      mettono insieme la risposta;
+ *   P14      è l'ingresso --physics.
+ *
+ * Le idee vengono da tre libri: le leggi da Halliday, Resnick e Walker,
+ * Fundamentals of Physics; le classi, i connettori e le equazioni di
+ * connessione da Fritzson, Principles of Object-Oriented Modeling and
+ * Simulation; i frammenti alternativi e la scelta del modello da Nayak,
+ * Automated Modeling of Physical Systems. Nessuna legge sta in un ramo del
+ * programma, e nessun ramo guarda il nome di un componente.
+ */
+
+/* =============================================================================
+ * P1. GRANDEZZE SCALARI E DIMENSIONI
  * ============================================================================
  *
  * Una formula fisica è un dato, mai un metodo scelto dal nome di una
@@ -466761,29 +466824,235 @@ static int prove_file(const char *path, Report *report, FILE *out, Document *doc
  * numero di unità richiesto con una sola equazione. L'incognita è il numero,
  * l'unità si scrive nel problema. Nemmeno uno zero perde la sua dimensione.
  *
- * P1a. Coordinate e aritmetica esatta del capitolo 3.
- * P1b. Lettura delle espressioni col lessico del capitolo 9.
- * P1c. Valore, uguaglianza o insieme soluzione e controllo del capitolo 269.
- * P1d. Interfaccia dei documenti formali.
+ * P1a. Le dimensioni, le unità e la loro lettura.
+ * P1b. Coordinate e aritmetica esatta del capitolo 3.
+ * P1c. Lettura delle espressioni col lessico del capitolo 9.
+ * P1d. Valore, uguaglianza o insieme soluzione. Il controllo è del capitolo
+ *      269 di checker.c.
  */
 
-/* P1a. Una unità moltiplicativa: il simbolo è statico, n/d è la scala
- * positiva rispetto alla base, gli esponenti seguono le prime sette righe.
- * Le unità derivate sono definizioni metrologiche, non leggi della fisica. */
-static const struct {
+/* -----------------------------------------------------------------------------
+ * P1a. Le dimensioni e le unità
+ */
+
+/* La dimensione di una grandezza: gli esponenti di kg, m, s, A, K, mol e cd.
+ * Tutti nulli per un numero puro. */
+typedef struct { signed char e[7]; } PhyDim;
+
+static int phy_dim_same(PhyDim a, PhyDim b) { return !memcmp(a.e, b.e, sizeof a.e); }
+static int phy_dim_pure(PhyDim a) { return phy_dim_same(a, (PhyDim){{0}}); }
+
+/* a b^k: k = 1 per un prodotto, -1 per un quoziente; con a pura, la potenza. */
+static PhyDim phy_dim_mul(PhyDim a, PhyDim b, int k) {
+    for (int i = 0; i < 7; i++) {
+        int e = a.e[i] + k * b.e[i];
+        if (e < -100 || e > 100) { fail("dimension exponent out of range" RESOURCE_LIMIT(RESOURCE_WIDTH)); e = 0; }
+        a.e[i] = (signed char)e;
+    }
+    return a;
+}
+
+/* La dimensione del tempo. */
+static const PhyDim phy_time_dim = {{0, 0, 1}};
+
+/* Una unità moltiplicativa: il simbolo, la scala n/d rispetto alla base SI e
+ * la dimensione. prefixed dice se accetta i prefissi. Le unità derivate sono
+ * definizioni metrologiche, non leggi della fisica. */
+typedef struct {
     const char *symbol;
-    int n, d, power[7];
-} phy_units[] = {
-    {"kg",1,1,{1}}, {"m",1,1,{0,1}}, {"s",1,1,{0,0,1}},
-    {"A",1,1,{0,0,0,1}}, {"K",1,1,{0,0,0,0,1}},
-    {"mol",1,1,{0,0,0,0,0,1}}, {"cd",1,1,{0,0,0,0,0,0,1}},
-    {"g",1,1000,{1}}, {"km",1000,1,{0,1}}, {"cm",1,100,{0,1}},
-    {"mm",1,1000,{0,1}}, {"ms",1,1000,{0,0,1}},
-    {"min",60,1,{0,0,1}}, {"h",3600,1,{0,0,1}},
-    {"Hz",1,1,{0,0,-1}}, {"N",1,1,{1,1,-2}}, {"J",1,1,{1,2,-2}},
-    {"W",1,1,{1,2,-3}}, {"Pa",1,1,{1,-1,-2}},
-    {"C",1,1,{0,0,1,1}}, {"V",1,1,{1,2,-3,-1}}
+    int n, d, prefixed;
+    PhyDim dim;
+} PhyUnit;
+
+/* Warning: ck_physical_units[] in checker.c (269) è la copia indipendente. */
+static const PhyUnit phy_unit_table[] = {
+    {"kg", 1, 1, 0, {{1}}}, {"m", 1, 1, 1, {{0, 1}}}, {"s", 1, 1, 1, {{0, 0, 1}}},
+    {"A", 1, 1, 1, {{0, 0, 0, 1}}}, {"K", 1, 1, 1, {{0, 0, 0, 0, 1}}},
+    {"mol", 1, 1, 1, {{0, 0, 0, 0, 0, 1}}}, {"cd", 1, 1, 0, {{0, 0, 0, 0, 0, 0, 1}}},
+    {"g", 1, 1000, 1, {{1}}}, {"min", 60, 1, 0, {{0, 0, 1}}}, {"h", 3600, 1, 0, {{0, 0, 1}}},
+    {"L", 1, 1000, 1, {{0, 3}}}, {"rad", 1, 1, 0, {{0}}},
+    {"Hz", 1, 1, 1, {{0, 0, -1}}}, {"N", 1, 1, 1, {{1, 1, -2}}}, {"J", 1, 1, 1, {{1, 2, -2}}},
+    {"W", 1, 1, 1, {{1, 2, -3}}}, {"Pa", 1, 1, 1, {{1, -1, -2}}},
+    {"C", 1, 1, 1, {{0, 0, 1, 1}}}, {"V", 1, 1, 1, {{1, 2, -3, -1}}},
+    {"\\Omega", 1, 1, 1, {{1, 2, -3, -2}}}, {"S", 1, 1, 1, {{-1, -2, 3, 2}}},
+    {"F", 1, 1, 1, {{-1, -2, 4, 2}}}, {"H", 1, 1, 1, {{1, 2, -2, -2}}},
+    {"Wb", 1, 1, 1, {{1, 2, -2, -1}}}, {"T", 1, 1, 1, {{1, 0, -2, -1}}}
 };
+#define PHY_UNITS ((int)(sizeof phy_unit_table / sizeof *phy_unit_table))
+
+/* I prefissi decimali. Un simbolo della tabella vince sempre su un prefisso
+ * (cd è la candela, min il minuto), quindi la lettura è una sola. */
+static const struct { const char *symbol; int power; } phy_prefixes[] = {
+    {"G", 9}, {"M", 6}, {"k", 3}, {"d", -1}, {"c", -2}, {"m", -3}, {"\\mu", -6}, {"n", -9}, {"p", -12}
+};
+
+/* 10^k. */
+static Frac phy_ten(int k) { return frac_integer_power(frac_int(10), frac_int(k)); }
+
+/* L'unità di simbolo symbol: mette la scala in *scale e la dimensione in *dim
+ * e ritorna 1; ritorna 0 se il simbolo non è un'unità. */
+static int phy_unit(const char *symbol, Frac *scale, PhyDim *dim) {
+    for (int pass = 0; pass < 2; pass++)
+        for (int p = 0; p < (pass ? (int)(sizeof phy_prefixes / sizeof *phy_prefixes) : 1); p++) {
+            size_t skip = pass ? strlen(phy_prefixes[p].symbol) : 0;
+            if (pass && strncmp(symbol, phy_prefixes[p].symbol, skip)) continue;
+            for (int i = 0; i < PHY_UNITS; i++) {
+                if ((pass && !phy_unit_table[i].prefixed) || strcmp(symbol + skip, phy_unit_table[i].symbol)) continue;
+                *scale = frac_make(phy_unit_table[i].n, phy_unit_table[i].d);
+                if (pass) *scale = frac_mul(*scale, phy_ten(phy_prefixes[p].power));
+                *dim = phy_unit_table[i].dim;
+                return 1;
+            }
+        }
+    return 0;
+}
+
+/* Registra l'errore nel lettore corrente e impedisce di usare un prefisso. */
+static int phy_error(const char *reason) {
+    syntax(reason);
+    return 0;
+}
+
+/* Salta gli spazi, i comandi di spaziatura e i commenti: separano le parole e
+ * non significano nulla. */
+static const char *phy_blank(const char *p) {
+    static const char *const words[] = {"\\displaystyle", "\\left", "\\right", "\\quad", "\\qquad"};
+    for (;;) {
+        if (isspace((unsigned char)*p) || *p == '~') { p++; continue; }
+        if (*p == '%') { while (*p && *p != '\n' && *p != '\r') p++; continue; }
+        if (*p != '\\') return p;
+        if (p[1] && strchr(" ,;:!\n", p[1])) { p += 2; continue; }
+        size_t skip = 0;
+        for (size_t i = 0; i < sizeof words / sizeof *words; i++) {
+            size_t length = strlen(words[i]);
+            if (!strncmp(p, words[i], length) && !isalpha((unsigned char)p[length])) skip = length;
+        }
+        if (!skip) return p;
+        p += skip;
+    }
+}
+
+/* Ritorna 1 se fra from e to, saltati da phy_blank(), c'è uno spazio che si
+ * vede stampato: uno spazio semplice, in una formula, TeX non lo stampa. */
+static int phy_printed_space(const char *from, const char *to) {
+    for (const char *p = from; p < to; p++)
+        if (*p == '~' || (*p == '\\' && (strchr(" ,;:\n", p[1]) || !strncmp(p + 1, "quad", 4) || !strncmp(p + 1, "qquad", 5)))) return 1;
+    return 0;
+}
+
+/* La lunghezza del comando che comincia in p, barra compresa; 0 se in p non
+ * c'è un comando fatto di lettere. */
+static size_t phy_command(const char *p) {
+    size_t n = 1;
+    if (*p != '\\') return 0;
+    while (isalpha((unsigned char)p[n])) n++;
+    return n > 1 ? n : 0;
+}
+
+/* Ritorna 1 se in p c'è il comando word (con la barra), e nient'altro. */
+static int phy_is_command(const char *p, const char *word) {
+    size_t n = phy_command(p);
+    return n == strlen(word) && !strncmp(p, word, n);
+}
+
+/* Il testo fra le graffe dopo il comando di p, senza spazi attorno: mette in
+ * *from e *length il testo e ritorna il primo carattere dopo la graffa
+ * chiusa, o NULL se le graffe mancano. */
+static const char *phy_braces(const char *p, const char **from, size_t *length) {
+    p = phy_blank(p);
+    if (*p != '{') return NULL;
+    const char *start = p + 1, *q = start;
+    for (int depth = 1; *q; q++) {
+        if (*q == '\\' && q[1]) { q++; continue; }
+        depth += *q == '{' ? 1 : *q == '}' ? -1 : 0;
+        if (!depth) break;
+    }
+    if (!*q) return NULL;
+    const char *stop = q;
+    while (start < stop && isspace((unsigned char)*start)) start++;
+    while (stop > start && isspace((unsigned char)stop[-1])) stop--;
+    *from = start;
+    *length = (size_t)(stop - start);
+    return q + 1;
+}
+
+/* Un prodotto di potenze di unità, il contenuto di \mathrm{...}: legge da *at
+ * fino a stop, moltiplica *scale e *dim, e ritorna 0 se il testo non è
+ * un'unità, a volte con il motivo in failure. Fra due fattori serve qualcosa
+ * che si veda stampato: "N m" si stampa Nm, e chi legge la pagina non sa se è
+ * un prodotto. La barra di frazione è una sola e viene per ultima, con un
+ * fattore o una parentesi: J/kg \cdot K non si legge, J/(kg \cdot K) sì.
+ * Lascia in *at il punto in cui si è fermato: stop, o una parentesi chiusa. */
+static int phy_unit_product(const char **at, const char *stop, int depth, Frac *scale, PhyDim *dim) {
+    int sign = 1, read = 0;
+    *scale = frac_int(1);
+    *dim = (PhyDim){{0}};
+    if (depth > 4) return 0;
+    for (;;) {
+        const char *p = phy_blank(*at);
+        if (p >= stop || *p == ')') { *at = p; return read; }
+        if (sign < 0) return 0;
+        if (phy_is_command(p, "\\cdot")) p = phy_blank(p + 5);
+        else if (*p == '/' && read) { sign = -1; p = phy_blank(p + 1); }
+        else if (read && !phy_printed_space(*at, p)) return phy_error("write \\cdot or \\, between two units");
+        if (p >= stop) return 0;
+
+        /* Il fattore: una parentesi, il numero 1 di 1/s, o un simbolo. */
+        Frac factor = frac_int(1);
+        PhyDim kind = {{0}};
+        if (*p == '(') {
+            p++;
+            if (!phy_unit_product(&p, stop, depth + 1, &factor, &kind) || *p != ')') return 0;
+            p++;
+        } else if (*p == '1' && !isdigit((unsigned char)p[1])) p++;
+        else {
+            char symbol[16];
+            size_t n = phy_command(p), used = 0;
+            if (n) {
+                if (n > 8) return 0;
+                memcpy(symbol, p, n);
+                used = n;
+                p += n;
+                if (!strncmp(symbol, "\\mu", n)) p = phy_blank(p);
+            }
+            if (!used || (used == 3 && !strncmp(symbol, "\\mu", 3))) {
+                while (isalpha((unsigned char)*p) && used < sizeof symbol - 1) symbol[used++] = *p++;
+                if (used == 1 && phy_is_command(p, "\\Omega")) { memcpy(symbol + used, p, 6); used += 6; p += 6; }
+            }
+            symbol[used] = 0;
+            if (!used || !phy_unit(symbol, &factor, &kind)) return 0;
+        }
+
+        /* L'esponente intero. */
+        int power = 1;
+        const char *q = phy_blank(p);
+        if (*q == '^') {
+            const char *from;
+            size_t length;
+            q = phy_blank(q + 1);
+            if (isdigit((unsigned char)*q)) { from = q++; length = 1; }
+            else if (!(q = phy_braces(q, &from, &length))) return 0;
+            int minus = length && *from == '-';
+            if (length < (size_t)minus + 1 || length > (size_t)minus + 2) return 0;
+            power = 0;
+            for (size_t i = (size_t)minus; i < length; i++) {
+                if (!isdigit((unsigned char)from[i])) return 0;
+                power = 10 * power + (from[i] - '0');
+            }
+            if (minus) power = -power;
+            p = q;
+        }
+        *scale = frac_mul(*scale, frac_integer_power(factor, frac_int(sign * power)));
+        *dim = phy_dim_mul(*dim, kind, sign * power);
+        read = 1;
+        *at = p;
+        if (failure) return 0;
+    }
+}
+
+/* -----------------------------------------------------------------------------
+ * P1b. Le grandezze affini in un'incognita
+ */
 
 /* Una grandezza omogenea. Il valore nella base SI è slope*x + offset,
  * con frazioni del giro corrente. power indica gli esponenti della base
@@ -466792,12 +467061,6 @@ typedef struct {
     Frac slope, offset;
     int power[7];
 } PhyQuantity;
-
-/* Registra l'errore nel lettore corrente e impedisce di usare un prefisso. */
-static int phy_error(const char *reason) {
-    syntax(reason);
-    return 0;
-}
 
 /* Somme e confronti richiedono coordinate uguali. Per un prodotto il
  * coefficiente quadratico deve essere nullo. Ogni divisione controlla il
@@ -466853,7 +467116,7 @@ static int phy_power(PhyQuantity *q) {
     return !failure;
 }
 
-/* P1b. Legge un'espressione dal token corrente. La priorità minima separa
+/* P1c. Legge un'espressione dal token corrente. La priorità minima separa
  * addendi (1) e fattori (2). Le potenze legano prima del segno unario.
  * Ogni sottoespressione restituisce la sua forma affine tipata. */
 static int phy_expression(int variable, int priority, int depth, PhyQuantity *q) {
@@ -466873,13 +467136,15 @@ static int phy_expression(int variable, int priority, int depth, PhyQuantity *q)
             next_token();
         }
     } else if (is_command("mathrm")) {
-        char symbol[12];
-        if (!matrix_word(symbol, sizeof symbol)) return phy_error("expected a unit symbol");
-        size_t i = 0, count = sizeof phy_units / sizeof *phy_units;
-        while (i < count && strcmp(symbol, phy_units[i].symbol)) i++;
-        if (i == count) return phy_error("unknown unit symbol");
-        q->offset = frac_make(phy_units[i].n, phy_units[i].d);
-        memcpy(q->power, phy_units[i].power, sizeof q->power);
+        /* Il contenuto delle graffe lo legge P1a, poi il lessico riprende. */
+        const char *from = "";
+        size_t length = 0;
+        const char *after = phy_braces(cursor, &from, &length), *stop = from + length;
+        PhyDim dim;
+        if (!after) return phy_error("expected a unit symbol");
+        if (!phy_unit_product(&from, stop, 0, &q->offset, &dim) || from < stop) return phy_error("unknown unit symbol");
+        for (int i = 0; i < 7; i++) q->power[i] = dim.e[i];
+        cursor = after;
         next_token();
     } else if (variable && sm_take_letter(variable)) {
         q->slope = frac_int(1);
@@ -466914,7 +467179,7 @@ static int phy_expression(int variable, int priority, int depth, PhyQuantity *q)
     return !failure && !syntax_error;
 }
 
-/* P1c. In una richiesta di insieme si legge la differenza dei membri.
+/* P1d. In una richiesta di insieme si legge la differenza dei membri.
  * Una pendenza nulla impone tutti i reali o nessuno. Una pendenza diversa
  * da zero ammette una sola radice. Il valore restituito appartiene al
  * chiamante; nessuna affermazione viene emessa prima del controllo. */
@@ -466951,15 +467216,5710 @@ static int phy_compute(const char *source, char *answer, size_t size, int *outco
     } else {
         frac_latex(q.offset, answer, size);
         for (int i = 0; i < 7; i++) if (q.power[i]) {
-            text_add(answer, size, "\\,\\mathrm{%s}", phy_units[i].symbol);
+            text_add(answer, size, "\\,\\mathrm{%s}", phy_unit_table[i].symbol);
             if (q.power[i] != 1) text_add(answer, size, "^{%d}", q.power[i]);
         }
     }
     return !failure;
 }
 
-/* Costruisce il certificato e pretende che la verifica indipendente leghi
- * sia la sorgente sia la risposta. I testi valgono fino alla voce successiva. */
+/* =============================================================================
+ * P2. SISTEMI FISICI: NOMI E LESSICO
+ * ============================================================================
+ *
+ * Le parole del linguaggio in cui si descrive un sistema: nomi di oggetti,
+ * cammini dentro un oggetto, parole chiave, unità. La memoria è l'arena: tutto
+ * vive quanto la voce in esame.
+ */
+
+#define PHY_NAMES 4096      /* nomi diversi in una voce, catalogo compreso */
+#define PHY_SLOTS 8192      /* caselle della tabella dei nomi: una potenza di due */
+#define PHY_PATH 12         /* nomi di un cammino come r_{1}.p.v */
+#define PHY_NESTING 64      /* annidamento di un'espressione */
+#define PHY_EXPONENT 32     /* esponente intero più grande di una potenza */
+
+/* Aggiunge un messaggio composto con la sintassi di printf e lo ritorna: è
+ * nell'arena, e vale fino alla voce successiva. */
+static const char *phy_say(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    int length = vsnprintf(NULL, 0, format, args);
+    va_end(args);
+    char *text = length < 0 ? NULL : arena_alloc((size_t)length + 1);
+    if (!text) return "message too long";
+    va_start(args, format);
+    vsnprintf(text, (size_t)length + 1, format, args);
+    va_end(args);
+    return text;
+}
+
+/* Fa posto per un elemento in fondo a un elenco dell'arena di count elementi
+ * da size byte, e ritorna l'elenco, che può essersi spostato; NULL se manca
+ * la memoria. L'elenco raddoppia quando count è una potenza di due, quindi
+ * non serve ricordare a parte quanto posto c'è. */
+static void *phy_grow(void *list, int count, size_t size) {
+    if (count && (count < 4 || (count & (count - 1)))) return list;
+    void *larger = arena_alloc(size * (size_t)(count ? 2 * count : 4));
+    if (larger && count) memcpy(larger, list, size * (size_t)count);
+    return larger;
+}
+
+/* Aggiunge value in fondo all'elenco list di count elementi (due lvalue).
+ * Con la memoria finita failure è annotato e l'elenco resta com'era. */
+#define PHY_ADD(list, count, value) do { \
+    void *phy_larger = phy_grow((list), (count), sizeof *(list)); \
+    if (phy_larger) { (list) = phy_larger; (list)[(count)++] = (value); } \
+} while (0)
+
+/* -----------------------------------------------------------------------------
+ * P2a. I nomi
+ *
+ * Un nome è un numero: due scritture dello stesso nome, R_1 e R_{1}, hanno
+ * la stessa grafia canonica e quindi lo stesso numero, e i confronti
+ * successivi sono tra interi.
+ */
+static const char *phy_name_text[PHY_NAMES];  /* la grafia canonica di ogni nome */
+static int phy_name_slot[PHY_SLOTS];          /* 0 oppure 1 + il nome che occupa la casella */
+static int phy_names;
+
+/* Il numero del nome di length caratteri che comincia in text; -1 se la
+ * tabella o la memoria sono finite. */
+static int phy_name(const char *text, size_t length) {
+    unsigned hash = 2166136261u;
+    for (size_t i = 0; i < length; i++) hash = (hash ^ (unsigned char)text[i]) * 16777619u;
+    unsigned slot = hash & (PHY_SLOTS - 1);
+    for (; phy_name_slot[slot]; slot = (slot + 1) & (PHY_SLOTS - 1)) {
+        const char *known = phy_name_text[phy_name_slot[slot] - 1];
+        if (!strncmp(known, text, length) && !known[length]) return phy_name_slot[slot] - 1;
+    }
+    char *copy = phy_names < PHY_NAMES ? arena_alloc(length + 1) : NULL;
+    if (!copy) { fail("too many names in a physical system" RESOURCE_LIMIT(RESOURCE_SIZE)); return -1; }
+    memcpy(copy, text, length);
+    copy[length] = 0;
+    phy_name_text[phy_names] = copy;
+    phy_name_slot[slot] = ++phy_names;
+    return phy_names - 1;
+}
+
+/* Il nome scritto nella costante text. */
+static int phy_known(const char *text) { return phy_name(text, strlen(text)); }
+
+/* -----------------------------------------------------------------------------
+ * P2b. Le parole del linguaggio
+ *
+ * Il lettore del capitolo 8 ha nomi di una lettera, com'è la matematica dei
+ * libri; qui un nome è il cammino di un oggetto dentro un altro (r_{1}.p.v),
+ * una parola chiave o un'unità intera. Per questo il lessico è un altro.
+ */
+
+typedef enum {
+    PHY_T_END, PHY_T_NUMBER, PHY_T_NAME, PHY_T_KEYWORD, PHY_T_CLASS, PHY_T_UNIT, PHY_T_COMMAND, PHY_T_CHAR
+} PhyTokenKind;
+
+/* Una parola letta.
+ *   PHY_T_NUMBER   value: il numero, esatto anche se scritto con la virgola;
+ *   PHY_T_NAME     part[0..parts-1]: il cammino;
+ *   PHY_T_KEYWORD  part[0]: la parola di \mathbf{...};
+ *   PHY_T_CLASS    part[0]: la parola di \operatorname{...};
+ *   PHY_T_UNIT     value e dim: la scala e la dimensione di \mathrm{...};
+ *   PHY_T_COMMAND  part[0]: il nome del comando, senza la barra;
+ *   PHY_T_CHAR     ch: il carattere.
+ * at è il punto del testo in cui comincia. */
+typedef struct {
+    PhyTokenKind kind;
+    int ch, parts, part[PHY_PATH];
+    Frac value;
+    PhyDim dim;
+    const char *at;
+} PhyToken;
+
+static const char *phy_cursor;   /* il primo carattere non ancora letto */
+static const char *phy_last;     /* la fine della parola precedente */
+static PhyToken phy_token;       /* la parola corrente */
+
+/* Ritorna 1 se il comando di lunghezza n in p è una lettera greca: può essere
+ * un nome. \pi no, perché è il numero. */
+static int phy_greek(const char *p, size_t n) {
+    static const char letters[] =
+        " alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu xi rho varrho"
+        " sigma tau upsilon phi varphi chi psi omega ell hbar Gamma Delta Theta Lambda Xi Sigma Upsilon Phi Psi Omega ";
+    char word[24];
+    if (n < 2 || n > 20) return 0;
+    snprintf(word, sizeof word, " %.*s ", (int)n - 1, p + 1);
+    return strstr(letters, word) != NULL;
+}
+
+/* Legge in p un nome con il suo pedice e ne mette il numero in *name. Ritorna
+ * il primo carattere dopo, o NULL se in p non comincia un nome. */
+static const char *phy_take_name(const char *p, int *name) {
+    char text[96];
+    size_t n = phy_command(p), used = 0, length;
+    const char *from;
+    if (isalpha((unsigned char)*p)) text[used++] = *p++;
+    else if (phy_is_command(p, "\\mathit")) {
+        p = phy_braces(p + n, &from, &length);
+        if (!p || !length || length > 40) return NULL;
+        for (size_t i = 0; i < length; i++) if (!isalnum((unsigned char)from[i])) return NULL;
+        used = (size_t)snprintf(text, sizeof text, "\\mathit{%.*s}", (int)length, from);
+    } else if (phy_greek(p, n)) {
+        memcpy(text, p, n);
+        used = n;
+        p += n;
+    } else return NULL;
+
+    /* Il pedice: una lettera o una cifra, oppure una parola tra graffe. */
+    const char *q = phy_blank(p);
+    if (*q == '_') {
+        q = phy_blank(q + 1);
+        if (isalnum((unsigned char)*q)) { from = q++; length = 1; }
+        else if (!(q = phy_braces(q, &from, &length)) || !length || length > 40) return NULL;
+        for (size_t i = 0; i < length; i++) if (!isalnum((unsigned char)from[i])) return NULL;
+        used += (size_t)snprintf(text + used, sizeof text - used, "_{%.*s}", (int)length, from);
+        p = q;
+    }
+    *name = phy_name(text, used);
+    return *name < 0 ? NULL : p;
+}
+
+/* Legge la parola successiva in phy_token. Una parola che non esiste nel
+ * linguaggio annota l'errore e vale come fine del testo. */
+static void phy_next(void) {
+    const char *from;
+    size_t length;
+    phy_last = phy_cursor;
+    const char *p = phy_blank(phy_cursor);
+    phy_token = (PhyToken){.kind = PHY_T_END, .at = p, .value = frac_int(0)};
+    phy_cursor = p;
+    if (!*p || syntax_error) return;
+
+    /* Un numero: le cifre dopo il punto dividono per una potenza di dieci. */
+    if (isdigit((unsigned char)*p)) {
+        Frac value = frac_int(0), ten = frac_int(10);
+        int decimals = 0;
+        for (;; p++) {
+            if (*p == '.' && !decimals && isdigit((unsigned char)p[1])) { decimals = 1; continue; }
+            if (!isdigit((unsigned char)*p)) break;
+            value = frac_add(frac_mul(value, ten), frac_int(*p - '0'));
+            if (decimals) decimals++;
+        }
+        if (decimals) value = frac_mul(value, phy_ten(1 - decimals));
+        phy_token.kind = PHY_T_NUMBER;
+        phy_token.value = value;
+        phy_cursor = p;
+        return;
+    }
+
+    /* Le parole dentro un comando: chiavi, classi e unità. */
+    size_t n = phy_command(p);
+    int keyword = phy_is_command(p, "\\mathbf"), class = phy_is_command(p, "\\operatorname");
+    if (keyword || class) {
+        const char *after = phy_braces(p + n, &from, &length);
+        if (!after || !length) { syntax("a word between braces is required"); return; }
+        phy_token.kind = keyword ? PHY_T_KEYWORD : PHY_T_CLASS;
+        phy_token.part[0] = phy_name(from, length);
+        phy_token.parts = 1;
+        phy_cursor = after;
+        return;
+    }
+    if (phy_is_command(p, "\\mathrm")) {
+        const char *after = phy_braces(p + n, &from, &length);
+        const char *at = from;
+        if (!after || !phy_unit_product(&at, from + length, 0, &phy_token.value, &phy_token.dim) || at < from + length) {
+            if (!failure) syntax(after ? phy_say("unknown unit \\mathrm{%.*s}", (int)length, from) : "a unit is written \\mathrm{...}");
+            return;
+        }
+        phy_token.kind = PHY_T_UNIT;
+        phy_cursor = after;
+        return;
+    }
+
+    /* Un cammino di nomi: il punto conta solo se dopo viene un altro nome. */
+    const char *after = phy_take_name(p, &phy_token.part[0]);
+    if (after) {
+        phy_token.kind = PHY_T_NAME;
+        phy_token.parts = 1;
+        for (;;) {
+            const char *dot = phy_blank(after), *next = *dot == '.' ? phy_blank(dot + 1) : NULL;
+            int name;
+            if (!next || !(next = phy_take_name(next, &name))) break;
+            if (phy_token.parts == PHY_PATH) { syntax("a path of components is too long" RESOURCE_LIMIT(RESOURCE_DEPTH)); return; }
+            phy_token.part[phy_token.parts++] = name;
+            after = next;
+        }
+        phy_cursor = after;
+        return;
+    }
+    if (n) {
+        phy_token.kind = PHY_T_COMMAND;
+        phy_token.part[0] = phy_name(p + 1, n - 1);
+        phy_cursor = p + n;
+        return;
+    }
+    if (*p == '\\' || (unsigned char)*p > 126) { syntax(phy_say("unexpected character at \"%.12s\"", p)); return; }
+    phy_token.kind = PHY_T_CHAR;
+    phy_token.ch = *p;
+    phy_cursor = p + 1;
+}
+
+/* Ritorna 1 se la parola corrente è il carattere ch, la parola chiave word o
+ * il comando word. */
+static int phy_is_char(int ch) { return phy_token.kind == PHY_T_CHAR && phy_token.ch == ch; }
+static int phy_is_word(PhyTokenKind kind, const char *word) {
+    return phy_token.kind == kind && !strcmp(phy_name_text[phy_token.part[0]], word);
+}
+
+/* Come sopra, e se è così passa alla parola successiva. */
+static int phy_take_char(int ch) { return phy_is_char(ch) ? (phy_next(), 1) : 0; }
+static int phy_take_word(PhyTokenKind kind, const char *word) { return phy_is_word(kind, word) ? (phy_next(), 1) : 0; }
+
+/* Un errore di lettura: dice che cosa manca e dove. Ritorna 0. */
+static int phy_expected(const char *what) {
+    if (!syntax_error && !failure) syntax(*phy_token.at ? phy_say("expected %s at \"%.24s\"", what, phy_token.at) : phy_say("expected %s at the end", what));
+    return 0;
+}
+static int phy_need_char(int ch) { return phy_take_char(ch) || phy_expected(phy_say("\"%c\"", ch)); }
+
+/* Il segno di appartenenza a un'unità o a una classe: \colon o i due punti. */
+static int phy_take_colon(void) { return phy_take_word(PHY_T_COMMAND, "colon") || phy_take_char(':'); }
+
+/* =============================================================================
+ * P3. SISTEMI FISICI: ESPRESSIONI, CLASSI E NOMI
+ * ============================================================================
+ *
+ * Che cosa si rappresenta. Una CLASSE descrive un genere di oggetti: la
+ * resistenza, la massa. Ha parametri (i numeri che la distinguono), porte (i
+ * punti in cui tocca il resto), variabili interne e leggi. Un componente
+ * composto contiene altri componenti e i loro collegamenti (Fritzson, cap. 3
+ * e 5).
+ *
+ * Alcune leggi si possono scrivere in più modi, più o meno precisi, che si
+ * escludono: un corpo caldo o accumula energia o è già in equilibrio. Un
+ * FENOMENO è un gruppo di questi modi, i FRAMMENTI (Nayak, cap. 2: assumption
+ * class e model fragment). Un modello ne prende uno solo per fenomeno, e
+ * nessuno se il fenomeno è facoltativo.
+ *
+ * Una dichiarazione che sta dentro un frammento esiste solo quando il
+ * frammento è nel modello. Per questo ogni porta, variabile o legge porta con
+ * sé il suo PROPRIETARIO: il corpo della classe oppure un frammento.
+ *
+ * Il sistema descritto dall'utente è una classe come le altre, senza porte,
+ * con in più i dati iniziali, i frammenti imposti e la domanda.
+ */
+
+/* I nodi di un'espressione. */
+typedef enum {
+    PHY_N_NUMBER,   /* un numero con la sua unità: value e dim */
+    PHY_N_PATH,     /* una grandezza: il cammino part[], derivata order volte */
+    PHY_N_TIME,     /* t */
+    PHY_N_PI,
+    PHY_N_NEG, PHY_N_ADD, PHY_N_SUB, PHY_N_MUL, PHY_N_DIV,
+    PHY_N_POWER,    /* a^order */
+    PHY_N_SQRT, PHY_N_SIN, PHY_N_COS, PHY_N_TAN, PHY_N_LN, PHY_N_EXP,
+    PHY_N_AT        /* la grandezza a all'istante b; b nullo vuol dire t che va all'infinito */
+} PhyNodeKind;
+
+/* Un'espressione com'è scritta. Gli operandi a e b sono nell'arena; at e
+ * length sono il testo da cui viene, per i messaggi. */
+typedef struct PhyNode {
+    PhyNodeKind kind;
+    int order, parts;
+    const int *part;
+    Frac value;
+    PhyDim dim;
+    const struct PhyNode *a, *b;
+    const char *at;
+    int length;
+} PhyNode;
+
+/* Il proprietario di una dichiarazione: il frammento fragment del fenomeno
+ * phenomenon, oppure -1 e -1 per il corpo della classe. */
+typedef struct { int phenomenon, fragment; } PhyOwner;
+
+/* Una classe di porte (Fritzson 5.2). Una variabile di FLUSSO è ciò che
+ * attraversa il contatto (corrente, forza, calore) e si conserva; le altre
+ * sono POTENZIALI, uguali per tutte le porte che si toccano. */
+typedef struct { int name, flow; PhyDim dim; const char *unit; } PhyField;
+typedef struct { int name, fields; PhyField *field; } PhyPortClass;
+
+typedef struct PhyClass PhyClass;
+
+/* Un parametro: timed se il suo valore può dipendere dal tempo; value è il
+ * valore previsto dalla classe, NULL se non c'è. */
+typedef struct { int name, timed; PhyDim dim; const PhyNode *value; } PhyParameter;
+
+typedef struct { int name; const PhyPortClass *type; PhyOwner owner; } PhySocket;    /* una porta */
+
+/* Una variabile interna. unit è l'unità come è scritta nella dichiarazione,
+ * NULL se non è coerente: una coppia si legge in N m e non in joule, e la
+ * dimensione da sola non lo dice. */
+typedef struct { int name; PhyDim dim; PhyOwner owner; const char *unit; } PhyVariable;
+
+/* I confronti. */
+typedef enum { PHY_EQ, PHY_NE, PHY_LT, PHY_LE, PHY_GT, PHY_GE } PhyRelation;
+
+/* Un'uguaglianza o un confronto: una legge, una condizione, un'affermazione.
+ * number è il posto, da 1, tra quelli dello stesso proprietario: entra nel
+ * nome dell'equazione. cite è la fonte scritta accanto alla legge. */
+typedef struct {
+    const PhyNode *left, *right;
+    PhyRelation relation;
+    PhyOwner owner;
+    int number, cite_length;
+    const char *cite;
+} PhyLaw;
+
+/* Il valore dato a un parametro di un componente: name è il posto del
+ * parametro nella sua classe. */
+typedef struct { int name; const PhyNode *value; } PhyArgument;
+
+/* Un componente: un oggetto di classe type con i suoi argomenti. */
+typedef struct { const PhyClass *type; int name, arguments; PhyArgument *argument; const char *at; } PhyPart;
+
+/* Un cammino scritto, con il testo per i messaggi. */
+typedef struct { int parts; const int *part; } PhyPath;
+
+/* Una porta nominata in un \mathbf{connect}: quella di posto socket del
+ * componente di posto part, o della classe stessa (part = -1). */
+typedef struct { int part, socket; } PhyEnd;
+
+/* Un comando \mathbf{connect}: le porte che si toccano, come sono scritte
+ * (path) e, dopo phy_check_class(), dove stanno (end). */
+typedef struct { int paths; PhyPath *path; PhyEnd *end; } PhyJoin;
+
+/* Un frammento. approximate[] sono i frammenti più precisi dello stesso
+ * fenomeno che questo approssima; need[] i fenomeni della classe che devono
+ * esserci quando c'è lui. */
+typedef struct { int name, approximates, needs, *approximate, *need; } PhyFragment;
+typedef struct { int name, optional, fragments; PhyFragment *fragment; } PhyPhenomenon;
+
+struct PhyClass {
+    int name;                     /* -1 per il sistema */
+    int parameters, sockets, variables, laws, requires, valids, parts, joins, phenomena;
+    PhyParameter *parameter;
+    PhySocket *socket;
+    PhyVariable *variable;
+    PhyLaw *law, *require, *valid;
+    PhyPart *part;
+    PhyJoin *join;
+    PhyPhenomenon *phenomenon;
+};
+
+/* Un frammento imposto dall'utente: il fenomeno in fondo al cammino path, il
+ * nome del frammento, oppure -1 per lasciar fuori un fenomeno facoltativo. */
+typedef struct { PhyPath path; int fragment; } PhyForced;
+
+/* La voce letta: le classi, il sistema e la domanda. */
+static struct {
+    int ports, classes;
+    PhyPortClass **port;
+    PhyClass **class;
+    PhyClass system;
+    int initials, forced, goals, claims;
+    PhyLaw *initial;               /* i dati iniziali, uguaglianze */
+    PhyForced *force;
+    const PhyNode **goal;          /* le espressioni chieste da \mathbf{find} */
+    PhyLaw *claim;                 /* le affermazioni di \mathbf{prove} */
+    const PhyNode *tolerance;      /* \mathbf{within}, o NULL */
+} phy;
+
+/* -----------------------------------------------------------------------------
+ * P3a. A che cosa si riferisce un nome
+ */
+
+/* Che cosa indica un cammino. */
+typedef enum { PHY_R_NOTHING, PHY_R_PARAMETER, PHY_R_VARIABLE, PHY_R_FIELD, PHY_R_SOCKET, PHY_R_PART } PhyMeaning;
+
+/* Il significato di un cammino dentro una classe. class è la classe in cui
+ * sta la dichiarazione, raggiunta attraversando i primi steps componenti;
+ * index il suo posto nell'elenco di quella classe, e field, per la variabile
+ * di una porta, il posto nella classe della porta. */
+typedef struct {
+    PhyMeaning meaning;
+    const PhyClass *class;
+    int steps, index, field;
+    PhyDim dim;
+    PhyOwner owner;
+} PhyReference;
+
+static const PhyOwner phy_body = {-1, -1};
+static int phy_owner_same(PhyOwner a, PhyOwner b) { return a.phenomenon == b.phenomenon && a.fragment == b.fragment; }
+
+/* Ritorna 1 se la dichiarazione di a esiste ogni volta che esiste quella di b:
+ * sta nel corpo della classe o nello stesso frammento. */
+static int phy_owner_covers(PhyOwner a, PhyOwner b) { return a.phenomenon < 0 || phy_owner_same(a, b); }
+
+/* Cerca il cammino part[0..parts-1] nella classe c. Uno stesso nome può
+ * essere dichiarato in più frammenti dello stesso fenomeno: choice[], se non è
+ * NULL, dice per ogni fenomeno di c quale frammento è scelto (-1 nessuno), e
+ * vale la dichiarazione attiva; prefer è il proprietario di chi scrive il
+ * nome, la cui dichiarazione viene prima delle altre. */
+static PhyReference phy_find(const PhyClass *c, const int *part, int parts, const int *choice, PhyOwner prefer) {
+    PhyReference r = {.class = c, .index = -1, .owner = {-1, -1}};
+    int name = part[0];
+    for (int i = 0; i < c->parts; i++) if (c->part[i].name == name) {
+        if (parts == 1) { r.meaning = PHY_R_PART; r.index = i; return r; }
+        r = phy_find(c->part[i].type, part + 1, parts - 1, NULL, phy_body);
+        r.steps++;
+        return r;
+    }
+    for (int i = 0; i < c->parameters; i++) if (c->parameter[i].name == name && parts == 1) {
+        r.meaning = PHY_R_PARAMETER;
+        r.index = i;
+        r.dim = c->parameter[i].dim;
+        return r;
+    }
+    for (int i = 0; i < c->variables; i++) {
+        const PhyVariable *v = &c->variable[i];
+        if (v->name != name || parts != 1) continue;
+        if (choice && v->owner.phenomenon >= 0 && choice[v->owner.phenomenon] != v->owner.fragment) continue;
+        if (r.meaning && !phy_owner_same(v->owner, prefer)) continue;
+        r.meaning = PHY_R_VARIABLE;
+        r.index = i;
+        r.dim = v->dim;
+        r.owner = v->owner;
+    }
+    for (int i = 0; i < c->sockets && parts <= 2; i++) {
+        const PhySocket *s = &c->socket[i];
+        if (s->name != name) continue;
+        if (choice && s->owner.phenomenon >= 0 && choice[s->owner.phenomenon] != s->owner.fragment) continue;
+        if (r.meaning && !phy_owner_same(s->owner, prefer)) continue;
+        r.owner = s->owner;
+        r.index = i;
+        if (parts == 1) { r.meaning = PHY_R_SOCKET; continue; }
+        for (int f = 0; f < s->type->fields; f++) if (s->type->field[f].name == part[1]) {
+            r.meaning = PHY_R_FIELD;
+            r.field = f;
+            r.dim = s->type->field[f].dim;
+        }
+    }
+    return r;
+}
+
+/* Il cammino in lettere, per i messaggi, le equazioni e le risposte. */
+static const char *phy_path_text(const int *part, int parts) {
+    size_t length = 1;
+    for (int i = 0; i < parts; i++) length += strlen(phy_name_text[part[i]]) + 1;
+    char *text = arena_alloc(length);
+    if (!text) return "";
+    text[0] = 0;
+    for (int i = 0; i < parts; i++) {
+        if (i) strcat(text, ".");
+        strcat(text, phy_name_text[part[i]]);
+    }
+    return text;
+}
+
+/* La classe, o la classe di porte, di nome name; NULL se non c'è. */
+static PhyClass *phy_class(int name) {
+    for (int i = 0; i < phy.classes; i++) if (phy.class[i]->name == name) return phy.class[i];
+    return NULL;
+}
+static PhyPortClass *phy_port_class(int name) {
+    for (int i = 0; i < phy.ports; i++) if (phy.port[i]->name == name) return phy.port[i];
+    return NULL;
+}
+
+/* =============================================================================
+ * P4. SISTEMI FISICI: LA LETTURA
+ * ============================================================================
+ *
+ * Una discesa ricorsiva sulla grammatica di INSTRUCTION.md. Il catalogo delle
+ * leggi e le classi dell'utente passano dallo stesso lettore.
+ *
+ * Le dimensioni si controllano una volta per classe, quando è letta tutta
+ * (P4b): una legge non omogenea è un errore di chi l'ha scritta, qualunque
+ * valore abbiano poi i parametri, e una legge può usare un nome dichiarato più
+ * avanti. Il numero 0 da solo è lo zero di ogni grandezza; gli altri numeri
+ * senza unità sono puri.
+ */
+
+/* La classe nella quale si sta leggendo, per distinguere x(t) (il valore di
+ * una variabile a un istante, nelle domande) da k (a + b), un prodotto; NULL
+ * nelle leggi, dove la parentesi moltiplica sempre. */
+static const PhyClass *phy_evaluated;
+
+static const PhyNode *phy_read_sum(int depth);
+
+/* Un nodo nuovo; NULL se manca la memoria. */
+static PhyNode *phy_node(PhyNodeKind kind, const PhyNode *a, const PhyNode *b) {
+    PhyNode *n = arena_alloc(sizeof *n);
+    if (n) *n = (PhyNode){.kind = kind, .a = a, .b = b, .value = frac_int(0), .at = phy_token.at};
+    return n;
+}
+
+/* Il nodo della grandezza che la parola corrente nomina; non avanza. */
+static PhyNode *phy_node_path(void) {
+    PhyNode *n = phy_node(PHY_N_PATH, NULL, NULL);
+    int *part = n ? arena_alloc(sizeof *part * (size_t)phy_token.parts) : NULL;
+    if (!part) return NULL;
+    memcpy(part, phy_token.part, sizeof *part * (size_t)phy_token.parts);
+    n->part = part;
+    n->parts = phy_token.parts;
+    return n;
+}
+
+/* Un gruppo tra graffe, o tra parentesi tonde. */
+static const PhyNode *phy_read_group(int open, int close, int depth) {
+    if (!phy_need_char(open)) return NULL;
+    const PhyNode *n = phy_read_sum(depth + 1);
+    return n && phy_need_char(close) ? n : NULL;
+}
+
+/* Un esponente intero: una cifra sola, oppure un intero tra graffe. */
+static int phy_read_exponent(int *k) {
+    int braces = phy_take_char('{'), minus = braces && phy_take_char('-');
+    if (phy_token.kind != PHY_T_NUMBER || !frac_is_int(phy_token.value) || frac_part_cmp(phy_token.value, 0, PHY_EXPONENT) > 0 ||
+        (!braces && isdigit((unsigned char)phy_token.at[1])))
+        return phy_expected("an integer exponent up to 32");
+    *k = (int)frac_num(phy_token.value) * (minus ? -1 : 1);
+    phy_next();
+    return !braces || phy_need_char('}');
+}
+
+/* La funzione elementare che la parola corrente nomina, o -1. */
+static int phy_function_word(void) {
+    static const struct { const char *word; PhyNodeKind kind; } functions[] = {
+        {"sin", PHY_N_SIN}, {"cos", PHY_N_COS}, {"tan", PHY_N_TAN}, {"ln", PHY_N_LN}, {"exp", PHY_N_EXP}
+    };
+    for (size_t i = 0; i < sizeof functions / sizeof *functions; i++)
+        if (phy_is_word(PHY_T_COMMAND, functions[i].word)) return (int)functions[i].kind;
+    return -1;
+}
+
+/* Un fattore con la sua potenza. */
+static const PhyNode *phy_read_factor(int depth) {
+    if (depth > PHY_NESTING) { fail("physical expression too deep" RESOURCE_LIMIT(RESOURCE_DEPTH)); return NULL; }
+    if (failure || syntax_error || !qa_work(1)) return NULL;
+    const char *at = phy_token.at;
+    PhyNode *n = NULL;
+    int function = phy_function_word();
+    if (phy_token.kind == PHY_T_NUMBER || phy_token.kind == PHY_T_UNIT) {
+        if ((n = phy_node(PHY_N_NUMBER, NULL, NULL))) { n->value = phy_token.value; n->dim = phy_token.dim; }
+        phy_next();
+    } else if (function >= 0) {
+        phy_next();
+        const PhyNode *a = phy_read_factor(depth + 1);
+        if (a) n = phy_node((PhyNodeKind)function, a, NULL);
+    } else if (phy_token.kind == PHY_T_NAME && phy_token.parts == 1 && !strcmp(phy_name_text[phy_token.part[0]], "e")) {
+        phy_next();
+        if (!phy_need_char('^')) return NULL;
+        const PhyNode *a = phy_is_char('{') ? phy_read_group('{', '}', depth) : phy_read_factor(depth + 1);
+        if (a) n = phy_node(PHY_N_EXP, a, NULL);
+    } else if (phy_token.kind == PHY_T_NAME && phy_token.parts == 1 && !strcmp(phy_name_text[phy_token.part[0]], "t")) {
+        phy_next();
+        n = phy_node(PHY_N_TIME, NULL, NULL);
+    } else if (phy_token.kind == PHY_T_NAME || phy_is_word(PHY_T_COMMAND, "dot") || phy_is_word(PHY_T_COMMAND, "ddot")) {
+        int order = phy_take_word(PHY_T_COMMAND, "dot") ? 1 : phy_take_word(PHY_T_COMMAND, "ddot") ? 2 : 0;
+        int braces = order && phy_take_char('{');
+        if (phy_token.kind != PHY_T_NAME) { phy_expected("a variable"); return NULL; }
+        if (!(n = phy_node_path())) return NULL;
+        n->order = order;
+        PhyReference r = {0};
+        if (phy_evaluated) r = phy_find(phy_evaluated, phy_token.part, phy_token.parts, NULL, phy_body);
+        phy_next();
+        if (braces && !phy_need_char('}')) return NULL;
+
+        /* Nelle domande x(t), x(3 s) e x(\infty) sono valori a un istante. */
+        if (phy_is_char('(') && (r.meaning == PHY_R_VARIABLE || r.meaning == PHY_R_FIELD)) {
+            n->length = (int)(phy_last - n->at);
+            phy_next();
+            const PhyNode *when = NULL;
+            if (!phy_take_word(PHY_T_COMMAND, "infty") && !(when = phy_read_sum(depth + 1))) return NULL;
+            if (!phy_need_char(')')) return NULL;
+            n = phy_node(PHY_N_AT, n, when);
+        }
+    } else if (phy_is_char('(')) {
+        n = (PhyNode *)phy_read_group('(', ')', depth);
+    } else if (phy_take_word(PHY_T_COMMAND, "pi")) {
+        n = phy_node(PHY_N_PI, NULL, NULL);
+    } else if (phy_take_word(PHY_T_COMMAND, "frac")) {
+        const PhyNode *a = phy_read_group('{', '}', depth), *b = a ? phy_read_group('{', '}', depth) : NULL;
+        if (b) n = phy_node(PHY_N_DIV, a, b);
+    } else if (phy_take_word(PHY_T_COMMAND, "sqrt")) {
+        const PhyNode *a = phy_read_group('{', '}', depth);
+        if (a) n = phy_node(PHY_N_SQRT, a, NULL);
+    } else phy_expected("a number, a unit, a name or a parenthesis");
+    if (!n) return NULL;
+    if (phy_take_char('^')) {
+        int k;
+        if (!phy_read_exponent(&k)) return NULL;
+        PhyNode *power = phy_node(PHY_N_POWER, n, NULL);
+        if (!power) return NULL;
+        power->order = k;
+        n = power;
+    }
+    n->at = at;
+    n->length = (int)(phy_last - at);
+    return n;
+}
+
+/* Un prodotto. La giustapposizione moltiplica, ma due numeri vicini sono un
+ * errore di scrittura: 2 3 non è 6. */
+static const PhyNode *phy_read_product(int depth) {
+    const char *at = phy_token.at;
+    const PhyNode *n = phy_read_factor(depth);
+    while (n && !failure && !syntax_error) {
+        int sign = phy_take_word(PHY_T_COMMAND, "cdot") || phy_take_word(PHY_T_COMMAND, "times");
+        int starts = phy_token.kind == PHY_T_NUMBER || phy_token.kind == PHY_T_UNIT || phy_token.kind == PHY_T_NAME ||
+                     phy_is_char('(') || phy_function_word() >= 0 || phy_is_word(PHY_T_COMMAND, "pi") ||
+                     phy_is_word(PHY_T_COMMAND, "frac") || phy_is_word(PHY_T_COMMAND, "sqrt") ||
+                     phy_is_word(PHY_T_COMMAND, "dot") || phy_is_word(PHY_T_COMMAND, "ddot");
+        if (!sign && !starts) break;
+        if (!sign && phy_token.kind == PHY_T_NUMBER && isdigit((unsigned char)phy_last[-1])) { phy_expected("an operator between two numbers"); return NULL; }
+        const PhyNode *right = phy_read_factor(depth);
+        PhyNode *product = right ? phy_node(PHY_N_MUL, n, right) : NULL;
+        if (!product) return NULL;
+        product->at = at;
+        product->length = (int)(phy_last - at);
+        n = product;
+    }
+    return n;
+}
+
+/* Una somma, con un segno facoltativo davanti. */
+static const PhyNode *phy_read_sum(int depth) {
+    const char *at = phy_token.at;
+    int minus = phy_take_char('-');
+    if (!minus) phy_take_char('+');
+    const PhyNode *n = phy_read_product(depth);
+    if (n && minus) {
+        PhyNode *negative = phy_node(PHY_N_NEG, n, NULL);
+        if (negative) { negative->at = at; negative->length = (int)(phy_last - at); }
+        n = negative;
+    }
+    while (n && (phy_is_char('+') || phy_is_char('-'))) {
+        PhyNodeKind kind = phy_is_char('+') ? PHY_N_ADD : PHY_N_SUB;
+        phy_next();
+        const PhyNode *right = phy_read_product(depth);
+        PhyNode *sum = right ? phy_node(kind, n, right) : NULL;
+        if (!sum) return NULL;
+        sum->at = at;
+        sum->length = (int)(phy_last - at);
+        n = sum;
+    }
+    return n;
+}
+
+/* Un segno di confronto; 0 se la parola corrente non lo è. */
+static int phy_read_relation(PhyRelation *relation) {
+    static const struct { const char *word; PhyRelation relation; } words[] = {
+        {"ne", PHY_NE}, {"neq", PHY_NE}, {"lt", PHY_LT}, {"le", PHY_LE}, {"leq", PHY_LE}, {"gt", PHY_GT}, {"ge", PHY_GE}, {"geq", PHY_GE}
+    };
+    if (phy_is_char('=') || phy_is_char('<') || phy_is_char('>')) {
+        *relation = phy_token.ch == '=' ? PHY_EQ : phy_token.ch == '<' ? PHY_LT : PHY_GT;
+        phy_next();
+        return 1;
+    }
+    for (size_t i = 0; i < sizeof words / sizeof *words; i++)
+        if (phy_take_word(PHY_T_COMMAND, words[i].word)) { *relation = words[i].relation; return 1; }
+    return 0;
+}
+
+/* -----------------------------------------------------------------------------
+ * P4a. Il controllo delle dimensioni
+ */
+
+/* Il testo di un'espressione, per i messaggi. */
+static const char *phy_source(const PhyNode *n) { return phy_say("%.*s", n->length, n->at); }
+
+/* La dimensione di doppio twice come prodotto di unità di base: kg m^2/s^3
+ * diventa kg \cdot m^{2} \cdot s^{-3}; 1 se è pura. Un esponente a metà resta
+ * una frazione, kg^{1/2}. */
+static const char *phy_dim_text(PhyDim twice) {
+    char text[200] = "";
+    for (int i = 0; i < 7; i++) {
+        size_t used = strlen(text);
+        int e = twice.e[i];
+        if (!e) continue;
+        snprintf(text + used, sizeof text - used, "%s%s", used ? " \\cdot " : "", phy_unit_table[i].symbol);
+        used = strlen(text);
+        if (e != 2) snprintf(text + used, sizeof text - used, e % 2 ? "^{%d/2}" : "^{%d}", e % 2 ? e : e / 2);
+    }
+    return phy_say("%s", text[0] ? text : "1");
+}
+
+/* Il doppio di d: la forma in cui si calcolano le dimensioni. */
+static PhyDim phy_dim_twice(PhyDim d) { return phy_dim_mul(d, d, 1); }
+
+/* 1 se n è il numero 0 senza unità, lo zero di ogni grandezza. */
+static int phy_is_plain_zero(const PhyNode *n) {
+    if (n->kind == PHY_N_NEG) return phy_is_plain_zero(n->a);
+    return n->kind == PHY_N_NUMBER && frac_is_zero(n->value) && phy_dim_pure(n->dim);
+}
+
+/* Mette in *dim il DOPPIO della dimensione di n, scritta nella classe c da
+ * owner, e controlla i nomi. Ritorna 0 con l'errore annotato se n non è
+ * omogenea o usa un nome che non esiste ogni volta che esiste chi la scrive.
+ *
+ * Il doppio, perché una radice dimezza gli esponenti: \sqrt{3 kg} \sqrt{k} è
+ * una grandezza come \sqrt{3 kg k}, anche se nessuno dei due fattori ha
+ * un'unità. Interi devono essere gli esponenti dell'espressione intera.
+ *
+ * whole è 1 per le domande dell'utente: possono nominare una grandezza che
+ * sta in un solo frammento, e si vedrà nel modello se c'è. */
+static int phy_dimension_twice(const PhyClass *c, const PhyNode *n, PhyOwner owner, int whole, PhyDim *dim) {
+    PhyDim a = {{0}}, b = {{0}};
+    if (!n) return 0;
+    *dim = (PhyDim){{0}};
+    switch (n->kind) {
+    case PHY_N_NUMBER: *dim = phy_dim_twice(n->dim); return 1;
+    case PHY_N_PI: return 1;
+    case PHY_N_TIME: *dim = phy_dim_twice(phy_time_dim); return 1;
+    case PHY_N_PATH: {
+        PhyReference r = phy_find(c, n->part, n->parts, NULL, owner);
+        const char *name = phy_path_text(n->part, n->parts);
+        if (r.meaning == PHY_R_NOTHING) return phy_error(phy_say("%s is not declared", name));
+        if (r.meaning == PHY_R_PART || r.meaning == PHY_R_SOCKET) return phy_error(phy_say("%s is a component or a port, not a quantity", name));
+        if (r.meaning == PHY_R_PARAMETER && n->order) return phy_error(phy_say("%s is a parameter: its derivative is not a quantity of the model", name));
+        if (!whole && !(r.steps ? r.owner.phenomenon < 0 : phy_owner_covers(r.owner, owner))) {
+            /* Vale anche un nome che ogni frammento di un fenomeno
+             * obbligatorio dichiara: ce n'è sempre uno. */
+            const PhyPhenomenon *p = &r.class->phenomenon[r.owner.phenomenon];
+            int everywhere = !p->optional, choice[64];
+            if (r.class->phenomena > 64) return phy_error("too many phenomena in a class" RESOURCE_LIMIT(RESOURCE_SIZE));
+            for (int i = 0; i < r.class->phenomena; i++) choice[i] = -1;
+            for (int f = 0; f < p->fragments && everywhere; f++) {
+                choice[r.owner.phenomenon] = f;
+                everywhere = phy_find(r.class, n->part + r.steps, n->parts - r.steps, choice, phy_body).meaning == r.meaning;
+            }
+            if (!everywhere) return phy_error(phy_say("%s exists only with the fragment %s, and is used where the fragment may be absent", name,
+                                                      phy_name_text[p->fragment[r.owner.fragment].name]));
+        }
+        *dim = phy_dim_twice(phy_dim_mul(r.dim, phy_time_dim, -n->order));
+        return !failure;
+    }
+    case PHY_N_NEG: return phy_dimension_twice(c, n->a, owner, whole, dim);
+    case PHY_N_ADD: case PHY_N_SUB:
+        if (!phy_dimension_twice(c, n->a, owner, whole, &a) || !phy_dimension_twice(c, n->b, owner, whole, &b)) return 0;
+        *dim = phy_is_plain_zero(n->a) ? b : a;
+        if (phy_dim_same(a, b) || phy_is_plain_zero(n->a) || phy_is_plain_zero(n->b)) return 1;
+        return phy_error(phy_say("incompatible physical dimensions in %s: %s and %s", phy_source(n), phy_dim_text(a), phy_dim_text(b)));
+    case PHY_N_MUL: case PHY_N_DIV:
+        if (!phy_dimension_twice(c, n->a, owner, whole, &a) || !phy_dimension_twice(c, n->b, owner, whole, &b)) return 0;
+        *dim = phy_dim_mul(a, b, n->kind == PHY_N_MUL ? 1 : -1);
+        return !failure;
+    case PHY_N_POWER:
+        if (!phy_dimension_twice(c, n->a, owner, whole, &a)) return 0;
+        *dim = phy_dim_mul((PhyDim){{0}}, a, n->order);
+        return !failure;
+    case PHY_N_SQRT:
+        if (!phy_dimension_twice(c, n->a, owner, whole, &a)) return 0;
+        for (int i = 0; i < 7; i++) {
+            if (a.e[i] % 2) return phy_error(phy_say("the square root of %s, which is in %s, has no unit", phy_source(n->a), phy_dim_text(a)));
+            dim->e[i] = (signed char)(a.e[i] / 2);
+        }
+        return 1;
+    case PHY_N_SIN: case PHY_N_COS: case PHY_N_TAN: case PHY_N_LN: case PHY_N_EXP:
+        if (!phy_dimension_twice(c, n->a, owner, whole, &a)) return 0;
+        return phy_dim_pure(a) || phy_error(phy_say("the argument of a function must be a pure number: %s is in %s", phy_source(n->a), phy_dim_text(a)));
+    case PHY_N_AT:
+        if (n->b && !phy_dimension_twice(c, n->b, owner, whole, &b)) return 0;
+        if (n->b && !phy_dim_same(b, phy_dim_twice(phy_time_dim)) && !phy_is_plain_zero(n->b)) return phy_error(phy_say("%s is not a time", phy_source(n->b)));
+        return phy_dimension_twice(c, n->a, owner, whole, dim);
+    }
+    return 0;
+}
+
+/* La dimensione di una grandezza intera: come phy_dimension_twice(), ma gli
+ * esponenti devono essere interi. */
+static int phy_dimension(const PhyClass *c, const PhyNode *n, PhyOwner owner, int whole, PhyDim *dim) {
+    PhyDim twice;
+    if (!phy_dimension_twice(c, n, owner, whole, &twice)) return 0;
+    for (int i = 0; i < 7; i++) {
+        if (twice.e[i] % 2) return phy_error(phy_say("%s is in %s: a quantity has integer exponents", phy_source(n), phy_dim_text(twice)));
+        dim->e[i] = (signed char)(twice.e[i] / 2);
+    }
+    return 1;
+}
+
+/* Controlla che i due membri di law siano omogenei. */
+static int phy_homogeneous(const PhyClass *c, const PhyLaw *law, int whole) {
+    PhyDim a, b;
+    if (!phy_dimension_twice(c, law->left, law->owner, whole, &a) || !phy_dimension_twice(c, law->right, law->owner, whole, &b)) return 0;
+    if (phy_dim_same(a, b) || phy_is_plain_zero(law->left) || phy_is_plain_zero(law->right)) return 1;
+    return phy_error(phy_say("incompatible physical dimensions: %s is in %s and %s is in %s", phy_source(law->left), phy_dim_text(a),
+                             phy_source(law->right), phy_dim_text(b)));
+}
+
+/* -----------------------------------------------------------------------------
+ * P4b. Le dichiarazioni
+ */
+
+/* L'elenco "a, b, c \colon": mette i nomi in name[] e ritorna quanti sono, 0
+ * con un errore. */
+static int phy_read_names(int *name, int room) {
+    int count = 0;
+    do {
+        if (phy_token.kind != PHY_T_NAME || phy_token.parts != 1) return phy_expected("a name");
+        const char *text = phy_name_text[phy_token.part[0]];
+        if (!strcmp(text, "e") || !strcmp(text, "t")) return phy_error(phy_say("the name %s is reserved", text));
+        if (count == room) return phy_error("too many names in one declaration" RESOURCE_LIMIT(RESOURCE_SIZE));
+        name[count++] = phy_token.part[0];
+        phy_next();
+    } while (phy_take_char(','));
+    return phy_take_colon() ? count : phy_expected("\\colon and a unit or a class");
+}
+
+/* Un'unità, oppure 1 per un numero puro. In *unit, se unit non è NULL, il testo
+ * dell'unità, o NULL se non è coerente. */
+static int phy_read_unit(PhyDim *dim, const char **unit) {
+    const char *from;
+    size_t length;
+    *dim = phy_token.dim;
+    if (unit) *unit = phy_token.kind == PHY_T_UNIT && frac_same(phy_token.value, frac_int(1)) && phy_braces(phy_token.at + 7, &from, &length)
+                          ? phy_say("%.*s", (int)length, from) : NULL;
+    if (phy_token.kind == PHY_T_NUMBER && frac_same(phy_token.value, frac_int(1))) *dim = (PhyDim){{0}};
+    else if (phy_token.kind != PHY_T_UNIT) return phy_expected("a unit \\mathrm{...}, or 1");
+    phy_next();
+    return 1;
+}
+
+/* Ritorna 1 se il nome name è libero per una dichiarazione di owner nella
+ * classe c. Due frammenti dello stesso fenomeno si escludono, e possono
+ * dichiarare lo stesso nome. */
+static int phy_name_free(const PhyClass *c, int name, PhyOwner owner) {
+    int taken = 0;
+    for (int i = 0; i < c->parameters; i++) taken |= c->parameter[i].name == name;
+    for (int i = 0; i < c->parts; i++) taken |= c->part[i].name == name;
+    for (int i = 0; i < c->sockets + c->variables && !taken; i++) {
+        int port = i < c->sockets, at = port ? i : i - c->sockets;
+        PhyOwner other = port ? c->socket[at].owner : c->variable[at].owner;
+        if ((port ? c->socket[at].name : c->variable[at].name) != name) continue;
+        taken = other.phenomenon < 0 || other.phenomenon != owner.phenomenon || other.fragment == owner.fragment;
+    }
+    return taken ? phy_error(phy_say("the name %s is declared twice", phy_name_text[name])) : 1;
+}
+
+/* Un'uguaglianza, o con conditions una catena di confronti a < b \le c, che si
+ * divide in confronti singoli. Aggiunge ciò che legge a *list. */
+static int phy_read_laws(PhyLaw **list, int *count, PhyOwner owner, int conditions) {
+    do {
+        const PhyNode *left = phy_read_sum(0);
+        PhyRelation relation;
+        if (!left) return 0;
+        if (!phy_read_relation(&relation)) return phy_expected(conditions ? "a comparison" : "=");
+        do {
+            if (!conditions && relation != PHY_EQ) return phy_error("a law is an equality");
+            const PhyNode *right = phy_read_sum(0);
+            if (!right) return 0;
+            PhyLaw law = {.left = left, .right = right, .relation = relation, .owner = owner, .number = 1};
+            for (int i = 0; i < *count; i++) law.number += phy_owner_same((*list)[i].owner, owner);
+            if (phy_is_word(PHY_T_COMMAND, "cite")) {
+                size_t length;
+                const char *after = phy_braces(phy_cursor, &law.cite, &length);
+                if (!after) return phy_expected("\\cite{...}");
+                law.cite_length = (int)length;
+                phy_cursor = after;
+                phy_next();
+            }
+            PHY_ADD(*list, *count, law);
+            left = right;
+        } while (conditions && phy_read_relation(&relation));
+    } while (!failure && phy_take_char(','));
+    return !failure && !syntax_error;
+}
+
+/* Gli argomenti di un componente, "(R = 2\,\mathrm{\Omega}, ...)". */
+static int phy_read_arguments(PhyPart *part) {
+    if (!phy_take_char('(')) return 1;
+    do {
+        if (phy_token.kind != PHY_T_NAME || phy_token.parts != 1) return phy_expected("a parameter of the component");
+        PhyArgument argument = {.name = phy_token.part[0]};
+        const PhyClass *type = part->type;
+        int i = 0;
+        while (i < type->parameters && type->parameter[i].name != argument.name) i++;
+        if (i == type->parameters) return phy_error(phy_say("%s has no parameter %s", phy_name_text[type->name], phy_name_text[argument.name]));
+        for (int k = 0; k < part->arguments; k++)
+            if (part->argument[k].name == i) return phy_error(phy_say("the parameter %s has two values", phy_name_text[argument.name]));
+        phy_next();
+        if (!phy_need_char('=') || !(argument.value = phy_read_sum(0))) return 0;
+        argument.name = i;
+        PHY_ADD(part->argument, part->arguments, argument);
+    } while (!failure && phy_take_char(','));
+    return phy_need_char(')');
+}
+
+/* Copia nella classe c tutto ciò che la classe base dichiara (Fritzson 4.1):
+ * vale solo in testa, prima di ogni altra dichiarazione, così i nomi e i
+ * numeri delle leggi ereditate vengono per primi. */
+static int phy_extend(PhyClass *c, const PhyClass *base) {
+    if (c->sockets || c->variables || c->laws || c->parts || c->phenomena || c->joins || c->requires || c->valids)
+        return phy_error("\\mathbf{extends} comes before the other declarations of a class");
+    int own = c->parameters;
+    PhyParameter *parameter = c->parameter;
+    int name = c->name;
+    *c = *base;
+    c->name = name;
+    for (int i = 0; i < own; i++) {
+        if (!phy_name_free(c, parameter[i].name, phy_body)) return 0;
+        /* La copia: gli elenchi della classe base non si toccano. */
+        PhyParameter *all = arena_alloc(sizeof *all * (size_t)(c->parameters + 1));
+        if (!all) return 0;
+        memcpy(all, c->parameter, sizeof *all * (size_t)c->parameters);
+        all[c->parameters] = parameter[i];
+        c->parameter = all;
+        c->parameters++;
+    }
+    return 1;
+}
+
+/* Rende propri di c gli elenchi copiati da una classe base: phy_grow()
+ * scrive nel posto libero in fondo a un elenco, e due classi con la stessa
+ * base si pesterebbero i piedi. */
+static int phy_own_lists(PhyClass *c) {
+#define PHY_OWN(list, count) do { \
+        if (c->count) { \
+            int room = 4; \
+            while (room < 2 * c->count) room *= 2; \
+            void *copy = arena_alloc(sizeof *c->list * (size_t)room); \
+            if (!copy) return 0; \
+            memcpy(copy, c->list, sizeof *c->list * (size_t)c->count); \
+            c->list = copy; \
+        } \
+    } while (0)
+    PHY_OWN(parameter, parameters);
+    PHY_OWN(socket, sockets);
+    PHY_OWN(variable, variables);
+    PHY_OWN(law, laws);
+    PHY_OWN(require, requires);
+    PHY_OWN(valid, valids);
+    PHY_OWN(part, parts);
+    PHY_OWN(join, joins);
+    PHY_OWN(phenomenon, phenomena);
+#undef PHY_OWN
+    return 1;
+}
+
+/* Legge nella memoria dell'arena il cammino della parola corrente. */
+static int phy_read_path(PhyPath *path, const char *what) {
+    if (phy_token.kind != PHY_T_NAME) return phy_expected(what);
+    int *part = arena_alloc(sizeof *part * (size_t)phy_token.parts);
+    if (!part) return 0;
+    memcpy(part, phy_token.part, sizeof *part * (size_t)phy_token.parts);
+    *path = (PhyPath){phy_token.parts, part};
+    phy_next();
+    return 1;
+}
+
+/* Un elenco di porte collegate. */
+static int phy_read_join(PhyJoin *join) {
+    do {
+        PhyPath path;
+        if (!phy_read_path(&path, "a port")) return 0;
+        PHY_ADD(join->path, join->paths, path);
+    } while (!failure && phy_take_char(','));
+    return join->paths > 1 || phy_expected("another port to connect");
+}
+
+/* Una sezione di una classe, di un frammento o del sistema. Ritorna 1 se
+ * l'ha letta, -1 se la parola corrente non comincia una sezione, 0 con un
+ * errore. */
+static int phy_read_section(PhyClass *c, PhyOwner owner) {
+    int name[64], count;
+    if (phy_take_word(PHY_T_KEYWORD, "ports")) {
+        do {
+            if (!(count = phy_read_names(name, 64))) return 0;
+            if (phy_token.kind != PHY_T_CLASS) return phy_expected("a class of ports");
+            const PhyPortClass *type = phy_port_class(phy_token.part[0]);
+            if (!type) return phy_error(phy_say("unknown class of ports %s", phy_name_text[phy_token.part[0]]));
+            phy_next();
+            for (int i = 0; i < count; i++) {
+                PhySocket socket = {name[i], type, owner};
+                if (!phy_name_free(c, name[i], owner)) return 0;
+                PHY_ADD(c->socket, c->sockets, socket);
+            }
+        } while (!failure && phy_take_char(','));
+        return !failure;
+    }
+    if (phy_take_word(PHY_T_KEYWORD, "variables")) {
+        do {
+            PhyVariable variable = {.owner = owner};
+            if (!(count = phy_read_names(name, 64)) || !phy_read_unit(&variable.dim, &variable.unit)) return 0;
+            for (int i = 0; i < count; i++) {
+                variable.name = name[i];
+                if (!phy_name_free(c, name[i], owner)) return 0;
+                PHY_ADD(c->variable, c->variables, variable);
+            }
+        } while (!failure && phy_take_char(','));
+        return !failure;
+    }
+    if (phy_take_word(PHY_T_KEYWORD, "laws")) return phy_read_laws(&c->law, &c->laws, owner, 0);
+    if (phy_take_word(PHY_T_KEYWORD, "requires")) return phy_read_laws(&c->require, &c->requires, owner, 1);
+    if (phy_take_word(PHY_T_KEYWORD, "valid")) return phy_read_laws(&c->valid, &c->valids, owner, 1);
+    if (owner.phenomenon >= 0) return -1;
+    if (phy_take_word(PHY_T_KEYWORD, "connect")) {
+        PhyJoin join = {0};
+        if (!phy_read_join(&join)) return 0;
+        PHY_ADD(c->join, c->joins, join);
+        return !failure;
+    }
+    if (phy_token.kind == PHY_T_CLASS) {
+        const PhyClass *type = phy_class(phy_token.part[0]);
+        if (!type) return phy_error(phy_say("unknown class %s", phy_name_text[phy_token.part[0]]));
+        phy_next();
+        do {
+            PhyPart part = {.type = type, .at = phy_token.at};
+            if (phy_token.kind != PHY_T_NAME || phy_token.parts != 1) return phy_expected("the name of a component");
+            part.name = phy_token.part[0];
+            if (!strcmp(phy_name_text[part.name], "e") || !strcmp(phy_name_text[part.name], "t"))
+                return phy_error(phy_say("the name %s is reserved", phy_name_text[part.name]));
+            if (!phy_name_free(c, part.name, phy_body)) return 0;
+            phy_next();
+            if (!phy_read_arguments(&part)) return 0;
+            PHY_ADD(c->part, c->parts, part);
+        } while (!failure && phy_take_char(','));
+        return !failure;
+    }
+    return -1;
+}
+
+/* I nomi dopo \mathbf{approximates} e \mathbf{needs}. */
+static int phy_read_list(int **list, int *count) {
+    do {
+        if (phy_token.kind != PHY_T_NAME || phy_token.parts != 1) return phy_expected("a name");
+        PHY_ADD(*list, *count, phy_token.part[0]);
+        phy_next();
+    } while (!failure && phy_take_char(','));
+    return !failure;
+}
+
+/* Un fenomeno con i suoi frammenti, che ne finiscono la classe. */
+static int phy_read_phenomenon(PhyClass *c) {
+    PhyPhenomenon p = {0};
+    PhyOwner owner = {c->phenomena, 0};
+    if (phy_token.kind != PHY_T_NAME || phy_token.parts != 1) return phy_expected("the name of a phenomenon");
+    p.name = phy_token.part[0];
+    for (int i = 0; i < c->phenomena; i++)
+        if (c->phenomenon[i].name == p.name) return phy_error(phy_say("the phenomenon %s is declared twice", phy_name_text[p.name]));
+    phy_next();
+    p.optional = phy_take_word(PHY_T_KEYWORD, "optional");
+    PHY_ADD(c->phenomenon, c->phenomena, p);
+    while (!failure && phy_take_word(PHY_T_KEYWORD, "fragment")) {
+        PhyFragment f = {0};
+        if (phy_token.kind != PHY_T_NAME || phy_token.parts != 1) return phy_expected("the name of a fragment");
+        f.name = phy_token.part[0];
+        for (int i = 0; i < p.fragments; i++)
+            if (p.fragment[i].name == f.name) return phy_error(phy_say("the fragment %s is declared twice", phy_name_text[f.name]));
+        phy_next();
+        if (phy_take_word(PHY_T_KEYWORD, "approximates") && !phy_read_list(&f.approximate, &f.approximates)) return 0;
+        if (phy_take_word(PHY_T_KEYWORD, "needs") && !phy_read_list(&f.need, &f.needs)) return 0;
+        if (!phy_take_colon()) return phy_expected("\\colon");
+        owner.fragment = p.fragments;
+        PHY_ADD(p.fragment, p.fragments, f);
+        if (failure) return 0;
+        c->phenomenon[owner.phenomenon] = p;
+        for (int read; (read = phy_read_section(c, owner)) != -1;)
+            if (!read || !phy_need_char(';')) return 0;
+    }
+    if (!p.fragments) return phy_expected("\\mathbf{fragment}");
+
+    /* L'approssimazione si riferisce a frammenti dello stesso fenomeno, e non
+     * può girare in tondo: è un ordine stretto (Nayak, 2.4.2). */
+    for (int i = 0; i < p.fragments; i++)
+        for (int k = 0; k < p.fragment[i].approximates; k++) {
+            int target = 0;
+            while (target < p.fragments && p.fragment[target].name != p.fragment[i].approximate[k]) target++;
+            if (target == p.fragments || target == i)
+                return phy_error(phy_say("%s approximates %s, which is not another fragment of %s", phy_name_text[p.fragment[i].name],
+                                         phy_name_text[p.fragment[i].approximate[k]], phy_name_text[p.name]));
+            p.fragment[i].approximate[k] = target;
+        }
+    for (int start = 0; start < p.fragments; start++) {
+        /* Una visita da ogni frammento: tornarci è un giro. */
+        int stack[64], top = 0, seen[64] = {0};
+        if (p.fragments > 64) return phy_error("too many fragments in a phenomenon" RESOURCE_LIMIT(RESOURCE_SIZE));
+        stack[top++] = start;
+        while (top) {
+            const PhyFragment *f = &p.fragment[stack[--top]];
+            for (int k = 0; k < f->approximates; k++) {
+                int target = f->approximate[k];
+                if (target == start) return phy_error(phy_say("the approximations of %s form a circle", phy_name_text[p.name]));
+                if (!seen[target]) { seen[target] = 1; stack[top++] = target; }
+            }
+        }
+    }
+    return 1;
+}
+
+/* Una classe di porte: \mathbf{port} è già letto. */
+static int phy_read_port_class(void) {
+    PhyPortClass *type = arena_alloc(sizeof *type);
+    int balance = 0;
+    if (!type) return 0;
+    *type = (PhyPortClass){0};
+    if (phy_token.kind != PHY_T_CLASS) return phy_expected("the name of a class of ports");
+    type->name = phy_token.part[0];
+    if (phy_class(type->name) || phy_port_class(type->name)) return phy_error(phy_say("the class %s is declared twice", phy_name_text[type->name]));
+    phy_next();
+    if (!phy_need_char('(')) return 0;
+    do {
+        PhyField field = {.flow = phy_take_word(PHY_T_KEYWORD, "flow")};
+        if (!(phy_read_names(&field.name, 1)) || !phy_read_unit(&field.dim, &field.unit)) return 0;
+        for (int i = 0; i < type->fields; i++)
+            if (type->field[i].name == field.name) return phy_error(phy_say("the name %s is declared twice", phy_name_text[field.name]));
+        balance += field.flow ? 1 : -1;
+        PHY_ADD(type->field, type->fields, field);
+    } while (!failure && phy_take_char(','));
+    if (!phy_need_char(')')) return 0;
+
+    /* Fritzson 8.9: una porta con tanti flussi quanti potenziali dà a ogni
+     * componente tante equazioni quante incognite, comunque la si colleghi. */
+    if (balance) return phy_error(phy_say("the class of ports %s needs as many flow variables as the others", phy_name_text[type->name]));
+    PHY_ADD(phy.port, phy.ports, type);
+    return !failure;
+}
+
+/* Controlla la classe c, letta tutta: ogni nome esiste, ogni legge e ogni
+ * condizione è omogenea, ogni parametro ha un valore della sua dimensione, e
+ * si toccano solo porte della stessa classe. Sono cose uguali in ogni modello:
+ * si dicono una volta sola, dove la classe è scritta. */
+static int phy_check_class(const PhyClass *c) {
+    PhyDim dim;
+    for (int i = 0; i < c->parameters; i++) {
+        const PhyParameter *p = &c->parameter[i];
+        if (!p->value) continue;
+        if (!phy_dimension(c, p->value, phy_body, 0, &dim)) return 0;
+        if (!phy_dim_same(dim, p->dim) && !phy_is_plain_zero(p->value))
+            return phy_error(phy_say("incompatible physical dimensions: the parameter %s is in %s, its value %s in %s", phy_name_text[p->name],
+                                     phy_dim_text(phy_dim_twice(p->dim)), phy_source(p->value), phy_dim_text(phy_dim_twice(dim))));
+    }
+    for (int i = 0; i < c->parts; i++)
+        for (int k = 0; k < c->part[i].arguments; k++) {
+            const PhyArgument *a = &c->part[i].argument[k];
+            const PhyParameter *p = &c->part[i].type->parameter[a->name];
+            if (!phy_dimension(c, a->value, phy_body, 0, &dim)) return 0;
+            if (!phy_dim_same(dim, p->dim) && !phy_is_plain_zero(a->value))
+                return phy_error(phy_say("incompatible physical dimensions: the parameter %s of %s is in %s, its value %s in %s", phy_name_text[p->name],
+                                         phy_name_text[c->part[i].name], phy_dim_text(phy_dim_twice(p->dim)), phy_source(a->value), phy_dim_text(phy_dim_twice(dim))));
+        }
+    for (int i = 0; i < c->laws; i++) if (!phy_homogeneous(c, &c->law[i], 0)) return 0;
+    for (int i = 0; i < c->requires; i++) if (!phy_homogeneous(c, &c->require[i], 0)) return 0;
+    for (int i = 0; i < c->valids; i++) if (!phy_homogeneous(c, &c->valid[i], 0)) return 0;
+    for (int i = 0; i < c->joins; i++) {
+        PhyJoin *join = &c->join[i];
+        const PhyPortClass *type = NULL;
+        if (!(join->end = arena_alloc(sizeof *join->end * (size_t)join->paths))) return 0;
+        for (int k = 0; k < join->paths; k++) {
+            const PhyPath *path = &join->path[k];
+            const char *name = phy_path_text(path->part, path->parts);
+            PhyReference r = phy_find(c, path->part, path->parts, NULL, phy_body);
+            if (r.meaning != PHY_R_SOCKET) return phy_error(phy_say("%s is not a port", name));
+            if (r.steps > 1) return phy_error(phy_say("%s is inside another component: only the component's own ports can be connected", name));
+            const PhyPortClass *found = r.class->socket[r.index].type;
+            if (type && type != found)
+                return phy_error(phy_say("%s is a port of class %s and cannot touch a port of class %s", name, phy_name_text[found->name], phy_name_text[type->name]));
+            type = found;
+            PhyEnd *end = &join->end[k];
+            *end = (PhyEnd){r.steps ? 0 : -1, r.index};
+            while (r.steps && c->part[end->part].name != path->part[0]) end->part++;
+            for (int j = 0; j < k; j++)
+                if (join->end[j].part == end->part && join->end[j].socket == end->socket) return phy_error(phy_say("%s is named twice in the same \\mathbf{connect}", name));
+        }
+    }
+    return !failure;
+}
+
+/* Una classe di componenti: \mathbf{class} è già letto. */
+static int phy_read_class(void) {
+    PhyClass *c = arena_alloc(sizeof *c);
+    if (!c) return 0;
+    *c = (PhyClass){0};
+    if (phy_token.kind != PHY_T_CLASS) return phy_expected("the name of a class");
+    c->name = phy_token.part[0];
+    if (phy_class(c->name) || phy_port_class(c->name)) return phy_error(phy_say("the class %s is declared twice", phy_name_text[c->name]));
+    phy_next();
+    if (phy_take_char('(')) {
+        do {
+            PhyParameter parameter = {0};
+            if (phy_token.kind != PHY_T_NAME || phy_token.parts != 1) return phy_expected("the name of a parameter");
+            parameter.name = phy_token.part[0];
+            const char *text = phy_name_text[parameter.name];
+            if (!strcmp(text, "e") || !strcmp(text, "t")) return phy_error(phy_say("the name %s is reserved", text));
+            if (!phy_name_free(c, parameter.name, phy_body)) return 0;
+            phy_next();
+            if (phy_take_char('(')) {
+                if (phy_token.kind != PHY_T_NAME || strcmp(phy_name_text[phy_token.part[0]], "t")) return phy_expected("t");
+                phy_next();
+                if (!phy_need_char(')')) return 0;
+                parameter.timed = 1;
+            }
+            if (!phy_take_colon()) return phy_expected("\\colon and a unit");
+            if (!phy_read_unit(&parameter.dim, NULL)) return 0;
+            if (phy_take_char('=')) {
+                if (!(parameter.value = phy_read_sum(0))) return 0;
+            }
+            PHY_ADD(c->parameter, c->parameters, parameter);
+        } while (!failure && phy_take_char(','));
+        if (!phy_need_char(')')) return 0;
+    }
+    if (phy_take_word(PHY_T_KEYWORD, "extends")) {
+        const PhyClass *base = phy_token.kind == PHY_T_CLASS ? phy_class(phy_token.part[0]) : NULL;
+        if (!base) return phy_expected("the name of a class to extend");
+        phy_next();
+        if (!phy_extend(c, base) || !phy_own_lists(c) || !phy_need_char(';')) return 0;
+    }
+    for (int read; (read = phy_read_section(c, phy_body)) != -1;)
+        if (!read || !phy_need_char(';')) return 0;
+    while (phy_take_word(PHY_T_KEYWORD, "phenomenon")) if (!phy_read_phenomenon(c)) return 0;
+    if (!phy_take_word(PHY_T_KEYWORD, "end")) return phy_expected("a declaration or \\mathbf{end}");
+    for (int i = 0; i < c->phenomena; i++)
+        for (int f = 0; f < c->phenomenon[i].fragments; f++) {
+            PhyFragment *fragment = &c->phenomenon[i].fragment[f];
+            for (int k = 0; k < fragment->needs; k++) {
+                int p = 0;
+                while (p < c->phenomena && c->phenomenon[p].name != fragment->need[k]) p++;
+                if (p == c->phenomena || p == i) return phy_error(phy_say("%s needs %s, which is not another phenomenon", phy_name_text[fragment->name], phy_name_text[fragment->need[k]]));
+                fragment->need[k] = p;
+            }
+        }
+    if (failure || !phy_check_class(c)) return 0;
+    PHY_ADD(phy.class, phy.classes, c);
+    return !failure;
+}
+
+/* Le dichiarazioni di classi, fino alla prima parola che non ne comincia
+ * una. */
+static int phy_read_classes(void) {
+    for (;;) {
+        int port = phy_take_word(PHY_T_KEYWORD, "port");
+        if (!port && !phy_take_word(PHY_T_KEYWORD, "class")) return !failure && !syntax_error;
+        if (!(port ? phy_read_port_class() : phy_read_class()) || !phy_need_char(';')) return 0;
+    }
+}
+
+/* -----------------------------------------------------------------------------
+ * P4c. Il sistema e la domanda
+ */
+
+/* Le sezioni che solo il sistema ha. Ritorna come phy_read_section(). */
+static int phy_read_system_section(void) {
+    PhyClass *c = &phy.system;
+    int name[64], count;
+    if (phy_take_word(PHY_T_KEYWORD, "parameters")) {
+        do {
+            PhyParameter parameter = {0};
+            if (!(count = phy_read_names(name, 64)) || !phy_read_unit(&parameter.dim, NULL)) return 0;
+            for (int i = 0; i < count; i++) {
+                parameter.name = name[i];
+                if (!phy_name_free(c, name[i], phy_body)) return 0;
+                PHY_ADD(c->parameter, c->parameters, parameter);
+            }
+        } while (!failure && phy_take_char(','));
+        return !failure;
+    }
+    if (phy_take_word(PHY_T_KEYWORD, "model")) {
+        do {
+            PhyForced force = {.fragment = -1};
+            if (!phy_read_path(&force.path, "a component and its phenomenon, as in r.\\mathit{conduction}") || !phy_need_char('=')) return 0;
+            if (!phy_take_word(PHY_T_KEYWORD, "none")) {
+                if (phy_token.kind != PHY_T_NAME || phy_token.parts != 1) return phy_expected("the name of a fragment, or \\mathbf{none}");
+                force.fragment = phy_token.part[0];
+                phy_next();
+            }
+            PHY_ADD(phy.force, phy.forced, force);
+        } while (!failure && phy_take_char(','));
+        return !failure;
+    }
+    if (phy_take_word(PHY_T_KEYWORD, "initially")) return phy_read_laws(&phy.initial, &phy.initials, phy_body, 0);
+    return phy_read_section(c, phy_body);
+}
+
+/* La domanda. Un x nudo in una domanda vale x(t). */
+static int phy_read_goal(void) {
+    PhyClass *c = &phy.system;
+    phy_evaluated = c;
+    int ok = 0;
+    if (phy_take_word(PHY_T_KEYWORD, "find")) {
+        PhyDim dim, first = {{0}};
+        do {
+            const PhyNode *n = phy_read_sum(0);
+            if (!phy_dimension(c, n, phy_body, 1, &dim)) break;
+            if (!phy.goals) first = dim;
+            PHY_ADD(phy.goal, phy.goals, n);
+            ok = !failure;
+        } while (ok && phy_take_char(',') && !(ok = 0));
+        if (ok && phy_take_word(PHY_T_KEYWORD, "within")) {
+            phy.tolerance = phy_read_sum(0);
+            ok = phy_dimension(c, phy.tolerance, phy_body, 1, &dim) &&
+                 (phy_dim_same(dim, first) || phy_error(phy_say("the tolerance %s is not in the unit of the first quantity asked", phy_source(phy.tolerance))));
+        }
+    } else if (phy_take_word(PHY_T_KEYWORD, "prove")) {
+        ok = phy_read_laws(&phy.claim, &phy.claims, phy_body, 1);
+        for (int i = 0; ok && i < phy.claims; i++) ok = phy_homogeneous(c, &phy.claim[i], 1);
+    }
+    else phy_expected("\\mathbf{find} or \\mathbf{prove}");
+    phy_evaluated = NULL;
+    return ok && (phy_token.kind == PHY_T_END || phy_expected("the end of the question"));
+}
+
+/* Svuota le tabelle dei nomi e delle classi: l'arena è stata riavvolta. */
+static void phy_begin(void) {
+    phy_names = 0;
+    memset(phy_name_slot, 0, sizeof phy_name_slot);
+    memset(&phy, 0, sizeof phy);
+    phy.system.name = -1;
+    phy_evaluated = NULL;
+}
+
+/* Legge la voce source dopo le classi di catalogue, un elenco di testi chiuso
+ * da NULL. Ritorna 1 se è un sistema fisico ben scritto; altrimenti 0, con
+ * l'errore in syntax_error o failure. */
+static int phy_read(const char *const *catalogue, const char *source) {
+    phy_begin();
+    syntax_error = NULL;
+    for (; *catalogue; catalogue++) {
+        phy_cursor = phy_last = *catalogue;
+        phy_next();
+        if (!phy_read_classes()) return 0;
+        if (phy_token.kind != PHY_T_END) return phy_expected("a class of the catalogue");
+    }
+    phy_cursor = phy_last = source;
+    phy_next();
+    if (!phy_read_classes()) return 0;
+    if (!phy_take_word(PHY_T_KEYWORD, "system")) return phy_expected("\\mathbf{class}, \\mathbf{port} or \\mathbf{system}");
+    for (int read; (read = phy_read_system_section()) != -1;)
+        if (!read || !phy_need_char(';')) return 0;
+    if (!phy_check_class(&phy.system)) return 0;
+    for (int i = 0; i < phy.initials; i++) if (!phy_homogeneous(&phy.system, &phy.initial[i], 1)) return 0;
+    return phy_read_goal();
+}
+
+/* =============================================================================
+ * P5. SISTEMI FISICI: I COEFFICIENTI E IL LORO SEGNO
+ * ============================================================================
+ *
+ * I coefficienti delle equazioni sono numeri quando i parametri hanno un
+ * valore (2 ohm), e frazioni di polinomi quando sono lettere (R_1 + R_2). Il
+ * campo è lo stesso: K = Q(lettere), ampliato dalle radici quadrate che
+ * servono alle frequenze, come \sqrt{\frac{k}{m}}. Si usano i polinomi del
+ * capitolo 91 e il massimo comun divisore del capitolo 294: nessuna seconda
+ * algebra.
+ *
+ * FORMA NORMALE. num/den senza fattori comuni; den senza radici. Una radice r
+ * porta la regola r^2 = radicando, e num ha grado al più 1 in ogni radice. Se
+ * due radicandi sono legati fra loro (\sqrt{2 + \sqrt{3}} e \sqrt{6}) può non
+ * accorgersene: allora una differenza nulla non è riconosciuta, e il conto si
+ * ferma; non dice mai uguali due cose diverse.
+ *
+ * I DENOMINATORI RESTANO SCOMPOSTI. In una rete di sole lettere i denominatori
+ * sono i determinanti di poche sottoreti, e ogni somma di frazioni finisce
+ * togliendo sopra e sotto un determinante già visto. Cercarlo ogni volta con il
+ * massimo comun divisore di polinomi in molte lettere costa più di tutto il
+ * resto: una rete a scala di 8 resistenze esauriva la memoria. Perciò un
+ * denominatore è un elenco di potenze di DIVISORI, tenuti in una tabella: per
+ * semplificare si prova a dividere per ognuno, e il più delle volte basta un
+ * valore modulo un primo per dire di no (phy_divides()).
+ *
+ * IL SEGNO. Dividere per R_1 - R_2 è lecito solo se si sa che non è zero, e
+ * una frequenza \sqrt{4 k m - b^2} esiste solo se il radicando è positivo.
+ * Il segno si ricava dalle condizioni dell'utente e delle classi con le regole
+ * di P5b. Quando non basta, la risposta è "non lo so", e il verdetto dice quale
+ * condizione manca.
+ */
+
+#define PHY_LETTERS QP_VARS     /* lettere e radici di una voce */
+#define PHY_CONDITIONS 128      /* condizioni sulle lettere */
+#define PHY_DIVISORS 400        /* polinomi diversi nei denominatori di una voce */
+
+/* I segni possibili di una quantità, come insieme di bit: 4 vuol dire
+ * positiva, 6 positiva o nulla, 5 diversa da zero, 7 non si sa. */
+typedef int PhySign;
+enum { PHY_MINUS = 1, PHY_ZERO = 2, PHY_PLUS = 4, PHY_ANY = 7 };
+
+/* La potenza power del divisore di posto divisor. */
+typedef struct { int divisor, power; } PhyPower;
+
+/* Un elemento del campo K. Con letters = 0 è il numero number, e il resto non
+ * si usa: le reti con tutti i valori numerici restano veloci. Altrimenti è num
+ * diviso le powers potenze di den, in ordine di divisore. */
+typedef struct {
+    int letters, powers;
+    Frac number;
+    QpPoly num;
+    const PhyPower *den;
+} PhyCoef;
+
+/* Un polinomio che sta in qualche denominatore: primitivo (mw_primitive()),
+ * non costante, senza radici. Con zero = 1 il punto at, modulo
+ * tele_prime_at(0), è una sua radice. */
+typedef struct {
+    QpPoly p;
+    int zero;
+    unsigned long long at[QP_VARS];
+} PhyDivisor;
+
+static PhyDivisor phy_divisor[PHY_DIVISORS];
+static int phy_divisors;
+
+/* Una lettera del campo: un parametro dichiarato dall'utente, di nome name,
+ * oppure (name = -1) la radice positiva di square, che usa solo lettere
+ * precedenti. sign sono i segni che può avere. twice è il doppio della sua
+ * dimensione, perché \sqrt{k} ha esponenti a metà: serve solo a scrivere le
+ * unità accanto ai numeri. */
+typedef struct {
+    int name;
+    PhyDim twice;
+    PhySign sign;
+    QpPoly square;
+} PhyLetter;
+
+static PhyLetter phy_letter[PHY_LETTERS];
+static int phy_letters;
+
+/* Una condizione nota: i segni possibili del polinomio p. */
+static struct { QpPoly p; PhySign sign; } phy_condition[PHY_CONDITIONS];
+static int phy_conditions;
+
+/* -----------------------------------------------------------------------------
+ * P5a. L'aritmetica
+ */
+
+static PhyCoef phy_c_frac(Frac v) { return (PhyCoef){.number = v}; }
+static PhyCoef phy_c_int(long long v) { return phy_c_frac(frac_int(v)); }
+static int phy_c_is_zero(PhyCoef a) { return !a.letters && frac_is_zero(a.number); }
+static int phy_c_is(PhyCoef a, long long v) { return !a.letters && frac_same(a.number, frac_int(v)); }
+
+/* Il numeratore e il denominatore come polinomi, anche di un numero. */
+static QpPoly phy_c_num(PhyCoef a) { return a.letters ? a.num : qp_constant(a.number); }
+static QpPoly phy_c_den(PhyCoef a) {
+    QpPoly den = qp_constant(frac_int(1));
+    for (int i = 0; i < a.powers; i++) den = qp_mul(den, qp_pow(phy_divisor[a.den[i].divisor].p, a.den[i].power));
+    return den;
+}
+
+/* Applica le regole r^2 = radicando, dall'ultima radice alla prima: un
+ * radicando usa solo lettere precedenti. */
+static QpPoly phy_reduce_roots(QpPoly p) {
+    for (int v = phy_letters - 1; v >= 0 && !failure; v--) {
+        int top = phy_letter[v].name < 0 ? qp_degree_in(p, v) : 0;
+        if (top < 2) continue;
+        QpPoly sum = qp_zero(), power = qp_constant(frac_int(1)), x = qp_variable(v);
+        for (int d = 0; d <= top && !failure; d += 2) {
+            sum = qp_add(sum, qp_mul(qp_add(qp_coefficient(p, v, d), qp_mul(qp_coefficient(p, v, d + 1), x)), power));
+            power = qp_mul(power, phy_letter[v].square);
+        }
+        p = sum;
+    }
+    return p;
+}
+
+/* Il valore di p nel punto at modulo tele_prime_at(0). *known diventa 0 se un
+ * coefficiente non ha residuo. */
+static unsigned long long phy_residue(QpPoly p, const unsigned long long *at, int *known) {
+    unsigned long long prime = tele_prime_at(0), sum = 0, term;
+    for (int i = 0; i < p.count; i++) {
+        if (!tele_residue(p.t[i].c, prime, &term)) *known = 0;
+        for (int v = 0; v < QP_VARS; v++) for (int k = 0; k < p.t[i].e[v]; k++) term = tele_mulmod(term, at[v], prime);
+        sum = (sum + term) % prime;
+    }
+    return sum;
+}
+
+/* Ritorna 1 e mette in *quotient p diviso il divisore d, se lo divide.
+ *
+ * Insegnante. Se p = d q con coefficienti che hanno un residuo modulo il primo,
+ * p vale zero dovunque valga zero d (per il lemma di Gauss anche q ha un
+ * residuo, perché d è primitivo). Quindi un valore diverso da zero nel punto
+ * at dimostra che d non divide p, senza fare la divisione. */
+static int phy_divides(int d, QpPoly p, QpPoly *quotient) {
+    int known = phy_divisor[d].zero;
+    if (known && phy_residue(p, phy_divisor[d].at, &known) && known) return 0;
+    return qp_divide(p, phy_divisor[d].p, quotient);
+}
+
+/* Il posto del divisore p, nuovo se non c'è; -1 se non c'è spazio. Una sua
+ * radice si trova scegliendo a caso, ma sempre allo stesso modo, tutte le
+ * lettere tranne una di primo grado: a v + b = 0. */
+static int phy_divisor_of(QpPoly p) {
+    unsigned long long prime = tele_prime_at(0);
+    for (int i = 0; i < phy_divisors; i++) if (qp_equal(phy_divisor[i].p, p)) return i;
+    if (phy_divisors == PHY_DIVISORS) { fail("too many different denominators" RESOURCE_LIMIT(RESOURCE_SIZE)); return -1; }
+    PhyDivisor *d = &phy_divisor[phy_divisors];
+    *d = (PhyDivisor){.p = p};
+    for (int v = 0; v < QP_VARS; v++) d->at[v] = tele_powmod(5, 1000003ULL * (unsigned long long)(v + 1), prime);
+    for (int v = 0; v < QP_VARS && !d->zero; v++) {
+        int known = 1;
+        if (qp_degree_in(p, v) != 1) continue;
+        unsigned long long slope = phy_residue(qp_coefficient(p, v, 1), d->at, &known), known_term = phy_residue(qp_coefficient(p, v, 0), d->at, &known);
+        if (!known || !slope) continue;
+        d->at[v] = tele_mulmod(prime - known_term, tele_invmod(slope, prime), prime);
+        d->zero = 1;
+    }
+    return phy_divisors++;
+}
+
+/* num diviso le powers potenze di den, in forma normale: ogni divisore che
+ * divide num se ne va. */
+static PhyCoef phy_c_over(QpPoly num, const PhyPower *den, int powers) {
+    PhyPower *kept = powers ? arena_alloc(sizeof *kept * (size_t)powers) : NULL;
+    int n = 0;
+    QpPoly quotient;
+    num = phy_reduce_roots(num);
+    if (!num.count || failure) return phy_c_int(0);
+    for (int i = 0; i < powers && !failure; i++) {
+        PhyPower p = den[i];
+        while (p.power && phy_divides(p.divisor, num, &quotient)) { num = quotient; p.power--; }
+        if (p.power) kept[n++] = p;
+    }
+    if (failure) return phy_c_int(0);
+    if (qp_exhausted) { fail("the coefficients of the system are too large" RESOURCE_LIMIT(RESOURCE_WORK)); return phy_c_int(0); }
+    if (!n && mw_is_constant(num)) return phy_c_frac(num.t[0].c);
+    return (PhyCoef){1, n, frac_int(0), num, kept};
+}
+static PhyCoef phy_c_poly(QpPoly p) { return phy_c_over(p, NULL, 0); }
+
+/* Scompone p, non nullo e senza radici: p = *unit \prod divisor^power. Mette in
+ * *list le potenze e ritorna quante sono; -1 con il motivo in failure. Prima si
+ * provano i divisori già noti: ciò che resta non ne contiene nessuno. */
+static int phy_split(QpPoly p, Frac *unit, const PhyPower **list) {
+    PhyPower *powers = NULL;
+    MwFactors f = {0};
+    int n = 0;
+    QpPoly rest = mw_primitive(p), quotient;
+    *unit = frac_div(p.t[0].c, rest.t[0].c);
+    for (int i = 0; i < phy_divisors && !mw_is_constant(rest) && !failure; i++) {
+        PhyPower power = {i, 0};
+        while (phy_divides(i, rest, &quotient)) { rest = quotient; power.power++; }
+        if (power.power) PHY_ADD(powers, n, power);
+    }
+    if (!mw_factor(rest, &f)) { if (!failure) fail("a denominator could not be factored"); return -1; }
+    for (int i = 0; i < f.count && !failure; i++) PHY_ADD(powers, n, ((PhyPower){phy_divisor_of(f.at[i]), f.power[i]}));
+    *list = powers;
+    return failure ? -1 : n;
+}
+
+/* La frazione num/den in forma normale; den non è nullo ed è senza radici. */
+static PhyCoef phy_c_make(QpPoly num, QpPoly den) {
+    Frac unit;
+    const PhyPower *list;
+    int n = phy_split(den, &unit, &list);
+    return n < 0 ? phy_c_int(0) : phy_c_over(qp_scale(num, frac_div(frac_int(1), unit)), list, n);
+}
+
+/* Toglie dall'arena ciò che un conto vi ha lasciato dopo start, tranne il
+ * risultato c. Solo quando c'è molto da togliere: anche copiare costa. */
+static PhyCoef phy_c_keep(size_t start, PhyCoef c) {
+    PhyPower powers[32];
+    if (failure || !c.letters || c.powers > 32 || arena_used < start + 65536) return c;
+    if (c.powers) memcpy(powers, c.den, sizeof *powers * (size_t)c.powers);
+    if (!qp_keep(start, &c.num, 1)) return phy_c_int(0);
+    PhyPower *den = c.powers ? arena_alloc(sizeof *den * (size_t)c.powers) : NULL;
+    if (den) memcpy(den, powers, sizeof *den * (size_t)c.powers);
+    c.den = den;
+    return failure ? phy_c_int(0) : c;
+}
+
+/* a + k b, con k un numero. Al denominatore ogni divisore ha la potenza più
+ * alta delle due. */
+static PhyCoef phy_c_add(PhyCoef a, PhyCoef b, long long k) {
+    if (!a.letters && !b.letters) return phy_c_frac(frac_add(a.number, frac_mul(b.number, frac_int(k))));
+    if (phy_c_is_zero(b)) return a;
+    size_t start = arena_used;
+    QpPoly na = phy_c_num(a), nb = phy_c_num(b);
+    PhyPower *den = arena_alloc(sizeof *den * (size_t)(a.powers + b.powers + 1));
+    int n = 0;
+    if (!den) return a;
+    for (int i = 0, j = 0; i < a.powers || j < b.powers; n++) {
+        int da = i < a.powers ? a.den[i].divisor : PHY_DIVISORS, db = j < b.powers ? b.den[j].divisor : PHY_DIVISORS, d = da < db ? da : db;
+        int pa = da == d ? a.den[i++].power : 0, pb = db == d ? b.den[j++].power : 0;
+        den[n] = (PhyPower){d, pa > pb ? pa : pb};
+        if (pa < pb) na = qp_mul(na, qp_pow(phy_divisor[d].p, pb - pa));
+        if (pb < pa) nb = qp_mul(nb, qp_pow(phy_divisor[d].p, pa - pb));
+    }
+    return phy_c_keep(start, phy_c_over(qp_add_scaled(na, nb, frac_int(k)), den, n));
+}
+
+/* a b. Si semplifica in croce prima di moltiplicare: il prodotto non cresce per
+ * poi rimpicciolire. */
+static PhyCoef phy_c_mul(PhyCoef a, PhyCoef b) {
+    if (!a.letters && !b.letters) return phy_c_frac(frac_mul(a.number, b.number));
+    if (phy_c_is_zero(a) || phy_c_is_zero(b)) return phy_c_int(0);
+    if (!a.letters) { b.num = phy_c_is(a, 1) ? b.num : qp_scale(b.num, a.number); return b; }
+    if (!b.letters) { a.num = phy_c_is(b, 1) ? a.num : qp_scale(a.num, b.number); return a; }
+    size_t start = arena_used;
+    PhyCoef x = phy_c_over(a.num, b.den, b.powers), y = phy_c_over(b.num, a.den, a.powers);
+    PhyPower *den = arena_alloc(sizeof *den * (size_t)(x.powers + y.powers + 1));
+    int n = 0;
+    if (!den) return a;
+    for (int i = 0, j = 0; i < x.powers || j < y.powers; n++) {
+        int dx = i < x.powers ? x.den[i].divisor : PHY_DIVISORS, dy = j < y.powers ? y.den[j].divisor : PHY_DIVISORS;
+        den[n] = (PhyPower){dx < dy ? dx : dy, 0};
+        if (dx <= dy) den[n].power += x.den[i++].power;
+        if (dy <= dx) den[n].power += y.den[j++].power;
+    }
+    return phy_c_keep(start, phy_c_over(qp_mul(phy_c_num(x), phy_c_num(y)), den, n));
+}
+static PhyCoef phy_c_neg(PhyCoef a) { return phy_c_mul(a, phy_c_int(-1)); }
+
+/* Ritorna 1 se a e b sono lo stesso elemento. La forma normale lo dice subito
+ * se i divisori sono irriducibili; mw_factor() non lo promette, e allora
+ * decide la differenza. */
+static int phy_c_same(PhyCoef a, PhyCoef b) {
+    if (!a.letters && !b.letters) return frac_same(a.number, b.number);
+    int same = a.letters == b.letters && a.powers == b.powers && qp_equal(a.num, b.num);
+    for (int i = 0; i < a.powers && same; i++) same = a.den[i].divisor == b.den[i].divisor && a.den[i].power == b.den[i].power;
+    return same || (a.powers && b.powers && phy_c_is_zero(phy_c_add(a, b, -1)));
+}
+
+/* 1/a, con a diverso da zero: chi chiama lo ha controllato con
+ * phy_c_nonzero(). Le radici spariscono dal denominatore moltiplicando sopra
+ * e sotto per il coniugato: (A + B r)(A - B r) = A^2 - B^2 r^2. */
+static PhyCoef phy_c_inverse(PhyCoef a) {
+    if (!a.letters) {
+        if (frac_is_zero(a.number)) { fail("division by a zero coefficient"); return a; }
+        return phy_c_frac(frac_div(frac_int(1), a.number));
+    }
+    QpPoly top = phy_c_den(a), bottom = a.num;
+    for (int v = phy_letters - 1; v >= 0 && !failure; v--) {
+        if (phy_letter[v].name >= 0 || !qp_uses(bottom, v)) continue;
+        QpPoly free = qp_coefficient(bottom, v, 0), slope = qp_coefficient(bottom, v, 1), x = qp_variable(v);
+        QpPoly conjugate = free.count ? qp_sub(free, qp_mul(slope, x)) : x;
+        top = phy_reduce_roots(qp_mul(top, conjugate));
+        bottom = phy_reduce_roots(qp_mul(bottom, conjugate));
+    }
+    if (failure) return a;
+    if (!bottom.count) { fail("the square roots of the coefficients depend on each other"); return a; }
+    return phy_c_make(top, bottom);
+}
+static PhyCoef phy_c_div(PhyCoef a, PhyCoef b) { return phy_c_mul(a, phy_c_inverse(b)); }
+
+/* a^k, con a diverso da zero se k è negativo. */
+static PhyCoef phy_c_power(PhyCoef a, int k) {
+    PhyCoef r = phy_c_int(1);
+    if (k < 0) { a = phy_c_inverse(a); k = -k; }
+    for (; k > 0 && !failure; k >>= 1, a = k ? phy_c_mul(a, a) : a) if (k & 1) r = phy_c_mul(r, a);
+    return r;
+}
+
+/* La lettera v come elemento del campo. */
+static PhyCoef phy_c_letter(int v) { return phy_c_poly(qp_variable(v)); }
+
+/* -----------------------------------------------------------------------------
+ * P5b. Il segno
+ *
+ * Insegnante. Il segno di un polinomio p nelle lettere, dalle condizioni note.
+ *
+ *   S1. Termine per termine: se tutti i termini hanno lo stesso segno, quello
+ *       è il segno di p. R_1 R_2 + R_1 R_3 è positivo se lo sono le lettere;
+ *       un quadrato non è mai negativo.
+ *   S2. Se p = c H + resto, con H il polinomio di una condizione, c un numero
+ *       e il resto deciso da S1, i segni si sommano. Con resto nullo p è un
+ *       multiplo della condizione.
+ *   S3. Se p si scompone, il suo segno è il prodotto dei segni dei fattori.
+ *   S4. Una radice: p = A + B r con r > 0. Se A e B r hanno lo stesso segno, è
+ *       quello. Se sono opposti, |A| > |B| r equivale ad A^2 > B^2 r^2: il
+ *       segno di p è quello di A per quello di A^2 - B^2 r^2, che ha una
+ *       radice di meno.
+ *
+ * Ogni regola è un'implicazione: la risposta è sempre un insieme di segni che
+ * contiene quello vero. Warning: checker.c (P2) ha le stesse regole, scritte
+ * a parte: una regola in più qui, da sola, fa solo rifiutare certificati.
+ */
+
+/* Il segno di un prodotto e di una somma, dai segni possibili dei due. */
+static PhySign phy_sign_mul(PhySign a, PhySign b) {
+    PhySign r = (a | b) & PHY_ZERO;
+    if (((a & PHY_PLUS) && (b & PHY_PLUS)) || ((a & PHY_MINUS) && (b & PHY_MINUS))) r |= PHY_PLUS;
+    if (((a & PHY_PLUS) && (b & PHY_MINUS)) || ((a & PHY_MINUS) && (b & PHY_PLUS))) r |= PHY_MINUS;
+    return r;
+}
+static PhySign phy_sign_add(PhySign a, PhySign b) {
+    if (!(a & PHY_MINUS) && !(b & PHY_MINUS)) return ((a | b) & PHY_PLUS) | (a & b & PHY_ZERO);
+    if (!(a & PHY_PLUS) && !(b & PHY_PLUS)) return ((a | b) & PHY_MINUS) | (a & b & PHY_ZERO);
+    return PHY_ANY;
+}
+static PhySign phy_sign_negate(PhySign a) { return (a & PHY_ZERO) | (a & PHY_PLUS ? PHY_MINUS : 0) | (a & PHY_MINUS ? PHY_PLUS : 0); }
+static PhySign phy_sign_frac(Frac v) { int s = frac_sign(v); return s > 0 ? PHY_PLUS : s < 0 ? PHY_MINUS : PHY_ZERO; }
+
+/* S1. */
+static PhySign phy_sign_terms(QpPoly p) {
+    PhySign sum = PHY_ZERO;
+    for (int i = 0; i < p.count && sum != PHY_ANY; i++) {
+        PhySign term = phy_sign_frac(p.t[i].c);
+        for (int v = 0; v < phy_letters; v++) {
+            if (!p.t[i].e[v]) continue;
+            PhySign s = phy_letter[v].sign;
+            if (p.t[i].e[v] % 2 == 0) s = (s & PHY_ZERO) | (s & (PHY_PLUS | PHY_MINUS) ? PHY_PLUS : 0);
+            term = phy_sign_mul(term, s);
+        }
+        sum = phy_sign_add(sum, term);
+    }
+    return sum;
+}
+
+/* S1-S4 per un polinomio; factors dice se si può ancora scomporre. */
+static PhySign phy_sign_poly(QpPoly p, int factors, int depth) {
+    PhySign sign = phy_sign_terms(p);
+    if (sign != PHY_ANY || depth > 6 || failure || !qa_work(1)) return sign;
+
+    /* S2. c si sceglie perché il primo termine di H sparisca da p. */
+    for (int i = 0; i < phy_conditions && sign == PHY_ANY; i++) {
+        QpPoly h = phy_condition[i].p;
+        for (int k = 0; k < p.count; k++) {
+            if (qp_mono_cmp(p.t[k].e, h.t[0].e)) continue;
+            Frac c = frac_div(p.t[k].c, h.t[0].c);
+            PhySign known = frac_sign(c) > 0 ? phy_condition[i].sign : phy_sign_negate(phy_condition[i].sign);
+            QpPoly rest = qp_add_scaled(p, h, frac_neg(c));
+            sign = rest.count ? phy_sign_add(known, phy_sign_terms(rest)) : known;
+        }
+    }
+    if (sign != PHY_ANY) return sign;
+
+    /* S4. L'ultima radice che compare. */
+    for (int v = phy_letters - 1; v >= 0; v--) {
+        if (phy_letter[v].name >= 0 || !qp_uses(p, v)) continue;
+        QpPoly a = qp_coefficient(p, v, 0), b = qp_coefficient(p, v, 1);
+        PhySign sa = phy_sign_poly(a, 1, depth + 1), sb = phy_sign_poly(b, 1, depth + 1), sum = phy_sign_add(sa, sb);
+        if (sum != PHY_ANY || sa == PHY_ANY || sb == PHY_ANY) return sum;
+        QpPoly gap = phy_reduce_roots(qp_sub(qp_mul(a, a), qp_mul(qp_mul(b, b), phy_letter[v].square)));
+        return sa & PHY_ZERO || sb & PHY_ZERO ? PHY_ANY : phy_sign_mul(sa, phy_sign_poly(gap, 1, depth + 1));
+    }
+
+    /* S3. */
+    MwFactors f = {0};
+    if (!factors || !mw_factor(p, &f) || (f.count == 1 && f.power[0] == 1)) return PHY_ANY;
+    QpPoly product = qp_constant(frac_int(1)), number;
+    sign = PHY_PLUS;
+    for (int i = 0; i < f.count; i++) {
+        PhySign s = phy_sign_poly(f.at[i], 0, depth + 1);
+        if (f.power[i] % 2 == 0) s = (s & PHY_ZERO) | (s & (PHY_PLUS | PHY_MINUS) ? PHY_PLUS : 0);
+        sign = phy_sign_mul(sign, s);
+        product = qp_mul(product, qp_pow(f.at[i], f.power[i]));
+    }
+    if (failure || !qp_divide(p, product, &number) || !mw_is_constant(number)) return PHY_ANY;
+    return phy_sign_mul(sign, phy_sign_frac(number.t[0].c));
+}
+
+/* I segni possibili di a. Un divisore non è zero, quindi una sua potenza pari
+ * è positiva. */
+static PhySign phy_c_sign(PhyCoef a) {
+    if (!a.letters) return phy_sign_frac(a.number);
+    PhySign sign = phy_sign_poly(a.num, 1, 0);
+    for (int i = 0; i < a.powers; i++) if (a.den[i].power % 2) sign = phy_sign_mul(sign, phy_sign_poly(phy_divisor[a.den[i].divisor].p, 1, 0));
+    return sign;
+}
+static int phy_c_nonzero(PhyCoef a) { return !(phy_c_sign(a) & PHY_ZERO); }
+
+/* Aggiunge la condizione "a ha uno dei segni sign". Una condizione su una
+ * lettera sola ne restringe il segno. Ritorna 0 se contraddice ciò che si sa. */
+static int phy_condition_add(PhyCoef a, PhySign sign) {
+    PhySign known = phy_c_sign(a);
+    if (!(known & sign)) return 0;
+    if (!(known & ~sign) || !a.letters) return 1;
+
+    /* Il segno di num/den è quello di num per i divisori di potenza dispari:
+     * quelli di segno noto si tolgono. */
+    QpPoly p = a.num;
+    for (int i = 0; i < a.powers; i++) {
+        QpPoly d = phy_divisor[a.den[i].divisor].p;
+        PhySign below = a.den[i].power % 2 ? phy_sign_poly(d, 1, 0) : PHY_PLUS;
+        if (below == PHY_MINUS) sign = phy_sign_negate(sign);
+        else if (below != PHY_PLUS) p = phy_reduce_roots(qp_mul(p, d));
+    }
+    Frac lead = p.t[0].c;
+    p = mw_primitive(p);
+    if (frac_sign(lead) < 0) sign = phy_sign_negate(sign);
+    if (p.count == 1 && qp_degree(p.t[0].e) == 1)
+        for (int v = 0; v < phy_letters; v++) if (p.t[0].e[v]) phy_letter[v].sign &= sign;
+    if (phy_conditions == PHY_CONDITIONS) { fail("too many conditions" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
+    phy_condition[phy_conditions].p = p;
+    phy_condition[phy_conditions++].sign = sign;
+    return !failure;
+}
+
+/* -----------------------------------------------------------------------------
+ * P5c. Le radici quadrate
+ */
+
+/* Aggiunge una lettera; ritorna il suo posto, -1 se non c'è più spazio. */
+static int phy_letter_add(int name, PhyDim twice, PhySign sign, QpPoly square) {
+    if (phy_letters == PHY_LETTERS) { fail("too many letters and square roots" RESOURCE_LIMIT(RESOURCE_SIZE)); return -1; }
+    phy_letter[phy_letters] = (PhyLetter){name, twice, sign, square};
+    return phy_letters++;
+}
+
+/* Il doppio della dimensione di un termine, senza quella del coefficiente. */
+static PhyDim phy_term_twice(const QpTerm *t) {
+    PhyDim d = {{0}};
+    for (int v = 0; v < phy_letters; v++) if (t->e[v]) d = phy_dim_mul(d, phy_letter[v].twice, t->e[v]);
+    return d;
+}
+
+/* Il doppio della dimensione del polinomio p. I coefficienti dei termini sono
+ * numeri nella base SI e possono nascondere un'unità (in 8 k - b^2 l'8 è in
+ * kg): si prende come puro un coefficiente 1 o -1, se c'è, altrimenti il
+ * primo. Ogni scelta è coerente, se chi scrive p usa sempre questa. */
+static PhyDim phy_poly_twice(QpPoly p) {
+    int pick = 0;
+    for (int i = p.count - 1; i >= 0; i--)
+        if (frac_same(p.t[i].c, frac_int(1)) || frac_same(p.t[i].c, frac_int(-1))) pick = i;
+    return p.count ? phy_term_twice(&p.t[pick]) : (PhyDim){{0}};
+}
+
+/* La dimensione della radice quadrata, doppia come quella di partenza. */
+static PhyDim phy_dim_half(PhyDim d) {
+    for (int i = 0; i < 7; i++) d.e[i] = (signed char)(d.e[i] / 2);
+    return d;
+}
+
+/* La radice positiva del polinomio p, che è positivo: la lettera che la
+ * indica, nuova se p non ne ha già una. */
+static PhyCoef phy_root(QpPoly p) {
+    for (int v = 0; v < phy_letters; v++)
+        if (phy_letter[v].name < 0 && qp_equal(phy_letter[v].square, p)) return phy_c_letter(v);
+    int v = phy_letter_add(-1, phy_dim_half(phy_poly_twice(p)), PHY_PLUS, p);
+    return v < 0 ? phy_c_int(0) : phy_c_letter(v);
+}
+
+/* La radice quadrata dell'intero positivo n: quadrati fuori, e una lettera per
+ * ogni primo rimasto. I primi si cercano fino a 65536; ciò che resta, se non è
+ * un quadrato, conta come un primo. */
+static PhyCoef phy_root_integer(Frac n) {
+    PhyCoef r = phy_c_int(1);
+    for (long long p = 2; p < 65536 && !failure && qa_work(1); p += p == 2 ? 1 : 2) {
+        Frac prime = frac_int(p), q;
+        int power = 0;
+        if (frac_cmp(frac_int(p * p), n) > 0) break;
+        for (; frac_is_int(q = frac_div(n, prime)); power++) n = q;
+        r = phy_c_mul(r, phy_c_power(phy_c_int(p), power / 2));
+        if (power % 2) r = phy_c_mul(r, phy_root(qp_constant(prime)));
+    }
+    Frac root;
+    if (qp_rational_root(n, &root)) return phy_c_mul(r, phy_c_frac(root));
+    return phy_c_mul(r, phy_root(qp_constant(n)));
+}
+
+/* Mette in *root la radice quadrata positiva di a, e ritorna 1; ritorna 0 se
+ * non si sa che a è positivo (o se è nullo: allora la radice è 0).
+ *
+ * Insegnante. \sqrt{n/d} = \sqrt{n d}/|d|, quindi basta la radice di un
+ * polinomio P = n d. Se P = c \prod f_i^{e_i}, da ogni fattore escono
+ * \lfloor e_i/2 \rfloor copie di |f_i|, e restano sotto radice i fattori di
+ * esponente dispari. Ognuno con segno noto ha la sua lettera: così
+ * \sqrt{k m} e \sqrt{\frac{k}{m}} usano le stesse due radici, e il campo le
+ * confronta. */
+static int phy_c_sqrt(PhyCoef a, PhyCoef *root) {
+    *root = phy_c_int(0);
+    if (phy_c_is_zero(a)) return 1;
+    if (phy_c_sign(a) != PHY_PLUS) return 0;
+    QpPoly p = phy_reduce_roots(qp_mul(phy_c_num(a), phy_c_den(a)));
+    PhyCoef r = phy_c_int(1), below = phy_c_poly(phy_c_den(a));
+    if (phy_c_sign(below) == PHY_MINUS) below = phy_c_neg(below);
+    else if (phy_c_sign(below) != PHY_PLUS) return 0;
+
+    /* I fattori: quelli di segno ignoto con esponente dispari restano insieme
+     * in rest, il cui segno è quello che manca al prodotto. */
+    MwFactors f = {0};
+    if (!mw_factor(p, &f)) return 0;
+    QpPoly product = qp_constant(frac_int(1)), number, rest = qp_constant(frac_int(1));
+    int negative = 0;
+    for (int i = 0; i < f.count; i++) {
+        PhyCoef factor = phy_c_poly(f.at[i]);
+        PhySign s = phy_sign_poly(f.at[i], 0, 0);
+        product = qp_mul(product, qp_pow(f.at[i], f.power[i]));
+        if (s == PHY_MINUS) { factor = phy_c_neg(factor); negative ^= f.power[i] & 1; }
+        if (f.power[i] > 1) {
+            if (s != PHY_PLUS && s != PHY_MINUS) return 0;
+            r = phy_c_mul(r, phy_c_power(factor, f.power[i] / 2));
+        }
+        if (f.power[i] % 2 == 0) continue;
+        if (s == PHY_PLUS || s == PHY_MINUS) r = phy_c_mul(r, phy_root(factor.num));
+        else rest = qp_mul(rest, f.at[i]);
+    }
+    if (failure || !qp_divide(p, product, &number) || !mw_is_constant(number)) return 0;
+    Frac content = number.t[0].c;
+    if (negative) content = frac_neg(content);
+    if (frac_sign(content) < 0) { content = frac_neg(content); rest = qp_scale(rest, frac_int(-1)); }
+    if (mw_is_constant(rest)) { if (frac_sign(rest.t[0].c) < 0) return 0; }
+    else r = phy_c_mul(r, phy_root(rest));
+
+    /* Il numero davanti: \sqrt{n/d} = \sqrt{n d}/d. */
+    Frac den = frac_div(frac_int(1), frac_gcd(content, frac_int(1)));
+    r = phy_c_mul(r, phy_root_integer(frac_mul(frac_mul(content, den), den)));
+    r = phy_c_mul(r, phy_c_frac(frac_div(frac_int(1), den)));
+    *root = phy_c_div(r, below);
+    return !failure;
+}
+
+/* =============================================================================
+ * P6. SISTEMI FISICI: LE FUNZIONI DEL TEMPO
+ * ============================================================================
+ *
+ * Un condensatore che si scarica segue e^{-t/(RC)}, una massa su una molla
+ * oscilla come \cos(\omega t), un corpo spinto da una forza costante si muove
+ * come t^2. Le risposte dei sistemi lineari a coefficienti costanti sono
+ * tutte somme di termini
+ *
+ *     c t^n e^{a t} \cos(w t)     oppure     c t^n e^{a t} \sin(w t)
+ *
+ * con c, a, w nel campo K del capitolo P5. Questo capitolo le rappresenta come
+ * elenchi di termini, con le loro operazioni: somma, prodotto (le formule di
+ * Werner), derivata, valore a un istante, limite.
+ *
+ * Forma normale: w non ha un segno meno davanti, due termini diversi hanno
+ * (a, w, n, seno o coseno) diversi, nessun coefficiente è nullo. Una somma
+ * con tutti i coefficienti nulli è la funzione nulla; il contrario vale quando
+ * i coefficienti di K si riconoscono nulli (P5), e il motore non usa mai
+ * "diverso nella forma" come prova di "diverso".
+ */
+
+/* c t^power e^{rate t} per il coseno, o con sine il seno, di turn t. */
+typedef struct {
+    PhyCoef c, rate, turn;
+    int power, sine;
+} PhyWaveTerm;
+
+/* Una somma di count termini, nell'arena; count = 0 è la funzione nulla. */
+typedef struct {
+    int count;
+    PhyWaveTerm *term;
+} PhyWave;
+
+/* Ritorna 1 se a e b si sommano in un termine solo. */
+static int phy_w_alike(const PhyWaveTerm *a, const PhyWaveTerm *b) {
+    return a->power == b->power && a->sine == b->sine && phy_c_same(a->rate, b->rate) && phy_c_same(a->turn, b->turn);
+}
+
+/* Aggiunge a *w il termine t, messo in forma normale; w è di chi chiama. */
+static void phy_w_push(PhyWave *w, PhyWaveTerm t) {
+    if (phy_c_is_zero(t.turn)) { if (t.sine) return; }
+    else if (frac_sign(t.turn.letters ? t.turn.num.t[0].c : t.turn.number) < 0) {
+        t.turn = phy_c_neg(t.turn);
+        if (t.sine) t.c = phy_c_neg(t.c);
+    }
+    if (phy_c_is_zero(t.c)) return;
+    for (int i = 0; i < w->count; i++) {
+        if (!phy_w_alike(&w->term[i], &t)) continue;
+        w->term[i].c = phy_c_add(w->term[i].c, t.c, 1);
+        if (phy_c_is_zero(w->term[i].c)) {
+            memmove(&w->term[i], &w->term[i + 1], sizeof t * (size_t)(w->count - i - 1));
+            w->count--;
+        }
+        return;
+    }
+    /* L'elenco può essersi accorciato: il posto è quello di phy_grow() solo se
+     * il conto cresce di uno alla volta, quindi si ricopia quando serve. */
+    PhyWaveTerm *longer = arena_alloc(sizeof t * (size_t)(w->count + 1));
+    if (!longer) return;
+    if (w->count) memcpy(longer, w->term, sizeof t * (size_t)w->count);
+    longer[w->count++] = t;
+    w->term = longer;
+}
+
+/* La costante c, e t^n con coefficiente c. */
+static PhyWave phy_w_power(PhyCoef c, int n) {
+    PhyWave w = {0};
+    phy_w_push(&w, (PhyWaveTerm){c, phy_c_int(0), phy_c_int(0), n, 0});
+    return w;
+}
+static PhyWave phy_w_constant(PhyCoef c) { return phy_w_power(c, 0); }
+
+/* Ritorna 1 se w è una costante, e la mette in *c. */
+static int phy_w_is_constant(PhyWave w, PhyCoef *c) {
+    *c = w.count ? w.term[0].c : phy_c_int(0);
+    return !w.count || (w.count == 1 && !w.term[0].power && phy_c_is_zero(w.term[0].rate) && phy_c_is_zero(w.term[0].turn));
+}
+
+/* a + k b. */
+static PhyWave phy_w_add(PhyWave a, PhyWave b, PhyCoef k) {
+    if (!b.count || phy_c_is_zero(k)) return a;
+    PhyWave w = {0};
+    for (int i = 0; i < a.count; i++) phy_w_push(&w, a.term[i]);
+    for (int i = 0; i < b.count && !failure; i++) {
+        PhyWaveTerm t = b.term[i];
+        t.c = phy_c_mul(t.c, k);
+        phy_w_push(&w, t);
+    }
+    return w;
+}
+static PhyWave phy_w_scale(PhyWave a, PhyCoef k) { return phy_w_add((PhyWave){0}, a, k); }
+
+/* a b. Insegnante: le formule di Werner,
+ *   \cos p \cos q = (\cos(p - q) + \cos(p + q))/2,
+ *   \sin p \sin q = (\cos(p - q) - \cos(p + q))/2,
+ *   \sin p \cos q = (\sin(p + q) + \sin(p - q))/2. */
+static PhyWave phy_w_mul(PhyWave a, PhyWave b) {
+    PhyWave w = {0};
+    PhyCoef half = phy_c_frac(frac_make(1, 2));
+    for (int i = 0; i < a.count; i++)
+        for (int k = 0; k < b.count && !failure && qa_work(1); k++) {
+            const PhyWaveTerm *p = &a.term[i], *q = &b.term[k];
+            PhyWaveTerm t = {phy_c_mul(p->c, q->c), phy_c_add(p->rate, q->rate, 1), phy_c_add(p->turn, q->turn, 1), p->power + q->power, 0};
+            if (phy_c_is_zero(p->turn) || phy_c_is_zero(q->turn)) {
+                t.sine = p->sine || q->sine;
+                phy_w_push(&w, t);
+                continue;
+            }
+            PhyCoef c = phy_c_mul(t.c, half);
+            t.c = p->sine && q->sine ? phy_c_neg(c) : c;
+            t.sine = p->sine != q->sine;
+            phy_w_push(&w, t);
+            /* L'altro termine: la differenza, presa dalla parte del seno. */
+            t.c = c;
+            t.turn = q->sine && !p->sine ? phy_c_add(q->turn, p->turn, -1) : phy_c_add(p->turn, q->turn, -1);
+            phy_w_push(&w, t);
+        }
+    return w;
+}
+
+/* La derivata rispetto a t. */
+static PhyWave phy_w_derivative(PhyWave a) {
+    PhyWave w = {0};
+    for (int i = 0; i < a.count && !failure; i++) {
+        PhyWaveTerm t = a.term[i], u = t;
+        if (t.power) { u.c = phy_c_mul(t.c, phy_c_int(t.power)); u.power--; phy_w_push(&w, u); }
+        u = t;
+        u.c = phy_c_mul(t.c, t.rate);
+        phy_w_push(&w, u);
+        u = t;
+        u.c = phy_c_mul(t.c, t.sine ? t.turn : phy_c_neg(t.turn));
+        u.sine = !t.sine;
+        phy_w_push(&w, u);
+    }
+    return w;
+}
+
+/* Il valore in t = 0: contano i coseni con n = 0. */
+static PhyCoef phy_w_start(PhyWave a) {
+    PhyCoef sum = phy_c_int(0);
+    for (int i = 0; i < a.count; i++) if (!a.term[i].power && !a.term[i].sine) sum = phy_c_add(sum, a.term[i].c, 1);
+    return sum;
+}
+
+static int phy_w_same(PhyWave a, PhyWave b) {
+    if (a.count != b.count) return 0;
+    for (int i = 0; i < a.count; i++) {
+        int k = 0;
+        while (k < b.count && !(phy_w_alike(&a.term[i], &b.term[k]) && phy_c_same(a.term[i].c, b.term[k].c))) k++;
+        if (k == b.count) return 0;
+    }
+    return 1;
+}
+
+/* Il limite per t che va all'infinito: 1 e il valore in *limit; 0 se non si
+ * sa che c'è. Ogni termine che non è una costante deve smorzarsi: a < 0. */
+static int phy_w_limit(PhyWave a, PhyCoef *limit) {
+    *limit = phy_c_int(0);
+    for (int i = 0; i < a.count; i++) {
+        const PhyWaveTerm *t = &a.term[i];
+        if (!t->power && phy_c_is_zero(t->rate) && phy_c_is_zero(t->turn)) *limit = phy_c_add(*limit, t->c, 1);
+        else if (phy_c_sign(t->rate) != PHY_MINUS) return 0;
+    }
+    return !failure;
+}
+
+/* Il valore all'istante when (un elemento di K non negativo) come funzione
+ * costante scritta con t = 1: c when^n e^{a when} \cos(w when) è il termine con
+ * coefficiente c when^n, tasso a when e pulsazione w when. Le operazioni
+ * sopra valgono anche per questi valori, che si scrivono senza t. */
+static PhyWave phy_w_at(PhyWave a, PhyCoef when) {
+    PhyWave w = {0};
+    for (int i = 0; i < a.count && !failure; i++) {
+        PhyWaveTerm t = a.term[i];
+        if (t.power && phy_c_is_zero(when)) continue;
+        t.c = phy_c_mul(t.c, phy_c_power(when, t.power));
+        t.rate = phy_c_mul(t.rate, when);
+        t.turn = phy_c_mul(t.turn, when);
+        t.power = 0;
+        phy_w_push(&w, t);
+    }
+    return w;
+}
+
+/* -----------------------------------------------------------------------------
+ * P6a. Scrivere coefficienti e funzioni, con le unità
+ *
+ * Dentro il motore ogni numero è nella base SI e senza unità: 12 V è 12. Per
+ * scrivere una risposta l'unità va ritrovata, e si può senza averla portata
+ * in giro. Se la risposta è una tensione e il termine è 12/R, il numero 12
+ * deve avere l'unità che manca: volt per ohm. L'unità di un numero è la
+ * dimensione voluta diviso quella delle lettere che lo accompagnano.
+ *
+ * Le radici hanno dimensioni a metà (\sqrt{k} è in kg^{1/2}/s). Si lavora
+ * quindi con il DOPPIO delle dimensioni, e un numero la cui unità ha un
+ * esponente a metà va sotto radice con lei: \sqrt{\frac{1}{3}\,\mathrm{kg^{-1}}}.
+ *
+ * Ciò che si scrive qui si rilegge con il capitolo P4: è nella notazione del
+ * linguaggio. Con bare = 1 si scrive senza unità, per il certificato.
+ */
+
+/* Un testo che cresce nell'arena. */
+typedef struct { char *text; size_t used, room; } PhyText;
+
+/* Aggiunge a t un pezzo composto con la sintassi di printf. */
+static void phy_put(PhyText *t, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    int length = vsnprintf(NULL, 0, format, args);
+    va_end(args);
+    if (length < 0) return;
+    if (t->used + (size_t)length + 1 > t->room) {
+        size_t room = 2 * t->room + (size_t)length + 64;
+        char *larger = arena_alloc(room);
+        if (!larger) return;
+        if (t->used) memcpy(larger, t->text, t->used);
+        t->text = larger;
+        t->room = room;
+    }
+    va_start(args, format);
+    vsnprintf(t->text + t->used, t->room - t->used, format, args);
+    va_end(args);
+    t->used += (size_t)length;
+}
+
+/* Un simbolo che si può usare per scrivere un'unità: coerente, e non un altro
+ * nome di 1 o di 1/s. */
+static int phy_unit_usable(const PhyUnit *u) { return u->n == 1 && u->d == 1 && strcmp(u->symbol, "rad") && strcmp(u->symbol, "Hz"); }
+
+/* L'unità di dimensione d, da scrivere dentro \mathrm{}; "" se d è pura.
+ *
+ * Fra le scritture possibili si prende la meno costosa: un simbolo solo (V),
+ * il suo inverso (F^{-1}), un quoziente (N/m prima di V/C, perché sotto ha un'unità di base), un prodotto
+ * (N \cdot s), un quoziente con due fattori sotto (W/(m \cdot K)), le unità di
+ * base. Senza massa e senza corrente si usano sempre quelle di base:
+ * un'accelerazione è in m/s^2, non in N/kg. */
+static const char *phy_unit_text(PhyDim d) {
+    const char *best = NULL;
+    int cost = 0, plain = !d.e[0] && !d.e[3];
+    if (phy_dim_pure(d)) return "";
+    for (int i = 0; i < 7; i++) cost += 4 * abs(d.e[i]);
+
+    /* I costi, in quarti di simbolo: 5 l'inverso, 8 e 9 il quoziente, 10 il
+     * prodotto, poi 4 per ogni simbolo in più. */
+    for (int a = 0; a < PHY_UNITS; a++) {
+        const PhyUnit *u = &phy_unit_table[a];
+        if (!phy_unit_usable(u)) continue;
+        PhyDim rest = phy_dim_mul(d, u->dim, -1);
+        if (phy_dim_pure(rest)) return u->symbol;
+        if (plain) continue;
+        if (5 < cost && phy_dim_pure(phy_dim_mul(d, u->dim, 1))) { cost = 5; best = phy_say("%s^{-1}", u->symbol); }
+        for (int b = 0; b < PHY_UNITS; b++) {
+            const PhyUnit *v = &phy_unit_table[b];
+            if (!phy_unit_usable(v) || b == a) continue;
+            if (10 < cost && phy_dim_same(rest, v->dim)) { cost = 10; best = phy_say("%s \\cdot %s", u->symbol, v->symbol); }
+            for (int k = 1; k <= 3; k++) {
+                PhyDim left = phy_dim_mul(rest, v->dim, k);
+                int quotient = 4 + 4 * k + (b > 6);
+                if (quotient < cost && phy_dim_pure(left)) { cost = quotient; best = k == 1 ? phy_say("%s/%s", u->symbol, v->symbol) : phy_say("%s/%s^{%d}", u->symbol, v->symbol, k); }
+                if (k > 1) continue;
+                for (int c = b + 1; c < PHY_UNITS && 12 < cost; c++) {
+                    const PhyUnit *w = &phy_unit_table[c];
+                    if (!phy_unit_usable(w) || c == a) continue;
+                    if (phy_dim_pure(phy_dim_mul(left, w->dim, 1))) { cost = 12; best = phy_say("%s/(%s \\cdot %s)", u->symbol, v->symbol, w->symbol); }
+                }
+            }
+        }
+    }
+    if (best) return best;
+
+    /* Le unità di base: sopra gli esponenti positivi, sotto gli altri. */
+    PhyText t = {0};
+    int above = 0, below = 0;
+    for (int i = 0; i < 7; i++) { above += d.e[i] > 0; below += d.e[i] < 0; }
+    for (int side = 0; side < 2; side++) {
+        int written = 0;
+        if (side && above && below) phy_put(&t, below > 1 ? "/(" : "/");
+        for (int i = 0; i < 7; i++) {
+            int e = side ? -d.e[i] : d.e[i];
+            if (e <= 0) continue;
+            if (side && !above) e = -e;
+            phy_put(&t, "%s%s", written++ ? " \\cdot " : "", phy_unit_table[i].symbol);
+            if (e != 1) phy_put(&t, "^{%d}", e);
+        }
+        if (side && above && below > 1) phy_put(&t, ")");
+    }
+    return t.text;
+}
+
+/* Scrive il numero positivo c la cui unità ha dimensione doppia twice; name,
+ * se non è NULL, è il testo dell'unità. Un 1 senza unità si tace, se always
+ * non lo chiede. Ritorna 0 se non ha scritto, 2 se ha finito con un'unità, 1
+ * altrimenti. */
+static int phy_put_number(PhyText *t, Frac c, PhyDim twice, const char *name, int always) {
+    char digits[2 * FRAC_DIGITS + 32] = "";
+    PhyDim unit;
+    int half = 0;
+    for (int i = 0; i < 7; i++) { half |= twice.e[i] % 2; unit.e[i] = (signed char)(twice.e[i] / 2); }
+    if (half) { c = frac_mul(c, c); unit = twice; }
+    if (!always && phy_dim_pure(unit) && frac_same(c, frac_int(1))) return 0;
+    frac_latex(c, digits, sizeof digits);
+    phy_put(t, half ? "\\sqrt{%s" : "%s", digits);
+    if (!phy_dim_pure(unit)) phy_put(t, "\\,\\mathrm{%s}", name ? name : phy_unit_text(unit));
+    if (half) phy_put(t, "}");
+    return half || phy_dim_pure(unit) ? 1 : 2;
+}
+
+/* Quello che separa due fattori: niente davanti al primo, uno spazio che si
+ * vede dopo un'unità (written = 2, come in phy_put_number()). */
+static const char *phy_gap(int *written) {
+    const char *gap = *written == 2 ? "\\, " : *written ? " " : "";
+    *written = 1;
+    return gap;
+}
+
+/* Il doppio della dimensione del numero che manca al termine e, quando il
+ * termine intero deve averla uguale a twice. Con bare tutto è puro. */
+static PhyDim phy_rest_twice(const QpTerm *e, PhyDim twice, int bare) {
+    return bare ? (PhyDim){{0}} : phy_dim_mul(twice, phy_term_twice(e), -1);
+}
+
+static void phy_put_poly(PhyText *t, QpPoly p, PhyDim twice, int bare);
+
+/* Scrive il termine e senza il segno: numero, lettere, radici. */
+static void phy_put_term(PhyText *t, const QpTerm *e, PhyDim twice, int bare) {
+    int letters = 0, written;
+    long long under = 1;
+    Frac c = frac_sign(e->c) < 0 ? frac_neg(e->c) : e->c;
+    for (int v = 0; v < phy_letters; v++) letters += e->e[v] != 0;
+    written = phy_put_number(t, c, phy_rest_twice(e, twice, bare), NULL, !letters);
+    for (int v = 0; v < phy_letters; v++) {
+        if (!e->e[v] || phy_letter[v].name < 0) continue;
+        phy_put(t, "%s%s", phy_gap(&written), phy_name_text[phy_letter[v].name]);
+        if (e->e[v] > 1) phy_put(t, "^{%d}", e->e[v]);
+    }
+
+    /* Le radici di numeri piccoli si uniscono, \sqrt{6} e non \sqrt{2} \sqrt{3};
+     * le altre si scrivono una per una, e così tutte nel certificato. */
+    for (int v = 0; v < phy_letters; v++) {
+        if (!e->e[v] || phy_letter[v].name >= 0) continue;
+        QpPoly s = phy_letter[v].square;
+        if (!bare && mw_is_constant(s) && frac_part_cmp(s.t[0].c, 0, 1000000) < 0 && under < 1000000) { under *= frac_num(s.t[0].c); continue; }
+        phy_put(t, "%s\\sqrt{", phy_gap(&written));
+        phy_put_poly(t, s, phy_poly_twice(s), bare);
+        phy_put(t, "}");
+    }
+    if (under > 1) phy_put(t, "%s\\sqrt{%lld}", phy_gap(&written), under);
+}
+
+/* Il termine di p da scrivere al posto k: davanti a tutti il primo positivo,
+ * se c'è, poi gli altri nel loro ordine. */
+static int phy_term_order(QpPoly p, int k) {
+    int first = 0;
+    while (first < p.count && frac_sign(p.t[first].c) < 0) first++;
+    if (first == p.count) first = 0;
+    return k == 0 ? first : k <= first ? k - 1 : k;
+}
+
+/* Scrive il polinomio p, che ha dimensione doppia twice. */
+static void phy_put_poly(PhyText *t, QpPoly p, PhyDim twice, int bare) {
+    if (!p.count) phy_put(t, "0");
+    for (int k = 0; k < p.count; k++) {
+        int i = phy_term_order(p, k), minus = frac_sign(p.t[i].c) < 0;
+        phy_put(t, "%s", k ? (minus ? " - " : " + ") : minus ? "-" : "");
+        phy_put_term(t, &p.t[i], twice, bare);
+    }
+}
+
+/* Come phy_put_poly(), ma raccoglie il fattore comune: G (C_{1} + C_{2}).
+ * factor = 1 se p sta accanto ad altri fattori, e una somma vuole le
+ * parentesi. */
+static void phy_put_product(PhyText *t, QpPoly p, PhyDim twice, int bare, int factor) {
+    if (p.count < 2) { phy_put_poly(t, p, twice, bare); return; }
+    QpTerm common = p.t[0];
+    int letters = 0;
+    common.c = frac_int(0);
+    for (int i = 0; i < p.count; i++) {
+        common.c = frac_gcd(common.c, p.t[i].c);
+        for (int v = 0; v < QP_VARS; v++) if (p.t[i].e[v] < common.e[v]) common.e[v] = p.t[i].e[v];
+    }
+    if (frac_sign(common.c) < 0) common.c = frac_neg(common.c);
+    for (int v = 0; v < QP_VARS; v++) letters += common.e[v] != 0;
+    if (!letters && frac_same(common.c, frac_int(1))) {
+        phy_put(t, factor ? "(" : "");
+        phy_put_poly(t, p, twice, bare);
+        phy_put(t, factor ? ")" : "");
+        return;
+    }
+    QpPoly rest;
+    if (!qp_divide(p, (QpPoly){1, &common}, &rest)) { phy_put_poly(t, p, twice, bare); return; }
+    PhyDim natural = phy_poly_twice(rest);
+    phy_put_term(t, &common, phy_dim_mul(twice, natural, -1), bare);
+    phy_put(t, " (");
+    phy_put_poly(t, rest, natural, bare);
+    phy_put(t, ")");
+}
+
+/* Scrive num/den, entrambi di segno positivo, dove num è di dimensione doppia
+ * twice per quella di den. I coefficienti frazionari di num scendono sotto:
+ * \frac{c}{2 m}, non \frac{\frac{1}{2} c}{m}. */
+static void phy_put_quotient(PhyText *t, QpPoly num, QpPoly den, PhyDim twice, int factor) {
+    Frac scale = frac_int(1);
+    PhyDim below = phy_poly_twice(den);
+    if (mw_is_constant(den)) { phy_put_product(t, num, twice, 0, factor); return; }
+    for (int i = 0; i < num.count; i++) {
+        Frac c = frac_mul(num.t[i].c, scale);
+        scale = frac_mul(scale, frac_div(frac_int(1), frac_gcd(c, frac_int(1))));
+    }
+    phy_put(t, "\\frac{");
+    phy_put_product(t, qp_scale(num, scale), phy_dim_mul(twice, below, 1), 0, 0);
+    phy_put(t, "}{");
+    phy_put_product(t, qp_scale(den, scale), below, 0, 0);
+    phy_put(t, "}");
+}
+
+/* Scrive c per il certificato, senza unità e con il denominatore scomposto: che
+ * non sia zero si controlla fattore per fattore (regola S3). */
+static void phy_put_factored(PhyText *t, PhyCoef c, int factor) {
+    if (!c.powers) { phy_put_product(t, c.num, (PhyDim){{0}}, 1, factor); return; }
+    phy_put(t, "\\frac{");
+    phy_put_poly(t, c.num, (PhyDim){{0}}, 1);
+    phy_put(t, "}{");
+    for (int i = 0; i < c.powers; i++) {
+        QpPoly p = phy_divisor[c.den[i].divisor].p;
+        phy_put(t, p.count > 1 ? "%s(" : "%s", i ? " " : "");
+        phy_put_poly(t, p, (PhyDim){{0}}, 1);
+        phy_put(t, p.count > 1 ? ")" : "");
+        if (c.den[i].power > 1) phy_put(t, "^{%d}", c.den[i].power);
+    }
+    phy_put(t, "}");
+}
+
+/* Un quoziente num/den con radici in num, che è un termine solo:
+ * \frac{\sqrt{k} \sqrt{m}}{m} si scrive \sqrt{\frac{k}{m}}. I radicandi che
+ * dividono il denominatore passano sotto la radice, dall'altra parte; se sopra
+ * non resta niente la radice va al denominatore. Ritorna 0, senza scrivere, se
+ * non c'è nessuna radice di lettere. */
+static int phy_put_radical(PhyText *t, QpPoly num, QpPoly den, PhyDim twice) {
+    QpTerm outside = num.t[0];
+    QpPoly one = qp_constant(frac_int(1)), above = one, below = one, quotient;
+    int roots = 0;
+    for (int v = 0; v < phy_letters; v++) {
+        if (!outside.e[v] || phy_letter[v].name >= 0) continue;
+        QpPoly s = phy_letter[v].square;
+        outside.e[v] = 0;
+        roots += !mw_is_constant(s);
+        if (!mw_is_constant(s) && qp_divide(den, s, &quotient)) { den = quotient; below = qp_mul(below, s); }
+        else above = qp_mul(above, s);
+    }
+    if (!roots || failure) return 0;
+
+    /* Fuori resta outside/den, che prende la dimensione che manca; se ha
+     * esponenti a metà, il numero entra nella radice con il suo quadrato. */
+    PhyDim inside = phy_dim_mul(phy_poly_twice(above), phy_poly_twice(below), -1), den_twice = phy_poly_twice(den);
+    PhyDim rest = phy_dim_mul(twice, phy_dim_half(inside), -1), number = phy_rest_twice(&outside, phy_dim_mul(rest, den_twice, 1), 0);
+    int half = 0, letters = 0;
+    for (int i = 0; i < 7; i++) half |= number.e[i] % 2;
+    outside.c = frac_sign(outside.c) < 0 ? frac_neg(outside.c) : outside.c;
+    if (half) {
+        above = qp_scale(above, frac_mul(outside.c, outside.c));
+        inside = phy_dim_mul(inside, number, 2);
+        rest = phy_dim_mul(rest, number, -1);
+        outside.c = frac_int(1);
+    }
+    for (int v = 0; v < phy_letters; v++) letters += outside.e[v] != 0;
+    QpPoly out = {1, &outside};
+    int below_only = qp_equal(above, one) && (phy_dim_same(inside, phy_dim_mul((PhyDim){{0}}, phy_poly_twice(below), -1)));
+    if (below_only) {
+        phy_put(t, "\\frac{");
+        phy_put_term(t, &outside, phy_dim_mul(rest, den_twice, 1), 0);
+        phy_put(t, "}{");
+        if (!mw_is_constant(den)) { phy_put_product(t, den, den_twice, 0, 1); phy_put(t, " "); }
+        phy_put(t, "\\sqrt{");
+        phy_put_product(t, below, phy_poly_twice(below), 0, 0);
+        phy_put(t, "}}");
+        return 1;
+    }
+    if (!mw_is_constant(den) || letters || !frac_same(outside.c, frac_int(1)) || !phy_dim_pure(rest)) {
+        phy_put_quotient(t, out, den, rest, 1);
+        phy_put(t, " ");
+    }
+    phy_put(t, "\\sqrt{");
+    phy_put_quotient(t, above, below, inside, 0);
+    phy_put(t, "}");
+    return 1;
+}
+
+/* Il segno da scrivere davanti a c: 1 se tutti i termini sono negativi. */
+static int phy_c_minus(PhyCoef c) {
+    if (!c.letters) return frac_sign(c.number) < 0;
+    for (int i = 0; i < c.num.count; i++) if (frac_sign(c.num.t[i].c) > 0) return 0;
+    return 1;
+}
+
+/* 1 se c, di dimensione doppia twice, è una somma in cui un numero dovrebbe
+ * avere un'unità con esponenti a metà: \sqrt{k_{1}/(3 kg)} + \sqrt{k_{2}/(5 kg)}
+ * con le radici raccolte darebbe kg^{-1/2}. */
+static int phy_c_halves(PhyCoef c, PhyDim twice) {
+    PhyDim whole = phy_dim_mul(twice, phy_poly_twice(phy_c_den(c)), 1);
+    int half = 0;
+    for (int i = 0; i < c.num.count && c.num.count > 1; i++) {
+        PhyDim number = phy_rest_twice(&c.num.t[i], whole, 0);
+        for (int k = 0; k < 7; k++) half |= number.e[k] % 2;
+    }
+    return half;
+}
+
+/* L'unità in cui è dichiarata la grandezza di cui si scrive il valore; text è
+ * NULL se non c'è. Serve ai valori scritti con il solo numero: in
+ * 2 s^{-1} \theta_{m} la lettera porta i suoi radianti. */
+static struct { PhyDim dim; const char *text; } phy_wanted;
+
+/* Scrive c, di dimensione doppia twice. factor = 1 se segue o precede un
+ * altro fattore: una somma va tra parentesi, e un 1 puro si tace. Il segno
+ * meno davanti a tutto è già stato scritto. Ritorna 0 se non ha scritto. */
+static int phy_put_coef(PhyText *t, PhyCoef c, PhyDim twice, int bare, int factor) {
+    if (!c.letters) {
+        const char *name = phy_wanted.text && phy_dim_same(twice, phy_dim_twice(phy_wanted.dim)) ? phy_wanted.text : NULL;
+        return phy_put_number(t, c.number, bare ? (PhyDim){{0}} : twice, name, !factor);
+    }
+    if (bare) { phy_put_factored(t, c, factor); return 1; }
+    QpPoly den = phy_c_den(c);
+    if (c.num.count == 1 && phy_put_radical(t, c.num, den, twice)) return 1;
+    if (phy_c_halves(c, twice)) {
+        /* Un termine per volta: ognuno ha la sua radice, con il suo numero. */
+        phy_put(t, factor ? "(" : "");
+        for (int k = 0; k < c.num.count && !failure; k++) {
+            PhyCoef part = phy_c_over((QpPoly){1, &c.num.t[phy_term_order(c.num, k)]}, c.den, c.powers);
+            int minus = phy_c_minus(part);
+            phy_put(t, "%s", k ? (minus ? " - " : " + ") : minus ? "-" : "");
+            phy_put_coef(t, minus ? phy_c_neg(part) : part, twice, 0, 0);
+        }
+        phy_put(t, factor ? ")" : "");
+        return 1;
+    }
+    phy_put_quotient(t, c.num, den, twice, factor);
+    return 1;
+}
+
+/* Scrive \frac{t}{R C} per il ritmo c = 1/(R C), con R C in secondi: il
+ * numeratore è t e nient'altro. Ritorna 0, senza scrivere, se c non è così. */
+static int phy_put_over(PhyText *t, PhyCoef c) {
+    if (!c.letters || !qp_equal(c.num, qp_constant(frac_int(1)))) return 0;
+    QpPoly den = phy_c_den(c);
+    PhyDim below = phy_poly_twice(den);
+    if (!phy_dim_same(below, phy_dim_twice(phy_time_dim))) return 0;
+    phy_put(t, "\\frac{t}{");
+    phy_put_poly(t, den, below, 0);
+    phy_put(t, "}");
+    return 1;
+}
+
+/* Scrive c per t, l'argomento di un'esponenziale o di un coseno, con il segno;
+ * con instant = 1 solo c, che è già un numero puro. L'unità dichiarata si
+ * mette da parte: è quella dei valori (rad/s), e un ritmo resta in 1/s. */
+static void phy_put_slope(PhyText *t, PhyCoef c, int bare, int instant) {
+    PhyDim twice = instant ? (PhyDim){{0}} : (PhyDim){{0, 0, -2}};
+    const char *wanted = phy_wanted.text;
+    phy_wanted.text = NULL;
+    if (phy_c_minus(c)) { phy_put(t, "-"); c = phy_c_neg(c); }
+    if (bare || instant || !phy_put_over(t, c)) {
+        int some = phy_put_coef(t, c, twice, bare, !instant);
+        if (instant) phy_put(t, some ? "" : "1");
+        else phy_put(t, some ? (bare ? " t" : "\\, t") : "t");
+    }
+    phy_wanted.text = wanted;
+}
+
+/* Aggiunge a una somma i termini di w, di dimensione doppia twice; written
+ * dice quanti addendi ci sono già, e il risultato quanti ce ne sono dopo.
+ * instant = 1 per un valore a un istante (phy_w_at()): le esponenziali non
+ * contengono t. */
+static int phy_put_wave(PhyText *t, PhyWave w, PhyDim twice, int bare, int instant, int written) {
+    /* Prima i polinomi in t, per grado crescente; poi gli altri termini
+     * nell'ordine in cui sono nati. */
+    int top = 0;
+    const char *gap = bare ? " " : "\\, ";
+    for (int i = 0; i < w.count; i++) if (w.term[i].power > top) top = w.term[i].power;
+    for (int pass = 0; pass <= top + 1; pass++)
+        for (int i = 0; i < w.count && !failure; i++) {
+            const PhyWaveTerm *e = &w.term[i];
+            int plain = phy_c_is_zero(e->rate) && phy_c_is_zero(e->turn);
+            if (plain ? pass != e->power : pass != top + 1) continue;
+            PhyCoef c = e->c;
+            PhyDim unit = instant ? twice : phy_dim_mul(twice, phy_time_dim, -2 * e->power);
+            int alone = plain && !e->power, minus = phy_c_minus(c);
+            if (minus) c = phy_c_neg(c);
+            phy_put(t, "%s", written ? (minus ? " - " : " + ") : minus ? "-" : "");
+            /* Dopo un segno meno una somma di più termini va tra parentesi. */
+            int some = phy_put_coef(t, c, unit, bare, !alone || minus);
+            if (alone && !some) phy_put(t, "1");
+            if (e->power) {
+                phy_put(t, e->power > 1 ? "%st^{%d}" : "%st", some ? gap : "", e->power);
+                some = 1;
+            }
+            if (!phy_c_is_zero(e->rate)) {
+                phy_put(t, "%se^{", some ? gap : "");
+                phy_put_slope(t, e->rate, bare, instant);
+                phy_put(t, "}");
+                some = 1;
+            }
+            if (!phy_c_is_zero(e->turn)) {
+                phy_put(t, "%s\\%s\\left(", some ? gap : "", e->sine ? "sin" : "cos");
+                phy_put_slope(t, e->turn, bare, instant);
+                phy_put(t, "\\right)");
+            }
+            written++;
+        }
+    return written;
+}
+
+/* La funzione w come testo. */
+static const char *phy_wave_text(PhyWave w, PhyDim twice, int bare, int instant) {
+    PhyText t = {0};
+    if (!phy_put_wave(&t, w, twice, bare, instant, 0)) phy_put(&t, "0");
+    return t.text ? t.text : "0";
+}
+
+/* Il coefficiente c come testo, con le unità se twice non è nota (NULL le
+ * ricava da c stesso). Serve ai messaggi. */
+static const char *phy_coef_text(PhyCoef c) {
+    PhyDim twice = {{0}};
+    if (c.letters) twice = phy_dim_mul(phy_poly_twice(c.num), phy_poly_twice(phy_c_den(c)), -1);
+    return phy_wave_text(phy_w_constant(c), twice, 0, 0);
+}
+
+/* =============================================================================
+ * P7. SISTEMI FISICI: GLI OGGETTI, IL MODELLO E LE EQUAZIONI
+ * ============================================================================
+ *
+ * Dalla descrizione alle equazioni, senza che nessuno le scriva (Fritzson,
+ * 5.7 e cap. 17). Gli oggetti sono un albero: il sistema contiene componenti,
+ * un componente può contenerne altri. Un MODELLO sceglie per ogni oggetto e
+ * ogni suo fenomeno un frammento, o nessuno se il fenomeno è facoltativo.
+ * Scelto il modello, le equazioni sono:
+ *
+ *   le leggi     una per ogni legge attiva di ogni oggetto, con i nomi letti
+ *                dal posto dell'oggetto nell'albero;
+ *   i contatti   le porte collegate formano un insieme: i potenziali sono
+ *                uguali, e la somma dei flussi è zero. Un flusso è positivo
+ *                quando entra nel componente; la porta del composto che
+ *                contiene i componenti, vista da dentro, conta con il meno.
+ *
+ * Ogni equazione ha un NOME che dice da dove viene (r_{1}:4 è la quarta legge
+ * di r_{1}; sum:a:p:i la somma delle correnti nel punto p dentro a). Il nome
+ * accompagna l'equazione fino al certificato e alla spiegazione.
+ *
+ * FORMA DI UN'EQUAZIONE. Primo membro meno secondo, come somma di
+ * coefficienti per COLONNE più una funzione nota del tempo. Una colonna è
+ * un'incognita o una sua derivata (x, \dot{x}, \ddot{x}), oppure un termine
+ * non lineare che il motore tiene intero: un prodotto di colonne (v i), una
+ * funzione di una somma (\sin \theta). Così l'algebra lineare dei capitoli
+ * seguenti vale per tutte, e i termini non lineari si riprendono quando le
+ * incognite che contengono sono note.
+ */
+
+#define PHY_ORDERS 6            /* derivate di un'incognita: x, \dot{x}, ... */
+#define PHY_FACTORS 8           /* fattori distinti di un termine non lineare */
+#define PHY_OBJECTS 2000        /* oggetti di una voce */
+
+/* Un oggetto dell'albero. path è il suo cammino dal sistema, "" per il
+ * sistema stesso; value e given hanno un posto per parametro della classe,
+ * child uno per componente, choice uno per fenomeno (-1: nessun frammento),
+ * attached uno per porta: 1 se tocca qualcosa (phy_attach()). */
+typedef struct PhyObject {
+    const PhyClass *class;
+    struct PhyObject *parent;
+    int part;
+    const char *path;
+    PhyWave *value;
+    unsigned char *given, *attached;
+    struct PhyObject **child;
+    int *choice;
+    int first;                    /* la prima incognita dell'oggetto: le variabili, poi i campi delle porte */
+    int port;                     /* il numero della sua prima porta fra quelle di tutti gli oggetti */
+} PhyObject;
+
+/* Gli oggetti, dal sistema in giù, nell'ordine in cui sono scritti. */
+static PhyObject **phy_object;
+static int phy_objects;
+
+/* Un'incognita: una variabile interna (socket = -1) o il campo index della
+ * porta socket di un oggetto. jet[k] è la colonna della derivata k-esima, più
+ * uno; 0 se non serve ancora. */
+typedef struct {
+    const PhyObject *object;
+    int socket, index, jet[PHY_ORDERS];
+    PhyDim dim;
+    const char *name, *unit;
+} PhyUnknown;
+static PhyUnknown *phy_unknown;
+static int phy_unknowns;
+
+/* Una casella di una riga: un coefficiente per una colonna. */
+typedef struct { int column; PhyCoef c; } PhyCell;
+
+/* La somma delle caselle, in ordine di colonna, più la funzione nota. */
+typedef struct {
+    int count;
+    PhyCell *cell;
+    PhyWave known;
+} PhyRow;
+
+/* Una colonna. */
+typedef enum { PHY_C_JET, PHY_C_PRODUCT, PHY_C_FUNCTION } PhyColumnKind;
+typedef struct {
+    PhyColumnKind kind;
+    int unknown, order;                    /* JET: l'incognita e l'ordine di derivazione */
+    PhyWave factor;                        /* PRODUCT: una funzione nota, per ... */
+    int factors, column[PHY_FACTORS], power[PHY_FACTORS];  /* ... le colonne con il loro esponente */
+    PhyNodeKind function;                  /* FUNCTION: PHY_N_SIN, ..., o PHY_N_DIV per 1/argument */
+    PhyRow argument;
+} PhyColumn;
+static PhyColumn *phy_column;
+static int phy_columns;
+
+/* Un'equazione row = 0. name è il nome che entra nel certificato, text com'è
+ * scritta, per chi legge. Viene dalla legge index dell'oggetto object, o con
+ * index = -1 da un contatto dentro object. used vale 1 se la risposta ne
+ * dipende. */
+typedef struct {
+    const char *name, *text;
+    PhyRow row;
+    const PhyObject *object;
+    int index, used;
+} PhyEquation;
+
+/* -----------------------------------------------------------------------------
+ * P7a. Le colonne e le righe
+ */
+
+/* La colonna della derivata order-esima dell'incognita u; -1 con un errore. */
+static int phy_jet(int u, int order) {
+    if (order >= PHY_ORDERS) { fail("derivatives of too high an order" RESOURCE_LIMIT(RESOURCE_SIZE)); return -1; }
+    if (!phy_unknown[u].jet[order]) {
+        PhyColumn c = {.kind = PHY_C_JET, .unknown = u, .order = order};
+        PHY_ADD(phy_column, phy_columns, c);
+        phy_unknown[u].jet[order] = phy_columns;
+    }
+    return phy_unknown[u].jet[order] - 1;
+}
+
+static PhyRow phy_row_known(PhyWave w) { return (PhyRow){.known = w}; }
+static PhyRow phy_row_column(int column) {
+    PhyRow r = {0};
+    PhyCell cell = {column, phy_c_int(1)};
+    PHY_ADD(r.cell, r.count, cell);
+    return r;
+}
+
+/* a + k b: due elenchi ordinati che si fondono. */
+static PhyRow phy_row_add(PhyRow a, PhyRow b, PhyCoef k) {
+    PhyRow r = {.known = phy_w_add(a.known, b.known, k)};
+    if (!b.count || phy_c_is_zero(k)) { r.count = a.count; r.cell = a.cell; return r; }
+    r.cell = arena_alloc(sizeof *r.cell * (size_t)(a.count + b.count));
+    if (!r.cell) return r;
+    for (int i = 0, j = 0; (i < a.count || j < b.count) && !failure;) {
+        PhyCell cell;
+        if (j == b.count || (i < a.count && a.cell[i].column < b.cell[j].column)) cell = a.cell[i++];
+        else {
+            cell = b.cell[j];
+            cell.c = phy_c_mul(cell.c, k);
+            if (i < a.count && a.cell[i].column == cell.column) cell.c = phy_c_add(cell.c, a.cell[i++].c, 1);
+            j++;
+        }
+        if (!phy_c_is_zero(cell.c)) r.cell[r.count++] = cell;
+    }
+    return r;
+}
+static PhyRow phy_row_scale(PhyRow a, PhyCoef k) { return phy_row_add((PhyRow){0}, a, k); }
+
+static int phy_row_same(const PhyRow *a, const PhyRow *b) {
+    if (a->count != b->count || !phy_w_same(a->known, b->known)) return 0;
+    for (int i = 0; i < a->count; i++) if (a->cell[i].column != b->cell[i].column || !phy_c_same(a->cell[i].c, b->cell[i].c)) return 0;
+    return 1;
+}
+
+/* La colonna del termine non lineare c, nuova se non c'è già. */
+static int phy_column_of(const PhyColumn *c) {
+    for (int i = 0; i < phy_columns; i++) {
+        const PhyColumn *o = &phy_column[i];
+        if (o->kind != c->kind) continue;
+        if (c->kind == PHY_C_FUNCTION && o->function == c->function && phy_row_same(&o->argument, &c->argument)) return i;
+        if (c->kind == PHY_C_PRODUCT && o->factors == c->factors && !memcmp(o->column, c->column, sizeof *c->column * (size_t)c->factors) &&
+            !memcmp(o->power, c->power, sizeof *c->power * (size_t)c->factors) && phy_w_same(o->factor, c->factor)) return i;
+    }
+    PHY_ADD(phy_column, phy_columns, *c);
+    return failure ? -1 : phy_columns - 1;
+}
+
+/* Il termine w per il prodotto dei fattori di due colonne (la seconda può
+ * mancare, -1): lo aggiunge a *sum. Una funzione costante davanti è un
+ * coefficiente, e un fattore solo senza funzione è la colonna stessa. */
+static void phy_row_product(PhyRow *sum, PhyWave w, int left, int right) {
+    PhyColumn c = {.kind = PHY_C_PRODUCT};
+    for (int side = 0; side < 2; side++) {
+        int column = side ? right : left;
+        if (column < 0) continue;
+        const PhyColumn *o = &phy_column[column];
+        int parts = o->kind == PHY_C_PRODUCT ? o->factors : 1;
+        if (o->kind == PHY_C_PRODUCT) w = phy_w_mul(w, o->factor);
+        for (int i = 0; i < parts; i++) {
+            int which = o->kind == PHY_C_PRODUCT ? o->column[i] : column, power = o->kind == PHY_C_PRODUCT ? o->power[i] : 1, at = 0;
+            while (at < c.factors && c.column[at] < which) at++;
+            if (at < c.factors && c.column[at] == which) { c.power[at] += power; continue; }
+            if (c.factors == PHY_FACTORS) { fail("a product of too many quantities" RESOURCE_LIMIT(RESOURCE_SIZE)); return; }
+            memmove(&c.column[at + 1], &c.column[at], sizeof *c.column * (size_t)(c.factors - at));
+            memmove(&c.power[at + 1], &c.power[at], sizeof *c.power * (size_t)(c.factors - at));
+            c.column[at] = which;
+            c.power[at] = power;
+            c.factors++;
+        }
+    }
+    if (!w.count || failure) return;
+
+    /* Il coefficiente davanti alla funzione nota esce dalla colonna: due
+     * termini proporzionali stanno così nella stessa. */
+    PhyCoef lead = w.term[0].c;
+    c.factor = phy_w_scale(w, phy_c_inverse(lead));
+    PhyCoef one;
+    int plain = phy_w_is_constant(c.factor, &one) && c.factors == 1 && c.power[0] == 1;
+    int column = plain ? c.column[0] : phy_column_of(&c);
+    if (!failure) *sum = phy_row_add(*sum, phy_row_column(column), lead);
+}
+
+/* a b. */
+static PhyRow phy_row_mul(PhyRow a, PhyRow b) {
+    PhyCoef k;
+    if (!a.count && phy_w_is_constant(a.known, &k)) return phy_row_scale(b, k);
+    if (!b.count && phy_w_is_constant(b.known, &k)) return phy_row_scale(a, k);
+    PhyRow r = {.known = phy_w_mul(a.known, b.known)};
+    for (int i = 0; i < a.count && !failure; i++) phy_row_product(&r, phy_w_scale(b.known, a.cell[i].c), a.cell[i].column, -1);
+    for (int j = 0; j < b.count && !failure; j++) phy_row_product(&r, phy_w_scale(a.known, b.cell[j].c), b.cell[j].column, -1);
+    for (int i = 0; i < a.count; i++)
+        for (int j = 0; j < b.count && !failure; j++)
+            phy_row_product(&r, phy_w_constant(phy_c_mul(a.cell[i].c, b.cell[j].c)), a.cell[i].column, b.cell[j].column);
+    return r;
+}
+
+/* La funzione kind di a, tenuta intera. */
+static PhyRow phy_row_function(PhyNodeKind kind, PhyRow a) {
+    PhyColumn c = {.kind = PHY_C_FUNCTION, .function = kind, .argument = a};
+    int column = phy_column_of(&c);
+    return failure ? (PhyRow){0} : phy_row_column(column);
+}
+
+/* Le radici quadrate di costanti calcolate finora: il radicando e il valore.
+ * Il certificato le dichiara, e il controllore le verifica con un quadrato
+ * invece di scomporre. */
+#define PHY_RADICALS 256
+static struct { PhyCoef of, value; } phy_radical[PHY_RADICALS];
+static int phy_radicals;
+
+/* La funzione kind di a, calcolata dove il capitolo P6 sa scriverla: di una
+ * costante, e seno, coseno ed esponenziale di w t. Il resto si tiene intero.
+ * Un argomento fuori dal dominio, o di cui non si sa il segno, annota il
+ * motivo. */
+static PhyRow phy_row_apply(PhyNodeKind kind, PhyRow a) {
+    PhyCoef c;
+    int constant = !a.count && phy_w_is_constant(a.known, &c);
+    const PhyWaveTerm *t = a.known.term;
+    int linear = !a.count && a.known.count == 1 && t->power == 1 && phy_c_is_zero(t->rate) && phy_c_is_zero(t->turn);
+    if (kind == PHY_N_DIV && constant) {
+        if (phy_c_is_zero(c)) { fail("division by zero"); return a; }
+        if (!phy_c_nonzero(c)) { fail("the conditions do not say that a divisor is not zero"); return a; }
+        return phy_row_known(phy_w_constant(phy_c_inverse(c)));
+    }
+    if (kind == PHY_N_SQRT && constant) {
+        PhyCoef root;
+        if (!phy_c_sqrt(c, &root)) { fail("the conditions do not say that the argument of a square root is positive"); return a; }
+        for (int i = 0; i < phy_radicals; i++) if (phy_c_same(phy_radical[i].of, c)) return phy_row_known(phy_w_constant(root));
+        if (phy_radicals == PHY_RADICALS) { fail("too many square roots" RESOURCE_LIMIT(RESOURCE_SIZE)); return a; }
+        phy_radical[phy_radicals].of = c;
+        phy_radical[phy_radicals++].value = root;
+        return phy_row_known(phy_w_constant(root));
+    }
+    int circular = kind == PHY_N_SIN || kind == PHY_N_COS || kind == PHY_N_EXP;
+    if (circular && constant && phy_c_is_zero(c)) return phy_row_known(phy_w_constant(phy_c_int(kind != PHY_N_SIN)));
+    if (circular && linear) {
+        PhyWave w = {0};
+        PhyWaveTerm term = {phy_c_int(1), phy_c_int(0), phy_c_int(0), 0, kind == PHY_N_SIN};
+        if (kind == PHY_N_EXP) term.rate = t->c; else term.turn = t->c;
+        phy_w_push(&w, term);
+        return phy_row_known(w);
+    }
+    if (kind == PHY_N_TAN) return phy_row_mul(phy_row_function(PHY_N_SIN, a), phy_row_function(PHY_N_DIV, phy_row_function(PHY_N_COS, a)));
+    return phy_row_function(kind, a);
+}
+
+/* La derivata rispetto al tempo, con le regole del prodotto e della funzione
+ * composta. */
+static PhyRow phy_row_derivative(PhyRow a) {
+    PhyRow r = {.known = phy_w_derivative(a.known)};
+    for (int i = 0; i < a.count && !failure; i++) {
+        PhyColumn c = phy_column[a.cell[i].column];
+        PhyRow term = {0};
+        if (c.kind == PHY_C_JET) term = phy_row_column(phy_jet(c.unknown, c.order + 1));
+        else if (c.kind == PHY_C_PRODUCT) {
+            PhyWave slope = phy_w_derivative(c.factor);
+            for (int k = -1; k < c.factors && !failure; k++) {
+                PhyRow part = phy_row_known(k < 0 ? slope : phy_w_scale(c.factor, phy_c_int(c.power[k])));
+                for (int j = 0; j < c.factors; j++)
+                    for (int n = c.power[j] - (j == k); n > 0 && !failure; n--) part = phy_row_mul(part, phy_row_column(c.column[j]));
+                if (k >= 0) part = phy_row_mul(part, phy_row_derivative(phy_row_column(c.column[k])));
+                term = phy_row_add(term, part, phy_c_int(1));
+            }
+        } else {
+            PhyRow self = phy_row_column(a.cell[i].column), slope = self;
+            switch (c.function) {
+            case PHY_N_SIN: slope = phy_row_function(PHY_N_COS, c.argument); break;
+            case PHY_N_COS: slope = phy_row_scale(phy_row_function(PHY_N_SIN, c.argument), phy_c_int(-1)); break;
+            case PHY_N_EXP: break;
+            case PHY_N_LN: slope = phy_row_function(PHY_N_DIV, c.argument); break;
+            case PHY_N_SQRT: slope = phy_row_scale(phy_row_function(PHY_N_DIV, self), phy_c_frac(frac_make(1, 2))); break;
+            default: slope = phy_row_scale(phy_row_mul(self, self), phy_c_int(-1)); break;   /* (1/u)' = -u'/u^2 */
+            }
+            term = phy_row_mul(slope, phy_row_derivative(c.argument));
+        }
+        r = phy_row_add(r, term, a.cell[i].c);
+    }
+    return r;
+}
+
+/* -----------------------------------------------------------------------------
+ * P7b. Dall'espressione scritta alla riga
+ */
+
+/* L'incognita della variabile o del campo di porta r dentro l'oggetto o. */
+static int phy_unknown_of(const PhyObject *o, const PhyReference *r) {
+    if (r->meaning == PHY_R_VARIABLE) return o->first + r->index;
+    int at = o->first + o->class->variables;
+    for (int s = 0; s < r->index; s++) at += o->class->socket[s].type->fields;
+    return at + r->field;
+}
+
+/* L'oggetto a cui porta il cammino path di parts nomi scritto dentro o: segue i
+ * componenti finché ce ne sono, e lascia in *used quanti nomi ha seguito. */
+static const PhyObject *phy_descend(const PhyObject *o, const int *part, int parts, int *used) {
+    for (*used = 0; *used < parts; ++*used) {
+        int i = 0;
+        while (i < o->class->parts && o->class->part[i].name != part[*used]) i++;
+        if (i == o->class->parts) break;
+        o = o->child[i];
+    }
+    return o;
+}
+
+/* Il nome completo di ciò che il cammino indica dentro o. */
+static const char *phy_full_name(const PhyObject *o, const char *name) { return o->path[0] ? phy_say("%s.%s", o->path, name) : name; }
+
+/* Mette in *row il valore di n, scritta nell'oggetto o da owner, e ritorna 1;
+ * 0 con il motivo in failure. */
+static int phy_row_of(const PhyNode *n, const PhyObject *o, PhyOwner owner, PhyRow *row) {
+    PhyRow a, b;
+    *row = (PhyRow){0};
+    if (failure || !qa_work(1)) return 0;
+    if (n->a && !phy_row_of(n->a, o, owner, &a)) return 0;
+    if (n->b && !phy_row_of(n->b, o, owner, &b)) return 0;
+    switch (n->kind) {
+    case PHY_N_NUMBER: *row = phy_row_known(phy_w_constant(phy_c_frac(n->value))); break;
+    case PHY_N_TIME: *row = phy_row_known(phy_w_power(phy_c_int(1), 1)); break;
+    case PHY_N_PI: {
+        int pi = phy_known("\\pi"), v = 0;
+        while (v < phy_letters && phy_letter[v].name != pi) v++;
+        if (v == phy_letters) v = phy_letter_add(pi, (PhyDim){{0}}, PHY_PLUS, qp_zero());
+        if (v >= 0) *row = phy_row_known(phy_w_constant(phy_c_letter(v)));
+        break;
+    }
+    case PHY_N_PATH: {
+        int used;
+        const PhyObject *at = phy_descend(o, n->part, n->parts, &used);
+        if (used == n->parts) { fail(phy_say("%s is a component, not a quantity", phy_path_text(n->part, n->parts))); return 0; }
+        PhyReference r = phy_find(at->class, n->part + used, n->parts - used, at->choice, used ? phy_body : owner);
+        const char *name = phy_full_name(at, phy_path_text(n->part + used, n->parts - used));
+        if (r.meaning == PHY_R_PARAMETER) {
+            if (!at->given[r.index]) { fail(phy_say("the parameter %s has no value", name)); return 0; }
+            *row = phy_row_known(at->value[r.index]);
+        } else if (r.meaning == PHY_R_VARIABLE || r.meaning == PHY_R_FIELD) {
+            int column = phy_jet(phy_unknown_of(at, &r), n->order);
+            if (column >= 0) *row = phy_row_column(column);
+        } else fail(phy_say("%s is not in the model", name));
+        break;
+    }
+    case PHY_N_NEG: *row = phy_row_scale(a, phy_c_int(-1)); break;
+    case PHY_N_ADD: *row = phy_row_add(a, b, phy_c_int(1)); break;
+    case PHY_N_SUB: *row = phy_row_add(a, b, phy_c_int(-1)); break;
+    case PHY_N_MUL: *row = phy_row_mul(a, b); break;
+    case PHY_N_DIV: case PHY_N_POWER: {
+        /* a/b è a per 1/b, e una potenza negativa è una potenza di 1/a. */
+        PhyRow factor = n->kind == PHY_N_DIV ? b : a;
+        int k = n->kind == PHY_N_DIV ? -1 : n->order;
+        if (k < 0) { factor = phy_row_apply(PHY_N_DIV, factor); k = -k; }
+        *row = n->kind == PHY_N_DIV ? a : phy_row_known(phy_w_constant(phy_c_int(1)));
+        for (; k > 0 && !failure; k--) *row = phy_row_mul(*row, factor);
+        break;
+    }
+    case PHY_N_SQRT: case PHY_N_SIN: case PHY_N_COS: case PHY_N_EXP: case PHY_N_TAN: case PHY_N_LN:
+        *row = phy_row_apply(n->kind, a);
+        break;
+    case PHY_N_AT: *row = a; break;    /* solo nelle domande: l'istante lo sa chi legge (P9g) */
+    }
+    if (failure && !strstr(failure, " in ")) failure = phy_say("%s in %s", failure, phy_source(n));
+    return !failure;
+}
+
+/* -----------------------------------------------------------------------------
+ * P7c. Gli oggetti
+ */
+
+/* I segni che la relazione chiede alla differenza tra i due membri. */
+static PhySign phy_relation_sign(PhyRelation r) {
+    static const PhySign sign[] = {PHY_ZERO, PHY_PLUS | PHY_MINUS, PHY_MINUS, PHY_MINUS | PHY_ZERO, PHY_PLUS, PHY_PLUS | PHY_ZERO};
+    return sign[r];
+}
+
+/* Ritorna 1 se n nomina solo grandezze dell'oggetto in cui è scritta, e
+ * nessun componente. */
+static int phy_shallow(const PhyNode *n) {
+    return !n || (n->kind == PHY_N_PATH ? n->parts == 1 : phy_shallow(n->a) && phy_shallow(n->b));
+}
+
+/* Controlla le condizioni \mathbf{requires} di owner per l'oggetto o: quelle
+ * del sistema sono ipotesi, e si aggiungono a ciò che si sa; quelle dei
+ * componenti si devono ricavare dai valori e dalle ipotesi.
+ *
+ * shallow = 1 guarda solo le condizioni sui parametri di o stesso, 0 solo le
+ * altre: le ipotesi del sistema servono già per calcolare i valori dei suoi
+ * componenti, che allora non ci sono ancora.
+ *
+ * Ritorna 1 se valgono tutte, 0 se una è falsa, -1 se non si sa o se il conto
+ * si è fermato; negli ultimi due casi il motivo è in failure. */
+static int phy_requires(const PhyObject *o, PhyOwner owner, int shallow) {
+    const PhyClass *c = o->class;
+    for (int i = 0; i < c->requires; i++) {
+        const PhyLaw *law = &c->require[i];
+        PhyRow left, right;
+        PhyCoef gap;
+        if (!phy_owner_same(law->owner, owner) || (phy_shallow(law->left) && phy_shallow(law->right)) != shallow) continue;
+        if (!phy_row_of(law->left, o, law->owner, &left) || !phy_row_of(law->right, o, law->owner, &right)) return -1;
+        PhyRow d = phy_row_add(left, right, phy_c_int(-1));
+        const char *text = phy_say("%s %s %s", phy_source(law->left), (const char *const[]){"=", "\\ne", "<", "\\le", ">", "\\ge"}[law->relation], phy_source(law->right));
+        const char *whose = o->path[0] ? o->path : "the system";
+        if (d.count || !phy_w_is_constant(d.known, &gap)) { fail(phy_say("the condition %s of %s is not on the parameters", text, whose)); return -1; }
+        PhySign wanted = phy_relation_sign(law->relation), found = phy_c_sign(gap);
+        if (!o->parent) {
+            if (!phy_condition_add(gap, wanted)) { if (!failure) fail(phy_say("the condition %s contradicts the others", text)); return -1; }
+        } else if (!(found & wanted)) { fail(phy_say("the condition %s of %s is false", text, whose)); return 0; }
+        else if (found & ~wanted) { fail(phy_say("the condition %s of %s does not follow from the conditions of the system", text, whose)); return -1; }
+    }
+    return failure ? -1 : 1;
+}
+
+/* Ritorna 1 se nel modello corrente la dichiarazione di owner dell'oggetto o
+ * esiste. */
+static int phy_active(const PhyObject *o, PhyOwner owner) { return owner.phenomenon < 0 || o->choice[owner.phenomenon] == owner.fragment; }
+
+/* Il nome del primo parametro senza valore che n usa nell'oggetto o; NULL se
+ * non ce n'è. */
+static const char *phy_missing(const PhyNode *n, const PhyObject *o) {
+    if (!n) return NULL;
+    if (n->kind == PHY_N_PATH) {
+        int used;
+        const PhyObject *at = phy_descend(o, n->part, n->parts, &used);
+        if (used == n->parts) return NULL;
+        PhyReference r = phy_find(at->class, n->part + used, n->parts - used, NULL, phy_body);
+        return r.meaning == PHY_R_PARAMETER && !at->given[r.index] ? phy_full_name(at, phy_name_text[n->part[n->parts - 1]]) : NULL;
+    }
+    const char *left = phy_missing(n->a, o);
+    return left ? left : phy_missing(n->b, o);
+}
+
+/* Perché il frammento owner non si può usare per l'oggetto o; NULL se si può.
+ * Con ports = 0 si guardano solo i parametri.
+ *
+ * Una porta che il frammento dichiara deve toccare qualcosa: il calore che una
+ * resistenza cede ha senso solo se c'è un corpo a cui cederlo. È una
+ * condizione sulla struttura, non sui valori (Nayak, 3.6: structural
+ * preconditions). */
+static const char *phy_inapplicable(const PhyObject *o, PhyOwner owner, int ports) {
+    const PhyClass *c = o->class;
+    for (int i = 0; ports && i < c->sockets; i++)
+        if (phy_owner_same(c->socket[i].owner, owner) && !o->attached[i])
+            return phy_say("the port %s touches nothing", phy_full_name(o, phy_name_text[c->socket[i].name]));
+    const PhyLaw *const list[] = {c->law, c->require, c->valid};
+    const int count[] = {c->laws, c->requires, c->valids};
+    for (int k = 0; k < 3; k++)
+        for (int i = 0; i < count[k]; i++) {
+            if (!phy_owner_same(list[k][i].owner, owner)) continue;
+            const char *missing = phy_missing(list[k][i].left, o);
+            if (!missing) missing = phy_missing(list[k][i].right, o);
+            if (missing) return phy_say("the parameter %s has no value", missing);
+        }
+    return NULL;
+}
+
+/* Crea l'oggetto della classe c, componente part di parent, e i suoi. I
+ * parametri si calcolano nel posto in cui gli argomenti sono scritti. */
+static PhyObject *phy_build(const PhyClass *c, PhyObject *parent, int part, int depth) {
+    PhyObject *o = arena_alloc(sizeof *o);
+    if (depth > PHY_PATH) { fail("components nested too deeply" RESOURCE_LIMIT(RESOURCE_DEPTH)); return NULL; }
+    if (phy_objects == PHY_OBJECTS) { fail("too many components" RESOURCE_LIMIT(RESOURCE_SIZE)); return NULL; }
+    if (!o) return NULL;
+    *o = (PhyObject){.class = c, .parent = parent, .part = part, .path = "", .first = phy_unknowns};
+    if (parent) o->path = phy_full_name(parent, phy_name_text[parent->class->part[part].name]);
+    o->value = arena_alloc(sizeof *o->value * (size_t)(c->parameters + 1));
+    o->given = arena_alloc((size_t)c->parameters + 1);
+    o->child = arena_alloc(sizeof *o->child * (size_t)(c->parts + 1));
+    o->choice = arena_alloc(sizeof *o->choice * (size_t)(c->phenomena + 1));
+    o->attached = arena_alloc((size_t)c->sockets + 1);
+    if (!o->value || !o->given || !o->child || !o->choice || !o->attached) return NULL;
+    memset(o->given, 0, (size_t)c->parameters + 1);
+    memset(o->attached, 0, (size_t)c->sockets + 1);
+    for (int i = 0; i < c->phenomena; i++) o->choice[i] = -1;
+    for (int i = 0; i < c->parts; i++) o->child[i] = NULL;
+    PHY_ADD(phy_object, phy_objects, o);
+
+    /* I parametri: del sistema sono lettere nuove; di un componente i valori
+     * scritti, o quelli previsti dalla classe. */
+    for (int i = 0; i < c->parameters && !failure; i++) {
+        const PhyParameter *p = &c->parameter[i];
+        const PhyNode *value = p->value;
+        const PhyObject *scope = o;
+        if (!parent) {
+            PhyDim twice = phy_dim_mul(p->dim, p->dim, 1);
+            int v = phy_letter_add(p->name, twice, PHY_ANY, qp_zero());
+            if (v >= 0) { o->value[i] = phy_w_constant(phy_c_letter(v)); o->given[i] = 1; }
+            continue;
+        }
+        const PhyPart *written = &parent->class->part[part];
+        for (int k = 0; k < written->arguments; k++) if (written->argument[k].name == i) { value = written->argument[k].value; scope = parent; }
+        PhyRow row;
+        PhyCoef constant;
+        if (!value) continue;
+        if (!phy_row_of(value, scope, phy_body, &row)) return NULL;
+        const char *name = phy_full_name(o, phy_name_text[p->name]);
+        if (row.count) { fail(phy_say("the parameter %s cannot depend on a quantity of the model", name)); return NULL; }
+        if (!p->timed && !phy_w_is_constant(row.known, &constant)) { fail(phy_say("the parameter %s cannot depend on t", name)); return NULL; }
+        o->value[i] = row.known;
+        o->given[i] = 1;
+    }
+
+    if (failure || phy_requires(o, phy_body, 1) != 1) return NULL;
+
+    /* Le incognite: tutte quelle dichiarate, anche in frammenti che un
+     * modello non sceglie; quelle non attive non compaiono nelle equazioni. */
+    for (int i = 0; i < c->variables; i++) {
+        PhyUnknown u = {.object = o, .socket = -1, .index = i, .dim = c->variable[i].dim, .unit = c->variable[i].unit, .name = phy_full_name(o, phy_name_text[c->variable[i].name])};
+        PHY_ADD(phy_unknown, phy_unknowns, u);
+    }
+    for (int s = 0; s < c->sockets; s++)
+        for (int f = 0; f < c->socket[s].type->fields; f++) {
+            const PhyField *field = &c->socket[s].type->field[f];
+            PhyUnknown u = {.object = o, .socket = s, .index = f, .dim = field->dim, .unit = field->unit,
+                            .name = phy_full_name(o, phy_say("%s.%s", phy_name_text[c->socket[s].name], phy_name_text[field->name]))};
+            PHY_ADD(phy_unknown, phy_unknowns, u);
+        }
+    for (int i = 0; i < c->parts && !failure; i++) if (!(o->child[i] = phy_build(c->part[i].type, o, i, depth + 1))) return NULL;
+    return failure ? NULL : o;
+}
+
+/* Il primo dell'insieme a cui appartiene i, seguendo i rimandi. */
+static int phy_set_of(const int *set, int i) {
+    while (set[i] != i) i = set[i];
+    return i;
+}
+
+/* Unisce gli insiemi di a e di b. */
+static void phy_set_join(int *set, int a, int b) {
+    a = phy_set_of(set, a);
+    b = phy_set_of(set, b);
+    set[a > b ? a : b] = a > b ? b : a;
+}
+
+/* Decide quali porte toccano qualcosa, seguendo i fili anche dentro e fuori i
+ * composti: la porta per il calore di una resistenza chiusa in una scatola, e
+ * ripetuta sulla scatola, tocca qualcosa solo se chi usa la scatola la
+ * collega. Le porte unite da un \mathbf{connect}, in qualunque oggetto,
+ * formano un gruppo; una porta è collegata se nel suo gruppo ce n'è un'altra
+ * che non si limita a passare il filo all'interno. */
+static int phy_attach(void) {
+    int ports = 0;
+    for (int i = 0; i < phy_objects; i++) { phy_object[i]->port = ports; ports += phy_object[i]->class->sockets; }
+    int *set = arena_alloc(sizeof *set * (size_t)(ports + 1)), *ends = arena_alloc(sizeof *ends * (size_t)(ports + 1));
+    unsigned char *inner = arena_alloc((size_t)ports + 1);
+    if (!set || !ends || !inner) return 0;
+    for (int p = 0; p < ports; p++) { set[p] = p; ends[p] = 0; inner[p] = 0; }
+    for (int i = 0; i < phy_objects; i++)
+        for (int k = 0; k < phy_object[i]->class->joins; k++) {
+            const PhyObject *o = phy_object[i];
+            const PhyJoin *join = &o->class->join[k];
+            for (int e = 0, first = 0; e < join->paths; e++) {
+                int port = (join->end[e].part < 0 ? o : o->child[join->end[e].part])->port + join->end[e].socket;
+                if (join->end[e].part < 0) inner[port] = 1;
+                if (!e) first = port;
+                phy_set_join(set, first, port);
+            }
+        }
+    for (int p = 0; p < ports; p++) ends[phy_set_of(set, p)] += !inner[p];
+    for (int i = 0; i < phy_objects; i++)
+        for (int k = 0, p = phy_object[i]->port; k < phy_object[i]->class->sockets; k++, p++)
+            phy_object[i]->attached[k] = ends[phy_set_of(set, p)] > !inner[p];
+    return 1;
+}
+
+/* Costruisce l'albero degli oggetti della voce letta e controlla i corpi delle
+ * classi; dei frammenti si vedrà quando un modello li sceglie. Ritorna 0 con
+ * il motivo in failure. */
+static int phy_build_all(void) {
+    phy_object = NULL;
+    phy_unknown = NULL;
+    phy_column = NULL;
+    phy_objects = phy_unknowns = phy_columns = phy_letters = phy_conditions = phy_radicals = phy_divisors = 0;
+    qp_order_reset();
+
+    /* Il budget è lo stesso per ogni voce: altri capitoli cambiano il limite e
+     * non lo rimettono, e il verdetto dipenderebbe dalla voce di prima. */
+    qp_work = 0;
+    qp_work_limit = QP_WORK;
+    qp_exhausted = 0;
+    if (!phy_build(&phy.system, NULL, 0, 0) || !phy_attach()) return 0;
+    for (int i = 0; i < phy_objects; i++) {
+        /* Una porta del corpo può restare libera, il suo flusso è zero; un
+         * parametro del corpo deve avere un valore. */
+        const char *why = phy_inapplicable(phy_object[i], phy_body, 0);
+        if (why) { fail(why); return 0; }
+        if (phy_requires(phy_object[i], phy_body, 0) != 1) return 0;
+    }
+    return 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * P7d. Le equazioni del modello corrente
+ */
+
+/* Una porta vista da un oggetto composto, con il nome che ha lì. */
+typedef struct { PhyEnd end; const char *name; } PhyContact;
+
+/* Aggiunge all'elenco le equazioni dei contatti dentro scope. */
+static int phy_contacts(const PhyObject *scope, PhyEquation **list, int *count) {
+    const PhyClass *c = scope->class;
+    PhyContact *contact = NULL;
+    int contacts = 0, *first = arena_alloc(sizeof *first * (size_t)(c->parts + 1));
+    if (!first) return 0;
+    for (int part = -1; part < c->parts; part++) {
+        const PhyClass *type = part < 0 ? c : c->part[part].type;
+        first[part + 1] = contacts;
+        for (int s = 0; s < type->sockets; s++) {
+            const char *name = phy_name_text[type->socket[s].name];
+            PhyContact one = {{part, s}, part < 0 ? name : phy_say("%s.%s", phy_name_text[c->part[part].name], name)};
+            PHY_ADD(contact, contacts, one);
+        }
+    }
+
+    /* Le porte nominate insieme vanno nello stesso insieme; una porta del
+     * composto non nominata da nessun \mathbf{connect} resta fuori. */
+    int *set = arena_alloc(sizeof *set * (size_t)(contacts + 1));
+    unsigned char *named = arena_alloc((size_t)contacts + 1);
+    if (!set || !named || failure) return 0;
+    for (int i = 0; i < contacts; i++) { set[i] = i; named[i] = contact[i].end.part >= 0; }
+    for (int i = 0; i < c->joins; i++)
+        for (int k = 0; k < c->join[i].paths; k++) {
+            const PhyEnd *end = c->join[i].end;
+            int at = first[end[k].part + 1] + end[k].socket;
+            named[at] = 1;
+            phy_set_join(set, first[end[0].part + 1] + end[0].socket, at);
+        }
+
+    /* Un'equazione per potenziale e per ogni porta dopo la prima, una per
+     * flusso: tante quante le variabili delle porte dell'insieme. */
+    for (int root = 0; root < contacts && !failure; root++) {
+        int member[256], members = 0;
+        if (set[root] != root) continue;
+        for (int j = root; j < contacts; j++) {
+            if (!named[j] || phy_set_of(set, j) != root) continue;
+            const PhyObject *o = contact[j].end.part < 0 ? scope : scope->child[contact[j].end.part];
+            if (!phy_active(o, o->class->socket[contact[j].end.socket].owner)) continue;
+            if (members == 256) { fail("too many ports in one contact" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
+            member[members++] = j;
+        }
+        if (!members) continue;
+        const PhyContact *head = &contact[member[0]];
+        const PhyPortClass *type = (head->end.part < 0 ? c : c->part[head->end.part].type)->socket[head->end.socket].type;
+        for (int f = 0; f < type->fields; f++) {
+            const char *field = phy_name_text[type->field[f].name], *text = "";
+            PhyRow sum = {0};
+            for (int k = 0; k < members && !failure; k++) {
+                const PhyContact *at = &contact[member[k]];
+                const PhyObject *o = at->end.part < 0 ? scope : scope->child[at->end.part];
+                PhyReference r = {.meaning = PHY_R_FIELD, .index = at->end.socket, .field = f};
+                const char *own = phy_unknown[phy_unknown_of(o, &r)].name;
+                PhyRow one = phy_row_column(phy_jet(phy_unknown_of(o, &r), 0));
+                if (type->field[f].flow) {
+                    sum = phy_row_add(sum, one, phy_c_int(at->end.part < 0 ? -1 : 1));
+                    text = phy_say("%s%s%s", text, at->end.part < 0 ? (k ? " - " : "-") : k ? " + " : "", own);
+                    continue;
+                }
+                if (!k) { sum = one; text = own; continue; }
+                PhyEquation e = {.name = phy_say("equal:%s:%s:%s:%s", scope->path, head->name, at->name, field), .text = phy_say("%s = %s", text, own),
+                                 .row = phy_row_add(sum, one, phy_c_int(-1)), .object = scope, .index = -1};
+                PHY_ADD(*list, *count, e);
+            }
+            if (!type->field[f].flow) continue;
+            PhyEquation e = {.name = phy_say("sum:%s:%s:%s", scope->path, head->name, field), .text = phy_say("%s = 0", text), .row = sum, .object = scope, .index = -1};
+            PHY_ADD(*list, *count, e);
+        }
+    }
+    return !failure;
+}
+
+/* Il nome della legge law dell'oggetto o. */
+static const char *phy_law_name(const PhyObject *o, const PhyLaw *law) {
+    if (law->owner.phenomenon < 0) return phy_say("%s:%d", o->path, law->number);
+    const PhyPhenomenon *p = &o->class->phenomenon[law->owner.phenomenon];
+    return phy_say("%s:%d", phy_full_name(o, phy_say("%s.%s", phy_name_text[p->name], phy_name_text[p->fragment[law->owner.fragment].name])), law->number);
+}
+
+/* Le equazioni del modello scelto dagli choice[] degli oggetti: mette l'elenco
+ * in *list e ritorna quante sono, -1 con il motivo in failure. */
+static int phy_equations(PhyEquation **list) {
+    int count = 0;
+    *list = NULL;
+    for (int i = 0; i < phy_objects; i++) {
+        const PhyObject *o = phy_object[i];
+        for (int k = 0; k < o->class->laws; k++) {
+            const PhyLaw *law = &o->class->law[k];
+            PhyRow left, right;
+            if (!phy_active(o, law->owner)) continue;
+            if (!phy_row_of(law->left, o, law->owner, &left) || !phy_row_of(law->right, o, law->owner, &right)) return -1;
+            const char *text = phy_say("%s = %s", phy_source(law->left), phy_source(law->right));
+            PhyEquation e = {.name = phy_law_name(o, law), .text = o->path[0] ? phy_say("%s (%s)", text, o->path) : text,
+                             .row = phy_row_add(left, right, phy_c_int(-1)), .object = o, .index = k};
+            PHY_ADD(*list, count, e);
+        }
+        if (!phy_contacts(o, list, &count)) return -1;
+    }
+    return failure ? -1 : count;
+}
+
+/* =============================================================================
+ * P8. SISTEMI FISICI: LA FORMA ESPLICITA
+ * ============================================================================
+ *
+ * Il problema. Le leggi e i contatti danno molte equazioni con molte
+ * incognite, e solo alcune contengono derivate. Per risolvere serve la forma
+ * esplicita: pochi STATI (la carica del condensatore, la posizione e la
+ * velocità della massa), la derivata di ognuno come funzione degli stati e del
+ * tempo, e ogni altra incognita come funzione degli stati.
+ *
+ * IL METODO. Eliminazione di Gauss sulle colonne: ogni incognita e ogni sua
+ * derivata è una colonna a sé. Tre regole la rendono adatta a un sistema
+ * misto, differenziale e algebrico (Fritzson, 17.1 e 18.2):
+ *
+ *   R1. In una riga si elimina una colonna di ordine di derivazione massimo,
+ *       con un coefficiente che si sa diverso da zero. Così \dot{x} si scrive
+ *       con le x, mai il contrario. Un termine non lineare conta per l'ordine
+ *       di ciò da cui dipende, viste le righe già ricavate.
+ *   R2. Tra le colonne dello stesso ordine si eliminano prima le incognite che
+ *       nessuna legge deriva: le altre sono i candidati naturali a stato.
+ *   R3. Se si elimina x e la sua derivata compare, il vincolo su x va derivato
+ *       anche lui. Due condensatori in parallelo hanno v_1 = v_2: gli stati
+ *       non sono due ma uno, e senza \dot{v}_1 = \dot{v}_2 la corrente che si
+ *       divide fra loro non è determinata. Si aggiunge la derivata del vincolo
+ *       e si continua: è la riduzione dell'indice, giustificata equazione per
+ *       equazione.
+ *
+ * Una riga si sostituisce solo in quelle che non hanno ancora ricavato niente:
+ * alla fine le righe sono TRIANGOLARI, ognuna usa colonne ricavate dopo di lei.
+ * Sostituire anche all'indietro riempiva di numeri enormi righe che nessuno
+ * avrebbe letto: una scala di 120 resistenze passava da un secondo a trentasei.
+ * Chi vuole il valore di una colonna risale la catena (P8a).
+ *
+ * Insegnante: perché finisce e perché basta. Le righe finali sono
+ * conseguenze delle equazioni e delle loro derivate, quindi valgono per ogni
+ * soluzione. Al contrario, le equazioni si riottengono dalle righe finali.
+ * Una colonna senza riga propria, x^{(k)}, è libera se nessuna derivata di x
+ * ha una riga; altrimenti è uno stato. L'algoritmo è la forma normale di un
+ * sistema lineare di equazioni differenziali rispetto a un ordine che guarda
+ * prima il numero di derivazioni (base di Janet): ogni giro della R3 toglie
+ * uno stato, e gli stati sono finiti.
+ *
+ * I termini non lineari restano nelle colonne che li contengono, e non sono
+ * mai scelti come incognita da ricavare: si calcolano dopo, quando le
+ * grandezze che contengono sono note (P8a).
+ */
+
+#define PHY_SOURCES 4000        /* equazioni e loro derivate in un sistema */
+
+/* L'equazione equation derivata order volte: solo un nome, per dire da dove
+ * viene una riga. */
+typedef struct { int equation, order; } PhySource;
+
+/* Una riga del lavoro: la combinazione corrente row, la colonna che ricava (-1
+ * se non ancora), il turno turn in cui l'ha ricavata, e mix, che dice da dove
+ * viene: row è la somma delle sorgenti per i coefficienti di mix, le cui
+ * colonne sono i posti delle sorgenti. È la giustificazione della riga, e
+ * finisce nel certificato. Una riga con un perno contiene solo colonne
+ * ricavate in turni successivi, o mai. */
+typedef struct {
+    PhyRow row, mix;
+    int pivot, turn;
+    unsigned char derived;      /* 1 se la R3 ha già aggiunto la sua derivata */
+} PhyWork;
+
+/* Che cosa si sa di una colonna in questo sistema: la riga che la ricava (-1
+ * nessuna), se compare nelle equazioni, il suo valore quando è risolto
+ * (solved: 0 no, 1 in corso, 2 sì), e se il certificato l'ha già ricavata.
+ * order è l'ordine da cui dipende (phy_column_order()), calcolato al turno
+ * seen. */
+typedef struct {
+    int owner, order, seen;
+    unsigned char present, solved, written;
+    PhyRow value;
+} PhyPlace;
+
+/* Il sistema del modello corrente. place ha un posto per colonna; turns conta
+ * i perni scelti. */
+typedef struct {
+    int equations, sources, works, places, turns;
+    PhyEquation *equation;
+    PhySource *source;
+    PhyWork *work;
+    PhyPlace *place;
+    unsigned char *candidate;    /* per incognita: 1 se una legge la deriva, 2 se ha anche un dato iniziale */
+    int obstacle;                /* una riga che non si è potuta usare, o -1 */
+    int contradiction;           /* la riga ridotta a 0 = g(t) con g non nulla, o -1 */
+} PhySystem;
+
+/* Il posto della colonna c; le colonne nascono anche durante il lavoro. */
+static PhyPlace *phy_place(PhySystem *s, int c) {
+    static PhyPlace none;
+    while (s->places <= c && !failure) PHY_ADD(s->place, s->places, ((PhyPlace){.owner = -1, .seen = -1}));
+    if (failure) { none = (PhyPlace){.owner = -1, .seen = -1}; return &none; }
+    return &s->place[c];
+}
+
+/* La riga che ricava la derivata order-esima dell'incognita u, o -1. */
+static int phy_jet_owner(PhySystem *s, int u, int order) {
+    return phy_unknown[u].jet[order] ? phy_place(s, phy_unknown[u].jet[order] - 1)->owner : -1;
+}
+
+/* Segna come presente la colonna c e quelle dentro un termine non lineare. */
+static void phy_mark_present(PhySystem *s, int c) {
+    const PhyColumn *o = &phy_column[c];
+    if (failure || phy_place(s, c)->present) return;
+    phy_place(s, c)->present = 1;
+    for (int i = 0; i < o->factors; i++) phy_mark_present(s, phy_column[c].column[i]);
+    if (o->kind == PHY_C_FUNCTION) for (int i = 0; i < o->argument.count; i++) phy_mark_present(s, phy_column[c].argument.cell[i].column);
+}
+
+/* L'ordine delle derivate da cui dipende la colonna c, viste le righe già
+ * ricavate: -f \dot{x} non è più di ordine 1 quando \dot{x} è diventata la
+ * velocità, che è uno stato, e allora h.Q = -f \dot{x} ricava h.Q. Di una
+ * colonna libera è il suo ordine: è anche la risposta provvisoria, che ferma
+ * il giro quando un termine non lineare dipende da sé stesso. Il risultato
+ * vale fino al prossimo perno. */
+static int phy_column_order(PhySystem *s, int c) {
+    const PhyColumn o = phy_column[c];
+    int top = 0, low = o.order;
+    if (failure || phy_place(s, c)->seen == s->turns) return phy_place(s, c)->order;
+    phy_place(s, c)->seen = s->turns;
+    phy_place(s, c)->order = o.order;
+    if (o.kind == PHY_C_JET) {
+        while (low >= 0 && phy_jet_owner(s, o.unknown, low) < 0) low--;
+        if (low < 0) return o.order;
+        const PhyWork w = s->work[phy_jet_owner(s, o.unknown, low)];
+        for (int i = 0; i < w.row.count; i++) {
+            int k = w.row.cell[i].column == w.pivot ? 0 : phy_column_order(s, w.row.cell[i].column);
+            if (k > top) top = k;
+        }
+        top += o.order - low;
+    }
+    for (int i = 0; i < o.factors; i++) { int k = phy_column_order(s, o.column[i]); if (k > top) top = k; }
+    if (o.kind == PHY_C_FUNCTION) for (int i = 0; i < o.argument.count; i++) { int k = phy_column_order(s, o.argument.cell[i].column); if (k > top) top = k; }
+    if (!failure) phy_place(s, c)->order = top;
+    return top;
+}
+
+/* L'ordine più alto tra le colonne di r. */
+static int phy_row_order(PhySystem *s, const PhyRow *r) {
+    int top = 0;
+    for (int i = 0; i < r->count; i++) {
+        int c = r->cell[i].column, order = phy_column[c].kind == PHY_C_JET ? phy_column[c].order : phy_column_order(s, c);
+        if (order > top) top = order;
+    }
+    return top;
+}
+
+/* Il coefficiente della colonna c in r; NULL se non compare. */
+static const PhyCoef *phy_row_cell(const PhyRow *r, int c) {
+    int low = 0, high = r->count;
+    while (low < high) { int mid = (low + high) / 2; if (r->cell[mid].column < c) low = mid + 1; else high = mid; }
+    return low < r->count && r->cell[low].column == c ? &r->cell[low].c : NULL;
+}
+
+/* Somma alla riga a la riga b per k, con la sua giustificazione. */
+static void phy_work_add(PhyWork *a, const PhyWork *b, PhyCoef k) {
+    a->row = phy_row_add(a->row, b->row, k);
+    a->mix = phy_row_add(a->mix, b->mix, k);
+}
+
+/* Il posto della sorgente (equation, order), aggiunta se manca. */
+static int phy_source_at(PhySystem *s, int equation, int order) {
+    for (int i = 0; i < s->sources; i++) if (s->source[i].equation == equation && s->source[i].order == order) return i;
+    if (s->sources == PHY_SOURCES) { fail("too many equations" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
+    PHY_ADD(s->source, s->sources, ((PhySource){equation, order}));
+    return s->sources - 1;
+}
+
+/* Toglie da w tutte le colonne già ricavate, tranne la sua. Si comincia da
+ * quella del turno più vecchio: la sua riga contiene solo colonne di turni
+ * successivi, quindi quelle già tolte non tornano. */
+static void phy_substitute(PhySystem *s, PhyWork *w) {
+    while (!failure && qa_work(1)) {
+        int first = -1, cell = 0;
+        for (int i = 0; i < w->row.count; i++) {
+            int c = w->row.cell[i].column, r = c == w->pivot ? -1 : phy_place(s, c)->owner;
+            if (r < 0 || (first >= 0 && s->work[r].turn > s->work[first].turn)) continue;
+            first = r;
+            cell = i;
+        }
+        if (first < 0) return;
+        phy_work_add(w, &s->work[first], phy_c_neg(w->row.cell[cell].c));
+    }
+}
+
+/* Aggiunge la riga row, giustificata da mix, senza le colonne già ricavate. */
+static void phy_include(PhySystem *s, PhyRow row, PhyRow mix) {
+    PhyWork work = {.row = row, .mix = mix, .pivot = -1};
+    for (int i = 0; i < row.count; i++) phy_mark_present(s, row.cell[i].column);
+    phy_substitute(s, &work);
+    if (!failure) PHY_ADD(s->work, s->works, work);
+}
+
+/* Quanto costa dividere per c: meglio 1 o -1, poi un numero, poi un monomio,
+ * poi il resto secondo i termini. */
+static long long phy_pivot_cost(PhyCoef c) {
+    if (phy_c_is(c, 1) || phy_c_is(c, -1)) return 0;
+    if (!c.letters) return 1;
+    int terms = c.num.count;
+    for (int i = 0; i < c.powers; i++) terms += phy_divisor[c.den[i].divisor].p.count;
+    return terms == 1 + c.powers ? 2 : 4LL * terms;
+}
+
+/* Fa ricavare alla riga r la colonna c, e toglie c dalle righe che non hanno
+ * ancora un perno. */
+static void phy_pivot(PhySystem *s, int r, int c) {
+    PhyWork *w = &s->work[r];
+    PhyCoef scale = phy_c_inverse(*phy_row_cell(&w->row, c));
+    w->row = phy_row_scale(w->row, scale);
+    w->mix = phy_row_scale(w->mix, scale);
+    w->pivot = c;
+    w->turn = s->turns++;
+    phy_place(s, c)->owner = r;
+    for (int i = 0; i < s->works && !failure; i++) {
+        const PhyCoef *k = s->work[i].pivot >= 0 ? NULL : phy_row_cell(&s->work[i].row, c);
+        if (k) phy_work_add(&s->work[i], w, phy_c_neg(*k));
+    }
+}
+
+/* Cerca la coppia riga e colonna più comoda da ricavare secondo R1 e R2, e la
+ * ricava. Ritorna 0 se nessuna riga libera ne ha una. */
+static int phy_eliminate_one(PhySystem *s) {
+    int *uses = arena_alloc(sizeof *uses * (size_t)(phy_columns + 1)), row = -1, column = -1;
+    long long best = 0;
+    if (!uses) return 0;
+    memset(uses, 0, sizeof *uses * (size_t)(phy_columns + 1));
+    for (int i = 0; i < s->works; i++)
+        for (int k = 0; k < s->work[i].row.count && s->work[i].pivot < 0; k++) uses[s->work[i].row.cell[k].column]++;
+    for (int i = 0; i < s->works && !failure; i++) {
+        const PhyRow *r = &s->work[i].row;
+        if (s->work[i].pivot >= 0) continue;
+        int top = phy_row_order(s, r);
+        for (int k = 0; k < r->count; k++) {
+            const PhyColumn *c = &phy_column[r->cell[k].column];
+            if (c->kind != PHY_C_JET || c->order != top) continue;
+
+            /* Il costo di Markowitz, quante caselle nuove può creare. Le
+             * penalità mettono in fila le scelte: la derivata di un'incognita
+             * già ricavata prima di un'altra derivata, perché la R3 ne ha già
+             * deciso il valore; un candidato a stato dopo tutto il resto. */
+            long long cost = (long long)(r->count - 1) * (uses[r->cell[k].column] - 1) + 16 * phy_pivot_cost(r->cell[k].c);
+            int lower = 0;
+            for (int o = 0; o < c->order; o++) lower |= phy_jet_owner(s, c->unknown, o) >= 0;
+            if (!top && s->candidate[c->unknown]) cost += 1LL << (39 + s->candidate[c->unknown]);
+            if (top && !lower) cost += 1LL << 30;
+            if ((row >= 0 && cost >= best) || !phy_c_nonzero(r->cell[k].c)) continue;
+            best = cost;
+            row = i;
+            column = r->cell[k].column;
+        }
+    }
+    if (row < 0 || failure) return 0;
+    phy_pivot(s, row, column);
+    return !failure;
+}
+
+/* R3: la riga di un'incognita di cui compare una derivata più alta va derivata
+ * anche lei, una volta sola e TUTTA INTERA: nella combinazione le incognite
+ * intermedie si sono già cancellate, mentre derivare le sorgenti una per una
+ * porterebbe dentro le loro derivate, che ne chiedono altre senza fine.
+ * Ritorna 1 se ha aggiunto righe. */
+static int phy_prolong(PhySystem *s) {
+    int added = 0, rows = s->works;
+    for (int i = 0; i < rows && !failure; i++) {
+        if (s->work[i].pivot < 0 || s->work[i].derived) continue;
+        const PhyColumn c = phy_column[s->work[i].pivot];
+        int higher = 0;
+        for (int o = c.order + 1; o < PHY_ORDERS; o++) higher |= phy_unknown[c.unknown].jet[o] && phy_place(s, phy_unknown[c.unknown].jet[o] - 1)->present;
+        if (!higher) continue;
+        PhyWork whole = s->work[i];
+        PhyRow mix = {0};
+        phy_substitute(s, &whole);
+        for (int k = 0; k < whole.mix.count && !failure; k++) {
+            const PhySource from = s->source[whole.mix.cell[k].column];
+            mix = phy_row_add(mix, phy_row_column(phy_source_at(s, from.equation, from.order + 1)), whole.mix.cell[k].c);
+        }
+        s->work[i].derived = 1;
+        phy_include(s, phy_row_derivative(whole.row), mix);
+        added = 1;
+    }
+    return added;
+}
+
+/* Porta le equations equazioni di equation alla forma esplicita; started dice
+ * per ogni incognita se ha un dato iniziale. In *s restano le righe, un
+ * ostacolo se una riga non si è potuta usare, la contraddizione se una si è
+ * ridotta a 0 = g(t). Ritorna 0 solo con failure o il budget finito. */
+static int phy_reduce(PhySystem *s, PhyEquation *equation, int equations, const unsigned char *started) {
+    *s = (PhySystem){.equation = equation, .equations = equations, .obstacle = -1, .contradiction = -1};
+    s->candidate = arena_alloc((size_t)phy_unknowns + 1);
+    if (!s->candidate) return 0;
+    memset(s->candidate, 0, (size_t)phy_unknowns + 1);
+    for (int e = 0; e < equations && !failure; e++) phy_include(s, equation[e].row, phy_row_column(phy_source_at(s, e, 0)));
+    for (int c = 0; c < phy_columns; c++) {
+        const PhyColumn *o = &phy_column[c];
+        if (o->kind == PHY_C_JET && o->order && phy_place(s, c)->present) s->candidate[o->unknown] = (unsigned char)(1 + started[o->unknown]);
+    }
+    while (!failure && !qa_stopped) {
+        while (phy_eliminate_one(s) && qa_work(1)) { }
+        for (int i = 0; i < s->works && !failure; i++) {
+            const PhyRow *r = &s->work[i].row;
+            if (s->work[i].pivot >= 0) continue;
+            if (!r->count && r->known.count) { s->contradiction = i; return 1; }
+            if (r->count) { s->obstacle = i; return 1; }
+        }
+        if (!phy_prolong(s)) break;
+    }
+    return !failure && !qa_stopped;
+}
+
+/* -----------------------------------------------------------------------------
+ * P8a. I valori espliciti
+ *
+ * Finita l'eliminazione, le righe danno ogni colonna ricavata con le altre,
+ * ma i termini non lineari contengono ancora incognite ricavate. Qui si
+ * sostituiscono: h.Q = -v i diventa una funzione degli stati quando v e i lo
+ * sono. Se una grandezza dipende da sé stessa attraverso un termine non
+ * lineare (v = R i con R che dipende da i) la sostituzione girerebbe in tondo:
+ * il sistema ha un anello algebrico non lineare, e lo si dice.
+ */
+
+static PhyRow phy_column_value(PhySystem *s, int c);
+
+/* r con ogni colonna al suo valore. */
+static PhyRow phy_resolve(PhySystem *s, PhyRow r) {
+    PhyRow sum = phy_row_known(r.known);
+    for (int i = 0; i < r.count && !failure && qa_work(1); i++) sum = phy_row_add(sum, phy_column_value(s, r.cell[i].column), r.cell[i].c);
+    return sum;
+}
+
+/* Il valore della colonna c come funzione degli stati, delle incognite libere
+ * e del tempo. */
+static PhyRow phy_column_value(PhySystem *s, int c) {
+    const PhyColumn o = phy_column[c];
+    PhyPlace *place = phy_place(s, c);
+    PhyRow value = {0};
+    if (failure) return value;
+    if (place->solved == 2) return place->value;
+    if (place->solved == 1) {
+        fail(phy_say("%s depends on itself through a nonlinear law", o.kind == PHY_C_JET ? phy_unknown[o.unknown].name : "a nonlinear term"));
+        return value;
+    }
+    place->solved = 1;
+    if (o.kind == PHY_C_JET) {
+        int lower = -1;
+        for (int k = 0; k < o.order; k++) if (phy_jet_owner(s, o.unknown, k) >= 0) lower = k;
+        if (place->owner >= 0) value = phy_resolve(s, phy_row_add(phy_row_column(c), s->work[place->owner].row, phy_c_int(-1)));
+        else if (lower >= 0) value = phy_resolve(s, phy_row_derivative(phy_column_value(s, phy_jet(o.unknown, o.order - 1))));
+        else value = phy_row_column(c);
+    } else if (o.kind == PHY_C_PRODUCT) {
+        value = phy_row_known(o.factor);
+        for (int i = 0; i < o.factors; i++) {
+            PhyRow factor = phy_column_value(s, o.column[i]);
+            for (int k = 0; k < o.power[i] && !failure; k++) value = phy_row_mul(value, factor);
+        }
+    } else value = phy_row_apply(o.function, phy_resolve(s, o.argument));
+    if (failure) return value;
+    place = phy_place(s, c);
+    place->value = value;
+    place->solved = 2;
+    return value;
+}
+
+/* L'ordine più basso a cui l'incognita u è ricavata: 0 se è una funzione
+ * degli stati, k > 0 se u, ..., u^{(k-1)} sono stati, -1 se è libera. */
+static int phy_lowest(PhySystem *s, int u) {
+    for (int k = 0; k < PHY_ORDERS; k++) if (phy_jet_owner(s, u, k) >= 0) return k;
+    return -1;
+}
+
+/* Dà un valore a ciò che il modello lascia libero: di ogni incognita senza
+ * righe sceglie nulla la derivata successiva a tutte quelle nominate finora,
+ * così lei e le derivate più basse diventano stati qualunque. È una scelta,
+ * non una conseguenza (la riga non ha giustificazione): serve solo a mostrare
+ * che una soluzione esiste, e va fatta quando la domanda ha già preso ciò che
+ * le serve. */
+static void phy_choose_free(PhySystem *s) {
+    for (int u = 0; u < phy_unknowns && !failure; u++) {
+        int top = -1;
+        for (int k = 0; k < PHY_ORDERS; k++) {
+            const PhyPlace *place = phy_unknown[u].jet[k] ? phy_place(s, phy_unknown[u].jet[k] - 1) : NULL;
+            if (place && (place->present || place->solved)) top = k;
+        }
+        if (top < 0 || phy_lowest(s, u) >= 0) continue;
+        int c = phy_jet(u, top + 1);
+        PhyWork work = {.pivot = c, .turn = s->turns++};
+        if (failure) return;
+        work.row = phy_row_column(c);
+        PHY_ADD(s->work, s->works, work);
+        phy_place(s, c)->owner = s->works - 1;
+    }
+}
+
+/* =============================================================================
+ * P9. SISTEMI FISICI: LE SOLUZIONI IN FORMA CHIUSA
+ * ============================================================================
+ *
+ * Il problema. La forma esplicita dice come cambiano gli stati, non quanto
+ * valgono: \dot{v} = -v/(RC). Qui si trova v(t).
+ *
+ * IL METODO. Gli stati si dividono in BLOCCHI: due stati stanno nello stesso
+ * blocco se ognuno dipende dall'altro. I blocchi si risolvono in ordine, prima
+ * quelli da cui gli altri dipendono (Fritzson, 17.1.7, block lower triangular
+ * form). Quando tocca a un blocco, ciò che viene da fuori è già una funzione
+ * nota del tempo, anche se era un termine non lineare: la potenza v i che
+ * scalda una resistenza è nota appena è risolto il circuito. Resta
+ *
+ *     x' = A x + g(t),   A costante,   x(0) noto,
+ *
+ * e la trasformata di Laplace lo rende algebra:
+ *
+ *     X(s) = (s I - A)^{-1} (x(0) + G(s)).
+ *
+ * Insegnante: la strada in tre passi.
+ *   9a. (s I - A)^{-1} = N(s)/\chi(s), con \chi il polinomio caratteristico.
+ *       Numeratore e denominatore escono insieme dalla ricorrenza di
+ *       Faddeev-LeVerrier, che divide solo per 1, 2, ..., n.
+ *   9b. Le radici di \chi, i POLI: ogni polo a \pm i w dà un modo
+ *       e^{a t} \cos(w t), e^{a t} \sin(w t). Si scompone \chi; restano fattori
+ *       di primo e secondo grado, e di quarto con sole potenze pari. Con un
+ *       fattore diverso non c'è forma chiusa con radici quadrate, e lo si dice.
+ *   9c. Fratti semplici: vicino a un polo \lambda di molteplicità m la funzione
+ *       è \sum_k c_k/(s-\lambda)^{k+1}, e c_k è un coefficiente di Taylor di
+ *       (s-\lambda)^m X(s). Il suo contributo è c_k t^k e^{\lambda t}/k!.
+ *
+ * Se la spinta esterna ha la stessa frequenza di un modo i due poli coincidono
+ * e compare t \cos(w t): è la risonanza. Per questo si deve sapere se due poli
+ * sono uguali o diversi: quando le condizioni non lo dicono ci si ferma.
+ *
+ * CONTROLLO. La soluzione trovata si rimette nelle equazioni (9d). Una
+ * soluzione di x' = A x + g con il suo x(0) è unica: conta solo che le
+ * soddisfi, non come la si è trovata.
+ */
+
+#define PHY_BLOCK 24            /* stati di un blocco */
+#define PHY_POLES 64            /* poli diversi di una trasformata */
+
+/* Un polinomio in s: c[0] + c[1] s + ... + c[degree] s^degree. Il polinomio
+ * nullo ha degree = -1. */
+typedef struct { int degree; PhyCoef *c; } PhyPolynomial;
+
+/* Un numero complesso con parti in K. */
+typedef struct { PhyCoef re, im; } PhyPair;
+
+/* Il polo re + i im, di molteplicità times; con im > 0 c'è anche il coniugato. */
+typedef struct { PhyCoef re, im; int times; } PhyPole;
+
+/* Uno stato: la sua colonna, la derivata slope come riga di stati, il valore
+ * iniziale start e la soluzione value (solved = 1). asked dice se la domanda
+ * ne dipende. letter è la lettera del valore iniziale, -1 se i dati iniziali
+ * lo determinano: allora given è la combinazione di dati che lo dà. index, low
+ * e block sono di phy_order_states(): block è il numero del blocco, nell'ordine
+ * in cui si risolvono. */
+typedef struct {
+    int column, asked, index, low, block, letter, solved;
+    PhyRow slope, given;
+    PhyCoef start;
+    PhyWave value;
+} PhyState;
+
+/* Gli stati del sistema ridotto system. Con asking = 1 si raccolgono quelli da
+ * cui dipende la domanda; con 0 gli altri, che servono solo a mostrare che una
+ * soluzione esiste.
+ *
+ * initial sono i dati iniziali, primo membro meno secondo all'istante 0, uno
+ * per ogni dato scritto; started dice per ogni incognita se uno la nomina.
+ * relaxed = 1 lascia cadere quelli che il modello non può rispettare,
+ * segnandoli in dropped. late, se non è NULL, segna per ogni dato quelli da
+ * prendere per secondi (phy_start_states()). */
+typedef struct {
+    PhySystem *system;
+    int states, blocks, asking, relaxed;
+    PhyState *state;
+    PhyRow *initial;
+    unsigned char *started, *dropped;
+    const unsigned char *late;
+} PhyMotion;
+
+/* -----------------------------------------------------------------------------
+ * P9a. Polinomi in s e coppie complesse
+ */
+
+static PhyPolynomial phy_s_make(int degree) {
+    PhyPolynomial p = {degree, arena_alloc(sizeof *p.c * (size_t)(degree + 2))};
+    if (!p.c) return (PhyPolynomial){-1, NULL};
+    for (int i = 0; i <= degree; i++) p.c[i] = phy_c_int(0);
+    return p;
+}
+
+/* a + b, e a b. */
+static PhyPolynomial phy_s_add(PhyPolynomial a, PhyPolynomial b) {
+    PhyPolynomial p = phy_s_make(a.degree > b.degree ? a.degree : b.degree);
+    for (int i = 0; i <= p.degree && !failure; i++)
+        p.c[i] = i > a.degree ? b.c[i] : i > b.degree ? a.c[i] : phy_c_add(a.c[i], b.c[i], 1);
+    while (p.degree >= 0 && phy_c_is_zero(p.c[p.degree])) p.degree--;
+    return p;
+}
+static PhyPolynomial phy_s_mul(PhyPolynomial a, PhyPolynomial b) {
+    if (a.degree < 0 || b.degree < 0) return (PhyPolynomial){-1, NULL};
+    PhyPolynomial p = phy_s_make(a.degree + b.degree);
+    for (int i = 0; i <= a.degree; i++)
+        for (int k = 0; k <= b.degree && !failure; k++) p.c[i + k] = phy_c_add(p.c[i + k], phy_c_mul(a.c[i], b.c[k]), 1);
+    return p;
+}
+
+static PhyPair phy_p_add(PhyPair a, PhyPair b) { return (PhyPair){phy_c_add(a.re, b.re, 1), phy_c_add(a.im, b.im, 1)}; }
+static PhyPair phy_p_mul(PhyPair a, PhyPair b) {
+    return (PhyPair){phy_c_add(phy_c_mul(a.re, b.re), phy_c_mul(a.im, b.im), -1), phy_c_add(phy_c_mul(a.re, b.im), phy_c_mul(a.im, b.re), 1)};
+}
+/* 1/a, con a diverso da zero. */
+static PhyPair phy_p_inverse(PhyPair a) {
+    if (phy_c_is_zero(a.im)) return (PhyPair){phy_c_inverse(a.re), a.im};
+    PhyCoef norm = phy_c_inverse(phy_c_add(phy_c_mul(a.re, a.re), phy_c_mul(a.im, a.im), 1));
+    return (PhyPair){phy_c_mul(a.re, norm), phy_c_neg(phy_c_mul(a.im, norm))};
+}
+
+/* -----------------------------------------------------------------------------
+ * P9b. I poli
+ */
+
+/* Annota in failure che le condizioni non decidono il segno di c; what dice
+ * perché serve. */
+static void phy_unknown_sign(const char *what, PhyCoef c) { fail(phy_say("the conditions do not decide the sign of %s: %s", phy_coef_text(c), what)); }
+
+/* Aggiunge il polo re + i im alla lista, o ne alza la molteplicità se c'è già.
+ * Ritorna 0 se non si sa dire se è uguale a uno della lista. */
+static int phy_add_pole(PhyPole *pole, int *poles, PhyCoef re, PhyCoef im, int times) {
+    for (int i = 0; i < *poles; i++) {
+        PhyCoef a = phy_c_add(re, pole[i].re, -1), b = phy_c_add(im, pole[i].im, -1);
+        if (phy_c_is_zero(a) && phy_c_is_zero(b)) { pole[i].times += times; return 1; }
+        if (phy_c_nonzero(a) || phy_c_nonzero(b)) continue;
+        if (!failure) phy_unknown_sign("two modes of the system coincide when this is zero", phy_c_is_zero(a) ? b : a);
+        return 0;
+    }
+    if (*poles == PHY_POLES) { fail("too many modes" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
+    pole[(*poles)++] = (PhyPole){re, im, times};
+    return !failure;
+}
+
+/* Aggiunge le radici di y^2 + b y + c, contate times volte; con square = 1 le
+ * radici sono i quadrati dei poli. Ritorna 0 con il motivo in failure. */
+static int phy_quadratic_poles(PhyPole *pole, int *poles, PhyCoef b, PhyCoef c, int times, int square) {
+    PhyCoef half = phy_c_mul(b, phy_c_frac(frac_make(-1, 2))), gap = phy_c_add(phy_c_mul(half, half), c, -1), root, zero = phy_c_int(0);
+    PhySign sign = phy_c_sign(gap);
+    if (sign == PHY_ZERO) return square ? 0 : phy_add_pole(pole, poles, half, zero, 2 * times);
+    if (sign == PHY_MINUS && !square) return phy_c_sqrt(phy_c_neg(gap), &root) && phy_add_pole(pole, poles, half, root, times);
+    if (sign != PHY_PLUS) { if (!failure && !square) phy_unknown_sign("the motion oscillates when this is negative and does not when it is positive", gap); return 0; }
+    if (!phy_c_sqrt(gap, &root)) return 0;
+    for (int side = -1; side <= 1; side += 2) {
+        PhyCoef y = phy_c_add(half, root, side), v;
+        PhySign s = phy_c_sign(y);
+        if (!square) { if (!phy_add_pole(pole, poles, y, zero, times)) return 0; continue; }
+        if (s == PHY_MINUS && phy_c_sqrt(phy_c_neg(y), &v)) { if (!phy_add_pole(pole, poles, zero, v, times)) return 0; }
+        else if (s == PHY_PLUS && phy_c_sqrt(y, &v)) { if (!phy_add_pole(pole, poles, v, zero, times) || !phy_add_pole(pole, poles, phy_c_neg(v), zero, times)) return 0; }
+        else return 0;
+    }
+    return !failure;
+}
+
+/* Le radici del polinomio monico p. Ritorna 0 con il motivo in failure se non
+ * si scrivono con radici quadrate o se manca un segno.
+ *
+ * La variabile s prende il posto della prima lettera libera, e il polinomio si
+ * scompone come polinomio in tutte le lettere: ogni scomposizione così trovata
+ * vale anche quando alcune lettere sono radici quadrate. */
+static int phy_find_poles(PhyPolynomial p, PhyPole *pole, int *poles) {
+    int s = phy_letters;
+    PhyCoef whole = phy_c_int(0);
+    MwFactors f = {0};
+    if (s == PHY_LETTERS) { fail("too many letters and square roots" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
+    for (int i = p.degree; i >= 0 && !failure; i--) whole = phy_c_add(phy_c_mul(whole, phy_c_letter(s)), p.c[i], 1);
+    if (failure || !mw_factor(whole.num, &f)) { if (!failure) fail("the characteristic polynomial could not be factored"); return 0; }
+    for (int i = 0; i < f.count && !failure; i++) {
+        int degree = qp_degree_in(f.at[i], s);
+        PhyCoef c[5];
+        if (degree < 1) continue;
+        if (degree > 4) { fail(phy_say("the modes of the system are the roots of a polynomial of degree %d", degree)); return 0; }
+        PhyCoef lead = phy_c_poly(qp_coefficient(f.at[i], s, degree));
+        for (int k = 0; k < degree; k++) c[k] = phy_c_div(phy_c_poly(qp_coefficient(f.at[i], s, k)), lead);
+        int even = degree == 4 && phy_c_is_zero(c[1]) && phy_c_is_zero(c[3]);
+        if (degree == 1) { if (!phy_add_pole(pole, poles, phy_c_neg(c[0]), phy_c_int(0), f.power[i])) return 0; }
+        else if (degree == 2) { if (!phy_quadratic_poles(pole, poles, c[1], c[0], f.power[i], 0)) return 0; }
+        else if (!even || !phy_quadratic_poles(pole, poles, c[2], c[0], f.power[i], 1)) {
+            if (!failure) fail(phy_say("the modes of the system are the roots of a polynomial of degree %d", degree));
+            return 0;
+        }
+    }
+    return !failure;
+}
+
+/* -----------------------------------------------------------------------------
+ * P9c. L'antitrasformata
+ */
+
+/* Aggiunge a *w la funzione la cui trasformata è num(s) diviso il prodotto dei
+ * poli con la loro molteplicità. I poli sono tutti diversi fra loro. */
+static void phy_inverse_transform(PhyPolynomial num, const PhyPole *pole, int poles, PhyWave *w) {
+    if (num.degree < 0) return;
+    for (int j = 0; j < poles && !failure && qa_work(1); j++) {
+        int m = pole[j].times;
+        PhyPair at = {pole[j].re, pole[j].im}, *taylor = arena_alloc(sizeof *taylor * (size_t)(num.degree + m + 1));
+        if (!taylor) return;
+        for (int i = 0; i < num.degree + m + 1; i++) taylor[i] = (PhyPair){i <= num.degree ? num.c[i] : phy_c_int(0), phy_c_int(0)};
+
+        /* I primi m coefficienti di num(at + h): divisioni successive per
+         * s - at (Ruffini), ognuna lascia un resto. */
+        for (int k = 0; k < m; k++)
+            for (int i = num.degree - 1; i >= k && !failure; i--) taylor[i] = phy_p_add(taylor[i], phy_p_mul(at, taylor[i + 1]));
+
+        /* Per ogni altra radice r di molteplicità n si moltiplica per la serie di
+         * (d + h)^{-n}, d = at - r: un fattore 1/(d + h) alla volta, cioè
+         * u_k = (v_k - u_{k-1})/d. */
+        for (int i = 0; i < poles; i++)
+            for (int side = 1; side >= -1; side -= 2) {
+                if ((side < 0 && phy_c_is_zero(pole[i].im)) || (i == j && side > 0)) continue;
+                PhyPair d = phy_p_inverse((PhyPair){phy_c_add(at.re, pole[i].re, -1), phy_c_add(at.im, pole[i].im, -side)});
+                for (int n = 0; n < pole[i].times; n++)
+                    for (int k = 0; k < m && !failure; k++) {
+                        if (k) taylor[k] = phy_p_add(taylor[k], phy_p_mul(taylor[k - 1], (PhyPair){phy_c_int(-1), phy_c_int(0)}));
+                        taylor[k] = phy_p_mul(taylor[k], d);
+                    }
+            }
+
+        /* c t^k e^{at t}/k!, più il coniugato quando il polo è complesso:
+         * 2 Re(c e^{i w t}) = 2 Re(c) \cos(w t) - 2 Im(c) \sin(w t). */
+        Frac factorial = frac_int(1);
+        for (int k = 0; k < m && !failure; k++) {
+            if (k) factorial = frac_mul(factorial, frac_int(k));
+            int complex = !phy_c_is_zero(at.im);
+            PhyCoef scale = phy_c_frac(frac_div(frac_int(complex ? 2 : 1), factorial));
+            PhyWaveTerm t = {phy_c_mul(taylor[m - 1 - k].re, scale), at.re, at.im, k, 0};
+            phy_w_push(w, t);
+            t.c = phy_c_neg(phy_c_mul(taylor[m - 1 - k].im, scale));
+            t.sine = 1;
+            if (complex) phy_w_push(w, t);
+        }
+    }
+}
+
+/* Il numeratore della trasformata di t sul denominatore
+ * ((s - rate)^2 + turn^2)^n, o (s - rate)^n se turn = 0; n > t.power.
+ *
+ * Insegnante: t^q e^{\mu t} si trasforma in q!/(s-\mu)^{q+1}. Per \mu = a + i w il
+ * coseno è la metà della somma con il coniugato, il seno la metà della
+ * differenza divisa per i; sul denominatore comune si vede (s-\bar\mu)^{q+1}. */
+static PhyPolynomial phy_transform(const PhyWaveTerm *t, int n) {
+    PhyPolynomial r = phy_s_make(0), factor;
+    PhyCoef c = t->c, minus = phy_c_neg(t->rate);
+    int q = t->power, circular = !phy_c_is_zero(t->turn);
+    for (int k = 2; k <= q; k++) c = phy_c_mul(c, phy_c_int(k));
+    if (failure) return r;
+    r.c[0] = phy_c_int(1);
+    if (circular) {
+        /* (s - \bar\mu)^{q+1} = (s - a + i w)^{q+1}: parte reale e immaginaria. */
+        PhyPolynomial re = r, im = {-1, NULL}, x = phy_s_make(1), w = phy_s_make(0);
+        if (failure) return r;
+        x.c[0] = minus;
+        x.c[1] = phy_c_int(1);
+        w.c[0] = t->turn;
+        for (int k = 0; k <= q && !failure; k++) {
+            PhyPolynomial minus_w = phy_s_make(0);
+            if (failure) return r;
+            minus_w.c[0] = phy_c_neg(t->turn);
+            PhyPolynomial next = phy_s_add(phy_s_mul(re, x), phy_s_mul(im, minus_w));
+            im = phy_s_add(phy_s_mul(re, w), phy_s_mul(im, x));
+            re = next;
+        }
+        r = t->sine ? im : re;
+        factor = phy_s_mul(x, x);
+        if (!failure) factor.c[0] = phy_c_add(factor.c[0], phy_c_mul(t->turn, t->turn), 1);
+    } else {
+        factor = phy_s_make(1);
+        if (failure) return r;
+        factor.c[0] = minus;
+        factor.c[1] = phy_c_int(1);
+    }
+    for (int k = q + 1; k < n; k++) r = phy_s_mul(r, factor);
+    PhyPolynomial scale = phy_s_make(0);
+    if (!failure) scale.c[0] = c;
+    return phy_s_mul(r, scale);
+}
+
+/* Risolve x' = A x + g, x(0) = start, per n stati: a[i * n + k] è A. Mette le
+ * soluzioni in value. Ritorna 0 con il motivo in failure. */
+static int phy_solve_linear(const PhyCoef *a, const PhyWave *g, const PhyCoef *start, int n, PhyWave *value) {
+    /* 9a: M_1 = I, c_{n-k} = -tr(A M_k)/k, M_{k+1} = A M_k + c_{n-k} I; il
+     * numeratore è \sum_k M_k s^{n-k}. */
+    PhyCoef *m = arena_alloc(sizeof *m * (size_t)(n * n * (n + 1)));
+    PhyPolynomial chi = phy_s_make(n);
+    PhyPole pole[PHY_POLES];
+    int poles = 0;
+    if (!m || failure) return 0;
+    for (int i = 0; i < n * n; i++) m[i] = phy_c_int(i % (n + 1) == 0);
+    chi.c[n] = phy_c_int(1);
+    for (int k = 1; k <= n && !failure; k++) {
+        PhyCoef *now = m + (k - 1) * n * n, *next = m + k * n * n, trace = phy_c_int(0);
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n && qa_work(1); j++) {
+                PhyCoef sum = phy_c_int(0);
+                for (int l = 0; l < n && !failure; l++) if (!phy_c_is_zero(a[i * n + l])) sum = phy_c_add(sum, phy_c_mul(a[i * n + l], now[l * n + j]), 1);
+                next[i * n + j] = sum;
+            }
+        for (int i = 0; i < n; i++) trace = phy_c_add(trace, next[i * n + i], 1);
+        chi.c[n - k] = phy_c_mul(trace, phy_c_frac(frac_make(-1, k)));
+        for (int i = 0; i < n; i++) next[i * n + i] = phy_c_add(next[i * n + i], chi.c[n - k], 1);
+    }
+    if (failure || !phy_find_poles(chi, pole, &poles)) return 0;
+
+    for (int i = 0; i < n; i++) value[i] = (PhyWave){0};
+    /* La risposta al dato iniziale. */
+    for (int i = 0; i < n && !failure; i++) {
+        PhyPolynomial num = phy_s_make(n - 1);
+        for (int k = 1; k <= n; k++)
+            for (int l = 0; l < n && !failure; l++) num.c[n - k] = phy_c_add(num.c[n - k], phy_c_mul(m[((k - 1) * n + i) * n + l], start[l]), 1);
+        while (num.degree >= 0 && phy_c_is_zero(num.c[num.degree])) num.degree--;
+        phy_inverse_transform(num, pole, poles, &value[i]);
+    }
+
+    /* La risposta a ogni gruppo di termini di g con lo stesso polo. seen dice
+     * quali termini hanno già avuto il loro gruppo. */
+    for (int from = 0; from < n; from++)
+        for (int first = 0; first < g[from].count && !failure; first++) {
+            const PhyWaveTerm *t = &g[from].term[first];
+            int top = 0, seen = 0;
+            for (int l = 0; l < n; l++)
+                for (int k = 0; k < g[l].count; k++) {
+                    const PhyWaveTerm *u = &g[l].term[k];
+                    if (!phy_c_same(t->rate, u->rate) || !phy_c_same(t->turn, u->turn)) continue;
+                    seen |= l < from || (l == from && k < first);
+                    if (u->power > top) top = u->power;
+                }
+            if (seen) continue;
+            PhyPole all[PHY_POLES];
+            int count = poles;
+            memcpy(all, pole, sizeof *all * (size_t)poles);
+            if (!phy_add_pole(all, &count, t->rate, t->turn, top + 1)) return 0;
+            PhyPolynomial *load = arena_alloc(sizeof *load * (size_t)n);
+            if (!load) return 0;
+            for (int l = 0; l < n; l++) {
+                load[l] = (PhyPolynomial){-1, NULL};
+                for (int k = 0; k < g[l].count && !failure; k++)
+                    if (phy_c_same(t->rate, g[l].term[k].rate) && phy_c_same(t->turn, g[l].term[k].turn)) load[l] = phy_s_add(load[l], phy_transform(&g[l].term[k], top + 1));
+            }
+            for (int i = 0; i < n && !failure; i++) {
+                PhyPolynomial num = {-1, NULL};
+                for (int l = 0; l < n && !failure; l++) {
+                    PhyPolynomial entry = phy_s_make(n - 1);
+                    if (failure) return 0;
+                    for (int k = 1; k <= n; k++) entry.c[n - k] = m[((k - 1) * n + i) * n + l];
+                    num = phy_s_add(num, phy_s_mul(entry, load[l]));
+                }
+                phy_inverse_transform(num, all, count, &value[i]);
+            }
+        }
+    if (failure) return 0;
+
+    /* 9d: la prova. */
+    for (int i = 0; i < n && !failure; i++) {
+        PhyWave rest = phy_w_add(phy_w_derivative(value[i]), g[i], phy_c_int(-1));
+        for (int k = 0; k < n; k++) rest = phy_w_add(rest, value[k], phy_c_neg(a[i * n + k]));
+        if (rest.count || !phy_c_same(phy_w_start(value[i]), start[i])) { if (!failure) fail("the closed form found does not satisfy the equations"); return 0; }
+    }
+    return !failure;
+}
+
+/* -----------------------------------------------------------------------------
+ * P9d. Gli stati che servono e i loro blocchi
+ */
+
+/* Il posto dello stato column in m, nuovo se non c'è; -1 se l'incognita non è
+ * determinata dal modello. */
+static int phy_state_of(PhyMotion *m, int column) {
+    for (int i = 0; i < m->states; i++) if (m->state[i].column == column) return i;
+    int unknown = phy_column[column].unknown, order = phy_column[column].order;
+    if (phy_lowest(m->system, unknown) < 0) {
+        fail(phy_say("the model does not determine %s", phy_unknown[unknown].name));
+        return -1;
+    }
+    PhyState s = {.column = column, .asked = m->asking, .index = -1, .block = -1, .letter = -1, .slope = phy_column_value(m->system, phy_jet(unknown, order + 1))};
+    PHY_ADD(m->state, m->states, s);
+    return failure ? -1 : m->states - 1;
+}
+
+/* Aggiunge a m gli stati che compaiono nella riga r, anche dentro i termini non
+ * lineari. */
+static void phy_need_row(PhyMotion *m, const PhyRow *r) {
+    for (int i = 0; i < r->count && !failure; i++) {
+        const PhyColumn c = phy_column[r->cell[i].column];
+        if (c.kind == PHY_C_JET) (void)phy_state_of(m, r->cell[i].column);
+        for (int k = 0; k < c.factors; k++) {
+            PhyRow one = phy_row_column(c.column[k]);
+            phy_need_row(m, &one);
+        }
+        if (c.kind == PHY_C_FUNCTION) phy_need_row(m, &c.argument);
+    }
+}
+
+/* Ritorna 1 se la colonna column contiene uno stato di m non ancora risolto
+ * (block < 0) o del blocco block. */
+static int phy_involves(const PhyMotion *m, int column, int block) {
+    const PhyColumn *c = &phy_column[column];
+    if (c->kind == PHY_C_JET) {
+        for (int i = 0; i < m->states; i++) if (m->state[i].column == column) return block < 0 ? !m->state[i].solved : m->state[i].block == block;
+        return 0;
+    }
+    for (int i = 0; i < c->factors; i++) if (phy_involves(m, c->column[i], block)) return 1;
+    if (c->kind == PHY_C_FUNCTION) for (int i = 0; i < c->argument.count; i++) if (phy_involves(m, c->argument.cell[i].column, block)) return 1;
+    return 0;
+}
+
+/* L'algoritmo di Tarjan per i blocchi (componenti fortemente connesse): visita
+ * lo stato i. low è lo stato più vecchio raggiungibile; quando è i stesso, gli
+ * stati sulla pila da i in su formano un blocco, e tutto ciò da cui dipendono
+ * ha già il suo numero. */
+static void phy_visit_state(PhyMotion *m, int i, int *stack, int *top, int *time) {
+    m->state[i].index = m->state[i].low = (*time)++;
+    stack[(*top)++] = i;
+    for (int k = 0; k < m->states && !failure; k++) {
+        int depends = 0;
+        const PhyRow *r = &m->state[i].slope;
+        for (int c = 0; c < r->count && !depends; c++) {
+            int column = r->cell[c].column;
+            if (phy_column[column].kind == PHY_C_JET) { depends = m->state[k].column == column; continue; }
+            /* Un termine non lineare: si guarda se contiene lo stato k. */
+            int saved = m->state[k].block;
+            m->state[k].block = -2;
+            depends = phy_involves(m, column, -2);
+            m->state[k].block = saved;
+        }
+        if (!depends) continue;
+        if (m->state[k].index < 0) {
+            phy_visit_state(m, k, stack, top, time);
+            if (m->state[k].low < m->state[i].low) m->state[i].low = m->state[k].low;
+        } else if (m->state[k].block < 0 && m->state[k].index < m->state[i].low) m->state[i].low = m->state[k].index;
+    }
+    if (m->state[i].low != m->state[i].index) return;
+    for (int k; (k = stack[--*top]) != i;) m->state[k].block = m->blocks;
+    m->state[i].block = m->blocks++;
+}
+
+/* Aggiunge a m gli stati da cui dipendono quelli che ha già. */
+static int phy_close_states(PhyMotion *m) {
+    for (int i = 0; i < m->states && !failure; i++) {
+        PhyRow slope = m->state[i].slope;
+        phy_need_row(m, &slope);
+    }
+    return !failure;
+}
+
+/* Raccoglie tutti gli altri stati del sistema: per ogni incognita che compare
+ * nelle equazioni quelli della sua catena x, \dot{x}, ... e quelli del suo
+ * valore. */
+static int phy_all_states(PhyMotion *m) {
+    m->asking = 0;
+    for (int i = 0; i < phy.initials && !failure; i++) {
+        for (int k = 0; k < m->initial[i].count; k++) phy_mark_present(m->system, m->initial[i].cell[k].column);
+        (void)phy_resolve(m->system, m->initial[i]);
+    }
+    phy_choose_free(m->system);
+    for (int u = 0; u < phy_unknowns && !failure; u++) {
+        int present = 0, lowest = phy_lowest(m->system, u);
+        for (int k = 0; k < PHY_ORDERS; k++) present |= phy_unknown[u].jet[k] && phy_place(m->system, phy_unknown[u].jet[k] - 1)->present;
+        if (!present || lowest < 0) continue;
+        for (int k = 0; k < lowest && !failure; k++) (void)phy_state_of(m, phy_jet(u, k));
+        PhyRow value = phy_column_value(m->system, phy_jet(u, lowest));
+        phy_need_row(m, &value);
+    }
+    return phy_close_states(m);
+}
+
+/* Divide gli stati di m in blocchi. */
+static int phy_order_states(PhyMotion *m) {
+    int *stack = arena_alloc(sizeof *stack * (size_t)(m->states + 1)), top = 0, time = 0;
+    if (!stack || failure) return 0;
+    m->blocks = 0;
+    for (int i = 0; i < m->states; i++) { m->state[i].index = -1; m->state[i].block = -1; }
+    for (int i = 0; i < m->states && !failure; i++) if (m->state[i].index < 0) phy_visit_state(m, i, stack, &top, &time);
+    return !failure;
+}
+
+/* -----------------------------------------------------------------------------
+ * P9e. I dati iniziali
+ *
+ * Un dato iniziale può riguardare qualunque grandezza: la corrente in una
+ * resistenza dice quanto è carico il condensatore. Scritta con gli stati, ogni
+ * uguaglianza all'istante 0 è un'equazione lineare nei loro valori iniziali, e
+ * l'eliminazione li ricava. Un valore che manca diventa una lettera nuova,
+ * \mathit{start}_{k}: se la risposta non la contiene, il dato non serviva (la
+ * temperatura finale non dipende da quella di partenza).
+ */
+
+/* Lascia cadere il dato iniziale i di un modello che si è semplificato, e
+ * ritorna 1; per il modello di riferimento ritorna 0, con il motivo in
+ * failure. */
+static int phy_drop_initial(PhyMotion *m, int i) {
+    if (!m->relaxed) return 0;
+    failure = NULL;
+    m->dropped[i] = 1;
+    m->initial[i] = (PhyRow){0};
+    return 1;
+}
+
+static const char *phy_initial_text(int i) { return phy_say("%s = %s", phy_source(phy.initial[i].left), phy_source(phy.initial[i].right)); }
+
+/* Mette in m i dati iniziali come sono scritti, con le incognite del modello
+ * corrente. */
+static int phy_read_initials(PhyMotion *m) {
+    m->initial = arena_alloc(sizeof *m->initial * (size_t)(phy.initials + 1));
+    m->dropped = arena_alloc((size_t)phy.initials + 1);
+    m->started = arena_alloc((size_t)phy_unknowns + 1);
+    if (!m->initial || !m->dropped || !m->started) return 0;
+    memset(m->dropped, 0, (size_t)phy.initials + 1);
+    memset(m->started, 0, (size_t)phy_unknowns + 1);
+    for (int i = 0; i < phy.initials; i++) {
+        PhyRow left, right;
+        const PhyLaw *law = &phy.initial[i];
+        if (law->relation != PHY_EQ) { fail(phy_say("the initial condition on %s is not an equality", phy_source(law->left))); return 0; }
+        if (!phy_row_of(law->left, phy_object[0], phy_body, &left) || !phy_row_of(law->right, phy_object[0], phy_body, &right)) {
+            if (!phy_drop_initial(m, i)) return 0;
+            continue;
+        }
+        m->initial[i] = phy_row_add(left, right, phy_c_int(-1));
+        for (int k = 0; k < m->initial[i].count; k++) {
+            const PhyColumn *c = &phy_column[m->initial[i].cell[k].column];
+            if (c->kind == PHY_C_JET) m->started[c->unknown] = 1;
+        }
+    }
+    return !failure;
+}
+
+/* Dà a ogni stato il valore iniziale che i dati determinano, o una lettera.
+ *
+ * Insegnante: dove parte un modello più semplice. Chi trascura la capacità
+ * termica di un corpo piccolo, a contatto con uno grande, dice che il piccolo
+ * prende subito la temperatura del grande: ciò che il modello conserva ancora
+ * non salta, il resto si adatta in un istante (Nayak, 6.10 dell'inventario).
+ * Quindi l'ordine dei dati conta: prima quelli marcati 0 in m->late, che non
+ * toccano grandezze la cui evoluzione veniva da una legge sostituita, poi gli
+ * altri, che si tengono solo se i primi li implicano già e cadono se li
+ * contraddicono. Se uno dei secondi dovrebbe fissare uno stato che i primi
+ * lasciano libero, il punto di partenza non è noto, e il modello si lascia
+ * perdere: scegliere a caso sarebbe come prendere i dati nell'ordine in cui
+ * sono scritti, che è l'errore che questa regola corregge. */
+static int phy_start_states(PhyMotion *m) {
+    PhyWork *work = arena_alloc(sizeof *work * (size_t)(phy.initials + 1));
+    if (!work) return 0;
+    for (int i = 0; i < phy.initials; i++) {
+        work[i] = (PhyWork){.row = phy_resolve(m->system, m->initial[i]), .mix = phy_row_column(i), .pivot = -1};
+        work[i].row.known = phy_w_constant(phy_w_start(work[i].row.known));
+        for (int k = 0; k < work[i].row.count && !failure; k++) {
+            const PhyColumn *c = &phy_column[work[i].row.cell[k].column];
+            if (c->kind != PHY_C_JET) fail(phy_say("the initial condition %s is not linear in the state", phy_initial_text(i)));
+        }
+        if (failure) {
+            if (!phy_drop_initial(m, i)) return 0;
+            work[i] = (PhyWork){.pivot = -1};
+        }
+    }
+
+    /* Gauss e Jordan: a ogni riga la prima colonna con un coefficiente che si
+     * sa diverso da zero; prima i dati con late a 0, poi gli altri. */
+    for (int pass = 0; pass < 2 && !failure; pass++)
+    for (int i = 0; i < phy.initials && !failure; i++) {
+        int at = 0;
+        const PhyRow *r = &work[i].row;
+        const char *text = phy_initial_text(i);
+        if ((m->late && m->late[i]) != pass) continue;
+        while (at < r->count && !phy_c_nonzero(r->cell[at].c)) at++;
+        if (at < r->count && pass) {
+            fail(phy_say("the initial conditions that do not depend on the replaced laws do not fix where it starts (%s)", text));
+            return 0;
+        }
+        if (at == r->count) {
+            PhyCoef rest;
+            if (!r->count && !r->known.count) continue;
+            if (r->count) phy_unknown_sign(phy_say("the initial condition %s needs to divide by it", text), r->cell[0].c);
+            else if (phy_w_is_constant(r->known, &rest) && !phy_c_nonzero(rest)) phy_unknown_sign(phy_say("the initial condition %s agrees with the others only when this is zero", text), rest);
+            else fail(phy_say("the initial condition %s contradicts the model or the other conditions", text));
+            if (!phy_drop_initial(m, i)) return 0;
+            work[i] = (PhyWork){.pivot = -1};
+            continue;
+        }
+        PhyCoef scale = phy_c_inverse(r->cell[at].c);
+        work[i].pivot = r->cell[at].column;
+        work[i].row = phy_row_scale(work[i].row, scale);
+        work[i].mix = phy_row_scale(work[i].mix, scale);
+        for (int k = 0; k < phy.initials && !failure; k++) {
+            const PhyCoef *c = k == i ? NULL : phy_row_cell(&work[k].row, work[i].pivot);
+            if (c) phy_work_add(&work[k], &work[i], phy_c_neg(*c));
+        }
+    }
+
+    /* Le lettere degli stati liberi, poi i valori degli altri: dopo
+     * l'eliminazione una riga contiene il suo stato e solo stati liberi. */
+    for (int i = 0; i < m->states && !failure; i++) {
+        PhyState *s = &m->state[i];
+        int given = 0;
+        for (int k = 0; k < phy.initials; k++) given |= work[k].pivot == s->column;
+        if (given) continue;
+        const PhyUnknown *u = &phy_unknown[phy_column[s->column].unknown];
+        PhyDim dim = phy_dim_mul(u->dim, phy_time_dim, -phy_column[s->column].order);
+        s->letter = phy_letter_add(phy_known(phy_say("\\mathit{start}_{%d}", phy_letters + 1)), phy_dim_mul(dim, dim, 1), PHY_ANY, qp_zero());
+        if (s->letter >= 0) s->start = phy_c_letter(s->letter);
+    }
+    for (int i = 0; i < m->states && !failure; i++)
+        for (int k = 0; k < phy.initials && !failure; k++) {
+            if (work[k].pivot != m->state[i].column) continue;
+            PhyCoef sum;
+            const PhyRow *r = &work[k].row;
+            (void)phy_w_is_constant(r->known, &sum);
+            for (int c = 0; c < r->count; c++)
+                for (int o = 0; o < m->states; o++)
+                    if (o != i && m->state[o].column == r->cell[c].column) sum = phy_c_add(sum, phy_c_mul(r->cell[c].c, m->state[o].start), 1);
+            m->state[i].start = phy_c_neg(sum);
+            m->state[i].given = work[k].mix;
+        }
+    return !failure;
+}
+
+/* -----------------------------------------------------------------------------
+ * P9f. La soluzione blocco per blocco
+ */
+
+static int phy_row_wave(const PhyMotion *m, const PhyRow *r, PhyWave *w);
+
+/* Il valore della colonna column, i cui stati sono risolti; 0 con il motivo in
+ * failure se non è una funzione del capitolo P6. */
+static int phy_column_wave(const PhyMotion *m, int column, PhyWave *w) {
+    const PhyColumn *c = &phy_column[column];
+    if (c->kind == PHY_C_JET) {
+        for (int i = 0; i < m->states; i++) if (m->state[i].column == column && m->state[i].solved) { *w = m->state[i].value; return 1; }
+        fail(phy_say("%s has no closed form", phy_unknown[c->unknown].name));
+        return 0;
+    }
+    if (c->kind == PHY_C_PRODUCT) {
+        PhyWave product = c->factor, one;
+        for (int i = 0; i < c->factors; i++) {
+            if (!phy_column_wave(m, c->column[i], &one)) return 0;
+            for (int k = 0; k < c->power[i]; k++) product = phy_w_mul(product, one);
+        }
+        *w = product;
+        return !failure;
+    }
+    PhyWave argument;
+    if (!phy_row_wave(m, &c->argument, &argument)) return 0;
+    PhyRow value = phy_row_apply(c->function, phy_row_known(argument));
+    if (failure) return 0;
+    if (value.count) { fail("a nonlinear law has no closed form"); return 0; }
+    *w = value.known;
+    return 1;
+}
+
+/* Il valore della riga r, i cui stati sono risolti. */
+static int phy_row_wave(const PhyMotion *m, const PhyRow *r, PhyWave *w) {
+    PhyWave sum = r->known, one;
+    for (int i = 0; i < r->count; i++) {
+        if (!phy_column_wave(m, r->cell[i].column, &one)) return 0;
+        sum = phy_w_add(sum, one, r->cell[i].c);
+    }
+    *w = sum;
+    return !failure;
+}
+
+/* Risolve nell'ordine i blocchi da cui dipende la domanda. Degli altri
+ * controlla che siano lineari nei propri stati: basta perché una soluzione
+ * esista per ogni t. */
+static int phy_solve_blocks(PhyMotion *m) {
+    for (int b = 0; b < m->blocks && !failure; b++) {
+        int member[PHY_BLOCK], n = 0, asked = 0;
+        for (int i = 0; i < m->states; i++) {
+            if (m->state[i].block != b) continue;
+            const PhyRow *r = &m->state[i].slope;
+            for (int c = 0; c < r->count; c++)
+                if (phy_column[r->cell[c].column].kind != PHY_C_JET && phy_involves(m, r->cell[c].column, b)) {
+                    fail(phy_say("the law of %s is not linear", phy_unknown[phy_column[m->state[i].column].unknown].name));
+                    return 0;
+                }
+            asked |= m->state[i].asked;
+            if (n < PHY_BLOCK) member[n] = i;
+            n++;
+        }
+        if (!asked) continue;
+        if (n > PHY_BLOCK) { fail("too many quantities depend on each other" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
+        PhyCoef *a = arena_alloc(sizeof *a * (size_t)(n * n)), *start = arena_alloc(sizeof *start * (size_t)n);
+        PhyWave *g = arena_alloc(sizeof *g * (size_t)n), *value = arena_alloc(sizeof *value * (size_t)n);
+        if (!a || !start || !g || !value) return 0;
+        for (int i = 0; i < n * n; i++) a[i] = phy_c_int(0);
+        for (int i = 0; i < n && !failure; i++) {
+            const PhyRow *r = &m->state[member[i]].slope;
+            start[i] = m->state[member[i]].start;
+            g[i] = r->known;
+            for (int c = 0; c < r->count && !failure; c++) {
+                int column = r->cell[c].column, inside = 0;
+                PhyWave one;
+                for (int k = 0; k < n; k++) if (m->state[member[k]].column == column) { a[i * n + k] = phy_c_add(a[i * n + k], r->cell[c].c, 1); inside = 1; }
+                if (inside) continue;
+                if (!phy_column_wave(m, column, &one)) return 0;
+                g[i] = phy_w_add(g[i], one, r->cell[c].c);
+            }
+        }
+        if (failure || !phy_solve_linear(a, g, start, n, value)) return 0;
+        for (int i = 0; i < n; i++) { m->state[member[i]].value = value[i]; m->state[member[i]].solved = 1; }
+    }
+    return !failure;
+}
+
+/* -----------------------------------------------------------------------------
+ * P9g. Il valore di una domanda
+ */
+
+/* Quando si leggono le grandezze di un'espressione. */
+typedef enum { PHY_W_NONE, PHY_W_RUNNING, PHY_W_INSTANT, PHY_W_MIXED } PhyWhen;
+
+/* Dice quando si leggono le grandezze di n: non ce ne sono, tutte al tempo t,
+ * tutte nello stesso istante *at; oppure in modi diversi, o n non è un
+ * polinomio in loro, o ne chiede il limite.
+ *
+ * Quelle lette insieme si sostituiscono insieme, e ciò che si elide non deve
+ * essere noto: in un circuito senza massa nessun potenziale è determinato, ma
+ * la tensione fra due punti sì. Per un limite non si può, perché deve esistere
+ * da solo: due funzioni qualunque che si elidono possono non averlo. */
+static PhyWhen phy_when(const PhyNode *n, PhyCoef *at) {
+    PhyRow time;
+    PhyCoef left, right;
+    if (!n) return PHY_W_NONE;
+    if (n->kind == PHY_N_PATH || n->kind == PHY_N_TIME) return PHY_W_RUNNING;
+    if (n->kind == PHY_N_AT) {
+        if (!n->b) return PHY_W_MIXED;
+        if (n->b->kind == PHY_N_TIME) return PHY_W_RUNNING;
+        if (!phy_row_of(n->b, phy_object[0], phy_body, &time) || time.count || !phy_w_is_constant(time.known, at)) return PHY_W_MIXED;
+        return PHY_W_INSTANT;
+    }
+    PhyWhen a = phy_when(n->a, &left), b = phy_when(n->b, &right);
+    int polynomial = n->kind == PHY_N_NEG || n->kind == PHY_N_ADD || n->kind == PHY_N_SUB || n->kind == PHY_N_MUL || (n->kind == PHY_N_POWER && n->order >= 0) ||
+                     (n->kind == PHY_N_DIV && b == PHY_W_NONE);
+    if (a == PHY_W_NONE && b == PHY_W_NONE) return PHY_W_NONE;
+    if (!polynomial || (a != PHY_W_NONE && b != PHY_W_NONE && a != b) || (a == PHY_W_INSTANT && b == a && !phy_c_same(left, right))) return PHY_W_MIXED;
+    *at = a == PHY_W_NONE ? right : left;
+    return a == PHY_W_NONE ? b : a;
+}
+
+/* Aggiunge a m gli stati che servono all'espressione n della domanda. */
+static int phy_need(PhyMotion *m, const PhyNode *n) {
+    PhyCoef at = phy_c_int(0);
+    PhyRow row;
+    if (!n || failure) return !failure;
+    if (phy_when(n, &at) == PHY_W_MIXED && n->kind != PHY_N_AT) return phy_need(m, n->a) && phy_need(m, n->b);
+    if (!phy_row_of(n, phy_object[0], phy_body, &row)) return 0;
+    row = phy_resolve(m->system, row);
+    phy_need_row(m, &row);
+    return !failure;
+}
+
+/* Il valore di n: una funzione di t (*instant = 0), oppure un numero scritto
+ * come funzione letta in t = 1 (*instant = 1, vedi phy_w_at()). I due generi
+ * non si mescolano, tranne quando uno è una costante semplice. */
+static int phy_value(const PhyMotion *m, const PhyNode *n, PhyWave *w, int *instant) {
+    PhyWave a = {0}, b = {0};
+    PhyCoef c;
+    int ia = 0, ib = 0;
+    *instant = 0;
+    *w = (PhyWave){0};
+    PhyWhen when = phy_when(n, &c);
+    if (failure) return 0;
+    if (when == PHY_W_RUNNING || when == PHY_W_INSTANT) {
+        PhyRow row;
+        if (!phy_row_of(n, phy_object[0], phy_body, &row)) return 0;
+        row = phy_resolve(m->system, row);
+        if (failure || !phy_row_wave(m, &row, w)) return 0;
+        if (when == PHY_W_RUNNING) return 1;
+        if (phy_c_sign(c) & PHY_MINUS) { fail(phy_say("the conditions do not say that the time %s is not negative", phy_wave_text(phy_w_constant(c), phy_dim_mul(phy_time_dim, phy_time_dim, 1), 0, 0))); return 0; }
+        *w = phy_w_at(*w, c);
+        *instant = !phy_w_is_constant(*w, &c);
+        return !failure;
+    }
+    if (n->kind == PHY_N_AT) {
+        if (n->b) { fail(phy_say("%s is not a fixed time", phy_source(n->b))); return 0; }
+        if (!phy_value(m, n->a, &a, &ia)) return 0;
+        if (!phy_w_limit(a, &c)) { if (!failure) fail(phy_say("%s has no limit that the conditions can show", phy_source(n->a))); return 0; }
+        *w = phy_w_constant(c);
+        return 1;
+    }
+    if (n->a && !phy_value(m, n->a, &a, &ia)) return 0;
+    if (n->b && !phy_value(m, n->b, &b, &ib)) return 0;
+    if (!n->a) {
+        PhyRow row;
+        if (!phy_row_of(n, phy_object[0], phy_body, &row)) return 0;
+        *w = row.known;
+        return 1;
+    }
+    *instant = ia || ib;
+    if (*instant && ((!ia && !phy_w_is_constant(a, &c)) || (n->b && !ib && !phy_w_is_constant(b, &c)))) {
+        fail(phy_say("%s mixes a function of time with a value at an instant", phy_source(n)));
+        return 0;
+    }
+    PhyRow left = phy_row_known(a), right = phy_row_known(b), value;
+    switch (n->kind) {
+    case PHY_N_NEG: value = phy_row_scale(left, phy_c_int(-1)); break;
+    case PHY_N_ADD: value = phy_row_add(left, right, phy_c_int(1)); break;
+    case PHY_N_SUB: value = phy_row_add(left, right, phy_c_int(-1)); break;
+    case PHY_N_MUL: value = phy_row_mul(left, right); break;
+    case PHY_N_DIV: value = phy_row_mul(left, phy_row_apply(PHY_N_DIV, right)); break;
+    case PHY_N_POWER: {
+        PhyRow factor = n->order < 0 ? phy_row_apply(PHY_N_DIV, left) : left;
+        value = phy_row_known(phy_w_constant(phy_c_int(1)));
+        for (int k = abs(n->order); k > 0 && !failure; k--) value = phy_row_mul(value, factor);
+        break;
+    }
+    case PHY_N_SIN: case PHY_N_COS: case PHY_N_EXP:
+        /* Di un numero diverso da zero: e^{-1} è e^{-t} letto in t = 1. */
+        if (phy_w_is_constant(a, &c) && !phy_c_is_zero(c)) {
+            PhyWaveTerm term = {phy_c_int(1), phy_c_int(0), phy_c_int(0), 0, n->kind == PHY_N_SIN};
+            if (n->kind == PHY_N_EXP) term.rate = c; else term.turn = c;
+            phy_w_push(w, term);
+            *instant = 1;
+            return !failure;
+        }
+        /* fall through */
+    default: value = phy_row_apply(n->kind, left); break;
+    }
+    if (failure) return 0;
+    if (value.count) { fail(phy_say("%s has no closed form", phy_source(n))); return 0; }
+    *w = value.known;
+    return 1;
+}
+
+/* =============================================================================
+ * P10. SISTEMI FISICI: IL CERTIFICATO
+ * ============================================================================
+ *
+ * Il motore ha cercato perni, poli e fratti semplici; per controllare la
+ * risposta nulla di questo serve. Il certificato dice solo ciò che basta
+ * (design: la notazione è in INSTRUCTION.md):
+ *
+ *   le grandezze ricavate   con le equazioni che si sommano per averle;
+ *   gli stati               e come cambiano, dalle stesse somme;
+ *   i dati iniziali         con la somma che dà ogni valore di partenza;
+ *   le soluzioni            che si controllano derivando.
+ *
+ * Così ogni riga si verifica con una sostituzione, senza cercare niente.
+ *
+ * Ogni soluzione del modello soddisfa le righe ricavate, e due soluzioni con
+ * gli stessi stati iniziali coincidono: la risposta vale per tutte. Le righe
+ * let danno un valore anche al resto e mostrano che almeno una soluzione c'è;
+ * senza, un modello contraddittorio "dimostrerebbe" qualunque risposta.
+ */
+
+/* Il nome della derivata order-esima dell'incognita u. */
+static const char *phy_atom_text(int u, int order) {
+    const char *name = phy_unknown[u].name;
+    return order == 0 ? name : order == 1 ? phy_say("\\dot{%s}", name) : order == 2 ? phy_say("\\ddot{%s}", name) : phy_say("D^{%d}{%s}", order, name);
+}
+
+static void phy_put_row(PhyText *t, PhyRow r);
+
+/* Scrive la colonna c. */
+static void phy_put_column(PhyText *t, int c) {
+    const PhyColumn *o = &phy_column[c];
+    PhyCoef one;
+    static const struct { PhyNodeKind kind; const char *word; } words[] = {{PHY_N_SIN, "\\sin"}, {PHY_N_COS, "\\cos"}, {PHY_N_LN, "\\ln"}, {PHY_N_EXP, "\\exp"}};
+    if (o->kind == PHY_C_JET) { phy_put(t, "%s", phy_atom_text(o->unknown, o->order)); return; }
+    if (o->kind == PHY_C_PRODUCT) {
+        int some = 0;
+        if (!phy_w_is_constant(o->factor, &one)) { phy_put(t, "(%s)", phy_wave_text(o->factor, (PhyDim){{0}}, 1, 0)); some = 1; }
+        for (int i = 0; i < o->factors; i++) {
+            phy_put(t, "%s", some++ ? " " : "");
+            phy_put_column(t, o->column[i]);
+            if (o->power[i] > 1) phy_put(t, "^{%d}", o->power[i]);
+        }
+        return;
+    }
+    const char *word = NULL;
+    for (size_t i = 0; i < sizeof words / sizeof *words; i++) if (words[i].kind == o->function) word = words[i].word;
+    phy_put(t, word ? "%s\\left(" : o->function == PHY_N_SQRT ? "\\sqrt{" : "\\frac{1}{", word);
+    phy_put_row(t, o->argument);
+    phy_put(t, word ? "\\right)" : "}");
+}
+
+/* Scrive la riga r come somma di colonne e di una funzione di t. */
+static void phy_put_row(PhyText *t, PhyRow r) {
+    for (int i = 0; i < r.count; i++) {
+        PhyCoef c = r.cell[i].c;
+        int minus = phy_c_minus(c);
+        phy_put(t, "%s", i ? (minus ? " - " : " + ") : minus ? "-" : "");
+        if (phy_put_coef(t, minus ? phy_c_neg(c) : c, (PhyDim){{0}}, 1, 1)) phy_put(t, " ");
+        phy_put_column(t, r.cell[i].column);
+    }
+    if (!phy_put_wave(t, r.known, (PhyDim){{0}}, 1, 0, r.count)) phy_put(t, "0");
+}
+static const char *phy_bare_text(PhyCoef c) { return phy_wave_text(phy_w_constant(c), (PhyDim){{0}}, 1, 0); }
+
+/* Ritorna 1 se la colonna c è uno stato di m. */
+static int phy_is_state(const PhyMotion *m, int c) {
+    for (int i = 0; i < m->states; i++) if (m->state[i].column == c) return 1;
+    return 0;
+}
+
+static void phy_certify_columns(PhyText *t, PhyMotion *m, const PhyRow *r);
+
+/* Scrive le righe che rendono nota la grandezza c, dopo quelle da cui
+ * dipende. */
+static void phy_certify_atom(PhyText *t, PhyMotion *m, int c) {
+    if (failure || phy_is_state(m, c) || phy_place(m->system, c)->written) return;
+    phy_place(m->system, c)->written = 1;
+    int unknown = phy_column[c].unknown, order = phy_column[c].order, owner = phy_place(m->system, c)->owner;
+    if (owner < 0) {
+        /* Nessuna riga la ricava: è la derivata di una grandezza nota, e serve
+         * la derivata di ogni stato che vi compare. */
+        PhyRow below = phy_column_value(m->system, phy_jet(unknown, order - 1));
+        phy_certify_atom(t, m, phy_jet(unknown, order - 1));
+        for (int i = 0; i < m->states && !failure; i++)
+            for (int k = 0; k < below.count; k++)
+                if (phy_involves(m, below.cell[k].column, m->state[i].block)) {
+                    const PhyColumn *s = &phy_column[m->state[i].column];
+                    phy_certify_atom(t, m, phy_jet(s->unknown, s->order + 1));
+                    break;
+                }
+        return;
+    }
+    const PhyWork *w = &m->system->work[owner];
+    for (int i = 0; i < w->row.count; i++) {
+        PhyRow one = phy_row_column(w->row.cell[i].column);
+        if (w->row.cell[i].column != c) phy_certify_columns(t, m, &one);
+    }
+    for (int i = 0; i < w->mix.count && !failure; i++) {
+        const PhySource *from = &m->system->source[w->mix.cell[i].column];
+        PhyEquation *e = &m->system->equation[from->equation];
+        e->used |= m->asking;
+        phy_put(t, "use %d %s %s\n", from->order, e->name, phy_bare_text(w->mix.cell[i].c));
+    }
+    phy_put(t, "derive %s ", phy_atom_text(unknown, order));
+    phy_put_row(t, phy_column_value(m->system, c));
+    phy_put(t, "\n");
+}
+
+/* Rende note le grandezze che compaiono in r, anche nei termini non lineari. */
+static void phy_certify_columns(PhyText *t, PhyMotion *m, const PhyRow *r) {
+    for (int i = 0; i < r->count && !failure; i++) {
+        const PhyColumn c = phy_column[r->cell[i].column];
+        if (c.kind == PHY_C_JET) phy_certify_atom(t, m, r->cell[i].column);
+        for (int k = 0; k < c.factors; k++) {
+            PhyRow one = phy_row_column(c.column[k]);
+            phy_certify_columns(t, m, &one);
+        }
+        if (c.kind == PHY_C_FUNCTION) phy_certify_columns(t, m, &c.argument);
+    }
+}
+
+/* Rende note le grandezze nominate nell'espressione n della domanda. */
+static void phy_certify_node(PhyText *t, PhyMotion *m, const PhyNode *n) {
+    PhyRow row;
+    if (!n || failure) return;
+    if (n->kind == PHY_N_PATH && phy_row_of(n, phy_object[0], phy_body, &row)) phy_certify_columns(t, m, &row);
+    phy_certify_node(t, m, n->a);
+    phy_certify_node(t, m, n->b);
+}
+
+/* Aggiunge a t il blocco del modello corrente: kind è reference o simpler, m
+ * le sue soluzioni. Per prime scrive le righe da cui dipende la risposta, e
+ * segna le equazioni che usano: sono quelle che contano, le altre mostrano
+ * solo che una soluzione esiste. */
+static void phy_certify_model(PhyText *t, PhyMotion *m, const char *kind) {
+    phy_put(t, "model %s\n", kind);
+    for (int i = 0; i < phy_objects; i++)
+        for (int p = 0; p < phy_object[i]->class->phenomena; p++) {
+            const PhyPhenomenon *q = &phy_object[i]->class->phenomenon[p];
+            int chosen = phy_object[i]->choice[p];
+            phy_put(t, "fragment %s %s\n", phy_full_name(phy_object[i], phy_name_text[q->name]), chosen < 0 ? "none" : phy_name_text[q->fragment[chosen].name]);
+        }
+    for (int i = 0; i < phy.initials; i++) if (m->dropped[i]) phy_put(t, "dropped %d\n", i + 1);
+    for (int b = 0; b < m->blocks; b++) {
+        phy_put(t, "block\n");
+        for (int i = 0; i < m->states; i++)
+            if (m->state[i].block == b) phy_put(t, "state %s\n", phy_atom_text(phy_column[m->state[i].column].unknown, phy_column[m->state[i].column].order));
+    }
+
+    /* Le derivate degli stati che servono, i dati iniziali che li fissano e la
+     * domanda; poi, senza più segnare, gli altri dati iniziali. */
+    m->asking = 1;
+    for (int i = 0; i < m->states && !failure; i++) {
+        const PhyState *s = &m->state[i];
+        const PhyColumn c = phy_column[s->column];
+        if (!s->asked) continue;
+        phy_certify_atom(t, m, phy_jet(c.unknown, c.order + 1));
+        for (int k = 0; k < s->given.count; k++) phy_certify_columns(t, m, &m->initial[s->given.cell[k].column]);
+    }
+    for (int i = 0; i < phy.goals; i++) phy_certify_node(t, m, phy.goal[i]);
+    for (int i = 0; i < phy.claims; i++) { phy_certify_node(t, m, phy.claim[i].left); phy_certify_node(t, m, phy.claim[i].right); }
+    m->asking = 0;
+    for (int i = 0; i < phy.initials && !failure; i++) phy_certify_columns(t, m, &m->initial[i]);
+
+    /* Un valore per tutto il resto: di ogni incognita la prima grandezza della
+     * sua catena che non è uno stato. Una libera ha già il suo
+     * (phy_choose_free()). */
+    for (int u = 0; u < phy_unknowns && !failure; u++) {
+        int present = 0, lowest = phy_lowest(m->system, u);
+        for (int k = 0; k < PHY_ORDERS; k++) present |= phy_unknown[u].jet[k] && phy_place(m->system, phy_unknown[u].jet[k] - 1)->present;
+        if (!present || phy_place(m->system, phy_jet(u, lowest))->written) continue;
+        phy_put(t, "let %s ", phy_atom_text(u, lowest));
+        phy_put_row(t, phy_column_value(m->system, phy_jet(u, lowest)));
+        phy_put(t, "\n");
+    }
+    for (int i = 0; i < m->states && !failure; i++) {
+        const PhyState *s = &m->state[i];
+        const char *atom = phy_atom_text(phy_column[s->column].unknown, phy_column[s->column].order);
+        if (s->letter >= 0) { phy_put(t, "arbitrary %s %s\n", atom, phy_name_text[phy_letter[s->letter].name]); continue; }
+        for (int k = 0; k < s->given.count; k++) phy_put(t, "given %d %s\n", s->given.cell[k].column + 1, phy_bare_text(s->given.cell[k].c));
+        phy_put(t, "start %s %s\n", atom, phy_bare_text(s->start));
+    }
+    for (int i = 0; i < m->states && !failure; i++)
+        if (m->state[i].solved) phy_put(t, "solution %s %s\n", phy_atom_text(phy_column[m->state[i].column].unknown, phy_column[m->state[i].column].order), phy_wave_text(m->state[i].value, (PhyDim){{0}}, 1, 0));
+}
+
+/* Scrive un testo come lo scrivono gli altri certificati: il numero dei byte e
+ * i byte in esadecimale, così anche un a capo resta dentro la sua riga. */
+static void phy_put_bytes(PhyText *t, const char *field, const char *text) {
+    phy_put(t, "%s %zu ", field, strlen(text));
+    for (const unsigned char *p = (const unsigned char *)text; *p && !failure; p++) phy_put(t, "%02x", (unsigned)*p);
+    phy_put(t, *text ? "\n" : "-\n");
+}
+
+/* Il certificato intero, con i blocchi dei modelli già scritti in models. */
+static const char *phy_certificate(const char *source, const char *answer, const char *models) {
+    PhyText t = {0};
+    phy_put(&t, "certificate physical-system\nversion 1\n");
+    phy_put_bytes(&t, "source", source);
+    phy_put_bytes(&t, "answer", answer);
+    for (int v = 0; v < phy_letters; v++)
+        if (phy_letter[v].name < 0) {
+            phy_put(&t, "root ");
+            phy_put_poly(&t, phy_letter[v].square, (PhyDim){{0}}, 1);
+            phy_put(&t, "\n");
+        }
+    for (int i = 0; i < phy_radicals; i++) phy_put(&t, "radical %s \\to %s\n", phy_bare_text(phy_radical[i].of), phy_bare_text(phy_radical[i].value));
+    for (int v = 0; v < phy_letters; v++)
+        if (phy_letter[v].name >= 0 && !strncmp(phy_name_text[phy_letter[v].name], "\\mathit{start}_", 15)) phy_put(&t, "letter %s\n", phy_name_text[phy_letter[v].name]);
+    phy_put(&t, "%send\n", models);
+    return t.text;
+}
+
+/* =============================================================================
+ * P11. SISTEMI FISICI: LA SCELTA DEL MODELLO
+ * ============================================================================
+ *
+ * Il problema. Un corpo caldo si può descrivere in due modi: accumula calore,
+ * Q = C dT/dt, oppure è già arrivato alla temperatura finale e non ne assorbe
+ * più, Q = 0. Quale serve dipende dalla domanda. Per la temperatura al tempo t
+ * occorre il primo; per la temperatura dopo un tempo lunghissimo basta il
+ * secondo, e il conto si riduce a un'equazione sola. Scegliere è il mestiere
+ * del fisico, e di solito lo si fa prima di scrivere le equazioni.
+ *
+ * Nayak (cap. 2 e 3) lo rende un problema preciso. Un FENOMENO è un aspetto
+ * che si può descrivere in più modi, un FRAMMENTO è uno di quei modi; alcuni
+ * ne approssimano altri. Un modello sceglie un frammento per aspetto. Tra i
+ * modelli che danno la risposta giusta se ne cerca uno semplice: uno in cui
+ * nessun aspetto, da solo, si può togliere o approssimare ancora.
+ *
+ * IL METODO
+ *
+ *   P11a. Quali frammenti si possono usare: i loro parametri hanno un valore,
+ *         le loro porte toccano qualcosa, le loro condizioni valgono, e i
+ *         fenomeni di cui hanno bisogno ci sono.
+ *   P11b. Il modello DI RIFERIMENTO prende per ogni aspetto il frammento
+ *         utilizzabile più preciso. È lui che definisce la risposta.
+ *   P11c. Si risolve.
+ *   P11d. Si semplifica un aspetto alla volta. Un modello più semplice si
+ *         accetta solo se risolto dà la stessa risposta: la semplificazione
+ *         non è un'ipotesi, è un risultato, e il certificato la contiene.
+ *
+ * Insegnante: perché si scende un gradino alla volta. I modelli, dal più
+ * preciso al più semplice, formano un reticolo: 2^n modelli con n aspetti da
+ * togliere, troppi da provare tutti. Si scende di un gradino alla volta e ci
+ * si ferma quando nessun gradino va bene. Il modello trovato è minimale solo
+ * in questo senso: ogni modello a un gradino da lui è stato provato e dà
+ * un'altra risposta. Due gradini insieme possono ridare la risposta giusta: due
+ * masse uguali tirate da pesi opposti non accelerano, senza uno dei due pesi
+ * sì, senza tutti e due di nuovo no. Per questo la risposta dice "un modello
+ * più semplice", mai "il più semplice"; trovare il minimo assoluto è un
+ * problema NP-completo (Nayak, 4.2).
+ */
+
+#define PHY_TRIALS 200          /* modelli più semplici provati per una voce */
+
+/* Un aspetto del modello: il fenomeno phenomenon dell'oggetto object. why ha
+ * un posto per frammento: perché non si può usare, NULL se si può; lacks dice
+ * per ogni frammento se gli manca il valore di un parametro. forced vale 1 se
+ * \mathbf{model} lo ha fissato. reference è il frammento del modello di
+ * riferimento, -1 se nessuno. note dice perché non si è semplificato; unused
+ * vale 1 se si è semplificato perché la risposta non usa le sue leggi. */
+typedef struct {
+    PhyObject *object;
+    int phenomenon, forced, reference, unused;
+    const char **why, *note;
+    unsigned char *lacks;
+} PhyAspect;
+static PhyAspect *phy_aspect;
+static int phy_aspects;
+
+/* La risposta a una domanda: una funzione di t, o con instant = 1 un numero
+ * scritto come funzione letta in t = 1 (vedi phy_value()). */
+typedef struct { PhyWave value; int instant; } PhyAnswer;
+
+/* Un modello risolto: il sistema ridotto, gli stati, una risposta per
+ * domanda. */
+typedef struct {
+    PhySystem system;
+    PhyMotion motion;
+    PhyAnswer *answer;
+} PhySolution;
+
+/* -----------------------------------------------------------------------------
+ * P11a. I frammenti utilizzabili
+ */
+
+static const PhyPhenomenon *phy_phenomenon(const PhyAspect *a) { return &a->object->class->phenomenon[a->phenomenon]; }
+static const char *phy_aspect_text(const PhyAspect *a) { return phy_full_name(a->object, phy_name_text[phy_phenomenon(a)->name]); }
+
+/* Il frammento scelto adesso per l'aspetto a. */
+static int *phy_chosen(const PhyAspect *a) { return &a->object->choice[a->phenomenon]; }
+
+/* L'aspetto del fenomeno phenomenon dell'oggetto o. */
+static PhyAspect *phy_aspect_of(const PhyObject *o, int phenomenon) {
+    for (int i = 0; i < phy_aspects; i++) if (phy_aspect[i].object == o && phy_aspect[i].phenomenon == phenomenon) return &phy_aspect[i];
+    return NULL;
+}
+
+/* Quanti frammenti dell'aspetto a si possono usare. */
+static int phy_usable(const PhyAspect *a) {
+    int count = 0;
+    for (int f = 0; f < phy_phenomenon(a)->fragments; f++) count += !a->why[f];
+    return count;
+}
+
+/* Applica i comandi \mathbf{model}: dell'aspetto nominato resta solo il
+ * frammento chiesto. */
+static int phy_apply_forced(void) {
+    for (int i = 0; i < phy.forced; i++) {
+        const PhyForced *force = &phy.force[i];
+        const char *text = phy_path_text(force->path.part, force->path.parts);
+        PhyAspect *a = NULL;
+        for (int k = 0; k < phy_aspects; k++) if (!strcmp(phy_aspect_text(&phy_aspect[k]), text)) a = &phy_aspect[k];
+        if (!a) { fail(phy_say("%s is not a phenomenon of a component", text)); return 0; }
+        const PhyPhenomenon *p = phy_phenomenon(a);
+        int asked = -1;
+        for (int f = 0; f < p->fragments; f++) if (p->fragment[f].name == force->fragment) asked = f;
+        if (asked < 0 && force->fragment >= 0) { fail(phy_say("%s has no fragment %s", text, phy_name_text[force->fragment])); return 0; }
+        if (asked < 0 && !p->optional) { fail(phy_say("%s cannot be left out", text)); return 0; }
+        if (asked >= 0 && a->why[asked]) { fail(phy_say("the fragment %s of %s cannot be used: %s", phy_name_text[force->fragment], text, a->why[asked])); return 0; }
+        for (int f = 0; f < p->fragments; f++) if (f != asked) a->why[f] = "the statement chooses another model";
+        a->forced = 1;
+    }
+    return !failure;
+}
+
+/* Elenca gli aspetti e dice quali frammenti si possono usare. Ritorna 0 con il
+ * motivo in failure se una condizione non è decisa. */
+static int phy_list_aspects(void) {
+    phy_aspect = NULL;
+    phy_aspects = 0;
+    for (int i = 0; i < phy_objects; i++)
+        for (int p = 0; p < phy_object[i]->class->phenomena; p++) {
+            PhyAspect a = {.object = phy_object[i], .phenomenon = p, .reference = -1};
+            int fragments = phy_object[i]->class->phenomenon[p].fragments;
+            a.why = arena_alloc(sizeof *a.why * (size_t)(fragments + 1));
+            a.lacks = arena_alloc((size_t)fragments + 1);
+            for (int f = 0; a.why && a.lacks && f < fragments; f++) {
+                PhyOwner owner = {p, f};
+                a.why[f] = phy_inapplicable(a.object, owner, 1);
+                a.lacks[f] = phy_inapplicable(a.object, owner, 0) != NULL;
+                for (int shallow = 1; !a.why[f] && shallow >= 0; shallow--) {
+                    int holds = phy_requires(a.object, owner, shallow);
+                    if (holds < 0) return 0;
+                    if (!holds) { a.why[f] = failure; failure = NULL; }
+                }
+            }
+            PHY_ADD(phy_aspect, phy_aspects, a);
+        }
+    if (failure || !phy_apply_forced()) return 0;
+
+    /* Un frammento che ha bisogno di un fenomeno senza frammenti utilizzabili
+     * cade anche lui, e può farne cadere altri. */
+    for (int again = 1; again;) {
+        again = 0;
+        for (int i = 0; i < phy_aspects; i++) {
+            PhyAspect *a = &phy_aspect[i];
+            for (int f = 0; f < phy_phenomenon(a)->fragments; f++) {
+                const PhyFragment *q = &phy_phenomenon(a)->fragment[f];
+                for (int k = 0; k < q->needs && !a->why[f]; k++) {
+                    PhyAspect *other = phy_aspect_of(a->object, q->need[k]);
+                    if (phy_usable(other)) continue;
+                    a->why[f] = phy_say("it needs %s, which nothing describes here", phy_aspect_text(other));
+                    again = 1;
+                }
+            }
+        }
+    }
+    return !failure;
+}
+
+/* -----------------------------------------------------------------------------
+ * P11b. Il modello di riferimento
+ */
+
+/* Ritorna 1 se il frammento f approssima g, anche passando per altri. */
+static int phy_approximates(const PhyPhenomenon *p, int f, int g) {
+    for (int k = 0; k < p->fragment[f].approximates; k++) {
+        int finer = p->fragment[f].approximate[k];
+        if (finer == g || phy_approximates(p, finer, g)) return 1;
+    }
+    return 0;
+}
+
+/* Sceglie per ogni aspetto il frammento utilizzabile più preciso, quello che
+ * non ne approssima un altro. Ritorna 0 con il motivo in failure se non ce n'è
+ * o se ce n'è più d'uno. */
+static int phy_choose_reference(void) {
+    for (int i = 0; i < phy_aspects && !failure; i++) {
+        PhyAspect *a = &phy_aspect[i];
+        const PhyPhenomenon *p = phy_phenomenon(a);
+        const char *name = phy_aspect_text(a), *best = NULL;
+        for (int f = 0; f < p->fragments; f++) {
+            int coarser = a->why[f] != NULL;
+            for (int g = 0; g < p->fragments && !coarser; g++) coarser = !a->why[g] && phy_approximates(p, f, g);
+            if (coarser) continue;
+            if (best) {
+                fail(phy_say("%s can be described by %s or by %s, and neither approximates the other: choose one with \\mathbf{model}\\ %s = ...",
+                             name, best, phy_name_text[p->fragment[f].name], name));
+                return 0;
+            }
+            best = phy_name_text[p->fragment[f].name];
+            a->reference = f;
+        }
+        if (!best && !p->optional) {
+            const char *reasons = "";
+            for (int f = 0; f < p->fragments; f++) reasons = phy_say("%s%s%s: %s", reasons, f ? "; " : "", phy_name_text[p->fragment[f].name], a->why[f]);
+            fail(phy_say("no fragment describes %s (%s)", name, reasons));
+        }
+        *phy_chosen(a) = a->reference;
+    }
+    return !failure;
+}
+
+/* Ritorna 1 se nel modello corrente ogni frammento scelto ha i fenomeni di cui
+ * ha bisogno. */
+static int phy_coherent(void) {
+    for (int i = 0; i < phy_aspects; i++) {
+        const PhyAspect *a = &phy_aspect[i];
+        if (*phy_chosen(a) < 0) continue;
+        const PhyFragment *q = &phy_phenomenon(a)->fragment[*phy_chosen(a)];
+        for (int k = 0; k < q->needs; k++) if (a->object->choice[q->need[k]] < 0) return 0;
+    }
+    return 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * P11c. La soluzione di un modello
+ */
+
+/* Quante espressioni la voce chiede, e la i-esima: le domande di
+ * \mathbf{find}, o i due membri di ogni affermazione di \mathbf{prove}. */
+static int phy_questions(void) { return phy.goals + 2 * phy.claims; }
+static const PhyNode *phy_question(int i) {
+    if (i < phy.goals) return phy.goal[i];
+    const PhyLaw *claim = &phy.claim[(i - phy.goals) / 2];
+    return (i - phy.goals) % 2 ? claim->right : claim->left;
+}
+
+/* Le equazioni che la riga work combina, per un messaggio. */
+static const char *phy_mix_text(const PhySystem *s, const PhyWork *work) {
+    const char *text = "";
+    int last = -1, shown = 0;
+    for (int e = 0; e < s->equations && shown < 8; e++)
+        for (int k = 0; k < work->mix.count; k++) {
+            if (s->source[work->mix.cell[k].column].equation != e || last == e) continue;
+            text = phy_say("%s%s%s", text, shown++ ? ", " : "", s->equation[e].text);
+            last = e;
+        }
+    return last >= 0 && shown == 8 ? phy_say("%s, ...", text) : text;
+}
+
+/* Mette in failure perché il sistema ridotto s non si può usare. Ritorna 1 se
+ * si può. */
+static int phy_consistent(PhySystem *s) {
+    if (s->contradiction >= 0) {
+        /* 0 = g(t): impossibile se una derivata di g nell'istante 0 non è
+         * nulla. Una g con n termini e potenze fino a p risolve un'equazione
+         * lineare di ordine n (p + 1) al più: se non è nulla, una delle prime
+         * derivate non lo è. */
+        const PhyWork *w = &s->work[s->contradiction];
+        PhyWave g = w->row.known;
+        const char *text = phy_mix_text(s, w);
+        for (int k = 0; k < 2 * PHY_ORDERS && g.count && !failure; k++) {
+            if (phy_c_nonzero(phy_w_start(g))) { fail(phy_say("these equations contradict each other: %s", text)); return 0; }
+            g = phy_w_derivative(g);
+        }
+        fail(phy_say("these equations hold together only if %s is zero, which the conditions do not say: %s", phy_wave_text(w->row.known, (PhyDim){{0}}, 1, 0), text));
+        return 0;
+    }
+    if (s->obstacle >= 0) {
+        /* Una riga ferma: il coefficiente dell'incognita di ordine più alto
+         * può essere zero, oppure l'incognita sta solo in termini non lineari. */
+        const PhyWork *w = &s->work[s->obstacle];
+        const char *text = phy_mix_text(s, w);
+        int top = phy_row_order(s, &w->row);
+        for (int k = 0; k < w->row.count && !failure; k++) {
+            const PhyColumn *c = &phy_column[w->row.cell[k].column];
+            if (c->kind == PHY_C_JET && c->order == top) phy_unknown_sign(phy_say("it multiplies %s in what follows from these equations: %s", phy_atom_text(c->unknown, c->order), text), w->row.cell[k].c);
+        }
+        if (!failure) fail(phy_say("these equations are not linear in what they should determine: %s", text));
+        return 0;
+    }
+    return !failure;
+}
+
+/* Ritorna 1 se il valore di c dipende dalla lettera v. */
+static int phy_c_uses(PhyCoef c, int v) {
+    if (!c.letters) return 0;
+    int uses = qp_uses(c.num, v);
+    for (int i = 0; i < c.powers; i++) uses |= qp_uses(phy_divisor[c.den[i].divisor].p, v);
+    return uses;
+}
+
+/* 1 se l'equazione e appartiene a un fenomeno che il modello corrente prende
+ * con un frammento diverso da quello del modello di riferimento. */
+static int phy_replaced(const PhyEquation *e) {
+    int phenomenon = e->index < 0 ? -1 : e->object->class->law[e->index].owner.phenomenon;
+    const PhyAspect *a = phenomenon < 0 ? NULL : phy_aspect_of(e->object, phenomenon);
+    return a && *phy_chosen(a) != a->reference;
+}
+
+/* Il valore della colonna c nel modello di riferimento r, come riga di stati,
+ * se r l'ha già calcolato; NULL altrimenti.
+ *
+ * Why: le funzioni di questo paragrafo leggono r durante la prova di un
+ * modello più semplice, e non devono scrivervi niente: phy_column_value()
+ * ricorderebbe in r valori nati dopo phy_mark(), che phy_release() libera
+ * quando la prova fallisce. Ciò che r non ha calcolato da sé non si sa, e chi
+ * chiama sceglie la via prudente. */
+static const PhyRow *phy_reference_value(const PhySolution *r, int c) {
+    return c < r->system.places && r->system.place[c].solved == 2 ? &r->system.place[c].value : NULL;
+}
+
+static int phy_replaced_row(const PhySolution *r, const PhyRow *row, unsigned char *seen, int size);
+
+/* 1 se nel modello di riferimento r la colonna c si ricava anche da
+ * un'equazione sostituita, seguendo le righe che la ricavano fino agli stati,
+ * come fa il certificato (phy_certify_atom()); 1 anche se non si sa. seen, di
+ * size posti (le colonne che r conosce), segna quelle già viste. */
+static int phy_replaced_atom(const PhySolution *r, int c, unsigned char *seen, int size) {
+    if (c >= size || seen[c] || phy_is_state(&r->motion, c)) return 0;
+    seen[c] = 1;
+    int owner = r->system.place[c].owner;
+    if (owner < 0) {
+        /* La derivata di una grandezza nota: viene dalle derivate degli
+         * stati che compaiono nel suo valore. */
+        if (!phy_column[c].order) return 0;
+        const PhyRow *below = phy_reference_value(r, phy_jet(phy_column[c].unknown, phy_column[c].order - 1));
+        if (!below) return 1;
+        for (int i = 0; i < r->motion.states && !failure; i++)
+            for (int k = 0; k < below->count; k++) {
+                const PhyColumn *s = &phy_column[r->motion.state[i].column];
+                if (phy_involves(&r->motion, below->cell[k].column, r->motion.state[i].block) && phy_replaced_atom(r, phy_jet(s->unknown, s->order + 1), seen, size)) return 1;
+            }
+        return 0;
+    }
+    const PhyWork *w = &r->system.work[owner];
+    for (int i = 0; i < w->mix.count; i++)
+        if (phy_replaced(&r->system.equation[r->system.source[w->mix.cell[i].column].equation])) return 1;
+    return phy_replaced_row(r, &w->row, seen, size);
+}
+
+/* Come phy_replaced_atom(), per tutte le grandezze della riga row, anche
+ * dentro i termini non lineari. */
+static int phy_replaced_row(const PhySolution *r, const PhyRow *row, unsigned char *seen, int size) {
+    for (int i = 0; i < row->count && !failure; i++) {
+        const PhyColumn *c = &phy_column[row->cell[i].column];
+        if (c->kind == PHY_C_JET && phy_replaced_atom(r, row->cell[i].column, seen, size)) return 1;
+        for (int k = 0; k < c->factors; k++) {
+            PhyRow one = phy_row_column(c->column[k]);
+            if (phy_replaced_row(r, &one, seen, size)) return 1;
+        }
+        if (c->kind == PHY_C_FUNCTION && phy_replaced_row(r, &c->argument, seen, size)) return 1;
+    }
+    return 0;
+}
+
+/* Il valore all'istante 0 della riga row, nel modello m, quando i suoi stati
+ * valgono at[] (uno per stato di m). */
+static PhyCoef phy_value_at_start(PhyMotion *m, PhyRow row, const PhyCoef *at) {
+    PhyRow v = phy_resolve(m->system, row);
+    PhyCoef sum = phy_w_start(v.known);
+    for (int i = 0; i < v.count && !failure; i++)
+        for (int k = 0; k < m->states; k++)
+            if (m->state[k].column == v.cell[i].column) sum = phy_c_add(sum, phy_c_mul(v.cell[i].c, at[k]), 1);
+    return sum;
+}
+
+/* Il valore all'istante 0 della colonna c nel modello di riferimento r, già
+ * risolto; 0 in *known se r non lo ha calcolato. */
+static PhyCoef phy_reference_start(const PhySolution *r, int c, int *known) {
+    const PhyRow *v = phy_reference_value(r, c);
+    PhyCoef sum = phy_c_int(0);
+    for (int k = 0; k < r->motion.states; k++) if (r->motion.state[k].column == c) return r->motion.state[k].start;
+    *known = v != NULL;
+    if (!v) return sum;
+    sum = phy_w_start(v->known);
+    for (int i = 0; i < v->count && *known && !failure; i++) {
+        *known = 0;
+        for (int k = 0; k < r->motion.states; k++)
+            if (r->motion.state[k].column == v->cell[i].column) { sum = phy_c_add(sum, phy_c_mul(v->cell[i].c, r->motion.state[k].start), 1); *known = 1; }
+    }
+    return sum;
+}
+
+/* Per ogni dato iniziale, 1 se il modello corrente m, già ridotto, deve
+ * prenderlo per secondo (phy_start_states()). Ritorna NULL se manca memoria.
+ *
+ *   L1. Se la partenza del modello di riferimento r rispetta le equazioni di
+ *       m, nessuna grandezza salta: m parte da lì. Vanno per primi i dati che
+ *       lì valgono anche in m, per secondi gli altri, che cadranno.
+ *   L2. Altrimenti qualcosa salta, e che cosa dipende dagli impulsi. Senza
+ *       calcolarli: vanno per secondi i dati che toccano uno stato la cui
+ *       derivata, in r, si ricava anche da una legge che m sostituisce. Se i
+ *       primi non bastano a fissare la partenza, m si lascia perdere.
+ *
+ * L1 si controlla sugli stati di r che in m non sono più stati: m li ricava
+ * dai suoi, e devono tornare i valori di r. In L2 la scelta è prudente: con due
+ * condensatori uniti da un filo senza resistenza la carica si divide fra i due,
+ * nessuno dei dati vale più, e il modello si lascia perdere. */
+static unsigned char *phy_late_initials(const PhySolution *r, PhyMotion *m) {
+    int size = r->system.places, known = 1;
+    unsigned char *late = arena_alloc((size_t)phy.initials + 1), *touched = arena_alloc((size_t)r->motion.states + 1), *seen = arena_alloc((size_t)size + 1);
+    PhyCoef *at = arena_alloc(sizeof *at * (size_t)(m->states + 1));
+    if (!late || !touched || !seen || !at) return NULL;
+
+    /* L1: gli stati di m prendono i valori di r. */
+    for (int k = 0; k < m->states && known && !failure; k++) at[k] = phy_reference_start(r, m->state[k].column, &known);
+    for (int y = 0; y < r->motion.states && known && !failure; y++) {
+        if (phy_is_state(m, r->motion.state[y].column)) continue;
+        PhyCoef there = phy_value_at_start(m, phy_row_column(r->motion.state[y].column), at);
+        known = phy_c_is_zero(phy_c_add(there, r->motion.state[y].start, -1));
+    }
+    if (known && !failure) {
+        for (int i = 0; i < phy.initials && !failure; i++) late[i] = !phy_c_is_zero(phy_value_at_start(m, m->initial[i], at));
+        return failure ? NULL : late;
+    }
+
+    /* L2. */
+    for (int i = 0; i < r->motion.states && !failure; i++) {
+        const PhyColumn *s = &phy_column[r->motion.state[i].column];
+        memset(seen, 0, (size_t)size + 1);
+        touched[i] = (unsigned char)phy_replaced_atom(r, phy_jet(s->unknown, s->order + 1), seen, size);
+    }
+    for (int i = 0; i < phy.initials && !failure; i++) {
+        const PhyRow *row = &r->motion.initial[i];
+        late[i] = 0;
+        for (int k = 0; k < row->count; k++) {
+            const PhyRow *v = phy_reference_value(r, row->cell[k].column);
+            late[i] |= !v;
+            for (int j = 0; v && j < v->count; j++)
+                for (int s = 0; s < r->motion.states; s++) late[i] |= touched[s] && v->cell[j].column == r->motion.state[s].column;
+        }
+    }
+    return failure ? NULL : late;
+}
+
+/* Risolve il modello scelto dagli choice[] degli oggetti e calcola le
+ * risposte. reference è il modello di riferimento già risolto, se questo è
+ * più semplice di lui, NULL se è lui: un dato iniziale che le equazioni di un
+ * modello più semplice non possono rispettare si lascia cadere, perché chi
+ * trascura la carica del condensatore trascura anche la sua carica iniziale,
+ * e quali dati cadono lo dice phy_late_initials(). Ritorna NULL con il motivo
+ * in failure. */
+static PhySolution *phy_solve(const PhySolution *reference) {
+    PhySolution *s = arena_alloc(sizeof *s);
+    PhyEquation *equation;
+    int count = phy_equations(&equation), questions = phy_questions();
+    if (!s || count < 0) return NULL;
+    *s = (PhySolution){.motion = {.system = &s->system, .relaxed = reference != NULL, .asking = 1}};
+    PhyMotion *m = &s->motion;
+    if (!phy_read_initials(m) || !phy_reduce(&s->system, equation, count, m->started) || !phy_consistent(&s->system)) return NULL;
+    for (int i = 0; i < questions; i++)
+        if (!phy_need(m, phy_question(i))) { fail(phy_say("%s: %s", phy_source(phy_question(i)), failure)); return NULL; }
+    if (!phy_close_states(m) || !phy_all_states(m) || !phy_order_states(m)) return NULL;
+    if ((reference && !(m->late = phy_late_initials(reference, m))) || !phy_start_states(m) || !phy_solve_blocks(m)) return NULL;
+    s->answer = arena_alloc(sizeof *s->answer * (size_t)(questions + 1));
+    for (int i = 0; s->answer && i < questions; i++) {
+        PhyAnswer *a = &s->answer[i];
+        if (!phy_value(m, phy_question(i), &a->value, &a->instant)) return NULL;
+
+        /* La lettera di un valore iniziale mancante non deve arrivare fin
+         * qui: allora il dato serviva. */
+        for (int k = 0; k < m->states; k++)
+            for (int t = 0; m->state[k].letter >= 0 && t < a->value.count; t++) {
+                const PhyWaveTerm *term = &a->value.term[t];
+                if (!phy_c_uses(term->c, m->state[k].letter) && !phy_c_uses(term->rate, m->state[k].letter) && !phy_c_uses(term->turn, m->state[k].letter)) continue;
+                const PhyColumn *c = &phy_column[m->state[k].column];
+                fail(phy_say("%s depends on the initial value of %s, which is not given", phy_source(phy_question(i)), phy_atom_text(c->unknown, c->order)));
+                return NULL;
+            }
+    }
+    return failure ? NULL : s;
+}
+
+/* La prima domanda a cui a e b rispondono in modo diverso, -1 se nessuna. */
+static int phy_differs(const PhySolution *a, const PhySolution *b) {
+    for (int i = 0; i < phy_questions(); i++)
+        if (a->answer[i].instant != b->answer[i].instant || !phy_w_same(a->answer[i].value, b->answer[i].value)) return i;
+    return -1;
+}
+
+/* La dimensione della domanda i, e la sua risposta come testo con le unità. */
+static PhyDim phy_question_dim(int i) {
+    PhyDim dim = {{0}};
+    phy_evaluated = &phy.system;
+    (void)phy_dimension(&phy.system, phy_question(i), phy_body, 1, &dim);
+    phy_evaluated = NULL;
+    return dim;
+}
+static const char *phy_answer_text(int i, const PhyAnswer *a) {
+    const PhyNode *n = phy_question(i)->kind == PHY_N_AT ? phy_question(i)->a : phy_question(i);
+    PhyDim dim = phy_question_dim(i);
+    PhyRow row;
+
+    /* Una grandezza chiesta da sola si scrive nell'unità della sua classe. */
+    if (n->kind == PHY_N_PATH && phy_row_of(n, phy_object[0], phy_body, &row) && row.count == 1 && !phy_column[row.cell[0].column].order) {
+        const PhyUnknown *u = &phy_unknown[phy_column[row.cell[0].column].unknown];
+        phy_wanted.dim = u->dim;
+        phy_wanted.text = u->unit;
+    }
+    const char *text = phy_wave_text(a->value, phy_dim_mul(dim, dim, 1), 0, a->instant);
+    phy_wanted.text = NULL;
+    return text;
+}
+
+/* -----------------------------------------------------------------------------
+ * P11d. Un modello più semplice
+ */
+
+/* Le tabelle com'erano prima di una prova. Una prova fallita non lascia
+ * niente: la memoria torna indietro, e con lei le colonne, i nomi e le lettere
+ * nati nel frattempo. */
+typedef struct {
+    size_t arena;
+    PhyColumn *column;
+    int columns, letters, conditions, radicals, names, divisors;
+} PhyMark;
+
+static PhyMark phy_mark(void) { return (PhyMark){arena_used, phy_column, phy_columns, phy_letters, phy_conditions, phy_radicals, phy_names, phy_divisors}; }
+
+static void phy_release(PhyMark m) {
+    for (int u = 0; u < phy_unknowns; u++)
+        for (int k = 0; k < PHY_ORDERS; k++) if (phy_unknown[u].jet[k] > m.columns) phy_unknown[u].jet[k] = 0;
+    for (int i = 0; i < PHY_SLOTS; i++) if (phy_name_slot[i] > m.names) phy_name_slot[i] = 0;
+    phy_column = m.column;
+    phy_columns = m.columns;
+    phy_letters = m.letters;
+    phy_conditions = m.conditions;
+    phy_radicals = m.radicals;
+    phy_names = m.names;
+    phy_divisors = m.divisors;
+    arena_used = m.arena;
+}
+
+/* Prova il modello corrente. Se dà le risposte di reference lo ritorna;
+ * altrimenti ritorna NULL, disfa ciò che la prova ha costruito e mette in
+ * *note il motivo. */
+static PhySolution *phy_try(const PhySolution *reference, const char **note) {
+    PhyMark before = phy_mark();
+    char reason[512];
+    PhySolution *s = phy_solve(reference);
+    int i = s ? phy_differs(reference, s) : 0;
+    if (s && i < 0) return s;
+
+    /* Why: il motivo si copia fuori dall'arena, che phy_release() libera; un
+     * valore troppo lungo per la copia non si tronca, perché a metà di una
+     * formula direbbe un'altra cosa. */
+    const char *value = s ? phy_answer_text(i, &s->answer[i]) : NULL;
+    if (value && strlen(value) < sizeof reason / 2) snprintf(reason, sizeof reason, "%s would be %s", phy_source(phy_question(i)), value);
+    else if (value) snprintf(reason, sizeof reason, "%s would be different", phy_source(phy_question(i)));
+    else snprintf(reason, sizeof reason, "%s", failure ? failure : "the work budget is finished");
+    failure = NULL;
+    phy_release(before);
+    *note = phy_say("%s", reason);
+    return NULL;
+}
+
+/* La lunghezza della catena di approssimazioni che porta al frammento f: più
+ * è lunga, più f è semplice. Per -1, nessun frammento, è il massimo. */
+static int phy_coarseness(const PhyPhenomenon *p, int f) {
+    int top = 0;
+    if (f < 0) return p->fragments + 1;
+    for (int k = 0; k < p->fragment[f].approximates; k++) { int c = 1 + phy_coarseness(p, p->fragment[f].approximate[k]); if (c > top) top = c; }
+    return top;
+}
+
+/* Il più semplice, tra i frammenti utilizzabili di a che approssimano current,
+ * con grado di semplicità sotto limit; -1 vale "nessun frammento", dove si può.
+ * Ritorna current se non ce n'è. */
+static int phy_simpler(const PhyAspect *a, int current, int limit) {
+    const PhyPhenomenon *p = phy_phenomenon(a);
+    int best = current, grade = -1;
+    if (current < 0 || a->forced) return current;
+    if (p->optional && phy_coarseness(p, -1) < limit) return -1;
+    for (int f = 0; f < p->fragments; f++) {
+        int c = phy_coarseness(p, f);
+        if (a->why[f] || !phy_approximates(p, f, current) || c >= limit || c <= grade) continue;
+        best = f;
+        grade = c;
+    }
+    return best;
+}
+
+/* Parte dal modello di riferimento già risolto e cerca un modello più
+ * semplice con le stesse risposte, a un gradino alla volta. Ritorna la sua soluzione, reference stesso se nessuna
+ * semplificazione va bene. Gli choice[] restano quelli del modello trovato. */
+static PhySolution *phy_simplify(PhySolution *reference) {
+    PhySolution *found = reference;
+    const char *ignored;
+    int trials = 0, changed = 0;
+
+    /* Prima, tutti insieme, gli aspetti le cui leggi la risposta non usa: è il
+     * caso più comune, e costa una prova sola. */
+    for (int i = 0; i < phy_aspects; i++) {
+        const PhyAspect *a = &phy_aspect[i];
+        int used = 0;
+        for (int e = 0; e < reference->system.equations; e++) {
+            const PhyEquation *q = &reference->system.equation[e];
+            used |= q->object == a->object && q->index >= 0 && q->object->class->law[q->index].owner.phenomenon == a->phenomenon && q->used;
+        }
+        if (used) continue;
+        int simpler = phy_simpler(a, *phy_chosen(a), INT_MAX);
+        changed |= simpler != *phy_chosen(a);
+        phy_aspect[i].unused = simpler != *phy_chosen(a);
+        *phy_chosen(a) = simpler;
+    }
+    if (changed && phy_coherent()) {
+        PhySolution *s = phy_try(reference, &ignored);
+        trials++;
+        if (s) found = s;
+    }
+    if (found == reference)
+        for (int i = 0; i < phy_aspects; i++) { *phy_chosen(&phy_aspect[i]) = phy_aspect[i].reference; phy_aspect[i].unused = 0; }
+
+    /* Poi uno alla volta, finché un giro intero non cambia più niente. */
+    for (int again = 1; again;) {
+        again = 0;
+        for (int i = 0; i < phy_aspects && !failure; i++) {
+            PhyAspect *a = &phy_aspect[i];
+            int current = *phy_chosen(a), limit = INT_MAX, next;
+            while ((next = phy_simpler(a, current, limit)) != current) {
+                const char *note = "another part of the model needs it";
+                limit = phy_coarseness(phy_phenomenon(a), next);
+                *phy_chosen(a) = next;
+                PhySolution *s = NULL;
+                if (trials == PHY_TRIALS) note = "the search for a simpler model stopped here";
+                else if (phy_coherent()) { trials++; s = phy_try(reference, &note); }
+                if (s) { found = s; a->note = NULL; again = 1; break; }
+                *phy_chosen(a) = current;
+                a->note = phy_say("with %s, %s", next < 0 ? "\\mathbf{none}" : phy_name_text[phy_phenomenon(a)->fragment[next].name], note);
+            }
+        }
+        if (trials == PHY_TRIALS) break;
+    }
+    return found;
+}
+
+/* =============================================================================
+ * P12. SISTEMI FISICI: IL CATALOGO DELLE LEGGI
+ * ============================================================================
+ *
+ * Le leggi della fisica, scritte nella notazione della domanda. È un dato: il
+ * motore non sa che cosa sia una resistenza, legge che cosa dice la sua classe.
+ * Aggiungere un componente vuol dire aggiungere righe qui, e chi usa il
+ * programma può dichiarare le proprie classi allo stesso modo.
+ *
+ * Accanto a ogni legge c'è la fonte, con la pagina stampata: HRW è Halliday,
+ * Resnick e Walker, Fundamentals of Physics, undicesima edizione; PF è
+ * Fritzson, Principles of Object-Oriented Modeling and Simulation with Modelica
+ * 3.3, seconda edizione. Una legge senza fonte è una definizione: la forza data
+ * da chi pone la domanda, il nome di una grandezza.
+ *
+ * Insegnante: tre regole tengono sane le classi, e i test le controllano tutte.
+ *   - Il conto: le leggi di una classe sono quante le sue variabili interne più
+ *     una per ogni variabile di flusso delle porte (Fritzson 4.6). Una in meno
+ *     lascia il sistema indeterminato, una in più lo rende contraddittorio.
+ *   - La potenza: quella che entra dalle porte è la variazione di un'energia,
+ *     oppure calore che esce, oppure zero. Una classe col segno sbagliato
+ *     fabbrica energia, e nessun conto delle equazioni se ne accorge.
+ *   - I frammenti di uno stesso fenomeno danno lo stesso numero di leggi, così
+ *     scambiarli non cambia il conto.
+ *
+ * Warning: ck_physical_catalogue in checker.c è la copia indipendente.
+ */
+static const char *const phy_catalogue[] = {
+    "\\mathbf{port}\\ \\operatorname{Pin}(v \\colon \\mathrm{V}, \\mathbf{flow}\\ i \\colon \\mathrm{A});",
+    "\\mathbf{port}\\ \\operatorname{Flange}(s \\colon \\mathrm{m}, \\mathbf{flow}\\ f \\colon \\mathrm{N});",
+    "\\mathbf{port}\\ \\operatorname{Shaft}(\\theta \\colon \\mathrm{rad}, \\mathbf{flow}\\ \\tau \\colon \\mathrm{N \\cdot m});",
+    "\\mathbf{port}\\ \\operatorname{HeatPort}(T \\colon \\mathrm{K}, \\mathbf{flow}\\ Q \\colon \\mathrm{W});",
+    "\\mathbf{port}\\ \\operatorname{FluidPort}(p \\colon \\mathrm{Pa}, \\mathbf{flow}\\ q \\colon \\mathrm{m^3/s});",
+
+    /* Elettricità. La corrente i entra nel componente dal morsetto p ed esce da n:
+     * quella di una batteria che eroga è negativa. Una resistenza ha il fenomeno
+     * facoltativo del calore, che c'è solo se la sua porta h tocca qualcosa. */
+    "\\mathbf{class}\\ \\operatorname{Ground}\\\n"
+    "  \\mathbf{ports}\\ p \\colon \\operatorname{Pin};\\\n"
+    "  \\mathbf{laws}\\ p.v = 0 \\cite{HRW p. 779};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{TwoPin}\\\n"
+    "  \\mathbf{ports}\\ p, n \\colon \\operatorname{Pin};\\\n"
+    "  \\mathbf{variables}\\ v \\colon \\mathrm{V}, i \\colon \\mathrm{A};\\\n"
+    "  \\mathbf{laws}\\ v = p.v - n.v \\cite{PF p. 43}, p.i + n.i = 0 \\cite{PF p. 43}, i = p.i \\cite{PF p. 43};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Resistor}(R \\colon \\mathrm{\\Omega})\\ \\mathbf{extends}\\ \\operatorname{TwoPin};\\\n"
+    "  \\mathbf{requires}\\ R > 0;\\\n"
+    "  \\mathbf{laws}\\ v = R i \\cite{HRW p. 757};\\\n"
+    "  \\mathbf{phenomenon}\\ \\mathit{heating}\\ \\mathbf{optional}\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{joule} \\colon \\mathbf{ports}\\ h \\colon \\operatorname{HeatPort};\\ \\mathbf{laws}\\ h.Q = -v i \\cite{HRW (26-26), p. 760};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Wire}(R \\colon \\mathrm{\\Omega})\\ \\mathbf{extends}\\ \\operatorname{TwoPin};\\\n"
+    "  \\mathbf{phenomenon}\\ \\mathit{resistance}\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{ohmic} \\colon \\mathbf{requires}\\ R > 0;\\ \\mathbf{laws}\\ v = R i \\cite{HRW p. 757, (26-16), p. 755};\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{ideal}\\ \\mathbf{approximates}\\ \\mathit{ohmic} \\colon \\mathbf{laws}\\ v = 0 \\cite{HRW p. 774};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Capacitor}(C \\colon \\mathrm{F})\\ \\mathbf{extends}\\ \\operatorname{TwoPin};\\\n"
+    "  \\mathbf{requires}\\ C > 0;\\\n"
+    "  \\mathbf{phenomenon}\\ \\mathit{charge}\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{storage} \\colon \\mathbf{laws}\\ i = C \\dot{v} \\cite{HRW (25-1), p. 718, (26-1), p. 746};\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{equilibrium}\\ \\mathbf{approximates}\\ \\mathit{storage} \\colon \\mathbf{laws}\\ i = 0 \\cite{HRW p. 790};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Inductor}(L \\colon \\mathrm{H})\\ \\mathbf{extends}\\ \\operatorname{TwoPin};\\\n"
+    "  \\mathbf{requires}\\ L > 0;\\\n"
+    "  \\mathbf{phenomenon}\\ \\mathit{flux}\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{storage} \\colon \\mathbf{laws}\\ v = L \\dot{i} \\cite{HRW (31-46), p. 919, p. 882};\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{equilibrium}\\ \\mathbf{approximates}\\ \\mathit{storage} \\colon \\mathbf{laws}\\ v = 0 \\cite{HRW p. 883};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Battery}(E \\colon \\mathrm{V}, r \\colon \\mathrm{\\Omega})\\ \\mathbf{extends}\\ \\operatorname{TwoPin};\\\n"
+    "  \\mathbf{phenomenon}\\ \\mathit{resistance}\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{internal} \\colon \\mathbf{requires}\\ r > 0;\\ \\mathbf{laws}\\ v = E + r i \\cite{HRW (27-13), p. 778};\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{ideal}\\ \\mathbf{approximates}\\ \\mathit{internal} \\colon \\mathbf{laws}\\ v = E \\cite{HRW p. 778};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{VoltageSource}(V(t) \\colon \\mathrm{V})\\ \\mathbf{extends}\\ \\operatorname{TwoPin};\\\n"
+    "  \\mathbf{laws}\\ v = V \\cite{PF p. 798};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{CurrentSource}(I(t) \\colon \\mathrm{A})\\ \\mathbf{extends}\\ \\operatorname{TwoPin};\\\n"
+    "  \\mathbf{laws}\\ i = I \\cite{PF p. 1107};\\\n"
+    "\\mathbf{end};",
+
+    /* Moto lungo una retta. Tutte le posizioni sono misurate sullo stesso asse, e
+     * una forza f è quella applicata AL componente, positiva nel verso dell'asse.
+     * g è la componente dell'accelerazione di gravità lungo l'asse, col suo segno:
+     * con l'asse verso l'alto è negativa. Chi non la dà non ha chiesto il peso. */
+    "\\mathbf{class}\\ \\operatorname{Fixed}(s_0(t) \\colon \\mathrm{m} = 0)\\\n"
+    "  \\mathbf{ports}\\ p \\colon \\operatorname{Flange};\\\n"
+    "  \\mathbf{laws}\\ p.s = s_0 \\cite{PF p. 201};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Mass}(m \\colon \\mathrm{kg}, g \\colon \\mathrm{m/s^2})\\\n"
+    "  \\mathbf{ports}\\ p \\colon \\operatorname{Flange};\\\n"
+    "  \\mathbf{variables}\\ s \\colon \\mathrm{m}, v \\colon \\mathrm{m/s}, a \\colon \\mathrm{m/s^2}, w \\colon \\mathrm{N};\\\n"
+    "  \\mathbf{requires}\\ m > 0;\\\n"
+    "  \\mathbf{laws}\\ s = p.s, v = \\dot{s} \\cite{HRW (2-4), p. 18}, a = \\dot{v} \\cite{HRW (2-8), p. 20};\\\n"
+    "  \\mathbf{phenomenon}\\ \\mathit{weight}\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{gravity} \\colon \\mathbf{laws}\\ w = m g \\cite{HRW (5-8), p. 102};\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{weightless}\\ \\mathbf{approximates}\\ \\mathit{gravity} \\colon \\mathbf{laws}\\ w = 0;\\\n"
+    "  \\mathbf{phenomenon}\\ \\mathit{inertia}\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{newton} \\colon \\mathbf{laws}\\ m a = p.f + w \\cite{HRW (5-1), p. 98};\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{static}\\ \\mathbf{approximates}\\ \\mathit{newton} \\colon \\mathbf{laws}\\ p.f + w = 0 \\cite{HRW (12-3), p. 329};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Link}\\\n"
+    "  \\mathbf{ports}\\ a, b \\colon \\operatorname{Flange};\\\n"
+    "  \\mathbf{variables}\\ x \\colon \\mathrm{m}, f \\colon \\mathrm{N};\\\n"
+    "  \\mathbf{laws}\\ x = b.s - a.s \\cite{PF p. 197}, b.f = f \\cite{PF p. 197}, a.f = -f \\cite{PF p. 197};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Spring}(k \\colon \\mathrm{N/m}, l_0 \\colon \\mathrm{m} = 0)\\ \\mathbf{extends}\\ \\operatorname{Link};\\\n"
+    "  \\mathbf{requires}\\ k > 0;\\\n"
+    "  \\mathbf{laws}\\ f = k (x - l_0) \\cite{HRW (7-21), p. 160};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Rod}(l \\colon \\mathrm{m}, k \\colon \\mathrm{N/m})\\ \\mathbf{extends}\\ \\operatorname{Link};\\\n"
+    "  \\mathbf{phenomenon}\\ \\mathit{elasticity}\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{elastic} \\colon \\mathbf{requires}\\ k > 0;\\ \\mathbf{laws}\\ f = k (x - l) \\cite{HRW (12-23), p. 341};\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{rigid}\\ \\mathbf{approximates}\\ \\mathit{elastic} \\colon \\mathbf{laws}\\ x = l \\cite{HRW p. 259};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Damper}(c \\colon \\mathrm{N \\cdot s/m})\\ \\mathbf{extends}\\ \\operatorname{Link};\\\n"
+    "  \\mathbf{requires}\\ c > 0;\\\n"
+    "  \\mathbf{laws}\\ f = c \\dot{x} \\cite{HRW (15-39), p. 430};\\\n"
+    "  \\mathbf{phenomenon}\\ \\mathit{heating}\\ \\mathbf{optional}\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{friction} \\colon \\mathbf{ports}\\ h \\colon \\operatorname{HeatPort};\\ \\mathbf{laws}\\ h.Q = -f \\dot{x} \\cite{PF p. 686};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Force}(F(t) \\colon \\mathrm{N})\\\n"
+    "  \\mathbf{ports}\\ p \\colon \\operatorname{Flange};\\\n"
+    "  \\mathbf{laws}\\ p.f = -F;\\\n"
+    "\\mathbf{end};",
+
+    /* Rotazione intorno a un asse fisso: angoli in radianti, momenti applicati al
+     * componente. */
+    "\\mathbf{class}\\ \\operatorname{FixedShaft}(\\theta_0(t) \\colon \\mathrm{rad} = 0)\\\n"
+    "  \\mathbf{ports}\\ p \\colon \\operatorname{Shaft};\\\n"
+    "  \\mathbf{laws}\\ p.\\theta = \\theta_0;\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Inertia}(I \\colon \\mathrm{kg \\cdot m^2})\\\n"
+    "  \\mathbf{ports}\\ p \\colon \\operatorname{Shaft};\\\n"
+    "  \\mathbf{variables}\\ \\theta \\colon \\mathrm{rad}, \\omega \\colon \\mathrm{rad/s}, \\alpha \\colon \\mathrm{rad/s^2};\\\n"
+    "  \\mathbf{requires}\\ I > 0;\\\n"
+    "  \\mathbf{laws}\\ \\theta = p.\\theta, \\omega = \\dot{\\theta} \\cite{HRW (10-6), p. 261}, \\alpha = \\dot{\\omega} \\cite{HRW (10-8), p. 261};\\\n"
+    "  \\mathbf{phenomenon}\\ \\mathit{inertia}\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{newton} \\colon \\mathbf{laws}\\ I \\alpha = p.\\tau \\cite{HRW (10-42), p. 279};\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{static}\\ \\mathbf{approximates}\\ \\mathit{newton} \\colon \\mathbf{laws}\\ p.\\tau = 0 \\cite{HRW p. 329};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Coupling}\\\n"
+    "  \\mathbf{ports}\\ a, b \\colon \\operatorname{Shaft};\\\n"
+    "  \\mathbf{variables}\\ \\theta \\colon \\mathrm{rad}, \\tau \\colon \\mathrm{N \\cdot m};\\\n"
+    "  \\mathbf{laws}\\ \\theta = b.\\theta - a.\\theta \\cite{PF p. 686}, b.\\tau = \\tau \\cite{PF p. 686}, a.\\tau = -\\tau \\cite{PF p. 686};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{TorsionSpring}(\\kappa \\colon \\mathrm{N \\cdot m}, \\theta_0 \\colon \\mathrm{rad} = 0)\\ \\mathbf{extends}\\ \\operatorname{Coupling};\\\n"
+    "  \\mathbf{requires}\\ \\kappa > 0;\\\n"
+    "  \\mathbf{laws}\\ \\tau = \\kappa (\\theta - \\theta_0) \\cite{HRW (15-22), p. 423};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{RotationalDamper}(c \\colon \\mathrm{N \\cdot m \\cdot s})\\ \\mathbf{extends}\\ \\operatorname{Coupling};\\\n"
+    "  \\mathbf{requires}\\ c > 0;\\\n"
+    "  \\mathbf{laws}\\ \\tau = c \\dot{\\theta} \\cite{PF p. 686};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Gear}(r \\colon 1)\\\n"
+    "  \\mathbf{ports}\\ a, b \\colon \\operatorname{Shaft};\\\n"
+    "  \\mathbf{requires}\\ r \\ne 0;\\\n"
+    "  \\mathbf{laws}\\ a.\\theta = r b.\\theta \\cite{PF p. 752}, r a.\\tau + b.\\tau = 0 \\cite{PF p. 752};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Torque}(M(t) \\colon \\mathrm{N \\cdot m})\\\n"
+    "  \\mathbf{ports}\\ p \\colon \\operatorname{Shaft};\\\n"
+    "  \\mathbf{laws}\\ p.\\tau = -M;\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Wheel}(R \\colon \\mathrm{m})\\\n"
+    "  \\mathbf{ports}\\ a \\colon \\operatorname{Shaft}, b \\colon \\operatorname{Flange};\\\n"
+    "  \\mathbf{requires}\\ R > 0;\\\n"
+    "  \\mathbf{laws}\\ b.s = R a.\\theta \\cite{HRW (10-17), p. 269}, a.\\tau = -R b.f \\cite{HRW (10-41), p. 278};\\\n"
+    "\\mathbf{end};",
+
+    /* Calore. Q è la potenza che entra nel componente. */
+    "\\mathbf{class}\\ \\operatorname{ThermalBody}(C \\colon \\mathrm{J/K})\\\n"
+    "  \\mathbf{ports}\\ p \\colon \\operatorname{HeatPort};\\\n"
+    "  \\mathbf{variables}\\ T \\colon \\mathrm{K};\\\n"
+    "  \\mathbf{requires}\\ C > 0;\\\n"
+    "  \\mathbf{laws}\\ T = p.T;\\\n"
+    "  \\mathbf{phenomenon}\\ \\mathit{energy}\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{storage} \\colon \\mathbf{laws}\\ p.Q = C \\dot{T} \\cite{HRW (18-13), p. 524};\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{equilibrium}\\ \\mathbf{approximates}\\ \\mathit{storage} \\colon \\mathbf{laws}\\ p.Q = 0 \\cite{HRW p. 535};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{ThermalConductor}(G \\colon \\mathrm{W/K})\\\n"
+    "  \\mathbf{ports}\\ a, b \\colon \\operatorname{HeatPort};\\\n"
+    "  \\mathbf{variables}\\ P \\colon \\mathrm{W};\\\n"
+    "  \\mathbf{requires}\\ G > 0;\\\n"
+    "  \\mathbf{laws}\\ P = a.Q, a.Q + b.Q = 0 \\cite{HRW p. 535}, P = G (a.T - b.T) \\cite{HRW (18-32), p. 535};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{FixedTemperature}(T_0(t) \\colon \\mathrm{K})\\\n"
+    "  \\mathbf{ports}\\ p \\colon \\operatorname{HeatPort};\\\n"
+    "  \\mathbf{laws}\\ p.T = T_0 \\cite{HRW p. 528};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{HeatSource}(P(t) \\colon \\mathrm{W})\\\n"
+    "  \\mathbf{ports}\\ p \\colon \\operatorname{HeatPort};\\\n"
+    "  \\mathbf{laws}\\ p.Q = -P;\\\n"
+    "\\mathbf{end};",
+
+    /* Liquidi, in flusso lento e incomprimibile. p è la pressione oltre quella
+     * atmosferica, q la portata in volume che entra nel componente. */
+    "\\mathbf{class}\\ \\operatorname{Reservoir}(p_0(t) \\colon \\mathrm{Pa} = 0)\\\n"
+    "  \\mathbf{ports}\\ a \\colon \\operatorname{FluidPort};\\\n"
+    "  \\mathbf{laws}\\ a.p = p_0;\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Tank}(A \\colon \\mathrm{m^2}, \\rho \\colon \\mathrm{kg/m^3}, g \\colon \\mathrm{m/s^2})\\\n"
+    "  \\mathbf{ports}\\ a \\colon \\operatorname{FluidPort};\\\n"
+    "  \\mathbf{variables}\\ h \\colon \\mathrm{m};\\\n"
+    "  \\mathbf{requires}\\ A > 0, \\rho > 0, g > 0;\\\n"
+    "  \\mathbf{laws}\\ a.p = \\rho g h \\cite{HRW (14-10), p. 392};\\\n"
+    "  \\mathbf{phenomenon}\\ \\mathit{level}\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{storage} \\colon \\mathbf{laws}\\ a.q = A \\dot{h} \\cite{HRW (14-24), p. 400, PF p. 754};\\\n"
+    "    \\mathbf{fragment}\\ \\mathit{steady}\\ \\mathbf{approximates}\\ \\mathit{storage} \\colon \\mathbf{laws}\\ a.q = 0 \\cite{HRW (14-24), p. 400};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Pipe}(R \\colon \\mathrm{Pa \\cdot s/m^3})\\\n"
+    "  \\mathbf{ports}\\ a, b \\colon \\operatorname{FluidPort};\\\n"
+    "  \\mathbf{variables}\\ q \\colon \\mathrm{m^3/s};\\\n"
+    "  \\mathbf{requires}\\ R > 0;\\\n"
+    "  \\mathbf{laws}\\ q = a.q, a.q + b.q = 0 \\cite{HRW (14-24), p. 400}, a.p - b.p = R q \\cite{PF p. 753};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{FlowSource}(R_V(t) \\colon \\mathrm{m^3/s})\\\n"
+    "  \\mathbf{ports}\\ a \\colon \\operatorname{FluidPort};\\\n"
+    "  \\mathbf{laws}\\ a.q = -R_V;\\\n"
+    "\\mathbf{end};",
+
+    /* Da un dominio all'altro: qui, e solo qui, si incontrano grandezze di domini
+     * diversi. La stessa costante sta nelle due leggi di ogni passaggio, perché la
+     * potenza che entra da una parte è quella che esce dall'altra. */
+    "\\mathbf{class}\\ \\operatorname{Machine}(k \\colon \\mathrm{V \\cdot s})\\ \\mathbf{extends}\\ \\operatorname{TwoPin};\\\n"
+    "  \\mathbf{ports}\\ b \\colon \\operatorname{Shaft};\\\n"
+    "  \\mathbf{requires}\\ k \\ne 0;\\\n"
+    "  \\mathbf{laws}\\ v = k \\dot{b.\\theta} \\cite{PF p. 749}, b.\\tau = -k i \\cite{PF p. 749};\\\n"
+    "\\mathbf{end};",
+    "\\mathbf{class}\\ \\operatorname{Piston}(A \\colon \\mathrm{m^2})\\\n"
+    "  \\mathbf{ports}\\ a \\colon \\operatorname{FluidPort}, b \\colon \\operatorname{Flange};\\\n"
+    "  \\mathbf{requires}\\ A > 0;\\\n"
+    "  \\mathbf{laws}\\ b.f = -A a.p \\cite{PF p. 823}, a.q = A \\dot{b.s} \\cite{PF p. 823};\\\n"
+    "\\mathbf{end};",
+    NULL
+};
+
+/* =============================================================================
+ * P13. SISTEMI FISICI: LA RISPOSTA
+ * ============================================================================
+ *
+ * L'ultimo passo mette insieme i capitoli precedenti: legge la voce, costruisce
+ * gli oggetti, sceglie il modello di riferimento, lo risolve, cerca un modello
+ * più semplice con le stesse risposte, scrive risposta e certificato.
+ *
+ * La risposta stampata viene RILETTA: lo stesso lettore che ha letto la domanda
+ * legge il testo che l'utente vedrà, con le sue unità, e il valore deve essere
+ * quello calcolato. Un'unità sbagliata o una parentesi dimenticata sarebbero
+ * errori quanto un conto sbagliato, e il conto non se ne accorgerebbe.
+ */
+
+/* Rilegge text, la risposta alla domanda i, e la confronta con quella
+ * calcolata. Ritorna 0 con il motivo in failure se non coincidono. */
+static int phy_reads_back(const PhySolution *s, int i, const char *text) {
+    PhyDim dim, asked = phy_question_dim(i);
+    PhyAnswer back;
+    phy_evaluated = &phy.system;
+    phy_cursor = phy_last = text;
+    phy_next();
+    const PhyNode *n = phy_read_sum(0);
+    int read = n && phy_token.kind == PHY_T_END && phy_dimension(&phy.system, n, phy_body, 1, &dim) &&
+               (phy_dim_same(dim, asked) || phy_is_plain_zero(n)) && phy_value(&s->motion, n, &back.value, &back.instant);
+    phy_evaluated = NULL;
+    if (read && phy_w_same(back.value, s->answer[i].value) && (back.instant == s->answer[i].instant || !back.value.count)) return 1;
+    failure = phy_say("the answer %s does not read back as the value found%s%s", text, failure || syntax_error ? ": " : "", failure ? failure : syntax_error ? syntax_error : "");
+    return 0;
+}
+
+/* Aggiunge a text la parte item, dopo head se è la prima, altrimenti dopo
+ * gap. */
+static const char *phy_note_add(const char *text, const char *head, const char *gap, const char *item) {
+    return text ? phy_say("%s%s%s", text, gap, item) : phy_say("%s%s", head, item);
+}
+
+/* Che cosa distingue il modello trovato da quello di riferimento, quali
+ * leggi più precise il riferimento non ha potuto usare per un dato mancante,
+ * e che cosa sarebbe cambiato con le semplificazioni scartate, in una riga;
+ * NULL se non c'è niente da dire.
+ *
+ * Gli aspetti semplificati perché la risposta non usa le loro leggi si
+ * nominano a parte: "b.energy = equilibrium" di un corpo che si sta scaldando
+ * farebbe credere che sia in equilibrio, mentre è solo fuori dalla domanda.
+ * Le leggi più precise che mancano di un numero vanno dette sempre: senza g
+ * una massa appesa a una molla non scende, e chi ha dimenticato g deve
+ * saperlo. Quelle escluse da \mathbf{model} no: le ha escluse chi scrive.
+ * Le semplificazioni scartate vanno per ultime, separate da un punto e
+ * virgola perché il loro motivo può contenere virgole: mostrano perché il
+ * modello è questo e non uno più semplice (Nayak, 3.8). */
+static const char *phy_model_text(void) {
+    const char *simpler = NULL, *unused = NULL, *missing = NULL, *rejected = NULL;
+    for (int i = 0; i < phy_aspects; i++) {
+        const PhyAspect *a = &phy_aspect[i];
+        const PhyPhenomenon *p = phy_phenomenon(a);
+        int chosen = *phy_chosen(a);
+        for (int f = 0; f < p->fragments && !a->forced; f++)
+            if (a->lacks[f] && (a->reference < 0 || phy_approximates(p, a->reference, f)))
+                missing = phy_note_add(missing, "laws not used for lack of data: ", ", ",
+                                       phy_say("%s.%s (%s)", phy_aspect_text(a), phy_name_text[p->fragment[f].name], a->why[f]));
+        if (a->note) rejected = phy_note_add(rejected, "rejected simplifications: ", "; ", phy_say("%s %s", phy_aspect_text(a), a->note));
+        if (chosen == a->reference) continue;
+        if (a->unused) unused = phy_note_add(unused, "the answer does not use the laws of ", ", ", phy_aspect_text(a));
+        else simpler = phy_note_add(simpler, "a simpler model gives the same answer: ", ", ",
+                                    phy_say("%s = %s", phy_aspect_text(a), chosen < 0 ? "\\mathbf{none}" : phy_name_text[p->fragment[chosen].name]));
+    }
+    const char *text = NULL, *part[] = {simpler, unused, missing, rejected};
+    for (int k = 0; k < 4; k++) if (part[k]) text = text ? phy_say("%s; %s", text, part[k]) : part[k];
+    return text;
+}
+
+/* Risolve la voce già letta. Lascia in *answer e in *certificate i testi, da
+ * far controllare a chi chiama. Ritorna 0 con il motivo in failure o in
+ * syntax_error. */
+static int phy_answer_find(const char *source, const char **answer, const char **certificate) {
+    PhyText models = {0}, all = {0};
+    if (!phy.goals) return phy_error("\\mathbf{prove} is read but not decided yet");
+    if (phy.tolerance) return phy_error("\\mathbf{within} is read but not used yet");
+    if (!phy_build_all() || !phy_list_aspects() || !phy_choose_reference()) return 0;
+    for (int i = 0; i < phy_objects; i++)
+        if (phy_object[i]->class->valids) return phy_error(phy_say("the class %s has conditions \\mathbf{valid}, which are not checked yet", phy_name_text[phy_object[i]->class->name]));
+    PhySolution *reference = phy_solve(NULL);
+    if (!reference) return 0;
+    phy_certify_model(&models, &reference->motion, "reference");
+    for (int i = 0; i < phy.goals && !failure; i++) {
+        const char *text = phy_answer_text(i, &reference->answer[i]);
+        if (!phy_reads_back(reference, i, text)) return 0;
+        phy_put(&all, "%s%s = %s", i ? ", " : "", phy_source(phy.goal[i]), text);
+    }
+    if (failure) return 0;
+    PhySolution *simplest = phy_simplify(reference);
+    if (simplest != reference) phy_certify_model(&models, &simplest->motion, "simpler");
+    *answer = all.text;
+    *certificate = phy_certificate(source, all.text, models.text);
+    return !failure;
+}
+
+/* Ritorna 1 se source è la descrizione di un sistema: comincia con una
+ * dichiarazione o con \mathbf{system}. */
+static int phy_is_system(const char *source) {
+    static const char *const words[] = {"system", "class", "port"};
+    const char *from, *at = phy_blank(source);
+    size_t length;
+    if (!phy_is_command(at, "\\mathbf") || !phy_braces(at + 7, &from, &length)) return 0;
+    for (size_t i = 0; i < sizeof words / sizeof *words; i++)
+        if (strlen(words[i]) == length && !strncmp(words[i], from, length)) return 1;
+    return 0;
+}
+
+/* Il verdetto su un sistema: risolto solo se checker.c, che ha il suo lettore
+ * e la sua copia del catalogo, accetta il certificato per questa domanda e
+ * per questa risposta. */
+static Verdict phy_system(const char *source) {
+    const char *answer = NULL, *certificate = NULL;
+    int read = phy_read(phy_catalogue, source);
+    if (!read && !failure) return (Verdict){.outcome = UNSUPPORTED, .reason = syntax_error};
+    if (!read || !phy_answer_find(source, &answer, &certificate))
+        return (Verdict){.outcome = NOT_PROVED, .reason = failure ? failure : syntax_error ? syntax_error : "physics work budget exhausted"};
+    const char *at = certificate, *why = NULL;
+    CkExpected expected = {source, answer};
+    if (ck_check_request(&at, &why, checker_steps(), &expected) != CK_ACCEPTED || *at)
+        return (Verdict){.outcome = NOT_PROVED, .reason = why && *why ? why : "the check of the physical system failed"};
+    return (Verdict){.outcome = SOLVED, .method = "from the laws of the components", .detail = answer,
+                     .note = phy_model_text(), .certificate = certificate};
+}
+
+/* =============================================================================
+ * P14. L'INGRESSO --physics
+ * ============================================================================
+ *
+ * Ogni voce è una formula con le sue unità (P1) o la descrizione di un sistema
+ * (P2-P13). Chi la decide si riconosce da come comincia, non dal suo contenuto.
+ */
+
 /* 333. Una richiesta senza unità può essere un enunciato matematico.
  * Si rispettano i metodi dimensionali e i valori già decisi. Per
  * trasferire un risultato occorre il controllo indipendente della
@@ -467006,13 +472966,21 @@ static int phy_scalar_statement(const char *source,Verdict *answer) {
     return 1;
 }
 
-
+/* Il verdetto su una voce, con il suo certificato. La descrizione di un
+ * sistema va ai capitoli P2-P13. Una formula già scritta va prima ai metodi
+ * di Quaerens Math che sanno leggerla, poi al calcolo di P1. I testi valgono
+ * fino alla voce successiva. */
 static Verdict phy_decide(const char *source) {
     static char answer[ANSWER_BYTES];
     failure = NULL;
     arena_used = arena_keep;
     big_restart();
     qa_budget_enter();
+    if (phy_is_system(source)) {
+        Verdict v = phy_system(source);
+        qa_budget_leave();
+        return v;
+    }
     int outcome = NOT_PROVED;
     /* Una quantità adimensionale può richiedere la cella decimale
      * invece della conversione SI. La sorgente rimane quella ricevuta. */
@@ -467071,7 +473039,7 @@ static Verdict phy_decide(const char *source) {
                      .detail=outcome == SOLVED ? answer : NULL, .certificate=certificate_text};
 }
 
-/* P1d. Ogni voce di un documento è indipendente. Anche una confutazione
+/* Ogni voce di un documento è indipendente. Anche una confutazione
  * ha il proprio certificato; una voce illeggibile non interrompe le altre. */
 static int phy_run(const char *input, int document, FILE *out, FILE *certificates) {
     const char *position = input, *item, *end;
@@ -467135,7 +473103,7 @@ int main(int argc, char **argv) {
         puts("  --cs --derive [--budget N] [--rounds N] [--checker-work N] [--certificates FILE]  derive exact alternatives from stdin");
         puts("Usage: quaerens [options] input.tex [more.tex ...]");
         puts("Without arguments: read one statement from standard input.");
-        puts("  --physics [--certificates F] [input.tex]    exact SI quantities and affine equations");
+        puts("  --physics [--certificates F] [input.tex]    exact SI quantities, affine equations and physical systems");
         puts("  --search-work N       common work budget per statement (positive integer)");
         puts("  --memory-budget N     byte allowance for the term arena and each algebra workspace");
         puts("  --checker-work N      independent certificate verification allowance");
