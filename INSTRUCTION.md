@@ -11853,7 +11853,12 @@ U(x, y) = x^{3} + xy + y^{2} \implies \nabla U = (3x^{2} + y, x + 2y)   % a pote
   of a plane set is its boundary oriented positively; `\partial` of a set
   of space is its boundary with the outward normal; `\partial` of a
   parametrized surface is its boundary with the orientation induced by the
-  normal.
+  normal. Nothing else stands between these pieces: the letters range over
+  the whole `\mathbb{R}^{2}` or `\mathbb{R}^{3}`, and every other condition of a
+  set follows `\mid`; an arc translated by `(1, 1)` is written with its
+  components, `(x, y) = (t + 1, t^{2} + 1)`; `[a, b]` closes the arc. A text
+  such as `(x, y) \in \mathbb{Q}^{2}` or `t \in [0, 1] \cap \mathbb{Q}` is
+  refused.
 - **The integrand.** A function with `\, dx \, dy`, `\, ds` (along a
   curve) or `\, dS` (over a surface); a field written as a tuple with
   `\cdot dP` (the work along a curve) or `\cdot n \, dS` (the flux through

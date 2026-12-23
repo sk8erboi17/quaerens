@@ -27887,9 +27887,10 @@ static int uses_function_series(const char *text) {
  * Che cosa fa la lettura. Taglia il testo nei pezzi (il dominio, la funzione
  * o le componenti del campo, il valore) e li controlla con il lettore delle
  * espressioni (parse_expression()): un pezzo che non si legge rende
- * l'enunciato UNSUPPORTED con il motivo. Le condizioni restano testo, e le
- * legge il capitolo 76 con il lettore delle condizioni. Nessuna regola di
- * dimostrazione è qui.
+ * l'enunciato UNSUPPORTED con il motivo, e così ciò che resta tra un pezzo e
+ * il successivo, se non è uno spazio (piece_ends()). Le condizioni restano
+ * testo, e le legge il capitolo 76 con il lettore delle condizioni. Nessuna
+ * regola di dimostrazione è qui.
  */
 
 #define REGION_PIECES 6      /* archi di una curva, al più */
@@ -27936,10 +27937,23 @@ typedef struct {
     int parameters;                       /* 1 se l'integrale sta sotto \\forall dei parametri */
 } RegionIntegral;
 
-/* Supera gli spazi. */
-static const char *region_space(const char *p) {
-    while (*p == ' ' || *p == '\t' || *p == '\n') p++;
-    return p;
+/* Un pezzo dell'enunciato è letto fino ad at, e il suo posto finisce in stop,
+ * o alla fine del testo se stop è NULL. Ritorna 1 se in mezzo ci sono solo
+ * spazi. Chi taglia un pezzo dal testo lo chiede sempre: ciò che nessuno legge
+ * cambia l'enunciato. \{(x, y) \in \mathbb{Q}^{2} \mid ...\} ha area zero, e
+ * (t, t^{2}) + (1, 1) è un altro arco. */
+static int piece_ends(const char *at, const char *stop) {
+    at = after_spaces(at);
+    return stop ? at >= stop : !*at;
+}
+
+/* Supera in *at gli spazi e word. Ritorna 0, senza avanzare, se word non c'è. */
+static int region_take(const char **at, const char *word) {
+    const char *from = after_spaces(*at);
+    size_t n = strlen(word);
+    if (strncmp(from, word, n) != 0) return 0;
+    *at = from + n;
+    return 1;
 }
 
 /* p punta a '{' (o a '(' se round): ritorna il carattere dopo la parentesi
@@ -27958,7 +27972,7 @@ static const char *region_close(const char *p, int round) {
 /* Copia [from, to) in out, lungo size, senza gli spazi in testa e in coda.
  * Ritorna 0 se non ci sta o se è vuoto. */
 static int region_copy(const char *from, const char *to, char *out, size_t size) {
-    from = region_space(from);
+    from = after_spaces(from);
     while (to > from && (to[-1] == ' ' || to[-1] == '\t' || to[-1] == '\n' || (to[-1] == ',' && to - 1 > from && to[-2] == '\\'))) to -= to[-1] == ',' ? 2 : 1;
     if (to <= from || (size_t)(to - from) >= size) return 0;
     memcpy(out, from, (size_t)(to - from));
@@ -27970,7 +27984,7 @@ static int region_copy(const char *from, const char *to, char *out, size_t size)
 static char *region_trim(char *body) {
     char *tail = body + strlen(body);
     for (;;) {
-        if (tail > body && (tail[-1] == ' ' || tail[-1] == '\t' || tail[-1] == '.')) *--tail = 0;
+        if (tail > body && (tail[-1] == ' ' || tail[-1] == '\t')) *--tail = 0;
         else if (tail - body >= 2 && tail[-1] == ',' && tail[-2] == '\\') { tail -= 2; *tail = 0; }
         else return tail;
     }
@@ -28002,7 +28016,7 @@ static int region_expression(const char *text) {
  * carattere dopo la parentesi chiusa, con *count le componenti; NULL se non
  * è una tupla di 2 o 3 espressioni. */
 static const char *region_tuple(const char *p, char out[3][REGION_TEXT], int *count) {
-    p = region_space(p);
+    p = after_spaces(p);
     if (strncmp(p, "\\left(", 6) == 0) p += 5;
     if (*p != '(') return NULL;
     const char *end = region_close(p, 1), *start = p + 1;
@@ -28027,17 +28041,30 @@ static const char *region_tuple(const char *p, char out[3][REGION_TEXT], int *co
     return *count >= 2 ? end : NULL;
 }
 
-/* Legge una tupla di lettere "(x, y[, z])" in letter[]; ritorna quante, 0
- * se non lo è. */
-static int region_letters(const char *text, int *letter) {
+/* Come region_tuple(), per una tupla di lettere "(x, y[, z])", che vanno in
+ * letter[]. */
+static const char *region_letters(const char *p, int *letter, int *count) {
     char part[3][REGION_TEXT];
-    int count;
-    if (!region_tuple(text, part, &count)) return 0;
-    for (int i = 0; i < count; i++) {
-        if (!isalpha((unsigned char)part[i][0]) || part[i][1]) return 0;
+    const char *end = region_tuple(p, part, count);
+    for (int i = 0; end && i < *count; i++) {
+        if (!isalpha((unsigned char)part[i][0]) || part[i][1]) return NULL;
         letter[i] = part[i][0];
     }
-    return count;
+    return end;
+}
+
+/* Supera in *at i reali, \mathbb{R}. Ritorna 0 se non ci sono. */
+static int region_reals(const char **at) {
+    return region_take(at, "\\mathbb") && region_take(at, "{") && region_take(at, "R") && region_take(at, "}");
+}
+
+/* Supera in *at il piano o lo spazio di n lettere, \mathbb{R}^{n}. Ritorna 0 se
+ * non c'è. */
+static int region_whole(const char **at, int n) {
+    const char digit[2] = {(char)('0' + n), 0};
+    if (!region_reals(at) || !region_take(at, "^")) return 0;
+    int braced = region_take(at, "{");
+    return region_take(at, digit) && (!braced || region_take(at, "}"));
 }
 
 /* Legge il dominio del pedice, [from, to): un insieme, un arco o più archi
@@ -28065,7 +28092,7 @@ static const char *region_domain(const char *from, const char *to, RegionIntegra
         return NULL;
     }
     for (int piece = 0;; piece++) {
-        p = region_space(p);
+        p = after_spaces(p);
         if (strncmp(p, "\\{", 2) != 0) return "the domain of the integral is a set or a curve written between \\{ and \\}";
         /* La fine dell'insieme: il \} che chiude. */
         int depth = 0;
@@ -28078,33 +28105,25 @@ static const char *region_domain(const char *from, const char *to, RegionIntegra
         if (!close) return "a set of the domain is not closed by \\}";
         const char *mid = strstr(p, "\\mid");
         if (!mid || mid > close) return "a set of the domain has no \\mid";
-        int letter[3], n = 0;
-        char head[REGION_TEXT];
-        if (!region_copy(p + 2, mid, head, sizeof head)) return "a set of the domain has nothing before \\mid";
-        const char *in = strstr(head, "\\in");
-        const char *equal = strchr(head, '=');
-        if (piece == 0 && in && !equal) {
+        int letter[3], n;
+        const char *at = region_letters(p + 2, letter, &n);
+        if (!at) return "a set or a curve of the domain begins with its letters, (x, y) or (x, y, z)";
+        if (piece == 0 && region_take(&at, "\\in")) {
             /* Un insieme: (x, y) \in \mathbb{R}^{2} \mid condizioni. */
-            *strstr(head, "\\in") = 0;
-            n = region_letters(head, letter);
-            if (n < 2) return "the letters of a set are written as a tuple before \\in";
+            if (!region_whole(&at, n) || !piece_ends(at, mid)) return "the letters of a set range over \\mathbb{R}^{2}, or \\mathbb{R}^{3} if they are three: the conditions follow \\mid";
             r->kind = ON_SET;
             r->coords = n;
             for (int i = 0; i < n; i++) r->coord[i] = letter[i];
             if (!region_copy(mid + 4, close, r->conditions, sizeof r->conditions)) return "a set of the domain has no conditions";
-            p = close + 2;
-            if (*region_space(p)) return "after a set, the domain has nothing else";
-            return NULL;
+            return piece_ends(close + 2, NULL) ? NULL : "after a set, the domain has nothing else";
         }
         if (scope==REGION_PARAMETER_SET) return "the parameters of a surface must range over a set";
-        if (!equal) return "a set of the domain is written (x, y) \\in \\mathbb{R}^{2} \\mid ..., a curve (x, y) = (...) \\mid t \\in [a, b]";
-        *strchr(head, '=') = 0;
-        n = region_letters(head, letter);
-        if (n < 2 || piece == REGION_PIECES) return "a curve or a surface gives two or three coordinates, in at most six pieces";
-        int count = 0;
+        if (!region_take(&at, "=")) return "a set of the domain is written (x, y) \\in \\mathbb{R}^{2} \\mid ..., a curve (x, y) = (...) \\mid t \\in [a, b]";
+        if (piece == REGION_PIECES) return "a curve has at most six pieces";
+        int count;
         RegionPiece *rp = &r->piece[piece];
-        if (!region_tuple(equal + 1, rp->component, &count) || count != n)
-            return "the parametrization gives as many components as the coordinates";
+        at = region_tuple(at, rp->component, &count);
+        if (!at || count != n || !piece_ends(at, mid)) return "the parametrization is a tuple with as many components as the coordinates";
         for (int i = 0; i < n; i++) if (!region_expression(rp->component[i])) return "a component of the parametrization cannot be read";
         if (piece == 0) {
             r->coords = n;
@@ -28113,37 +28132,35 @@ static const char *region_domain(const char *from, const char *to, RegionIntegra
             for (int i = 0; i < n; i++) if (n != r->coords || letter[i] != r->coord[i]) return "the arcs of a curve have the same coordinates";
         }
         /* I parametri: t \in [a, b], oppure (u, v) \in K. */
-        const char *range = region_space(mid + 4);
-        if (isalpha((unsigned char)range[0]) && strncmp(region_space(range + 1), "\\in", 3) == 0) {
+        at = after_spaces(mid + 4);
+        int name = *at;
+        if (isalpha((unsigned char)name)) {
             /* [a, b]: l'ultima ] prima della fine dell'arco. */
-            const char *bracket = strchr(range, '['), *shut = NULL;
-            const char *comma = bracket && bracket < close ? strchr(bracket, ',') : NULL;
+            at++;
+            int opened = region_take(&at, "\\in") && region_take(&at, "[");
+            const char *comma = opened ? strchr(at, ',') : NULL, *shut = NULL;
             for (const char *q = comma; q && q < close; q++) if (*q == ']') shut = q;
-            if (!shut) return "the parameter of an arc ranges over a closed interval [a, b]";
-            if (piece > 0 && (r->kind != ON_CURVE || r->param[0] != range[0])) return "the arcs of a curve have the same parameter";
+            if (!shut || !piece_ends(shut + 1, close)) return "the parameter of an arc ranges over a closed interval, t \\in [a, b]";
+            if (piece > 0 && (r->kind != ON_CURVE || r->param[0] != name)) return "the arcs of a curve have the same parameter";
             r->kind = ON_CURVE;
             r->params = 1;
-            r->param[0] = range[0];
-            if (!region_copy(bracket + 1, comma, rp->low, sizeof rp->low) || !region_copy(comma + 1, shut, rp->high, sizeof rp->high) ||
+            r->param[0] = name;
+            if (!region_copy(at, comma, rp->low, sizeof rp->low) || !region_copy(comma + 1, shut, rp->high, sizeof rp->high) ||
                 !region_expression(rp->low) || !region_expression(rp->high))
                 return "the ends of the interval of an arc cannot be read";
             r->pieces = piece + 1;
             p = close + 2;
-            p = region_space(p);
-            if (!*p) return NULL;
-            if (*p != '+') return "the arcs of a curve are joined by +";
-            p++;
+            if (piece_ends(p, NULL)) return NULL;
+            if (!region_take(&p, "+")) return "the arcs of a curve are joined by +";
             continue;
         }
         if (piece > 0) return "only curves have several pieces";
         int parameter[3];
-        char pair[REGION_TEXT];
-        const char *in_k = strstr(range, "\\in");
-        if (!in_k || !region_copy(range, in_k, pair, sizeof pair) || region_letters(pair, parameter) != 2)
-            return "the parameters of a surface are written (u, v) \\in K";
+        at = region_letters(at, parameter, &count);
+        if (!at || count != 2 || !region_take(&at, "\\in")) return "the parameters of a surface are written (u, v) \\in K";
         RegionIntegral set;
         memset(&set, 0, sizeof set);
-        const char *why = region_domain(in_k + 3, close, &set, REGION_PARAMETER_SET);
+        const char *why = region_domain(at, close, &set, REGION_PARAMETER_SET);
         if (why) return why;
         if (set.kind != ON_SET || set.coords != 2 || set.coord[0] != parameter[0] || set.coord[1] != parameter[1])
             return "the parameters of a surface range over a set of the same two letters";
@@ -28153,14 +28170,10 @@ static const char *region_domain(const char *from, const char *to, RegionIntegra
         r->param[1] = parameter[1];
         snprintf(rp->conditions, sizeof rp->conditions, "%s", set.conditions);
         r->pieces = 1;
-        if (*region_space(close + 2)) return "after a surface, the domain has nothing else";
-        return NULL;
+        return piece_ends(close + 2, NULL) ? NULL : "after a surface, the domain has nothing else";
     }
 }
 
-/* Legge l'enunciato formula, se è uno di quelli del capitolo, in *r.
- * Ritorna NULL se lo è e si legge, il motivo se è del capitolo ma non si
- * legge (vedi region_ours()). */
 /* I parametri: "\\forall a, b \\in \\mathbb{R}^{+}\\ (... \\implies \\int ...)".
  * Se p comincia con \\forall, ritorna l'inizio dell'integrale dentro la
  * parentesi, dopo le ipotesi, e copia in body, lungo size, l'integrale senza
@@ -28171,8 +28184,8 @@ static const char *region_unquantified(const char *p, char *body, size_t size) {
     while (open && open > p && open[-1] != ' ' && open[-1] != '\\') open = strchr(open + 1, '(');
     const char *shut = open ? region_close(open, 1) : NULL;
     if (!shut) return p;
-    const char *start = region_space(open + 1), *implies = strstr(start, "\\implies");
-    if (implies && implies < shut) start = region_space(implies + 8);
+    const char *start = after_spaces(open + 1), *implies = strstr(start, "\\implies");
+    if (implies && implies < shut) start = after_spaces(implies + 8);
     if (body && !region_copy(start, shut - 1, body, size)) body[0] = 0;
     return start;
 }
@@ -28180,22 +28193,25 @@ static const char *region_unquantified(const char *p, char *body, size_t size) {
 /* Ritorna il pedice '{' dell'integrale in testa a formula se è del
  * capitolo (\int_{\{, \int_{\partial, \iint_{, \iiint_{), altrimenti NULL. */
 static const char *region_ours(const char *formula) {
-    const char *p = region_space(formula);
-    if (strncmp(p, "\\displaystyle", 13) == 0) p = region_space(p + 13);
+    const char *p = after_spaces(formula);
+    if (strncmp(p, "\\displaystyle", 13) == 0) p = after_spaces(p + 13);
     p = region_unquantified(p, NULL, 0);
     int signs = strncmp(p, "\\iiint_{", 8) == 0 ? 3 : strncmp(p, "\\iint_{", 7) == 0 ? 2 : strncmp(p, "\\int_{", 6) == 0 ? 1 : 0;
     const char *sub = signs ? strchr(p, '{') : NULL;
-    return sub && (signs > 1 || strncmp(region_space(sub + 1), "\\{", 2) == 0 || strncmp(region_space(sub + 1), "\\partial", 8) == 0) ? sub : NULL;
+    return sub && (signs > 1 || strncmp(after_spaces(sub + 1), "\\{", 2) == 0 || strncmp(after_spaces(sub + 1), "\\partial", 8) == 0) ? sub : NULL;
 }
 
+/* Legge l'enunciato formula, se è uno di quelli del capitolo, in *r.
+ * Ritorna NULL se lo è e si legge, il motivo se è del capitolo ma non si
+ * legge (vedi region_ours()). */
 static const char *region_read(const char *formula, RegionIntegral *r) {
     static char text[REGION_TEXT * 4];
     memset(r, 0, sizeof *r);
     const char *sub = region_ours(formula);
     if (!sub) return "not an integral over a set, a curve or a surface";
     static char inner[REGION_TEXT * 4];
-    const char *p0 = region_space(formula);
-    if (strncmp(p0, "\\displaystyle", 13) == 0) p0 = region_space(p0 + 13);
+    const char *p0 = after_spaces(formula);
+    if (strncmp(p0, "\\displaystyle", 13) == 0) p0 = after_spaces(p0 + 13);
     if (strncmp(p0, "\\forall", 7) == 0) {
         /* Con dei parametri: si legge l'integrale, senza la parentesi. */
         region_unquantified(p0, inner, sizeof inner);
@@ -28228,7 +28244,8 @@ static const char *region_read(const char *formula, RegionIntegral *r) {
      * dS, ds, o le lettere dx \, dy \, dz. */
     char *body = text;
     char *tail = region_trim(body);
-    if (region_ends(body, &tail, "dP") && region_ends(body, &tail, "\\cdot")) {
+    if (region_ends(body, &tail, "dP")) {
+        if (!region_ends(body, &tail, "\\cdot")) return "the element dP follows a field and \\cdot";
         r->integrand = OF_WORK;
     } else if (region_ends(body, &tail, "dS")) {
         /* \cdot n davanti è il flusso; altrimenti una funzione. */
@@ -28290,7 +28307,8 @@ static const char *region_read(const char *formula, RegionIntegral *r) {
         if (!region_copy(body, body + strlen(body), r->field[0], REGION_TEXT) || !region_expression(r->field[0])) return "the function to integrate cannot be read";
         r->fields = 1;
     } else {
-        if (!region_tuple(body, r->field, &r->fields) || r->fields != r->coords) return "the field has as many components as the coordinates";
+        const char *rest = region_tuple(body, r->field, &r->fields);
+        if (!rest || r->fields != r->coords || !piece_ends(rest, NULL)) return "the field is a tuple with as many components as the coordinates";
         for (int i = 0; i < r->fields; i++) if (!region_expression(r->field[i])) return "a component of the field cannot be read";
         if (r->integrand == OF_FLUX && r->coords != 3) return "a flux is through a surface in space";
     }
@@ -232757,8 +232775,8 @@ typedef struct {
 static const char *curve_parameters_read(const char *formula, CurveParameters *p) {
     static char frame[MAX_FORMULA];
     memset(p, 0, sizeof *p);
-    const char *s = region_space(formula);
-    if (strncmp(s, "\\displaystyle", 13) == 0) s = region_space(s + 13);
+    const char *s = after_spaces(formula);
+    if (strncmp(s, "\\displaystyle", 13) == 0) s = after_spaces(s + 13);
     if (strncmp(s, "\\forall", 7) != 0) return NULL;
 
     /* La parentesi aperta è quella che cerca region_unquantified(). */
@@ -232790,6 +232808,16 @@ static const char *curve_parameters_read(const char *formula, CurveParameters *p
         }
     }
     return p->count ? NULL : "the parameters of the integral cannot be read";
+}
+
+/* 112a. L'insieme di un parametro, scritto da set in poi nel prefisso: 1 se è
+ * \mathbb{R}, 2 se è \mathbb{R}^{+}, 0 se è un altro, anche una parte di questi:
+ * un numero scelto in \mathbb{R} può non stare in \mathbb{R} \setminus \{1\}. */
+static int curve_parameter_set(const char *set) {
+    if (!region_reals(&set)) return 0;
+    int positive = region_take(&set, "^{+}") || region_take(&set, "^+");
+    set = after_spaces(set);
+    return *set && *set != ',' && strncmp(set, "\\forall", 7) ? 0 : 1 + positive;
 }
 
 /* 112a. Scrive in out, di size byte, claim sotto il prefisso dei parametri:
@@ -234399,10 +234427,8 @@ static int dilation_allowed(const CurveParameters *p, int choice) {
  * e nel passo, o NOT_PROVED. */
 static Outcome dilation_refute(RegionWork *w, const CurveParameters *p, const char *computed, const char *value) {
     static char side[2][REGION_TEXT * 2], claim[REGION_TEXT * 4];
-    for (const char *in = strstr(p->quantifier, "\\in"); in; in = strstr(in + 3, "\\in")) {
-        const char *set = region_space(in + 3);
-        if (strncmp(set, "\\mathbb{R}", 10) != 0 || (set[10] == '^' && strncmp(set + 10, "^{+}", 4) != 0)) return NOT_PROVED;
-    }
+    for (const char *in = strstr(p->quantifier, "\\in"); in; in = strstr(in + 3, "\\in"))
+        if (!curve_parameter_set(in + 3)) return NOT_PROVED;
     for (int choice = 0; choice < 3; choice++) {
         dilation_constants(p, choice);
         Scratch mark = scratch_mark();
@@ -236816,11 +236842,10 @@ static int sv_parameters(Sv *q, const CurveParameters *p, const RegionWork *w) {
         /* L'insieme di un parametro è quello del primo \in dopo la sua lettera. */
         while (*in && !(*in == p->letter[j] && !isalpha((unsigned char)in[1]) && in > p->quantifier && !isalpha((unsigned char)in[-1]) && in[-1] != '\\')) in++;
         const char *set = strstr(in, "\\in");
-        set = set ? region_space(set + 3) : "";
-        int positive = strncmp(set, "\\mathbb{R}^{+}", 14) == 0 || strncmp(set, "\\mathbb{R}^+", 12) == 0;
-        ok = positive || (strncmp(set, "\\mathbb{R}", 10) == 0 && set[10] != '^');
+        int range = set ? curve_parameter_set(set + 3) : 0;
+        ok = range != 0;
         q->order[j] = p->letter[j];
-        if (!positive) continue;
+        if (range != 2) continue;
         snprintf(q->cell[j].low, SV_TEXT, "0");
         snprintf(q->fact[q->given].text, SV_TEXT, "%c", p->letter[j]);
         q->fact[q->given++].signs = SV_PLUS;
@@ -321354,20 +321379,18 @@ static int integer_parameter_value(const char *request, int letter, int depth, c
  * usa prove(). */
 static int integer_parameter_frame(const char *formula, Verdict *verdict) {
     static char statement[MAX_FORMULA], value[MAX_FORMULA], request[MAX_FORMULA], guard[MAX_FORMULA], steps[MAX_FORMULA * 2], reason[400];
-    const char *p = region_space(formula);
-    if (!strncmp(p, "\\displaystyle", 13)) p = region_space(p + 13);
+    const char *p = after_spaces(formula);
+    if (!strncmp(p, "\\displaystyle", 13)) p = after_spaces(p + 13);
     if (strncmp(p, "\\forall", 7)) return 0;
-    p = region_space(p + 7);
+    p = after_spaces(p + 7);
     int letter = *p;
     if (!isalpha(letter) || isalpha((unsigned char)p[1])) return 0;
-    p = region_space(p + 1);
+    p = after_spaces(p + 1);
     if (strncmp(p, "\\in", 3)) return 0;
-    p = region_space(p + 3);
+    p = after_spaces(p + 3);
     const char *set = p;
     if (strncmp(p, "\\mathbb{N}", 10) && strncmp(p, "\\mathbb{Z}", 10)) return 0;
-    p += 10;
-    if (!strncmp(p, "\\ ", 2)) p += 2;
-    p = region_space(p);
+    p = after_spaces(p + 10);
     int left = !strncmp(p, "\\left(", 6);
     if (!left && *p != '(') return 0;
 
@@ -321381,7 +321404,7 @@ static int integer_parameter_frame(const char *formula, Verdict *verdict) {
         end -= 6;
     }
     const char *first = strstr(open, "\\int");
-    if (!first || first >= end || !strncmp(region_space(open), "\\forall", 7)) return 0;
+    if (!first || first >= end || !strncmp(after_spaces(open), "\\forall", 7)) return 0;
     const char *arrow = strstr(open, "\\implies");
     if (!arrow || arrow > first) return 0;
     size_t guard_length = (size_t)(arrow - open);

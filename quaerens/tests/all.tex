@@ -62028,6 +62028,57 @@ The first equation of a set of space gives the surface; in the sets below the se
 \end{enumerate}
 
 
+% FILE: region_pieces
+\subsection{Integrals over sets, curves and surfaces with text between their pieces (39)}
+Between the letters of a set and $\in$, after $\mathbb{R}^{2}$, after the tuple of a parametrization, after the interval of an arc, after the field and among the differentials stands a text that changes the set, the curve or the field, or that has no meaning there. Beside them stand the same integrals without it, and those where the change is written in its place.
+
+\paragraph{Purpose.} The reader of chapter 75 cuts the statement at the marks it knows. What stood between a piece and the next mark used to be dropped: the area of the pairs of rational numbers was $1$, and an arc translated by $(1, 1)$ kept the work of the arc at the origin. In the last two statements the set of a parameter was read only at its beginning, and the counterexample named a number that the set excludes.
+
+\paragraph{Expected result.} The complete statements are decided, with a certificate or with the note that says why it is missing; those with a text that nobody reads have no verdict.
+
+\begin{enumerate}
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} 1 \, dx \, dy = 1$
+\item $\displaystyle \int_{\{ \left(x, y\right) \in \mathbb{R} ^ 2 \mid 0 < x < 1 \land 0 < y < 1 \}} 1 \, dx \, dy = 1$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{Q}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} 1 \, dx \, dy = 1$
+\item $\displaystyle \int_{\{(x, y) \in \emptyset \mid 0 < x < 1 \land 0 < y < 1\}} 1 \, dx \, dy = 1$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{3} \mid 0 < x < 1 \land 0 < y < 1\}} 1 \, dx \, dy = 1$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^21 \mid 0 < x < 1 \land 0 < y < 1\}} 1 \, dx \, dy = 1$
+\item $\displaystyle \int_{\{(x, y) - (1, 0) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} x \, dx \, dy = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} 1 \, dx \, dy = 1 + 1$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} 2 \, dx \, dy = 1 + 1$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, 1]\}} (x, y) \cdot dP = 1$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) + (1, 1) \mid t \in [0, 1]\}} (x, y) \cdot dP = 1$
+\item $\displaystyle \int_{\{(x, y) = (t + 1, t^{2} + 1) \mid t \in [0, 1]\}} (x, y) \cdot dP = 3$
+\item $\displaystyle \int_{\{(x, y) + (3, 3) = (t, t^{2}) \mid t \in [0, 1]\}} (x, y) \cdot dP = 1$
+\item $\displaystyle \int_{\{(x, y) = (t - 3, t^{2} - 3) \mid t \in [0, 1]\}} (x, y) \cdot dP = -5$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}), x > 5 \mid t \in [0, 1]\}} (x, y) \cdot dP = 1$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, 1] + 1\}} (x, y) \cdot dP = 1$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, 1 + 1]\}} (x, y) \cdot dP = 10$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, 1] \cap \mathbb{Q}\}} (x, y) \cdot dP = 1$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in \mathbb{Q} \cap [0, 1]\}} (x, y) \cdot dP = 1$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, 1] \land t < \frac{1}{2}\}} (x, y) \cdot dP = 1$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, 1], t < \frac{1}{2}\}} (x, y) \cdot dP = 1$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, \frac{1}{2}]\}} (x, y) \cdot dP = \frac{5}{32}$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, 1]\}} (x, y) + (1, 1) \cdot dP = 1$
+\item $\displaystyle \int_{\{(x, y) = (t, t^{2}) \mid t \in [0, 1]\}} (x + 1, y + 1) \cdot dP = 3$
+\item $\displaystyle \int_{\{(x, y) = (t, 0) \mid t \in [0, 1]\} + \{(x, y) = (1, t) \mid t \in [0, 1]\}} (x, y) \cdot dP = 1$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, 1) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 \le u \le 1 \land 0 \le v \le 1\}\}} (x, y, z) \cdot n \, dS = 1$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, 1) + (0, 0, 1) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 \le u \le 1 \land 0 \le v \le 1\}\}} (x, y, z) \cdot n \, dS = 1$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, 1) \mid (u, v) + (1, 1) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 \le u \le 1 \land 0 \le v \le 1\}\}} (x, y, z) \cdot n \, dS = 1$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, 1) \mid (u, v) \in \{(u, v) \in \mathbb{Z}^{2} \mid 0 \le u \le 1 \land 0 \le v \le 1\}\}} (x, y, z) \cdot n \, dS = 1$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, 1) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 \le u \le 1 \land 0 \le v \le 1\}\}} (x, y, z) + (0, 0, 1) \cdot n \, dS = 1$
+\item $\displaystyle \int_{\{(x, y, z) = (u, v, 1) \mid (u, v) \in \{(u, v) \in \mathbb{R}^{2} \mid 0 \le u \le 1 \land 0 \le v \le 1\}\}} (x, y, z + 1) \cdot n \, dS = 2$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} 1 \, dx \, dy \, dP = 1$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} 1 \, dx . \, dy = 1$
+\item $\displaystyle \int_{\{(x, y) = (t, 0) \mid t \in [0, 1]\}} x \, ds = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y) = (t, 0) \mid t \in [0, 1]\}} x \, ds \, dP = \frac{1}{2}$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 0 \land 0 < x < 1 \land 0 < y < 1\}} 1 \, dS = 1$
+\item $\displaystyle \int_{\{(x, y, z) \in \mathbb{R}^{3} \mid z = 0 \land 0 < x < 1 \land 0 < y < 1\}} 1 \, dS \, dP = 1$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} \sin(a) \cos(b) \, dx \, dy = \sin(a) \cos(b) + 1)$
+\item $\displaystyle \forall a, b \in \mathbb{R} \setminus \{\frac{13}{10}\}\ (\int_{\{(x, y) \in \mathbb{R}^{2} \mid 0 < x < 1 \land 0 < y < 1\}} \sin(a) \cos(b) \, dx \, dy = \sin(a) \cos(b) + 1)$
+\end{enumerate}
+
+
 % FILE: certified_parameter_integrals
 \subsection{Integrals with parameters under a universal quantifier, each with a certificate for the whole reduction (14)}
 Every statement below is true for every admitted value of its parameters: arcs of circles and of ellipses with parametric semi-axes, a parabola with a real coefficient, an ellipse, a triangle, a cone and a cube scaled by a positive parameter, Green's formula on a disk of radius $r$, a surface with a real coefficient, and three statements where a hypothesis on the parameters makes the integrand defined.

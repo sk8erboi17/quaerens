@@ -546,6 +546,7 @@
  *       17.5 test_change_of_variables
  *       17.5sv test_certified_region_integrals
  *       17.5sv1 test_graph_equations
+ *       17.5sv2 test_region_pieces
  *       17.5.1 test_section_text_boundaries
  *       17.6 test_boundary_formulas
  *       17.7 test_curve_parameters
@@ -45445,6 +45446,14 @@ static int test_certified_region_integrals(void) {
  * insiemi con \le, che si calcolano. */
 static int test_graph_equations(void) {
     return test_bound_names_block("graph_equations", "UTPUUUUPUNPUPUPUUPTUP", NULL);
+}
+
+/* 17.5sv2. Ogni pezzo di un integrale su un insieme, una curva o una superficie
+ * finisce dove comincia il successivo (75, piece_ends()): ciò che sta in mezzo
+ * cambia l'enunciato, e nessuno lo leggeva. Accanto, gli integrali senza
+ * quel testo, o con la modifica scritta al suo posto. */
+static int test_region_pieces(void) {
+    return test_bound_names_block("region_pieces", "PPNNNNNFPPNPNPNNPNNNNPNPPPNNNNPNNPNPNFN", NULL);
 }
 
 /* -----------------------------------------------------------------------------
@@ -298784,6 +298793,7 @@ static const Test tests[] = {
     {"multivariable_calculus/test_change_of_variables", WITH_ENGINE, IN_ENGINE(test_change_of_variables)},
     {"multivariable_calculus/test_certified_region_integrals", WITH_ENGINE, IN_ENGINE(test_certified_region_integrals)},
     {"multivariable_calculus/test_graph_equations", WITH_ENGINE, IN_ENGINE(test_graph_equations)},
+    {"multivariable_calculus/test_region_pieces", WITH_ENGINE, IN_ENGINE(test_region_pieces)},
     {"multivariable_calculus/test_section_text_boundaries", WITH_ENGINE, IN_ENGINE(test_section_text_boundaries)},
     {"multivariable_calculus/test_boundary_formulas", WITH_ENGINE, IN_ENGINE(test_boundary_formulas)},
     {"multivariable_calculus/test_curve_parameters", WITH_ENGINE, IN_ENGINE(test_curve_parameters)},
