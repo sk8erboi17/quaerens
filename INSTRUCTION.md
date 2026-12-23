@@ -391,6 +391,12 @@ implication: `\to` is only the arrow of a map, as in `f \colon A \to B`.
 | `x \in A`, `x \notin A` | membership in a set of numbers |
 | `\begin{cases} P \\ Q \end{cases}` | a system: `P` and `Q` together |
 
+`a \mid b` says that there is an integer `k` with `b = k a`: `n \mid 0` holds for
+every `n`, `0 \mid n` only for `n = 0`, and `\frac{1}{2} \mid n` for every integer
+`n`. No relation of this table holds when one of its terms has no value, `\ne`,
+`\nmid` and `\notin` included: `\frac{1}{x} \ne 0` is false for `x = 0`, where
+`\lnot (\frac{1}{x} = 0)` is true.
+
 ### 4.4 Expressions
 
 The reader accepts:
