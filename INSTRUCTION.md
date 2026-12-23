@@ -427,6 +427,16 @@ is refused in the same way, before or after `x`. When `x` is a number, `x_{0}` i
 another letter; when `x` is a vector, `x_{1}` is a number that you declare, as in
 `x = (x_{1}, x_{2})`.
 
+Where a quantifier or a set declares a letter, the letter is only what the statement
+says: after `\forall e \in \mathbb{R}` the letter `e` is any number, not Euler's. A
+writing that needs the fixed meaning of a letter declared as a number is
+`UNSUPPORTED`, and the reason names it: in `\forall F \in \mathbb{N}\ (F_{3} = 2)`
+the text `F_{3}` is not a Fibonacci number. The same holds for the harmonic numbers
+`H_{n}`, for `\Gamma(x)` and for `\Phi(x)`. Give the declared letter another name.
+Outside the reach of the declaration `F_{n}` and `H_{n}` keep their meaning:
+`F_{3} = 2 \land \forall F \in \mathbb{N}\ (F \ge 0)` is proved. Of a sequence
+`F \in \mathbb{R}^{\mathbb{N}}` the text `F_{3}` is a value.
+
 In front of a letter do not write `\nexists`; write `\lnot \exists` instead (in an
 answer the program writes `\nexists x \in \mathbb{R}` when no `x` satisfies the
 condition). In front of a limit or of a series `\nexists` says that it has neither a

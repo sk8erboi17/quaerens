@@ -205,6 +205,7 @@
  *       7.33a5 test_claim_frames
  *       7.33a6 test_quantifier_reach
  *       7.33a7 test_letters_outside
+ *       7.33a8 test_fixed_names
  *       7.33 test_normal_form_text
  *       7.34 test_multiprecision_intervals
  *       7.34fz test_interval_products_fz
@@ -15193,6 +15194,7 @@ static int test_bound_names_block(const char *block, const char *outcomes, const
         {'M', "the sign * is not a product"},                     /* un asterisco */
         {'R', "same letter has two meanings"},                    /* un nome dichiarato due volte */
         {'O', "is used outside the parentheses of the quantifier"},   /* un nome usato fuori dalla sua portata */
+        {'Q', "as a number, so "},                                /* un nome dichiarato, usato con il suo significato fisso */
         {'V', "a comma in braces"},                               /* 1{,}000 */
     };
     engine_init();
@@ -15883,6 +15885,41 @@ static int test_letters_outside(void) {
     check_entries_refuse("(\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0)) \\implies x > 3", "is used outside the parentheses");
     check_direct_entries_refuse("(\\forall x \\in \\mathbb{R}\\ (x^{2} \\ge 0)) \\implies x > 3",
                                 "x > a \\land \\forall a \\in (0, 1)\\ (a < 1)", "is used outside the parentheses");
+    return failures != 0;
+}
+
+/* 7.33a8. Una lettera dichiarata come numero e usata con il significato fisso del
+ * suo nome (59j, j4): F_{3} è un numero di Fibonacci, ma non dove F è un numero
+ * qualsiasi. Si rifiuta, da ogni ingresso, e il motivo dice la lettera e la
+ * scrittura. Prima le regole sul testo, con NULL dove il nome tiene il suo
+ * significato o ne riceve un altro giusto; \Gamma fuori dalla portata è già rifiutata da j3. Poi
+ * il blocco. */
+static int test_fixed_names(void) {
+    static const struct { const char *text, *reason; } texts[] = {
+        {"\\forall F \\in \\mathbb{N}\\ (F_{3} = 2)", "the statement declares F as a number, so F_{3} is not a Fibonacci number there"},
+        {"\\exists! H \\in \\mathbb{Q}\\ (H_2 = H)", "the statement declares H as a number, so H_2 is not a harmonic number there"},
+        {"\\{\\Gamma \\in \\mathbb{R} \\mid \\Gamma^{2}(3) = \\Gamma\\}", "the statement declares \\Gamma as a number, so \\Gamma^{2}(3) is not a value of the Gamma function there"},
+        {"\\forall x, \\Phi \\in [0, 1]\\ (\\Phi \\left(x\\right) = x)", "the statement declares \\Phi as a number, so \\Phi \\left(x\\right) is not a value of the normal"},
+        {"\\forall (x, F) \\in \\mathbb{R}^{2}\\ (F_{3} = x)", "the statement declares F as a number"},
+        {"\\{F \\in \\mathbb{Q}^{+} \\mid F_{3} = F\\}", "the statement declares F as a number"},
+        {"\\forall F \\in [0, 1]^{2}\\ (F_{2} \\ge 0)", NULL},
+        {"\\{F \\in \\mathbb{R}^{3} \\mid F_{3} = 2\\} = A", NULL},
+        {"\\forall F \\in \\mathbb{R}^{\\mathbb{N}}\\ (F_{3} = 2)", NULL},
+        {"\\forall F_{3}, x \\in \\mathbb{R}\\ (F_{3} = x)", NULL},
+        {"\\forall H \\le G\\ (H_{2} \\le H)", NULL},
+        {"\\forall F \\in [F_{1}, F_{4}]\\ (F \\ge 1)", NULL},
+        {"F_{3} = 2 \\land \\forall F \\in \\mathbb{N}\\ (F \\ge 0)", NULL},
+        {"\\Gamma(3) = 2 \\land \\forall \\Gamma \\in \\mathbb{R}\\ (\\Gamma^{2} \\ge 0)", "the letter \\Gamma is used outside"},
+        {"\\forall F \\in \\mathbb{R}\\ (\\mathrm{F}_{3} = 2)", NULL},
+    };
+    for (size_t i = 0; i < sizeof texts / sizeof *texts; i++) {
+        const char *reason = nf_name_refusal(texts[i].text);
+        check_statement(texts[i].reason ? reason && !strncmp(reason, texts[i].reason, strlen(texts[i].reason)) : !reason, (int)i + 1,
+                        "a letter declared as a number is refused where the text needs the fixed meaning of its name");
+    }
+    test_bound_names_block("fixed_names", "QQQQQQQQQQQQQQQQQQQQQQQPPPPPPPFSFFP", (const char *const[]){"\\{2\\}"});
+    check_entries_refuse("\\forall F \\in \\mathbb{N}\\ (F_{3} = 2)", "as a number, so F_{3}");
+    check_direct_entries_refuse("\\forall F \\in \\mathbb{N}\\ (F_{3} = 2)", "x > 1 \\land \\forall F \\in \\mathbb{N}\\ (F_{3} = 2)", "as a number, so F_{3}");
     return failures != 0;
 }
 
@@ -302228,6 +302265,7 @@ static const Test tests[] = {
     {"engine/test_claim_frames", WITH_ENGINE, IN_ENGINE(test_claim_frames)},
     {"engine/test_quantifier_reach", WITH_ENGINE, IN_ENGINE(test_quantifier_reach)},
     {"engine/test_letters_outside", WITH_ENGINE, IN_ENGINE(test_letters_outside)},
+    {"engine/test_fixed_names", WITH_ENGINE, IN_ENGINE(test_fixed_names)},
     {"engine/test_several_angles", WITH_ENGINE, IN_ENGINE(test_several_angles)},
     {"engine/test_angle_zero_exponents", WITH_ENGINE, IN_ENGINE(test_angle_zero_exponents)},
     {"engine/test_notation_hints", WITH_ENGINE, IN_ENGINE(test_notation_hints)},

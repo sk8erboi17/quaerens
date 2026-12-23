@@ -44855,6 +44855,13 @@ static void nfd_numeric_tree(const char *source,const Formula *f) {
  *       l'enunciato è falso. Chi l'ha scritto voleva quasi sempre la stessa x,
  *       e un lettore che portasse il quantificatore fino in fondo dimostrerebbe
  *       un altro enunciato. Si rifiuta, e il motivo dice le due vie d'uscita.
+ *   j4. Il nome dichiarato ha un significato fisso nella notazione, e il testo
+ *       lo chiede: F_{3} è un numero di Fibonacci, ma in \forall F \in
+ *       \mathbb{N}\ (F_{3} = 2) la F è un numero qualsiasi. Nella portata della
+ *       dichiarazione la lettera è solo ciò che dice l'enunciato, e la scrittura
+ *       non ha un senso: si rifiuta. Fuori dalla portata F_{3} tiene il suo
+ *       significato, e F_{3} dichiarato per intero è un'altra lettera. Restano
+ *       ai lettori le lettere legate da una somma o da un integrale.
  *
  * Il caso j3 vale solo dove il nome è di certo un parametro; nel dubbio decide
  * il metodo che legge l'enunciato. La parte in cui il nome compare può legarlo
@@ -44889,6 +44896,7 @@ static void nfd_numeric_tree(const char *source,const Formula *f) {
  * \{x \in D \mid C\}. Le posizioni sono indici di token. */
 typedef struct {
     size_t from, to;    /* i nomi, con le virgole che li separano: [from, to) */
+    size_t domain;      /* il primo token dopo il segno che li segue, \in di solito */
     size_t body, end;   /* la portata: [body, end) */
     int closed;         /* 1 se il corpo è una formula tra parentesi, o la condizione di un insieme */
     size_t other;       /* il nome già dichiarato con cui uno dei suoi si confonde (nf_name_again()) */
@@ -44945,6 +44953,7 @@ static int nf_binder(NfReader *r, size_t p, NfBinder *s) {
     *s = (NfBinder){.closed = set};
     size_t limit = set ? r->token[p].mate : r->count, i = nf_binder_names(r, p, limit, &s->from, &s->to);
     if (!i || (set && !nf_word(r, i - 1, "in") && !nf_word(r, i, "mid"))) return 0;
+    s->domain = i;
     if (set) {
         /* La condizione, dopo \mid. Senza, è un elenco: non lega nulla. */
         for (; i < limit && !nf_word(r, i, "mid"); i++) if (r->token[i].kind == NF_OPEN) i = r->token[i].mate;
@@ -44979,6 +44988,23 @@ static int nf_binder(NfReader *r, size_t p, NfBinder *s) {
     if (!s->body) s->body = domain;
     s->end = i;
     return 1;
+}
+
+/* Se nel token q comincia un insieme di numeri, \mathbb{N}, \mathbb{Z},
+ * \mathbb{Q}, \mathbb{R}, \mathbb{C} o un intervallo, ritorna il primo token dopo
+ * di lui, altrimenti 0. */
+static size_t nf_number_set(const NfReader *r, size_t q) {
+    if (nf_word(r, q, "mathbb")) return q + 2 < r->count && r->token[q + 2].kind == NF_NAME && strchr("NZQRC", r->token[q + 2].ch) ? q + 4 : 0;
+    return q < r->count && r->token[q].kind == NF_OPEN && strchr("([]", r->token[q].ch) && r->token[q].comma ? r->token[q].mate + 1 : 0;
+}
+
+/* Vero se i nomi di s sono numeri. Su \mathbb{R}^{2} lo sono le lettere di una
+ * coppia, mentre un nome solo è un vettore; \mathbb{R}^{+} è un insieme di numeri. */
+static int nf_declares_numbers(const NfReader *r, const NfBinder *s) {
+    size_t after = nf_number_set(r, s->domain), script = after + 1;
+    if (!after || !nf_char(r, after, '^')) return after != 0;
+    if (script < r->count && r->token[script].kind == NF_OPEN) script++;
+    return nf_char(r, script, '+') || (r->token[s->from - 1].kind == NF_OPEN && r->token[s->from - 1].ch == '(');
 }
 
 /* Vero se s dichiara successioni o funzioni: x \in A^{\mathbb{N}}, x \colon I
@@ -45256,8 +45282,60 @@ static const char *nf_outside_reason(NfReader *r, const unsigned char outside[25
     return reason;
 }
 
+/* j4. I nomi che hanno un significato con il segno che li segue. */
+static const struct {
+    const char *name;      /* il nome, com'è scritto */
+    int sign;              /* il segno: _ per un indice, ( per un argomento */
+    const char *meaning;   /* che cosa sono insieme, nel motivo del rifiuto */
+} nf_fixed[] = {
+    {"F", '_', "a Fibonacci number"},
+    {"H", '_', "a harmonic number"},
+    {"\\Gamma", '(', "a value of the Gamma function"},
+    {"\\Phi", '(', "a value of the normal distribution function"},
+};
+
+/* Il posto in nf_fixed del nome scritto nel token q, più uno; 0 se non c'è. */
+static size_t nf_fixed_name(const NfReader *r, size_t q) {
+    size_t length = r->token[q].end - r->token[q].at, k = sizeof nf_fixed / sizeof *nf_fixed;
+    while (k && (strlen(nf_fixed[k - 1].name) != length || memcmp(nf_fixed[k - 1].name, r->text + r->token[q].at, length))) k--;
+    return k;
+}
+
+/* La fine della scrittura che comincia nel token q e chiede il significato
+ * fisso del nome k, F_{3} o \Gamma^{2}(3); 0 se lì non ce n'è una. */
+static size_t nf_fixed_use(const NfReader *r, size_t q, size_t k) {
+    if (nf_fixed_name(r, q) != k) return 0;
+    if (nf_fixed[k - 1].sign == '_') return nf_char(r, q + 1, '_') ? nf_script(r, q + 2, r->count) : 0;
+    size_t open = nf_char(r, q + 1, '^') ? nf_script(r, q + 2, r->count) : q + 1;
+    return open < r->count && r->token[open].kind == NF_OPEN && r->token[open].ch == '(' ? r->token[open].mate + 1 : 0;
+}
+
+/* j4. Il motivo del rifiuto se una lettera dichiarata come numero compare, nella
+ * sua portata, con il significato fisso del suo nome, o NULL. Di una successione
+ * F la scrittura F_{3} è un valore, e la leggono i metodi. Vale fino alla
+ * chiamata successiva. */
+static const char *nf_fixed_reason(NfReader *r) {
+    static char reason[256];
+    NfBinder here;
+    for (size_t p = 0; p < r->count; p = nf_literal_next(r, p)) {
+        if (!nf_binder(r, p, &here) || !nf_declares_numbers(r, &here)) continue;
+        for (size_t a = here.from, a_end; a < here.to && (a_end = nf_binder_name(r, a, here.to)) > a; a = a_end + 1) {
+            size_t k = a_end == a + 1 ? nf_fixed_name(r, a) : 0;
+            for (size_t use = here.body; k && use < here.end; use = nf_literal_next(r, use)) {
+                size_t end = nf_fixed_use(r, use, k);
+                if (!end) continue;
+                int length = (int)(r->token[end - 1].end - r->token[use].at);
+                snprintf(reason, sizeof reason, "the statement declares %s as a number, so %.*s is not %s there: give the declared letter another name",
+                         nf_fixed[k - 1].name, length > 40 ? 40 : length, r->text + r->token[use].at, nf_fixed[k - 1].meaning);
+                return reason;
+            }
+        }
+    }
+    return NULL;
+}
+
 /* Per gli ingressi che non rinominano: il motivo per cui l'enunciato text si
- * rifiuta (j1, j2, j3), o NULL se ogni nome vi ha un significato solo. */
+ * rifiuta (j1, j2, j3, j4), o NULL se ogni nome vi ha un significato solo. */
 static const char *nf_name_refusal(const char *text) {
     NfReader r = {.text = text, .length = strlen(text), .shape = {.status = NF_SHAPE_VALID}, .mixed = 1};
     NfBinder here;
@@ -45265,6 +45343,7 @@ static const char *nf_name_refusal(const char *text) {
     int read = nf_lex(&r) && nf_delimiters(&r) && nf_environment(&r);
     size_t name = read ? nf_name_twice(&r, &here, outside) : 0;
     const char *reason = name == (size_t)-1 ? OUT_OF_MEMORY : name ? nf_twice_reason(&r, &here, name) : read ? nf_outside_reason(&r, outside) : NULL;
+    if (read && !reason) reason = nf_fixed_reason(&r);
     free(r.token);
     return reason;
 }
@@ -428716,8 +428795,10 @@ static int jf_decide(const Item *item, Verdict *verdict) {
  * Si rinominano i legami su un insieme di numeri, dove la lettera è un
  * numero: un elemento e di un gruppo, o una matrice I, li trattano (o li
  * rifiutano) i lettori delle strutture, per i quali non c'è una costante con
- * cui confonderli. Il nome nuovo è scritto nel verdetto, come per le lettere
- * greche (31t-2), e il certificato parla dell'enunciato rinominato. */
+ * cui confonderli. I nomi con un significato solo davanti a un segno, come la F
+ * di F_{n}, non si rinominano: li guarda 59j (j4). Il nome nuovo è scritto nel
+ * verdetto, come per le lettere greche (31t-2), e il certificato parla
+ * dell'enunciato rinominato. */
 #define BOUND_NAMES 16
 typedef struct {
     char *text;               /* l'enunciato con i nomi nuovi, posseduto: lo libera bound_names_verdict() */
@@ -428727,7 +428808,7 @@ typedef struct {
     int repeated;             /* quante di loro erano dichiarate due volte (59j) */
     char from[BOUND_NAMES];   /* la lettera scritta */
     char to[BOUND_NAMES];     /* il suo nome nuovo, allo stesso posto */
-    const char *refusal;      /* il motivo per cui l'enunciato si rifiuta (59j, j2 e j3) */
+    const char *refusal;      /* il motivo per cui l'enunciato si rifiuta (59j: j2, j3 e j4) */
 } BoundNames;
 
 /* Se il token p apre un legame della lettera letter su un insieme di numeri
@@ -428754,10 +428835,9 @@ static size_t bound_names_scope(NfReader *r, size_t p, int letter, size_t *domai
 
     /* Il dominio: \mathbb{N}, \mathbb{Z}, \mathbb{Q}, \mathbb{R}, \mathbb{C},
      * o un intervallo. */
-    int numbers = nf_word(r, q, "mathbb") && q + 2 < end && r->token[q + 2].kind == NF_NAME && strchr("NZQRC", r->token[q + 2].ch);
-    int interval = r->token[q].kind == NF_OPEN && strchr("([]", r->token[q].ch) && r->token[q].comma;
-    if (!numbers && !interval) return 0;
-    if (numbers && !tuple && isupper(letter) && nf_char(r, q + 4, '^')) return 0;
+    if (!nf_number_set(r, q)) return 0;
+    int interval = r->token[q].kind == NF_OPEN;
+    if (!interval && !tuple && isupper(letter) && nf_char(r, q + 4, '^')) return 0;
     if (domain) *domain = q;
     if (set) return end;
 
@@ -428824,12 +428904,12 @@ static int bound_names_replace(NfReader *r, const NfBinder *here, size_t name, u
 static int bound_names(const char *formula, int variable, BoundNames *out) {
     static const char fixed[] = "eI", fresh[] = "xyzuvwabhjklmpqrsgf";
     *out = (BoundNames){.variable = variable};
-    /* Il lettore serve solo a un testo con un quantificatore, o con una delle
-     * lettere riservate fuori dai comandi e dai nomi letterali. */
+    /* Il lettore serve solo a un testo con un quantificatore o un insieme, o con una
+     * delle lettere riservate fuori dai comandi e dai nomi letterali. */
     int constants = variable == 'e' || variable == 'I', quantified = 0;
     for (const char *at = formula; *at; at = *at == '\\' ? after_command(at) : at + 1) {
         constants |= *at == 'e' || *at == 'I';
-        quantified |= !strncmp(at, "\\forall", 7) || !strncmp(at, "\\exists", 7) || !strncmp(at, "\\nexists", 8);
+        quantified |= !strncmp(at, "\\forall", 7) || !strncmp(at, "\\exists", 7) || !strncmp(at, "\\nexists", 8) || !strncmp(at, "\\{", 2);
     }
     if (!constants && !quantified) return 0;
     NfReader r = {.text = formula, .length = strlen(formula), .shape = {.status = NF_SHAPE_VALID}, .mixed = 1};
@@ -428849,7 +428929,7 @@ static int bound_names(const char *formula, int variable, BoundNames *out) {
         status = name == (size_t)-1 ? -1 : here.closed ? bound_names_replace(&r, &here, name, used, out) : -2;
         if (status == -2) out->refusal = nf_twice_reason(&r, &here, name);
     }
-    if (status >= 0 && (out->refusal = nf_outside_reason(&r, outside)) != NULL) status = -2;
+    if (status >= 0 && ((out->refusal = nf_outside_reason(&r, outside)) != NULL || (out->refusal = nf_fixed_reason(&r)) != NULL)) status = -2;
     size_t definitions = nf_matrix_definitions(&r);
     for (int k = 0; constants && fixed[k] && status >= 0; k++) {
         size_t until = variable == fixed[k] ? r.count : 0;
