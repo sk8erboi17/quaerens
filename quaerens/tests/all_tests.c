@@ -16124,7 +16124,7 @@ static int test_judgement_steps(void) {
      * si leggono già allo stesso modo. */
     static const int step[] = {JD_CONVERTS, JD_BY_DOMAIN, JD_BY_BOUNDS, JD_BY_SIDES, JD_BY_FACTORS, JD_BY_TOKENS};
     const char *expected =
-        "0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+        "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
         "1 1 1 1 1 1 1 1 "
         "2 2 12 12 12 "
         "3 3 3 3 3 35 3 35 3 3 3 3 3 3 3 3 3 3 3 3 35 "
