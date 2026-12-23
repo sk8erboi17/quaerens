@@ -417,6 +417,17 @@ in the verdict (`bound letters renamed: x = y`). It refuses this form too when
 the certificate quotes the statement, because it would quote the new name, and
 always with `--at`. Quantifiers in separate parentheses can share a letter.
 
+After a quantified `\mathbb{N}`, `\mathbb{Z}`, `\mathbb{Q}`, `\mathbb{R}`
+or `\mathbb{C}`, a directly attached parenthesis must enclose the entire
+body. For instance, `\forall a\in\mathbb{Q}(\sqrt{2})\ a=a` could
+refer to a field extension. That input is refused. To multiply in the
+body, write `\forall a\in\mathbb{Q}((\sqrt{2})a=a)`. An explicit
+mathematical space before the first factor also separates it from the
+domain, as in `\forall a\in\mathbb{R}\ (a+1)a\ge 0`. Ordinary source
+blanks are invisible in mathematical typesetting and do not separate the
+two readings. The notation for field extensions in section 5 remains
+available to the algebraic field readers.
+
 A sum, a product, a limit or an integral may take a letter that is already
 declared. The letter of its term is then its own, while its ends speak of the outer
 one: `\forall k \in \mathbb{N}\ (\sum_{k=1}^{k} k = \frac{k(k+1)}{2})` says that

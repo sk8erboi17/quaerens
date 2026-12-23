@@ -15915,6 +15915,16 @@ static int test_claim_frames(void) {
  * leggono hanno il loro test: gli esempi richiesti (20.9), le applicazioni
  * quantificate (20.10), il calcolo esponenziale (24f.5). */
 static int test_quantifier_reach(void) {
+    /* Una parentesi appoggiata al dominio si legge come corpo intero
+     * oppure richiede una separazione visibile. */
+    test_bound_names_block("quantified_number_group", "NNNNNNNNPFFPP", NULL);
+    static const EntryCase groups[] = {
+        {DIRECT, NULL, "\\forall a\\in\\mathbb{Q}(\\sqrt{2})\\ a=a", UNSUPPORTED},
+        {RELATION, NULL, "\\forall a\\in\\mathbb{R}(2)\\ a=a", UNSUPPORTED},
+        {PHYSICS, NULL, "\\forall a\\in\\mathbb{R}(2)\\ a=a", UNSUPPORTED},
+        {ALONE, "metric", "$\\displaystyle \\forall a\\in\\mathbb{N}(2)\\ a=a$", UNSUPPORTED},
+    };
+    check_entries(groups, sizeof groups / sizeof *groups, "attached to a number set", "attached to a number set");
     static const struct { const char *text; int early; } texts[] = {
         {"\\forall x \\in A\\ (P) \\implies Q", 1},
         {"\\forall x \\in A\\ (P \\implies Q)", 0},

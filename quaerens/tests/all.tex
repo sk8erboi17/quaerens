@@ -36544,6 +36544,28 @@ reader took the piece that contained it for one more hypothesis, and eight of th
 \item $\displaystyle a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \land 1 = 1 \Rightarrow 1 = 1 \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
 \end{enumerate}
 
+% FILE: quantified_number_group
+\subsection{Groups adjacent to quantified number sets}
+An attached group followed by another operand can be mistaken for
+part of the domain. The first eight inputs are refused. The controls
+retain a complete body, an explicit separator, a following connective
+or a field extension outside a numeric declaration.
+\begin{enumerate}
+\item $\displaystyle \forall a \in \mathbb{Q}(\sqrt{2})\ a = a$
+\item $\displaystyle \forall a \in \mathbb{Q}(\sqrt{2})\ (a = a)$
+\item $\displaystyle \forall a \in \mathbb{R}(2)\ a = a$
+\item $\displaystyle \forall a \in \mathbb{N}(2)\ a = a$
+\item $\displaystyle \forall a \in \mathbb{Z}(2)\ a = a$
+\item $\displaystyle \forall a \in \mathbb{C}(2)\ a = a$
+\item $\displaystyle \exists a \in \mathbb{Q}(\sqrt{2})\ a = a$
+\item $\displaystyle \forall a \in \mathbb{Q}  \left(\sqrt{2}\right) a = 0$
+\item $\displaystyle \forall a \in \mathbb{Q}(a = a)$
+\item $\displaystyle \forall a \in \mathbb{R}((2)\ a = a)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (2)a = a$
+\item $\displaystyle \forall a \in \mathbb{Q}(a = a) \land 1 = 1$
+\item $\displaystyle [\mathbb{Q}(\sqrt{2},\sqrt{5}):\mathbb{Q}]=4$
+\end{enumerate}
+
 % FILE: quantifier_reach
 \subsection*{What stands after the formula of a quantifier (116)}
 A quantifier binds the formula that follows it. In $\forall x \in A\ (P) \implies Q$ that formula is $(P)$, so the

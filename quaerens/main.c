@@ -430173,6 +430173,32 @@ static int nf_integral_names(NfReader *s, const JdReader *r, JdLetters by, int f
     return 1;
 }
 
+/* 59a. In una dichiarazione numerica la parentesi attaccata al dominio
+ * può essere l'argomento di un'estensione di campo, non il primo fattore
+ * di un prodotto. Se non chiude il corpo chiediamo la parentesi attorno
+ * all'intera formula o uno spazio matematico esplicito dopo il dominio.
+ * Gli spazi del sorgente che TeX non stampa non separano i due ruoli.
+ * Le espressioni di campi senza quantificatore restano ai loro lettori. */
+static int nf_number_body(NfReader *s, size_t p) {
+    size_t from, to, domain = nf_binder_names(s, p, s->count, &from, &to);
+    if (!domain || !nf_word(s, domain - 1, "in") || !nf_word(s, domain, "mathbb")) return 1;
+    size_t group = nf_number_set(s, domain);
+    if (!group || group >= s->count || s->token[domain+1].mate != group-1 ||
+        s->token[group].kind != NF_OPEN || s->token[group].ch != '(') return 1;
+    size_t after = s->token[group].mate + 1;
+    if (after >= s->count || s->token[after].kind == NF_CLOSE || nf_joint(s, after) ||
+        nf_word(s, after, "Longrightarrow") || nf_word(s, after, "Longleftrightarrow") ||
+        nf_char(s, after, ',') || nf_char(s, after, '&') || nf_char(s, after, 256+'\\') || nf_word(s, after, "end")) return 1;
+    const char *limit = s->text + s->token[group].at;
+    for (const char *q = s->text + s->token[group-1].end; q < limit; q++) {
+        if (*q == '%') { while (q+1 < limit && *q != '\n') q++; continue; }
+        if (*q == '\\' && (q[1] == ' ' || q[1] == ';' || !strncmp(q, "\\quad", 5) || !strncmp(q, "\\qquad", 6))) return 1;
+    }
+    nf_problem(s, NF_SHAPE_UNSUPPORTED, s->token[group].at, s->token[after-1].end, s->token[p].at,
+               "a complete quantified formula", "a group attached to a number set is ambiguous: enclose the entire quantifier body in parentheses");
+    return 0;
+}
+
 /* Guarda le lettere i, e e \pi di text, e mette undeclared_unit. La forma è valida,
  * oppure dice quale derivata o primitiva è rispetto a un numero, o che manca la memoria.
  * Un testo che non si divide in gruppi lo giudica chi lo legge. */
@@ -430182,9 +430208,14 @@ static NormalShape valued_letters_check(const char *text) {
     int read = nf_lex(&s) && nf_delimiters(&s) && nf_environment(&s), valued = 0, units = 0, loose = 0;
     undeclared_unit = 1;
     if (!read && s.shape.status != NF_SHAPE_RESOURCE) s.shape.status = NF_SHAPE_VALID;
-    for (size_t p = 0; read && p < s.count && !valued; p++)
-        valued = nf_word(&s, p, "pi") || nf_word(&s, p, "int") || nf_word(&s, p, "iint") || nf_word(&s, p, "iiint") ||
-                 nf_word(&s, p, "oint") || (s.token[p].kind == NF_NAME && strchr("ie", s.token[p].ch));
+    for (size_t p = 0; read && p < s.count; p++) {
+        if ((nf_quantifier(&s, p) || nf_word(&s, p, "nexists")) && !nf_number_body(&s, p)) {
+            free(s.token);
+            return s.shape;
+        }
+        if (!valued) valued = nf_word(&s, p, "pi") || nf_word(&s, p, "int") || nf_word(&s, p, "iint") || nf_word(&s, p, "iiint") ||
+                              nf_word(&s, p, "oint") || (s.token[p].kind == NF_NAME && strchr("ie", s.token[p].ch));
+    }
     JdLetters *declared = valued ? calloc(s.count, sizeof *declared) : NULL;
     if (valued && !declared) {
         work_allocation_failed = 1;
