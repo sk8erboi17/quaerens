@@ -31641,6 +31641,278 @@ certificate \texttt{limit} with the classes, accepted by the independent checker
 \item $\displaystyle \lim_{m \to +\infty} \frac{1}{m} \sum_{k=1}^{\frac{m}{2}} 1 = \frac{1}{2}$
 \end{enumerate}
 
+% FILE: index_limits_independent
+\subsection{Limits along an index: an independent list (235)}
+These statements were written from INSTRUCTION.md 5.5 and from the theorem of \texttt{index\_limits}, by
+someone who had not seen the code. They put rule 29u to the test on other terms: several periodic pieces
+together, pieces that cancel each other, a period that shows only in the product, letters other than $n$,
+and terms that the rule does not reach. The list had 269 statements: 31 are already in
+\texttt{index\_limits}, with the same answer, and three are left out, two for their cost and one because its
+text declares $n$ twice.
+
+\paragraph{Where the truth comes from.} For each term a separate script holds the period $q$ and the limit
+on each of the $q$ classes, written by hand. The script reads the text of the term with a reader of its own
+and compares its first values with those of a formula; it computes the formula with 120 digits along each
+class, for larger and larger indices, and checks that the values approach the limit; the theorem then
+decides the statement. For a real letter two sequences of points take the place of the classes, the integers
+and the numbers $2k + \frac{1}{2}$. By hand: the values of $\sin n$, of $\cos(\pi n) \cos n$ and of
+$\sqrt{2}\,n - \lfloor \sqrt{2}\,n \rfloor$ are dense in an interval; $\sin(\pi \ln n)$ is near $0$ for $n$
+near $e^{2k}$ and near $1$ for $n$ near $e^{2k + \frac{1}{2}}$; $(-1)^{\lfloor \ln n \rfloor}$ is $1$ from
+$e^{2k}$ to $e^{2k + 1}$ and $-1$ from there to $e^{2k + 2}$.
+
+\paragraph{The items.} Items 1--47 have powers of a negative number, 48--103 sines, cosines and tangents,
+104--140 integer parts, 141--151 remainders, 152--165 roots whose index is the letter, 166--189 pieces inside
+other pieces, 190--204 indices with another name, 205--218 real letters, 219--223 texts to refuse, 224--229
+limits beside other terms, 230--235 a parameter.
+
+\paragraph{Expected result.} Items 39, 40, 43--45 and 157 have no value for infinitely many $n$. In items
+219--223 $\infty$ has no sign and the letter is real, an index tends to $2$, to $-\infty$ or to $0$, and a
+sum binds again the letter of the limit. None of these has a verdict. Some of the others may have none
+either, but never the opposite one: 73, 82 and 83, where the value of a cosine, as $\cos\frac{\pi}{4}$, is not
+compared with the way it is written, $\frac{\sqrt{2}}{2}$; 84, 85, 93 and 94, with the sines of $\frac{\pi}{5}$
+and of $1$; 141--151, 199, 202 and 203, with $\bmod$ and $\gcd$; 170--178, 180, 181 and 183--189, where a
+piece is not a polynomial or a coefficient is irrational; 200 and 201, a sum up to the letter; 208--212, the
+integer part of a real letter; 225, 229--231 and 233--235, two limits in one equation or a parameter. All the
+remaining ones are proved, refuted or solved.
+
+\begin{enumerate}
+\item $\displaystyle \nexists \lim_{n \to +\infty} \frac{(-1)^{n}}{n}$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-2)^{3n + 1}}{9^{n}} = 0$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-2)^{3n + 1}}{9^{n}} = -2$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-2)^{3n + 1}}{7^{n}} = +\infty$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \frac{(-2)^{3n + 1}}{7^{n}}$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-2)^{3n + 1}}{7^{n}} = 0$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-3)^{n} + 4^{n}}{4^{n + 1}} = \frac{1}{4}$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-3)^{n} + 4^{n}}{4^{n + 1}}$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-3)^{n} + 2^{n}}{(-3)^{n + 1} + 2^{n + 1}} = -\frac{1}{3}$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-3)^{n} + 2^{n}}{(-3)^{n + 1} + 2^{n + 1}} = \frac{1}{3}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \frac{(-5)^{n} + 3^{n}}{5^{n}}$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-5)^{n} + 3^{n}}{5^{n}} = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (-1)^{n(n + 1)}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (-1)^{\frac{n(n + 1)}{2}}$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{\frac{n(n + 1)}{2}} = -1$
+\item $\displaystyle \lim_{n \to +\infty} \frac{n + (-1)^{n}}{n - (-1)^{n}} = 1$
+\item $\displaystyle \lim_{n \to +\infty} \frac{n + (-1)^{n}}{n - (-1)^{n}} = -1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \frac{2n + (-1)^{n} n}{n + 1}$
+\item $\displaystyle \lim_{n \to +\infty} \frac{2n + (-1)^{n} n}{n + 1} = 3$
+\item $\displaystyle \lim_{n \to +\infty} \frac{2n + (-1)^{n} n}{n + 1} = 2$
+\item $\displaystyle \nexists \lim_{n \to +\infty} n(1 + (-1)^{n})$
+\item $\displaystyle \lim_{n \to +\infty} n(1 + (-1)^{n}) = +\infty$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (2 + (-1)^{n})^{n}$
+\item $\displaystyle \lim_{n \to +\infty} \left(\frac{2 + (-1)^{n}}{4}\right)^{n} = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(\frac{2 + (-1)^{n}}{4}\right)^{n}$
+\item $\displaystyle \lim_{n \to +\infty} \left(-\frac{1}{2}\right)^{n} = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(-\frac{1}{2}\right)^{n}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(-1 + \frac{1}{n}\right)^{n}$
+\item $\displaystyle \lim_{n \to +\infty} \left(-1 + \frac{1}{n}\right)^{n} = \frac{1}{e}$
+\item $\displaystyle \lim_{n \to +\infty} \left(-1 + \frac{1}{n}\right)^{2n} = \frac{1}{e^{2}}$
+\item $\displaystyle \lim_{n \to +\infty} \left(-1 + \frac{1}{n}\right)^{2n} = 1$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-1)^{n} \ln n}{n} = 0$
+\item $\displaystyle \lim_{n \to +\infty} ((-1)^{n} + (-1)^{n + 1}) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} ((-1)^{n} + (-1)^{n + 1})$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{2n + 1} = -1$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{2n + 1} = 1$
+\item $\displaystyle \lim_{n \to +\infty} ((-1)^{n^{2}} - (-1)^{n}) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} ((-1)^{n^{2}} - (-1)^{n})$
+\item $\displaystyle \lim_{n \to +\infty} \frac{1}{1 + (-1)^{n}} = \frac{1}{2}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \frac{1}{1 + (-1)^{n}}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \frac{1}{2 + (-1)^{n}}$
+\item $\displaystyle \lim_{n \to +\infty} \frac{1}{2 + (-1)^{n}} = \frac{1}{3}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (-1)^{\frac{n}{2}}$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{n + \frac{1}{n}} = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (-1)^{n + \frac{1}{n}}$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-1)^{n}}{\ln n} = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \frac{(-1)^{n}}{\ln n}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sin(\pi n)$
+\item $\displaystyle \lim_{n \to +\infty} \sin(\pi n)$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sin\left(\frac{\pi n}{2}\right)$
+\item $\displaystyle \lim_{n \to +\infty} \cos(2\pi n) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \frac{\sin\left(\frac{\pi n}{3}\right)}{n} = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \cos^{2}\left(\frac{\pi n}{3}\right)$
+\item $\displaystyle \lim_{n \to +\infty} \cos^{2}\left(\frac{\pi n}{3}\right) = \frac{1}{4}$
+\item $\displaystyle \lim_{n \to +\infty} \sin(\pi n^{2}) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sin(\pi n^{2})$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{n} \cos(\pi n^{2}) = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (-1)^{n} \cos(\pi n^{2})$
+\item $\displaystyle \lim_{n \to +\infty} \sin\left(\frac{\pi n(n + 1)}{2}\right) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sin\left(\frac{\pi n(n + 1)}{2}\right)$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \cos\left(\frac{\pi n(n + 1)}{2}\right)$
+\item $\displaystyle \lim_{n \to +\infty} \cos\left(\frac{\pi n(n + 1)}{2}\right) = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sin\left(\frac{\pi n^{2}}{4}\right)$
+\item $\displaystyle \lim_{n \to +\infty} \sin\left(\frac{\pi n^{2}}{4}\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \sin\left(\pi \sqrt{n^{2} + 1}\right) = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} n \sin\left(\pi \sqrt{n^{2} + 1}\right)$
+\item $\displaystyle \lim_{n \to +\infty} n \sin\left(\pi \sqrt{n^{2} + 1}\right) = \frac{\pi}{2}$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{n} n \sin\left(\pi \sqrt{n^{2} + 1}\right) = \frac{\pi}{2}$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{n} n \sin\left(\pi \sqrt{n^{2} + 1}\right) = -\frac{\pi}{2}$
+\item $\displaystyle \lim_{n \to +\infty} \sin^{2}\left(\pi \sqrt{n^{2} + n}\right) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sin\left(\pi \sqrt{n^{2} + n}\right)$
+\item $\displaystyle \lim_{n \to +\infty} \sin\left(\pi \sqrt{n^{2} + n}\right) = 1$
+\item $\displaystyle \lim_{n \to +\infty} \cos\left(\pi \sqrt{4n^{2} + n}\right) = \frac{\sqrt{2}}{2}$
+\item $\displaystyle \lim_{n \to +\infty} \cos\left(\pi \sqrt{4n^{2} + n}\right) = 1$
+\item $\displaystyle \lim_{n \to +\infty} n \sin\left(2\pi \sqrt{n^{2} + 1}\right) = 2\pi$
+\item $\displaystyle \lim_{n \to +\infty} \tan\left(\pi n + \frac{\pi}{4}\right) = 1$
+\item $\displaystyle \lim_{n \to +\infty} \tan\left(\pi n + \frac{\pi}{4}\right) = -1$
+\item $\displaystyle \lim_{n \to +\infty} \frac{n}{n + \cos(\pi n)} = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \frac{n}{n + \cos(\pi n)}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \cos\left(\frac{2\pi n}{3}\right)$
+\item $\displaystyle \lim_{n \to +\infty} \cos\left(\frac{2\pi n}{3}\right) = -\frac{1}{2}$
+\item $\displaystyle \lim_{n \to +\infty} \left(\cos\left(\frac{2\pi n}{3}\right) + \cos\left(\frac{2\pi(n + 1)}{3}\right) + \cos\left(\frac{2\pi(n + 2)}{3}\right)\right) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(\cos\left(\frac{2\pi n}{3}\right) + \cos\left(\frac{2\pi(n + 1)}{3}\right) + \cos\left(\frac{2\pi(n + 2)}{3}\right)\right)$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sin\left(\frac{\pi n}{5}\right)$
+\item $\displaystyle \lim_{n \to +\infty} \sin\left(\frac{\pi n}{5}\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \frac{\sin\left(\frac{\pi n}{7}\right)}{\sqrt{n}} = 0$
+\item $\displaystyle \lim_{n \to +\infty} n \sin\left(2\pi n + \frac{1}{n}\right) = 1$
+\item $\displaystyle \lim_{n \to +\infty} n \sin\left(2\pi n + \frac{1}{n}\right) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} n \sin\left(\pi n + \frac{1}{n}\right)$
+\item $\displaystyle \lim_{n \to +\infty} n \sin\left(\pi n + \frac{1}{n}\right) = 1$
+\item $\displaystyle \lim_{n \to +\infty} n \sin\left(\frac{2\pi(n^{2} + 1)}{n}\right) = 2\pi$
+\item $\displaystyle \lim_{n \to +\infty} n \sin\left(\frac{2\pi(n^{2} + 1)}{n}\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \sin(2\pi n + 1) = \sin(1)$
+\item $\displaystyle \lim_{n \to +\infty} \sin(2\pi n + 1) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \left(\cos\left(\frac{\pi n^{3}}{3}\right) - \cos\left(\frac{\pi n}{3}\right)\right) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(\cos\left(\frac{\pi n^{3}}{3}\right) - \cos\left(\frac{\pi n}{3}\right)\right)$
+\item $\displaystyle \lim_{n \to +\infty} ((-1)^{n} + 1) \sin\left(\frac{\pi n}{2}\right) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} ((-1)^{n} + 1) \sin\left(\frac{\pi n}{2}\right)$
+\item $\displaystyle \nexists \lim_{n \to +\infty} ((-1)^{n} - 1) \sin\left(\frac{\pi n}{2}\right)$
+\item $\displaystyle \lim_{n \to +\infty} ((-1)^{n} - 1) \sin\left(\frac{\pi n}{2}\right) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \frac{1}{\sin\left(\frac{\pi n}{2} + \frac{\pi}{4}\right)}$
+\item $\displaystyle \lim_{n \to +\infty} \frac{1}{\sin\left(\frac{\pi n}{2} + \frac{\pi}{4}\right)} = \sqrt{2}$
+\item $\displaystyle \lim_{n \to +\infty} n \sin(\pi n) = +\infty$
+\item $\displaystyle \lim_{n \to +\infty} \frac{\left\lfloor \frac{n}{2} \right\rfloor}{n} = \frac{1}{2}$
+\item $\displaystyle \lim_{n \to +\infty} \frac{\left\lfloor \frac{n}{2} \right\rfloor}{n}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(n - 2\left\lfloor \frac{n}{2} \right\rfloor\right)$
+\item $\displaystyle \lim_{n \to +\infty} \left(n - 2\left\lfloor \frac{n}{2} \right\rfloor\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \left(n - 2\left\lfloor \frac{n}{2} \right\rfloor\right) = \frac{1}{2}$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor n + \frac{1}{n} \right\rfloor - n\right) = 1$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor n - \frac{1}{n} \right\rfloor - n\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor \sqrt{n^{2} + n} \right\rfloor - n\right) = \frac{1}{2}$
+\item $\displaystyle \lim_{n \to +\infty} \left(\sqrt{n^{2} + n} - \left\lfloor \sqrt{n^{2} + n} \right\rfloor\right) = \frac{1}{2}$
+\item $\displaystyle \lim_{n \to +\infty} \left(\sqrt{n^{2} + n} - \left\lfloor \sqrt{n^{2} + n} \right\rfloor\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor \sqrt{n^{2} + 2n} \right\rfloor - n\right) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor \sqrt{n^{2} + 2n} \right\rfloor - n\right) = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(n - \left\lfloor \frac{n}{3} \right\rfloor - \left\lfloor \frac{2n}{3} \right\rfloor\right)$
+\item $\displaystyle \lim_{n \to +\infty} \left(n - \left\lfloor \frac{n}{3} \right\rfloor - \left\lfloor \frac{2n}{3} \right\rfloor\right) = 1$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor \frac{n}{2} \right\rfloor + \left\lfloor \frac{n + 1}{2} \right\rfloor - n\right) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(\left\lfloor \frac{n}{2} \right\rfloor + \left\lfloor \frac{n + 1}{2} \right\rfloor - n\right)$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(\left\lfloor \frac{n^{2}}{4} \right\rfloor - \frac{n^{2}}{4}\right)$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor \frac{n^{2}}{4} \right\rfloor - \frac{n^{2}}{4}\right) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (-1)^{\left\lfloor \frac{n}{2} \right\rfloor}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \frac{(-1)^{\left\lfloor \frac{n}{2} \right\rfloor}}{n}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (-1)^{\left\lfloor \frac{n}{2} \right\rfloor} \sin\left(\frac{\pi n}{2}\right)$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{\left\lfloor \frac{n}{2} \right\rfloor} \sin\left(\frac{\pi n}{2}\right) = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} n\left(\frac{n}{2} - \left\lfloor \frac{n}{2} \right\rfloor\right)$
+\item $\displaystyle \lim_{n \to +\infty} n\left(\frac{n}{2} - \left\lfloor \frac{n}{2} \right\rfloor\right) = +\infty$
+\item $\displaystyle \lim_{n \to +\infty} \left\lfloor \frac{n}{n + 1} \right\rfloor = 0$
+\item $\displaystyle \lim_{n \to +\infty} \left\lfloor \frac{n}{n + 1} \right\rfloor = 1$
+\item $\displaystyle \lim_{n \to +\infty} \left\lfloor \frac{n + 1}{n} \right\rfloor = 1$
+\item $\displaystyle \lim_{n \to +\infty} \left\lfloor \frac{n + 1}{n} \right\rfloor = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left\lfloor 2 + \frac{(-1)^{n}}{n} \right\rfloor$
+\item $\displaystyle \lim_{n \to +\infty} \left\lfloor 2 + \frac{(-1)^{n}}{n} \right\rfloor = 2$
+\item $\displaystyle \lim_{n \to +\infty} \left\lfloor -\frac{1}{n} \right\rfloor = -1$
+\item $\displaystyle \lim_{n \to +\infty} \left\lfloor -\frac{1}{n} \right\rfloor = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(\left\lfloor \frac{n}{2} + \frac{1}{n} \right\rfloor - \left\lfloor \frac{n}{2} - \frac{1}{n} \right\rfloor\right)$
+\item $\displaystyle \lim_{n \to +\infty} \left(\left\lfloor \frac{n}{2} + \frac{1}{n} \right\rfloor - \left\lfloor \frac{n}{2} - \frac{1}{n} \right\rfloor\right) = 1$
+\item $\displaystyle \lim_{n \to +\infty} \left\lfloor \frac{1}{\ln n} \right\rfloor = 0$
+\item $\displaystyle \lim_{n \to +\infty} \frac{\left\lfloor \sqrt{2} n \right\rfloor}{n} = \sqrt{2}$
+\item $\displaystyle \lim_{n \to +\infty} \frac{\left\lfloor \sqrt{2} n \right\rfloor}{n} = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (n \bmod 4)$
+\item $\displaystyle \lim_{n \to +\infty} (n \bmod 4) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \frac{n \bmod 4}{n} = 0$
+\item $\displaystyle \lim_{n \to +\infty} ((n^{3} - n) \bmod 6) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} ((n^{3} - n) \bmod 6)$
+\item $\displaystyle \nexists \lim_{n \to +\infty} ((n^{2} - n) \bmod 6)$
+\item $\displaystyle \lim_{n \to +\infty} ((n^{2} - n) \bmod 6) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \frac{n - (n \bmod 5)}{\left\lfloor \frac{n}{5} \right\rfloor} = 5$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \frac{n - (n \bmod 5)}{\left\lfloor \frac{n}{5} \right\rfloor}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (n \bmod 2000)$
+\item $\displaystyle \lim_{n \to +\infty} (n \bmod 2000) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[n]{n} = 0$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[n]{2 + (-1)^{n}} = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sqrt[n]{2 + (-1)^{n}}$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[n]{3^{n} + (-2)^{n}} = 3$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sqrt[n]{3^{n} + (-2)^{n}}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sqrt[n]{-2}$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[2n + 1]{-8} = -1$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[2n + 1]{-8} = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sqrt[2n + 1]{(-1)^{n}}$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[2n + 1]{(-1)^{n}} = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sqrt[n]{1 + (-1)^{n}}$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[n]{1 + (-1)^{n}} = 1$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[n]{\frac{2 + (-1)^{n}}{5^{n}}} = \frac{1}{5}$
+\item $\displaystyle \lim_{n \to +\infty} \sqrt[n]{\frac{2 + (-1)^{n}}{5^{n}}} = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(1 + \frac{(-1)^{n}}{n}\right)^{n}$
+\item $\displaystyle \lim_{n \to +\infty} \left(1 + \frac{(-1)^{n}}{n}\right)^{n} = e$
+\item $\displaystyle \lim_{n \to +\infty} \left(1 + \frac{(-1)^{n}}{n^{2}}\right)^{n} = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(1 + \frac{(-1)^{n}}{n^{2}}\right)^{n}$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (-1)^{\binom{n}{2}}$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{\binom{n}{2}} = 1$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{n!} = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (-1)^{n!}$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{2^{n}} = 1$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (-1)^{2^{n}}$
+\item $\displaystyle \lim_{n \to +\infty} \sin(\pi n!) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sin(\pi n!)$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sin n$
+\item $\displaystyle \lim_{n \to +\infty} \frac{\sin n}{n} = 0$
+\item $\displaystyle \lim_{n \to +\infty} \cos(\pi n) \cos n = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \cos(\pi n) \cos n$
+\item $\displaystyle \lim_{n \to +\infty} \sin(n) \sin(\pi n) = 0$
+\item $\displaystyle \lim_{n \to +\infty} \sin(\pi \ln n) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \sin(\pi \ln n)$
+\item $\displaystyle \lim_{n \to +\infty} \sin\left(\pi \left\lfloor \ln n \right\rfloor\right) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} (-1)^{\left\lfloor \ln n \right\rfloor}$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{\left\lfloor \ln n \right\rfloor} = 1$
+\item $\displaystyle \lim_{n \to +\infty} \left(\sqrt{2} n - \left\lfloor \sqrt{2} n \right\rfloor\right) = 0$
+\item $\displaystyle \nexists \lim_{n \to +\infty} \left(\sqrt{2} n - \left\lfloor \sqrt{2} n \right\rfloor\right)$
+\item $\displaystyle \lim_{m \to +\infty} \frac{(-1)^{m}}{m} = 0$
+\item $\displaystyle \nexists \lim_{m \to +\infty} \frac{(-1)^{m}}{m}$
+\item $\displaystyle \nexists \lim_{k \to \infty} (-1)^{k}$
+\item $\displaystyle \lim_{k \to \infty} (-1)^{k} = 1$
+\item $\displaystyle \lim_{i \to +\infty} \frac{(-1)^{i}}{2^{i}} = 0$
+\item $\displaystyle \lim_{x \to +\infty} \frac{(-1)^{x}}{x} = 0$
+\item $\displaystyle \nexists \lim_{x \to +\infty} \frac{(-1)^{x}}{x}$
+\item $\displaystyle \lim_{m \to +\infty} (-1)^{m} \sin(\pi m) = 0$
+\item $\displaystyle \nexists \lim_{m \to +\infty} (-1)^{m} \sin(\pi m)$
+\item $\displaystyle \lim_{k \to +\infty} \frac{\sin(\pi k)}{\gcd(k, 2)} = 0$
+\item $\displaystyle \lim_{m \to +\infty} \sum_{k=1}^{m} \frac{(-1)^{k}}{2^{k}} = -\frac{1}{3}$
+\item $\displaystyle \lim_{m \to +\infty} \sum_{k=1}^{m} \frac{(-1)^{k}}{2^{k}} = \frac{1}{3}$
+\item $\displaystyle \lim_{m \to +\infty} (m \bmod 3) \sin(\pi m) = 0$
+\item $\displaystyle \nexists \lim_{m \to +\infty} (m \bmod 3) \sin(\pi m)$
+\item $\displaystyle \lim_{n \to +\infty} (n - \lfloor n \rfloor) = 0$
+\item $\displaystyle \nexists \lim_{x \to +\infty} \sin(\pi x)$
+\item $\displaystyle \lim_{m \to +\infty} \cos(2\pi m) = 1$
+\item $\displaystyle \nexists \lim_{m \to +\infty} \cos(2\pi m)$
+\item $\displaystyle \nexists \lim_{x \to +\infty} (-1)^{\lfloor x \rfloor}(x - \lfloor x \rfloor)$
+\item $\displaystyle \lim_{x \to +\infty} \frac{(-1)^{\lfloor x \rfloor}}{x} = 0$
+\item $\displaystyle \lim_{x \to +\infty} (x - \lfloor x \rfloor) = 0$
+\item $\displaystyle \nexists \lim_{x \to +\infty} (x - \lfloor x \rfloor)$
+\item $\displaystyle \lim_{m \to +\infty} (m - \lfloor m \rfloor) = 0$
+\item $\displaystyle \nexists \lim_{x \to +\infty} \sqrt[x]{2} \sin(\pi x)$
+\item $\displaystyle \lim_{x \to +\infty} \frac{\sin(\pi x)}{x} = 0$
+\item $\displaystyle \lim_{x \to +\infty} x \sin(\pi x) = 0$
+\item $\displaystyle \nexists \lim_{x \to +\infty} x \sin(\pi x)$
+\item $\displaystyle \lim_{x \to +\infty} x! \sin(\pi x) = 0$
+\item $\displaystyle \lim_{x \to +\infty} \frac{\sin(\pi x)}{x!} = 0$
+\item $\displaystyle \lim_{x \to \infty} \sin(\pi x) = 0$
+\item $\displaystyle \lim_{n \to 2} n = 2$
+\item $\displaystyle \lim_{n \to -\infty} \frac{(-1)^{n}}{n} = 0$
+\item $\displaystyle \lim_{k \to 0^{+}} (-1)^{k} = 1$
+\item $\displaystyle \lim_{k \to +\infty} (-1)^{k} \sum_{k=1}^{2} k = 0$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-1)^{n}}{n} + 1 = 1$
+\item $\displaystyle 1 - \lim_{n \to +\infty} \frac{(-1)^{n}}{n} = 0$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{n} \cdot \frac{1}{n} = 0$
+\item $\displaystyle \lim_{n \to +\infty} (-1)^{n} + 1 = 1$
+\item $\displaystyle \lim_{n \to +\infty} \sin(\pi n) + \frac{1}{2} = 0$
+\item $\displaystyle \lim_{n \to +\infty} \frac{(-1)^{n}}{n} + \lim_{n \to +\infty} \frac{n}{n + 1} = 1$
+\item $\displaystyle \forall a \in (0, 1)\ (\lim_{n \to +\infty} (-a)^{n} = 0)$
+\item $\displaystyle \forall a \in (0, 2)\ (\lim_{n \to +\infty} (-a)^{n} = 0)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\lim_{n \to +\infty} \frac{(-1)^{n} a}{n} = 0)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\lim_{n \to +\infty} \sin(\pi a n) = 0)$
+\item $\displaystyle \forall a \in \mathbb{Z}\ (\lim_{n \to +\infty} \sin(\pi a n) = 0)$
+\item $\displaystyle \forall a \in \mathbb{Z}\ (\lim_{n \to +\infty} \cos(\pi a n) = 1)$
+\end{enumerate}
+
 % FILE: limit_power_domain
 \subsection{Powers of negative numbers and integer parts near a point (40)}
 The letter of these limits is a real number. In items 1--21 it stands in an exponent, in items 22 and 23

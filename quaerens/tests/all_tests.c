@@ -373,6 +373,7 @@
  *       13.1g test_joint_logarithmic_degrees
  *       13.1h test_index_limits
  *       13.1i test_limit_power_domain
+ *       13.1j test_index_limits_independent
  *       13.2 test_oscillating_products
  *       13.3 test_periodic_witnesses
  *       13.4 test_two_variable_limits
@@ -29286,6 +29287,26 @@ static int test_index_limits(void) {
 static int test_limit_power_domain(void) {
     int ok = !test_bound_names_block("limit_power_domain", "NNNNNNNNFPPPNPPPPPPPPNPPPPFPPPFPPPPNPPFP", NULL);
     return ok && block_certified("limit_power_domain") ? 0 : 1;
+}
+
+/* 13.1j. La 29u su un elenco scritto senza guardarla: la verità di ogni enunciato viene dai
+ * limiti sulle classi, calcolati a parte. Un enunciato che la regola non raggiunge (T vero,
+ * U falso) può restare senza verdetto, ma non averne uno sbagliato. */
+static int test_index_limits_independent(void) {
+    static const char *const answers[] = {"= \\frac{1}{4}", "= 0", "= \\frac{1}{2}"};
+    return test_bound_names_block("index_limits_independent",
+                                  "FPFFPFPSPFPFFPFPFPFFPFPPFPFPFPFPPFPFPFNNPFNNNPF"          /* potenze di numeri negativi */
+                                  "FSPFPPFPFPFPFPFPFFPFPFFPFTFFPFPFPFTUTUPPFPFPFTUPFPFPFPFF" /* seni, coseni, tangenti */
+                                  "PSPFFFFFPFPFPFPFPFPFPFPFPFPFPFPFPFPPF"                    /* parti intere */
+                                  "TUTTUTUTUTU"                                              /* resti */
+                                  "FPFPFNPFPFPFPF"                                           /* radici con l'indice */
+                                  "PFPFTUTUTUTUTPUTPUTTTUUT"                                 /* pezzi dentro altri pezzi */
+                                  "PFPFPPFPFTTUTUP"                                          /* indici con altri nomi */
+                                  "PFPTTUTUPPFPFP"                                           /* lettere reali */
+                                  "NNNNN"                                                    /* testi da rifiutare */
+                                  "PUPFFT"                                                   /* limiti accanto ad altri termini */
+                                  "TUPUTU",                                                  /* un parametro */
+                                  answers);
 }
 
 /* -----------------------------------------------------------------------------
@@ -299164,6 +299185,7 @@ static const Test tests[] = {
     {"limits/test_joint_logarithmic_degrees", WITH_ENGINE, IN_ENGINE(test_joint_logarithmic_degrees)},
     {"limits/test_index_limits", WITH_ENGINE, IN_ENGINE(test_index_limits)},
     {"limits/test_limit_power_domain", WITH_ENGINE, IN_ENGINE(test_limit_power_domain)},
+    {"limits/test_index_limits_independent", WITH_ENGINE, IN_ENGINE(test_index_limits_independent)},
     {"limits/test_oscillating_products", WITH_ENGINE, IN_ENGINE(test_oscillating_products)},
     {"limits/test_periodic_witnesses", WITH_ENGINE, IN_ENGINE(test_periodic_witnesses)},
     {"limits/test_two_variable_limits", WITH_ENGINE, IN_ENGINE(test_two_variable_limits)},
