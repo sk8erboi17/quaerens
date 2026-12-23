@@ -11761,6 +11761,9 @@ f(x, y) = x^{3} + y^{3} - 3xy \implies \nabla f(1, 1) = (0, 0) \land \det H_{f}(
   without quantifiers, are found on a grid of small rational numbers
   (68b), and checked exactly (with a `numbers` certificate where the
   notation writes the statement) or with intervals (logarithms, roots).
+  A power with a letter in its exponent, or a root with a letter in its
+  index, is computed only where its base is positive (4.4), so
+  `\exists x, y \in \mathbb{R}\ (x < 0 \land x^{y} > 0)` has no witness.
 - **Critical points with a factor that never vanishes** (36g): the
   exponential of `(x^{2} + 2y^{2}) e^{-x^{2} - y^{2}}`, the root of
   `\sqrt{4 - x^{2} - 2y^{2}}`, the logarithm of

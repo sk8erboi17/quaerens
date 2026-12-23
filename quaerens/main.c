@@ -123557,6 +123557,8 @@ static int extrema_decide(const Formula *thesis, Verdict *verdict) {
  *        logaritmo, una radice) con gli intervalli, e allora solo un
  *        confronto di cui gli intervalli danno il segno con certezza conta
  *        come deciso (logica a tre valori, come in 20c di checker.c).
+ *        Una potenza con una lettera nell'esponente, x^{y}, si calcola solo
+ *        dove la base è positiva: altrove non ha valore (witness_powers()).
  *        Esatto, il punto va al verificatore come certificato numbers
  *        (19z), con "holds" o "fails"; con gli intervalli, o se la notazione
  *        numbers non scrive l'enunciato, come certificato point-values
@@ -123749,11 +123751,70 @@ static int witness_rational(const Node *node) {
     }
 }
 
+/* 68b. Il segno di node, che non ha lettere: -1, 0 o 1, 2 se non è
+ * stabilito, 3 se node non ha valore. I conti sono esatti se node è una
+ * frazione (dove l'unico punto senza valore è un denominatore nullo, che
+ * eval() segnala); altrimenti gli intervalli, che danno un segno solo se è
+ * certo e mettono *inexact a 1, perché eval() legge ln u come ln |u| e non
+ * direbbe che ln(-2) non ha valore. */
+static int witness_sign(const Node *node, int *inexact) {
+    const char *before = failure;
+    if (witness_rational(node)) {
+        undefined = 0;
+        Rat exact = eval(node);
+        Num number;
+        int known = !failure && rat_number(exact, &number) && frac_is_zero(number.im), empty = failure && undefined;
+        failure = before;
+        if (known) return frac_sign(number.re);
+        if (empty) return 3;
+    }
+    int outside = 0;
+    Range r = node_range(node, -1, range_none(), &outside);
+    if (!outside && (!range_known(r) || (r.low <= 0 && r.high >= 0))) return 2;
+    *inexact = 1;
+    return outside ? 3 : r.low > 0 ? 1 : -1;
+}
+
+/* 68b. Dice se nel punto ha valore ogni potenza di node con una lettera
+ * nell'esponente, e ogni radice con una lettera nell'indice, fuori dalle
+ * parti intere: 1 se sì, 0 se una non ce l'ha, -1 se non si sa. *inexact
+ * diventa 1 se il segno di una base viene dagli intervalli.
+ *
+ * Perché non basta calcolare. Con una lettera reale nell'esponente a^{b} è
+ * e^{b \ln a}, ed esiste solo per a > 0 (INSTRUCTION.md 4.4): x^{y} non ha
+ * valore in x = -1, y = 2, anche se (-1)^{2} è 1. Con i numeri al posto delle
+ * lettere la differenza si perde, e \exists x, y \in \mathbb{R}\ (x < 0 \land
+ * x^{y} > 0), che è falso, avrebbe un testimone. Perciò la domanda si fa
+ * sull'albero con le lettere. Se la base non è positiva e l'esponente cambia di
+ * sicuro con ogni sua lettera (place_evidence(), 9i-0) la potenza non ha valore;
+ * se potrebbe non cambiare, come in x^{2 + y - y}, il testo si legge in due modi
+ * e il punto non decide niente. */
+static int witness_powers(const Node *node, const int *letter, Node *const *value, int n, int *inexact) {
+    if (!node) return 1;
+    const Node *part[] = {node->a, node->b, node->c};
+    int known = 1, lettered = 0, changes = 1;
+    for (int k = 0; k < 3; k++) {
+        int inside = witness_powers(part[k], letter, value, n, inexact);
+        if (!inside) return 0;
+        if (inside < 0) known = -1;
+    }
+    if (node->kind != N_POW && (node->kind != N_CALL || node->op != FN_ROOT)) return known;
+    for (int i = 0; i < n; i++)
+        if (letter_outside_floor(node->b, letter[i])) {
+            lettered = 1;
+            changes &= place_evidence(node->b, letter[i]) > 0;
+        }
+    if (!lettered) return known;
+    int sign = witness_sign(node_substitute(node->a, letter, (const Node *const *)value, n), inexact);
+    if (sign == 1) return known;
+    return sign == 3 || (sign != 2 && changes) ? 0 : -1;
+}
+
 /* 68b. La verità della condizione f, senza quantificatori, con le lettere
  * letter[] ai valori value[]: 1 vera, 0 falsa, -1 non stabilita. *inexact
  * diventa 1 se un confronto si è deciso con gli intervalli. Un membro
  * senza valore (una divisione per zero, il logaritmo di un numero non
- * positivo) rende falso il confronto, come in 18p. */
+ * positivo, x^{y} con x \le 0) rende falso il confronto, come in 18p. */
 static int witness_truth(const Formula *f, const int *letter, Node *const *value, int n, int *inexact) {
     int a, b;
     switch (f->kind) {
@@ -123771,31 +123832,12 @@ static int witness_truth(const Formula *f, const int *letter, Node *const *value
     default: return -1;
     }
 
-    /* Un confronto: i conti esatti se i membri sono frazioni (dove l'unico
-     * punto senza valore è un denominatore nullo, che eval() segnala);
-     * altrimenti gli intervalli, perché eval() legge ln u come ln |u| e
-     * non direbbe che ln(-2) non ha valore. */
-    Node *gap = node_substitute(node_new(N_SUB, f->right, f->left), letter, (const Node *const *)value, n);
-    const char *before = failure;
-    int sign = 2;
-    if (witness_rational(gap)) {
-        undefined = 0;
-        Rat exact = eval(gap);
-        Num number;
-        if (!failure && rat_number(exact, &number) && frac_is_zero(number.im)) sign = frac_sign(number.re);
-        else if (failure && undefined) sign = 3;
-        failure = before;
-    }
-    if (sign == 2) {
-        /* Gli intervalli: un segno solo se è certo. */
-        int outside = 0;
-        Range r = node_range(gap, -1, range_none(), &outside);
-        if (outside) sign = 3;
-        else if (range_known(r) && r.low > 0) sign = 1;
-        else if (range_known(r) && r.high < 0) sign = -1;
-        else return -1;
-        *inexact = 1;
-    }
+    /* Un confronto: prima le potenze, poi il segno della differenza. */
+    const Node *difference = node_new(N_SUB, f->right, f->left);
+    int valued = witness_powers(difference, letter, value, n, inexact);
+    if (valued <= 0) return valued;
+    int sign = witness_sign(node_substitute(difference, letter, (const Node *const *)value, n), inexact);
+    if (sign == 2) return -1;
     if (sign == 3) return 0;
     switch (f->kind) {
     case F_EQUAL: return sign == 0;

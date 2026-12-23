@@ -245,6 +245,7 @@
  *       8.2c-1 test_algebraic_euclidean_rounding
  *       8.2d test_checker_soundness_audit
  *       8.3 test_monotone_comparisons
+ *       8.3-1 test_power_points
  *       8.3a test_analytic_partitions
  *       8.3b test_analytic_equivalences
  *       8.3c test_transcendental_rewriting
@@ -20911,6 +20912,28 @@ static int test_monotone_comparisons(void) {
     ok &= check_result(v.outcome != SOLVED || strcmp(v.detail, "x = 0"),
                        "a removable algebraic cancellation cannot introduce an undefined root");
     return !ok;
+}
+
+/* 8.3-1. I punti della griglia di 68b con una potenza x^{y}: dove la base non è
+ * positiva non ha valore (INSTRUCTION.md 4.4). Prima della correzione i primi
+ * otto enunciati, falsi, erano dimostrati, e i sette che seguono, veri, erano
+ * dichiarati falsi. Gli ultimi quattro li decide un membro senza valore, e la
+ * prova deve dire come lo si è stabilito: con gli intervalli se c'è un
+ * logaritmo o una radice, con i conti esatti altrimenti. */
+static int test_power_points(void) {
+    static const char *const computed[] = {"with intervals", "with intervals", "with intervals", "exactly, with rational numbers"};
+    const size_t first = 29, last = first + sizeof computed / sizeof *computed;
+    if (test_bound_names_block("power_points", "UUUUUUUUTTTTTTTNNNPPPPPPFFFFFFFPF", NULL)) return 1;
+    char *data = read_domain_file("power_points");
+    if (!data) return 1;
+    const char *position = data, *item, *end;
+    for (size_t i = 0; i < last && next_item(&position, &item, &end); i++) {
+        if (i < first) continue;
+        Verdict v = prove_item(item, end);
+        check(v.proof && strstr(v.proof, computed[i - first]), "the proof says how the side without a value was found");
+    }
+    free(data);
+    return failures != 0;
 }
 
 /* -----------------------------------------------------------------------------
@@ -73016,7 +73039,8 @@ static int test_constant_limit_certificates(void) {
  * (ln 4 >= 0, sqrt 36 = 2 3), un esiste in un punto in cui non vale, una
  * lettera che non è del punto, un punto con un valore in meno. Non
  * controllabile: sqrt 6 = sqrt 2 sqrt 3, un'uguaglianza vera che gli
- * intervalli non decidono, un'operazione che il verificatore non conosce, e un
+ * intervalli non decidono, un'operazione che il verificatore non conosce, x^y
+ * in x = -1, y = 2, che non ha valore e letta come (-1)^2 varrebbe 1, e un
  * termine con troppe operazioni una dentro l'altra, un prodotto di 512 fattori o
  * 440 seni: una volta finiva lo stack. Con cento il calcolo si fa. */
 static int test_point_values_certificates(void) {
@@ -73037,6 +73061,7 @@ static int test_point_values_certificates(void) {
         {"a point with a value missing", PV("x y", PV_LN, "fails", "(/ 1 2)"), CK_REJECTED},
         {"sqrt 6 = sqrt 2 sqrt 3 is not decided", PV("x y", PV_ROOTS, "fails", "2 3"), CK_UNSUPPORTED},
         {"an operation the checker does not know", PV("x y", "(< (gamma x) y)", "fails", "1 0"), CK_UNSUPPORTED},
+        {"x^y = 1 is not (-1)^2 = 1", PV("x y", "(= (^ x y) 1)", "holds", "-1 2"), CK_UNSUPPORTED},
     };
     int passed = 1;
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
@@ -302316,6 +302341,7 @@ static const Test tests[] = {
     {"equations_inequalities/test_exact_rational_turns", WITH_ENGINE, IN_ENGINE(test_exact_rational_turns)},
     {"equations_inequalities/test_analytic_equivalences", WITH_ENGINE, IN_ENGINE(test_analytic_equivalences)},
     {"equations_inequalities/test_monotone_comparisons", WITH_ENGINE, IN_ENGINE(test_monotone_comparisons)},
+    {"equations_inequalities/test_power_points", WITH_ENGINE, IN_ENGINE(test_power_points)},
     {"equations_inequalities/test_quadratic_forms", WITH_ENGINE, IN_ENGINE(test_quadratic_forms)},
     {"equations_inequalities/test_solution_plots", WITH_ENGINE, IN_ENGINE(test_solution_plots)},
     {"equations_inequalities/test_worked_solutions", WITH_ENGINE, IN_ENGINE(test_worked_solutions)},

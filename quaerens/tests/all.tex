@@ -18227,6 +18227,54 @@ Every statement below is false: an inequality of the previous block with a coeff
 \item $\displaystyle \forall x,y,z\in\mathbb{R}\ (x\ge0\land y\ge0\land z\ge0\implies (x+y)(y+z)(z+x)\ge9xyz)$
 \end{enumerate}
 
+% FILE: power_points
+\subsection{Powers with a letter in the exponent, at points of a grid (33)}
+Statements in two or three real letters with a power $x^{y}$ or a root $\sqrt[y]{x}$, which the search for a witness, or for a counterexample, tries at small rational points.
+
+\paragraph{Purpose.} With a real letter outside every integer part in the exponent, $a^{b}$ is $e^{b \ln a}$ and exists only for $a > 0$: $x^{y}$ has no value at $x = -1$, $y = 2$, although $(-1)^{2} = 1$. A comparison with a side that has no value is false. Rule 68b of \texttt{main.c} used to put numbers in place of the letters and lose this difference: before its repair items 1--8 were proved and items 9--15 were declared false.
+
+\paragraph{What it exercises.} Items 1--8 are false, because the only points that seem to satisfy them have a base that is not positive. Items 9--15 are true for the same reason. In items 16--18 the exponent, or the index, has a letter and does not change with it: the text can be read in two ways, and there must be no verdict. Items 19--24 are true and keep their witness: a positive base, a written integer exponent or index, a base that is a square, and a negation, which holds where the power has no value. Items 25--29 are false and keep a counterexample. Items 30--33 are decided by a side without a value: a root, a power whose base is a logarithm, and $x^{y}$ at $x = -1$, $y = 2$.
+
+\paragraph{How truth was checked.} By hand. Item 19: $(\frac{1}{2})^{-1} = 2$. Item 20: $1^{2} < 2$. Item 21: $x = -1$, $y = 1$. Item 22: $(4)^{1} > 1$ at $x = -2$. Item 23: $\sqrt[3]{-1} + \frac{1}{2} < 0$. Item 24: every point with $x < 0$. Item 25: $2^{-1} < 1$. Items 26--28: any point with $x \le 0$, where the comparison is false. Item 29: $1^{-1} \ge 1$. Item 30: $\sqrt{-1}$ has no value at $x = -1$, $y = 0$. Item 31: $\ln 0$ has no value. Item 32: $\ln \frac{1}{2} < 0$ at $x = \frac{1}{2}$, $y = 2$. Item 33: the only point that satisfies the hypothesis.
+
+\paragraph{Expected result.} Items 1--8 are never proved, items 9--15 are never declared false, items 16--18 have no verdict, items 19--24 and 32 are PROVED, and items 25--31 and 33 are FALSE. The proofs of items 30--32 say that the comparisons are computed with intervals, and the one of item 33 that they are exact.
+
+\begin{enumerate}
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x < 0 \land x^{y} > 0)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x < 0 \land x^{y} = 1)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x^{y} < 0)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x + y = 0 \land x^{y} < 0)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (y > 2 \land \sqrt[y]{x} < 0)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x < 0 \land \sin(x^{y}) > 0)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x < 0 \land e^{x^{y}} > 0)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x = 0 \land x^{y} = 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ \lnot (x^{y} < 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x < 0 \implies \lnot (x^{y} > 0))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{y} > 0 \implies x > 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{y} = 1 \implies x > 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{y} \ge 0 \land y \ge 0 \land 4 = y^{2} \implies 0 \le x)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{y} \ge 1 \implies \ln x \le x)$
+\item $\displaystyle \forall x, y, z \in \mathbb{R}\ (x^{2y + z} = 1 \implies x > 0)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x < 0 \land x^{2 + y - y} > 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{2 + y - y} > 0 \implies x > 0)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x < 0 \land \sqrt[3 + y - y]{x} < 0)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x^{y} = 2 \land y < 0)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x > 0 \land y > 0 \land x^{y} < y)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x < 0 \land x^{2}y > 0)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x < 0 \land (x^{2})^{y} > 1)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x < 0 \land y > 0 \land \sqrt[3]{x} + y < 0)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x < 0 \land \lnot (x^{y} > 0))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x > 0 \implies x^{y} \ge 1)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{y} > 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x < 0 \implies x^{y} \ne 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (y > 2 \implies \sqrt[y]{x} \ge 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x^{y} \ge 1 \implies y \ge 0)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (\sqrt{xy} = \sqrt{x} \sqrt{y})$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (y > 0 \implies (\ln x)^{y} \ge 0)$
+\item $\displaystyle \exists x, y \in \mathbb{R}\ (x > 0 \land y > 1 \land \lnot ((\ln x)^{y} \ne -5))$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (x = -1 \land y = 2 \implies x^{y} = 1)$
+\end{enumerate}
+
 % FILE: existential_witnesses
 \subsection{Real existentials removed by a term or a discriminant (9)}
 Every statement below is true: a statement over the reals with an existential letter under universal ones, whose existential is witnessed by a simple term in the letters above it, or by the root of an equation of the second degree.
