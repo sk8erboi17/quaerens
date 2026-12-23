@@ -43594,7 +43594,7 @@ static int test_mean_inequalities(void) {
     static const char outcomes[] =
         "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
         "PPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFFFFFFFFNNNNNNNXXX"
-        "XXXXX";
+        "XXXXXXXX";
     static const char *const parts[sizeof outcomes] = {0};
     return test_checked_block("mean_inequalities", "certificate mean-inequality\n", outcomes, parts);
 }
@@ -151401,6 +151401,13 @@ static int test_mean_inequality_certificates(void) {
         "@source \\forall X\\in L^{1}\\ (\\mathbb{E}[X]\\ge 1)\n@answer true\nchildren 1\n@request \\forall m\\in\\mathbb{R}((m)\\le(m))\n@written true\n<\n"
         "certificate signs\nvariable m\ndomain reals\ncondition (<= m m)\nclaim forall true\ninterval 0 true\nend\n>\nvalues x\nmoment p\n@of x+p+1\n"
         "moment m\n@of x\nbody\n@mean m\nrows 1\nrow 1 m\n@coefficient 1\nfinal\nusing 0\n";
+    /* 4^{1.5} vale 8, 4^1 .5 vale 2: tolto lo spazio, il secondo diventa il primo. */
+    static const char DECIMAL[] =
+        "@source \\displaystyle \\forall X \\in L^{2}\\ (\\mathbb{E}[X^{2}] + 4^{1.5} \\ge 8)\n@answer true\nchildren 1\n"
+        "@request \\forall x\\in\\mathbb{R}(0\\le x^{2})\n@written true\n<\ncertificate signs\nvariable x\ndomain reals\n"
+        "condition (<= 0 (^ x 2))\nclaim forall true\nfactor x\ninterval -2 true\npoint 0 true\ninterval 2 true\nend\n>\n"
+        "values x\nmoment p\n@of x^{2}\nbody\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\nfact pointwise 0\n@low 0\n@high x^{2}\n"
+        "using 0\n@mean p\nrows 1\nrow 1 p\n@coefficient 1\nfinal\nsame 2\n";
     static const MeanCase cases[] = {
         {1, "a law whose mean is zero only in exact fractions", THIRDS, NULL, NULL},
         {1, "the Markov inequality", MARKOV, NULL, NULL},
@@ -151413,8 +151420,12 @@ static int test_mean_inequality_certificates(void) {
         {1, "the complement of a compound event", EVENT, NULL, NULL},
         {1, "a finite law against a missing hypothesis", LAW, NULL, NULL},
         {1, "variables independent only in pairs", PAIRS, NULL, NULL},
+        {1, "an exponent that is a decimal in braces", DECIMAL, NULL, NULL},
 
         {0, "a root of minus one", MINUS_ROOT, NULL, NULL},
+        {0, "a decimal after a digit and a blank", DECIMAL, "4^{1.5}", "4^1 .5"},
+        {0, "a decimal after a digit and a command without meaning", DECIMAL, "4^{1.5}", "4^1\\quad.5"},
+        {0, "two digits with a command without meaning between them", DECIMAL, "4^{1.5} \\ge 8", "4\\quad5 \\ge 45"},
         {0, "a pole that the source does not mention", HIDDEN_POLE, NULL, NULL},
         {0, "the difference of two infinite means", INFINITE, NULL, NULL},
         {0, "a second moment that may be infinite", UNNAMED, NULL, NULL},

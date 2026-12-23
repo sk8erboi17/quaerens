@@ -43084,9 +43084,12 @@ Items 111 to 117 stay without a verdict. The first two are true, and need
 exponents that one Cauchy--Schwarz inequality does not reach. The others contain
 a logarithm or a sine, for which the steps carry no certificate tied to their
 text, or they divide by zero, or by a variable that may
-vanish. The last 8 are refused: an undeclared variable, disjunctions
+vanish. The last 11 are refused: an undeclared variable, disjunctions
 among the hypotheses, a comma next to $\lor$, a lowercase random variable,
-exponents of $L^{p}$ out of range or different from one another.
+exponents of $L^{p}$ out of range or different from one another, and a decimal
+after a blank and a digit. In \verb|4^1 .5| the blank separates two factors, and
+the value is $2$: without it the text says $4^{1.5} = 8$. Item 126 is false and was
+proved, 127 and 128 are true and were refuted.
 \begin{enumerate}
 \item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{1}(\Omega)\ (a>0\land X\ge 0\implies\Pr(X\ge a)\le\frac{\mathbb{E}[X]}{a})$
 \item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{2}(\Omega)\ (a>0\implies\Pr(|X-\mathbb{E}[X]|\ge a)\le\frac{\operatorname{Var}(X)}{a^{2}})$
@@ -43213,6 +43216,9 @@ exponents of $L^{p}$ out of range or different from one another.
 \item $\displaystyle \forall X\in L^{13}\ (\mathbb{E}[X^{2}]\ge 0)$
 \item $\displaystyle \forall X\in L^{1}\ \forall Y\in L^{2}\ (\mathbb{E}[X]\le\mathbb{E}[|X|])$
 \item $\displaystyle \forall X\in L^{0}\ (\mathbb{E}[X]\le\mathbb{E}[|X|])$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X^{2}]+4^1 .5\ge 8)$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X^2 .5]=\frac{1}{2}\mathbb{E}[X^{2}])$
+\item $\displaystyle \forall X\in L^{2}\ (\mathbb{E}[X^{2}]\ge 2^3 .5-4)$
 \end{enumerate}
 
 % FILE: moment_hypotheses

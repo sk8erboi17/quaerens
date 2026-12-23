@@ -196648,7 +196648,8 @@ typedef struct {
 
 /* Aggiunge i primi n byte di s a out nella scrittura comune: senza spazi, senza i
  * comandi che non hanno significato, con uno spazio solo tra un comando e una
- * lettera. Due testi con gli stessi segni diventano uguali. */
+ * lettera. Due testi con gli stessi segni diventano uguali. Due numeri accostati si
+ * respingono: 4^1 .5 vale 2, e senza lo spazio sarebbe 4^{1.5}. */
 static void ck_mi_put(CkPbText *out, const char *s, size_t n) {
     static const char *const ignored[] = {"\\left", "\\right", "\\quad", "\\qquad", "\\displaystyle"};
     int space = 0;
@@ -196661,13 +196662,14 @@ static void ck_mi_put(CkPbText *out, const char *s, size_t n) {
         for (size_t k = 0; k < sizeof ignored / sizeof *ignored; k++) skip |= length == strlen(ignored[k]) && !strncmp(s + i, ignored[k], length);
         if (!skip) {
             size_t end = out->used;
-            if (space && end && isdigit((unsigned char)s[i]) && isdigit((unsigned char)out->text[end - 1])) { ck_reject("two numbers side by side"); return; }
+            int number = isdigit((unsigned char)s[i + (s[i] == '.' && i + 1 < n)]);
+            if (space && end && number && isdigit((unsigned char)out->text[end - 1])) { ck_reject("two numbers side by side"); return; }
             while (end && isalpha((unsigned char)out->text[end - 1])) end--;
             if (isalpha((unsigned char)s[i]) && end && end < out->used && out->text[end - 1] == '\\') ck_pb_put(out, " ");
             if (length > 400) { ck_reject("a command is too long"); return; }
             ck_pb_put(out, "%.*s", (int)length, s + i);
-            space = 0;
         }
+        space = skip;
         i += length;
     }
 }

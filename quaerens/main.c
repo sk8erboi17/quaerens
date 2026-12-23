@@ -393963,20 +393963,25 @@ static const char *mi_keep(DtText *out) {
 
 /* Aggiunge a out i primi n byte di s nella scrittura comune, che è quella del
  * verificatore: senza spazi e comandi senza significato, con uno spazio solo tra un
- * comando e una lettera. I testi si confrontano segno per segno. */
+ * comando e una lettera. I testi si confrontano segno per segno. In 4^1 .5 lo spazio
+ * divide due fattori, e toglierlo darebbe 4^{1.5}: due numeri accostati si rifiutano. */
 static void mi_put(DtText *out, const char *s, size_t n) {
     static const char *const ignored[] = {"\\left", "\\right", "\\quad", "\\qquad", "\\displaystyle"};
+    int space = 0;
     for (size_t i = 0; i < n;) {
         size_t length = 1, end = out->used;
         int skip = isspace((unsigned char)s[i]) != 0;
-        if (s[i] == '\\' && i + 1 < n && strchr(",;!: ", s[i + 1])) { i += 2; continue; }
+        if (s[i] == '\\' && i + 1 < n && strchr(",;!: ", s[i + 1])) { space = 1; i += 2; continue; }
         if (s[i] == '\\') while (i + length < n && isalpha((unsigned char)s[i + length])) length++;
         for (size_t k = 0; k < sizeof ignored / sizeof *ignored; k++) skip |= length == strlen(ignored[k]) && !strncmp(s + i, ignored[k], length);
         if (!skip) {
+            int number = isdigit((unsigned char)s[i + (s[i] == '.' && i + 1 < n)]);
+            if (space && number && end && isdigit((unsigned char)out->text[end - 1])) { mi.why = "two numbers next to each other: write \\cdot between them"; return; }
             while (end && isalpha((unsigned char)out->text[end - 1])) end--;
             if (isalpha((unsigned char)s[i]) && end && end < out->used && out->text[end - 1] == '\\') dt_put(out, " ");
             dt_put(out, "%.*s", (int)length, s + i);
         }
+        space = skip;
         i += length;
     }
 }
