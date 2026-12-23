@@ -36741,6 +36741,185 @@ one of the fixed meaning, $F_{3}$ is declared as a whole, or $F$ is a sequence a
 \item $\displaystyle \Gamma(3) = 2$
 \end{enumerate}
 
+% FILE: undeclared_unit
+\subsection*{A letter i that nothing declares (159)}
+Where a statement does not declare it, $i$ is the imaginary unit. Many methods read their letters as real numbers: for them
+$\int_{0}^{i} x \, dx = -\frac{1}{2}$ was false, with the counterexample $i = \frac{3}{2}$, and $\int_{0}^{i} 3 x^{2} \, dx = i^{3}$ was
+proved for every real $i$. They refuse the text now, the reason says how to declare the letter, and the statement goes on to the
+methods that know the unit. The block sets statements with the unit next to one pair for each grammar, then derivatives and
+antiderivatives with respect to $i$, $e$ and $\pi$, and the same letters where the statement declares them.
+\begin{enumerate}
+% The unit read by whoever knows it, and refused where the reader has real letters. With i^{2} = -1: 2, 4, 9, 12, 13 and 16
+% are true, 3 is false (i^{3} = -i), 5 and 6 are false (-1 \ge 0, 0 > 0), 10 is false at x = 0. 1, 14, 15 and 18 are true and
+% refused, and so is 17, where the integral of e^{x} diverges. The others are left without an answer.
+\item $\displaystyle \int_{0}^{i} x \, dx = -\frac{1}{2}$
+\item $\displaystyle \int_{0}^{1} i x \, dx = \frac{i}{2}$
+\item $\displaystyle \int_{0}^{1} i x \, dx = \frac{i^{3}}{2}$
+\item $\displaystyle i^{2} = -1$
+\item $\displaystyle i^{2} \ge 0$
+\item $\displaystyle i^{2} + 1 > 0$
+\item $\displaystyle \lim_{x \to 0} \frac{\sin(i x)}{x} = i$
+\item $\displaystyle \lim_{x \to 0} (x + i^{2}) = -1$
+\item $\displaystyle \sum_{k=1}^{3} i k = 6 i$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} + i^{2} \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > i \implies x + 1 > i)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\sum_{k=1}^{n} i^{2} k = -\frac{n(n+1)}{2})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\sum_{k=1}^{n} i^{2} k = \frac{i^{2} n(n+1)}{2})$
+\item $\displaystyle \frac{d}{dx} (i x) = i$
+\item $\displaystyle \frac{d}{dx} (i^{2} x) = -1$
+\item $\displaystyle e^{i \pi} = -1$
+\item $\displaystyle \int_{0}^{+\infty} e^{-i^{2} x} \, dx = 1$
+\item $\displaystyle \int e^{i x} \, dx = -i e^{i x} + c$
+\item $\displaystyle \lim_{n \to \infty} \frac{i^{2}}{n} = 0$
+\item $\displaystyle \{x \in \mathbb{R} \mid x^{2} = i^{2}\}$
+% One pair for each grammar whose letters are real numbers: with i, which nothing declares, and with another letter.
+\item $\displaystyle \int_{0}^{i} 3 x^{2} \, dx = i^{3}$
+\item $\displaystyle \int_{0}^{a} 3 x^{2} \, dx = a^{3}$
+\item $\displaystyle \int_{i}^{1} x \, dx = 1$
+\item $\displaystyle \int_{a}^{1} x \, dx = 1$
+\item $\displaystyle \int_{0}^{1} \frac{x}{i^{2} + 1} \, dx = \frac{1}{2 (i^{2} + 1)}$
+\item $\displaystyle \int_{0}^{1} \frac{x}{a^{2} + 1} \, dx = \frac{1}{2 (a^{2} + 1)}$
+\item $\displaystyle \int i x \, dx = \frac{i x^{2}}{2} + c$
+\item $\displaystyle \int a x \, dx = \frac{a x^{2}}{2} + c$
+\item $\displaystyle \int_{0}^{i} x \, dx$
+\item $\displaystyle \int_{0}^{a} x \, dx$
+\item $\displaystyle \int \cos(i x) \, dx$
+\item $\displaystyle \int \cos(a x) \, dx$
+\item $\displaystyle \frac{d}{dx} (i x^{2})$
+\item $\displaystyle \frac{d}{dx} (a x^{2})$
+\item $\displaystyle \frac{d}{dx} \sin(i x) = i \cos(i x)$
+\item $\displaystyle \frac{d}{dx} \sin(a x) = a \cos(a x)$
+\item $\displaystyle \frac{\partial}{\partial x} \left|x i\right| = \frac{x i^{2}}{\left|x i\right|}$
+\item $\displaystyle \frac{\partial}{\partial x} \left|x a\right| = \frac{x a^{2}}{\left|x a\right|}$
+\item $\displaystyle f(x, y) = x |x| y \implies f_{x}(0, 1) = i^{2} - \left|i\right|^{2}$
+\item $\displaystyle f(x, y) = x |x| y \implies f_{x}(0, 1) = a^{2} - \left|a\right|^{2}$
+\item $\displaystyle f(x, y) = x |x| y \implies \frac{\partial f}{\partial x}(0, 1) = i^{2} - \left|i\right|^{2}$
+\item $\displaystyle f(x, y) = x |x| y \implies \frac{\partial f}{\partial x}(0, 1) = a^{2} - \left|a\right|^{2}$
+\item $\displaystyle f(x, y) = x^{2} + i y \implies \nabla f = (2 x, i)$
+\item $\displaystyle f(x, y) = x^{2} + a y \implies \nabla f = (2 x, a)$
+\item $\displaystyle a_{1} = i \land \forall n \in \mathbb{N}\ (a_{n+1} = \frac{a_{n} + i}{1 - i a_{n}}) \implies \forall n \in \mathbb{N}\ (a_{n} = \tan(n \arctan i))$
+\item $\displaystyle a_{1} = r \land \forall n \in \mathbb{N}\ (a_{n+1} = \frac{a_{n} + r}{1 - r a_{n}}) \implies \forall n \in \mathbb{N}\ (a_{n} = \tan(n \arctan r))$
+\item $\displaystyle b_{0} = \frac{1}{i^{2} + 1} \land \forall n \in \mathbb{N}_{0}\ (b_{n+1} = 2 b_{n}) \implies \forall n \in \mathbb{N}_{0}\ (b_{n} = \frac{2^{n}}{i^{2} + 1})$
+\item $\displaystyle b_{0} = \frac{1}{a^{2} + 1} \land \forall n \in \mathbb{N}_{0}\ (b_{n+1} = 2 b_{n}) \implies \forall n \in \mathbb{N}_{0}\ (b_{n} = \frac{2^{n}}{a^{2} + 1})$
+\item $\displaystyle b_{0} = \sin(i) \land \forall n \in \mathbb{N}_{0}\ (b_{n+1} = 2 b_{n}) \implies \forall n \in \mathbb{N}_{0}\ (b_{n} = 2^{n} \sin(i))$
+\item $\displaystyle b_{0} = \sin(a) \land \forall n \in \mathbb{N}_{0}\ (b_{n+1} = 2 b_{n}) \implies \forall n \in \mathbb{N}_{0}\ (b_{n} = 2^{n} \sin(a))$
+\item $\displaystyle \operatorname{Mean}_{X \sim \operatorname{N}(i, 1)}(X) = i$
+\item $\displaystyle \operatorname{Mean}_{X \sim \operatorname{N}(a, 1)}(X) = a$
+\item $\displaystyle \operatorname{Mean}_{X \sim \operatorname{Bin}(5, i)}(X) = 5 i$
+\item $\displaystyle \operatorname{Mean}_{X \sim \operatorname{Bin}(5, a)}(X) = 5 a$
+\item $\displaystyle \operatorname{Mean}_{X \sim \operatorname{Poisson}(i)}(X) = i$
+\item $\displaystyle \operatorname{Mean}_{X \sim \operatorname{Poisson}(a)}(X) = a$
+\item $\displaystyle \operatorname{Mean}_{X \sim \operatorname{Uniform}(0, i)}(X) = \frac{i}{2}$
+\item $\displaystyle \operatorname{Mean}_{X \sim \operatorname{Uniform}(0, a)}(X) = \frac{a}{2}$
+\item $\displaystyle \operatorname{Var}_{X \sim \operatorname{Bin}(n, i)}(X) = n i (1 - i)$
+\item $\displaystyle \operatorname{Var}_{X \sim \operatorname{Bin}(n, a)}(X) = n a (1 - a)$
+\item $\displaystyle \operatorname{Var}_{X \sim \operatorname{N}(0, 1)}(i X) = i^{2}$
+\item $\displaystyle \operatorname{Var}_{X \sim \operatorname{N}(0, 1)}(a X) = a^{2}$
+\item $\displaystyle \operatorname{Var}_{X \sim \operatorname{Uniform}(0, 1)}(X) = \frac{1}{12} + i^{2} + 1$
+\item $\displaystyle \operatorname{Var}_{X \sim \operatorname{Uniform}(0, 1)}(X) = \frac{1}{12} + a^{2} + 1$
+\item $\displaystyle \operatorname{Prob}_{X \sim \operatorname{N}(i, 1)}(X > i) = \frac{1}{2}$
+\item $\displaystyle \operatorname{Prob}_{X \sim \operatorname{N}(a, 1)}(X > a) = \frac{1}{2}$
+\item $\displaystyle \operatorname{Mean}_{X \sim \operatorname{Poisson}(i)}(X)$
+\item $\displaystyle \operatorname{Mean}_{X \sim \operatorname{Poisson}(a)}(X)$
+\item $\displaystyle \operatorname{Mean}_{X \sim \operatorname{Bin}(n, p)}(i X)$
+\item $\displaystyle \operatorname{Mean}_{X \sim \operatorname{Bin}(n, p)}(a X)$
+\item $\displaystyle \lim_{t \to 0} \operatorname{Mean}_{X \sim \operatorname{N}(i, 1)}(X + t) = i$
+\item $\displaystyle \lim_{t \to 0} \operatorname{Mean}_{X \sim \operatorname{N}(a, 1)}(X + t) = a$
+\item $\displaystyle \operatorname{plim}_{X_{1}, \ldots, X_{n} \sim \operatorname{Poisson}(i)}(\frac{1}{n} \sum_{i=1}^{n} X_{i}) = i$
+\item $\displaystyle \operatorname{plim}_{X_{1}, \ldots, X_{n} \sim \operatorname{Poisson}(a)}(\frac{1}{n} \sum_{i=1}^{n} X_{i}) = a$
+\item $\displaystyle \operatorname{dlim}_{X\sim\operatorname{Bin}(n,\frac{i}{n}),n\to\infty}(X)=\operatorname{Poisson}(i)$
+\item $\displaystyle \operatorname{dlim}_{X\sim\operatorname{Bin}(n,\frac{a}{n}),n\to\infty}(X)=\operatorname{Poisson}(a)$
+\item $\displaystyle \operatorname{Estimable}_{X \sim \operatorname{Bin}(n, i)}(i^{2})$
+\item $\displaystyle \operatorname{Estimable}_{X \sim \operatorname{Bin}(n, a)}(a^{2})$
+\item $\displaystyle \operatorname{BernoulliUMVUE}_{i}(p)$
+\item $\displaystyle \operatorname{BernoulliUMVUE}_{a}(p)$
+\item $\displaystyle \operatorname{Thin}_{i}(\operatorname{Poisson}(m))$
+\item $\displaystyle \operatorname{Thin}_{a}(\operatorname{Poisson}(m))$
+\item $\displaystyle \operatorname{BetaUpdate}_{x}(i, 1, 2, 0, x^{2})$
+\item $\displaystyle \operatorname{BetaUpdate}_{x}(a, 1, 2, 0, x^{2})$
+\item $\displaystyle \operatorname{QuadraticSublevel}_{x}(n (i - x)^{2} - h i)$
+\item $\displaystyle \operatorname{QuadraticSublevel}_{x}(n (a - x)^{2} - h a)$
+\item $\displaystyle \operatorname{AffineCompetitor}_{x}(i x + b)$
+\item $\displaystyle \operatorname{AffineCompetitor}_{x}(a x + b)$
+\item $\displaystyle \operatorname{ScaleCI}_{n}(\min, (1 - u)^{-1/i})$
+\item $\displaystyle \operatorname{ScaleCI}_{n}(\min, (1 - u)^{-1/a})$
+\item $\displaystyle \operatorname{SampleMoment}_{i, N}(1)$
+\item $\displaystyle \operatorname{SampleMoment}_{a, N}(1)$
+\item $\displaystyle \operatorname{CDF}_{F} \int_{-\infty}^{\infty} \left(F(x + i) - F(x)\right) \, dx$
+\item $\displaystyle \operatorname{CDF}_{F} \int_{-\infty}^{\infty} \left(F(x + a) - F(x)\right) \, dx$
+\item $\displaystyle \operatorname{Factor}(x^{2} - i^{2})$
+\item $\displaystyle \operatorname{Factor}(x^{2} - a^{2})$
+\item $\displaystyle \operatorname{Simplify}(\frac{i x}{i})$
+\item $\displaystyle \operatorname{Simplify}(\frac{a x}{a})$
+\item $\displaystyle \operatorname{Simplify}(\sqrt{i^{2}})$
+\item $\displaystyle \operatorname{Simplify}(\sqrt{a^{2}})$
+\item $\displaystyle \gcd(x^{2} - i^{2}, (x - i)^{2})$
+\item $\displaystyle \gcd(x^{2} - a^{2}, (x - a)^{2})$
+\item $\displaystyle \operatorname{LCM}(x - i, x + i)$
+\item $\displaystyle \operatorname{LCM}(x - a, x + a)$
+\item $\displaystyle i = 2 \implies i^{2} = 4$
+\item $\displaystyle a = 2 \implies a^{2} = 4$
+\item $\displaystyle i = 2 \implies i^{2} = 5$
+\item $\displaystyle a = 2 \implies a^{2} = 5$
+% The letter of a derivative or of an antiderivative stays free in the result, where i, e and \pi are numbers.
+\item $\displaystyle \frac{d}{di} \ln i = \frac{1}{i}$
+\item $\displaystyle \frac{d}{de} e^{2} = 2 e$
+\item $\displaystyle \frac{d}{d\pi} \pi^{2} = 2 \pi$
+\item $\displaystyle \frac{d^{2}}{di^{2}} i^{3} = 6 i$
+\item $\displaystyle \frac{d}{di} i^{2}$
+\item $\displaystyle \frac{\partial}{\partial i} (i^{2} y) = 2 i y$
+\item $\displaystyle \frac{\partial^{2}}{\partial x \partial i} (x i^{2}) = 2 i$
+\item $\displaystyle f(x, i) = x^{2} i \implies \frac{\partial f}{\partial i} = x^{2}$
+\item $\displaystyle \int i \, di = \frac{i^{2}}{2} + C$
+\item $\displaystyle \int \frac{1}{i} \, di = \ln |i| + C$
+\item $\displaystyle \int \frac{di}{i}$
+\item $\displaystyle \int e \, de = \frac{e^{2}}{2} + c$
+% The same letters where a quantifier, a set, an index, an integral with ends, a hypothesis or a map declares them. The fifth
+% is false at i = 0, and the integral of i^{2} is \frac{1}{3}.
+\item $\displaystyle \forall i \in \mathbb{R}\ (\frac{d}{di} (i^{2}) = 2 i)$
+\item $\displaystyle \forall i \in \mathbb{R}\ \forall x \in \mathbb{R}\ (\frac{d}{dx} (i x^{2}) = 2 i x)$
+\item $\displaystyle \forall i \in \mathbb{R}\ (\int_{0}^{1} i x \, dx = \frac{i}{2})$
+\item $\displaystyle \forall i \in \mathbb{R}\ (\int i x \, dx = \frac{i x^{2}}{2} + c)$
+\item $\displaystyle \forall i \in \mathbb{R}\ (\int e^{i x} \, dx = \frac{e^{i x}}{i} + c)$
+\item $\displaystyle \forall i \in \mathbb{R}^{+}\ (\int_{0}^{+\infty} e^{-i x} \, dx = \frac{1}{i})$
+\item $\displaystyle \{i \in \mathbb{R} \mid \int_{0}^{i} x \, dx = 2\}$
+\item $\displaystyle \forall i \in \mathbb{R}\ (\operatorname{Mean}_{X \sim \operatorname{N}(i, 1)}(X) = i)$
+\item $\displaystyle \operatorname{Mean}_{i \sim \operatorname{N}(0, 1)}(i^{2})$
+\item $\displaystyle \int_{0}^{1} i \, di = \frac{1}{2}$
+\item $\displaystyle \int_{0}^{1} \frac{di}{1 + i^{2}} = \frac{\pi}{4}$
+\item $\displaystyle \int_{0}^{1} i^{2} \, di = -1$
+\item $\displaystyle \lim_{i \to 2} i^{2} = 4$
+\item $\displaystyle \sum_{i=1}^{3} i^{2} = 14$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\sum_{i=1}^{n} i = \frac{n(n+1)}{2})$
+\item $\displaystyle \forall i \in \mathbb{N}\ (\sum_{k=1}^{i} k = \frac{i(i+1)}{2})$
+\item $\displaystyle \sum_{i=1}^{2} \frac{d}{di} i^{2} = 6$
+\item $\displaystyle \min_{i \in \mathbb{N}}(i^{2}) = 1$
+\item $\displaystyle f(x, i) = x |x| i \implies f_{x}(0, 1) = 0$
+\item $\displaystyle f(x, i) = x^{2} i \implies \nabla f = (2 x i, x^{2})$
+\item $\displaystyle \operatorname{BetaUpdate}_{i}(1, 1, 2, 0, i^{2})$
+\item $\displaystyle \operatorname{QuadraticSublevel}_{i}(n (t - i)^{2} - h t)$
+\item $\displaystyle \operatorname{Factor}((x, i) \mapsto x^{2} - i^{2})$
+\item $\displaystyle \operatorname{Simplify}(i \mapsto \sqrt{i^{2}})$
+\item $\displaystyle i > 0 \land u_{0} = i \land \forall n \in \mathbb{N}_{0}\ (u_{n+1} = u_{n} + i) \implies \forall n \in \mathbb{N}_{0}\ (u_{n} = (n + 1) i)$
+% The unit where a method reads it as it is. The first three were refuted, or proved for every real i, before the refusal; the
+% fourth is false, \frac{1}{2} \ne \frac{i}{2}; the integral of e^{i n x} is 2\pi at n = 0; in a recurrence i may stand where the
+% proof uses only sums, products and divisors that i^{2} = -1 does not make zero, and the last one fails at n = 0.
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{0}^{a} i x \, dx = \frac{i a^{2}}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{0}^{i^{2} a} x \, dx = \frac{a^{2}}{2})$
+\item $\displaystyle \int_{i^{2}}^{1} x \, dx = 0$
+\item $\displaystyle \int_{0}^{1} x \, dx = \frac{i}{2}$
+\item $\displaystyle \int_{0}^{\pi} e^{i x} \, dx$
+\item $\displaystyle \int_{0}^{+\infty} i e^{-x} \, dx = i$
+\item $\displaystyle \sum_{k=1}^{+\infty} \frac{i}{2^{k}} = i$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (\int_{-\pi}^{\pi} e^{i n x} \, dx = 0)$
+\item $\displaystyle \operatorname{Factor}_{\mathbb{C}}(x^{2} + 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = i \implies z^{2} = -1)$
+\item $\displaystyle b_{0} = i \land \forall n \in \mathbb{N}_{0}\ (b_{n+1} = b_{n} + i) \implies \forall n \in \mathbb{N}_{0}\ (b_{n} = (n + 1) i)$
+\item $\displaystyle b_{0} = 1 \land \forall n \in \mathbb{N}_{0}\ (b_{n+1} = \frac{b_{n}}{i}) \implies \forall n \in \mathbb{N}_{0}\ (b_{n} = \frac{1}{i^{n}})$
+\item $\displaystyle b_{0} = \frac{1}{i^{2} + 4} \land \forall n \in \mathbb{N}_{0}\ (b_{n+1} = 2 b_{n}) \implies \forall n \in \mathbb{N}_{0}\ (b_{n} = \frac{2^{n}}{i^{2} + 4})$
+\item $\displaystyle b_{0} = i \land \forall n \in \mathbb{N}_{0}\ (b_{n+1} = 2 b_{n}) \implies \forall n \in \mathbb{N}_{0}\ (b_{n} = 2^{n} i + 1)$
+\end{enumerate}
+
 % FILE: normal_form_diagnostics
 \section*{Typed canonical inputs and useful method refusals}
 \begin{enumerate}

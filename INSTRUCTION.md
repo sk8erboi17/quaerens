@@ -653,6 +653,7 @@ says what to write:
 | `1{,}000`, `1{,}5` | `1000`, `1.5` |
 | `3 + -2`, `3 \cdot -2`, `6 / -2` | `3 + (-2)`, `3 \cdot (-2)`, `6 / (-2)` |
 | `3 \pm 2` | two statements, one with `3 + 2` and one with `3 - 2` |
+| `\frac{d}{di} i^{2}`, `\int e \, de`: the letter is a number in the result (5.1) | `\forall i \in \mathbb{R}\ (\frac{d}{di} i^{2} = 2 i)`, `\int x \, dx` |
 
 The sign alone is still an exponent in `x \to 0^-` and `\mathbb{R}^+`, and
 `^{-1}` is still the inverse in `\Phi^{-1}(x)`, `f^{-1}` and `A^{-1}`. A sign can
@@ -982,9 +983,42 @@ lower endpoint and either checks the complete initial segment required by
 the recurrence or checks the nonzero remainder at a reported index.
 
 
-**The imaginary unit.** A free `i`, or `\mathrm{i}`, is the imaginary unit,
-unless a hypothesis speaks of it: the statement then goes to the rules on
-complex powers, and is never read as if `i` were a real number.
+**The imaginary unit.** An `i` that nothing declares is the imaginary unit, and
+so is `\mathrm{i}` everywhere. It is never read as if it were a real number. What
+declares it, and makes it a letter like the others, is
+
+- a quantifier or a set that names it, in its body: `\forall i \in \mathbb{R}\ (P)`,
+  `\{i \in \mathbb{N} \mid P\}`;
+- the index of a sum, a product, a limit, an extremum or a union, in the product that
+  follows, up to the first `+` or `-` (4.4): `\sum_{i=1}^{n} i`, `\lim_{i \to 2} i^{2}`.
+  The subscript of another operator declares it in the parentheses of that operator:
+  `\operatorname{Mean}_{i \sim \operatorname{N}(0,1)}(i^{2})`;
+- an integral with endpoints, or over a set, whose differential is `di`;
+- a hypothesis that puts it in an order or in a set, up to the end of the implication:
+  `i > 0 \implies P`, `0 < i < 1 \implies P`, `a, i \in \mathbb{R} \implies P`. No
+  complex number stands in an order, so there `i` is another letter. `i = 2` and
+  `i \neq 1` can be said of the unit too, and declare nothing.
+
+The arguments of a definition or of a map, `f(x, i) = x^{2} i` and `(x, i) \mapsto x i`,
+are letters for the methods that read them.
+
+Many methods read their letters as real numbers: integrals, derivatives and partial
+derivatives, the parameters of a law, the requests on polynomials and the
+simplifications, the constants of a computation by steps. They refuse an `i` that
+nothing declares, and the reason says so. The statement goes on to the methods that know
+the unit: `\forall a \in \mathbb{R}\ (\int_{0}^{a} i x \, dx = \frac{i a^{2}}{2})` is
+proved, while `\frac{d}{dx} (i x) = i` is true and `UNSUPPORTED`. In a recurrence `i`
+may stand in sums, products, powers with a natural exponent, and divisors that
+`i^{2} = -1` does not make zero, because an identity proved there for every real `i`
+holds for the unit. In an absolute value, a root, a function, a written sum or an order
+it is refused.
+
+`i`, `e` and `\pi` cannot be the letter of a derivative, of a partial derivative, or of
+an integral without endpoints: the letter stays free in the result, and there it is a
+number. `\frac{d}{di} \ln i`, `\frac{\partial}{\partial e} (e y)` and `\int \pi \, d\pi`
+are refused. Declare the letter, as in `\forall i \in \mathbb{R}\ (\frac{d}{di} (i^{2}) = 2 i)`,
+or give it another name. The bound letter of a sum, a limit or a definite integral does
+not leave its term, so `\int_{0}^{1} i \, di = \frac{1}{2}` is read.
 
 ```latex
 \forall n \in \mathbb{N}_{0}\ \left((\cos x + i \sin x)^{n} = \cos(n x) + i \sin(n x)\right)
@@ -2780,7 +2814,8 @@ of integration, written with `\forall` in front, over `\mathbb{R}`,
 `a \neq 0` or `a > 0` (joined by `\land`) before `\implies`. The ends of an
 interval can contain letters declared before it, as in
 `\forall a \in (0, 1)\ \forall b \in (a, 1)`. A letter left free in an integral is
-a real parameter too, with no hypothesis. With an infinite endpoint, see 5.40.
+a real parameter too, with no hypothesis, except `i`, which is the imaginary unit
+(5.1) and is refused here. With an infinite endpoint, see 5.40.
 The statement must be the claim about the integral under those `\forall`s and
 hypotheses. With a `\lnot`, an `\exists` or another connective around the claim it
 is another statement, which these rules leave to the other methods, also when
@@ -4457,7 +4492,9 @@ before success number `r` in trials of success probability `p` (`r>0`,
 `0<p\le1`), `\operatorname{Uniform}(a,b)`, uniform on the interval
 `(a,b)` with `a<b`, `\operatorname{Laplace}(m,s)`, with density
 `e^{-|x-m|/s}/(2s)` (centre `m`, scale `s>0`), or
-`\operatorname{Cauchy}(m,s)`, with density `s/(\pi(s^2+(x-m)^2))`:
+`\operatorname{Cauchy}(m,s)`, with density `s/(\pi(s^2+(x-m)^2))`. The
+parameters are real numbers: an `i` that nothing declares is the imaginary unit
+(5.1) and is refused, and `e` is Euler's number, which no parameter can be named after:
 
 ```latex
 \operatorname{Mean}_{Z\sim\operatorname{Pareto}(a,nk)}(\frac{(nk-1)Z}{nk})
@@ -14968,7 +15005,8 @@ The first three are `PROVED`. The last is a request, and the answer is
 **The premise** is a conjunction of definitions, joined to the conclusion by
 one `\implies`:
 
-- a constant, `h = 0.05`, by constants and functions that stand before it;
+- a constant, `h = 0.05`, by constants and functions that stand before it. Its
+  name is not `i`, which is the imaginary unit (5.1);
 - a function of one to four letters, `f = ((x,y) \mapsto ...)`, whose
   expression uses its own letters and what stands before it, so it cannot call
   itself;
@@ -18793,6 +18831,8 @@ integer semantics. Use `PolynomialGCD` or `GCD` and `PolynomialLCM` or `LCM`
 to request polynomial operations explicitly. Quantified identities are unaffected.
 The unannotated forms of `Simplify`, `Factor`, polynomial gcd and polynomial
 lcm accept multiple indeterminates in order of first use across the arguments.
+An `i` there is the imaginary unit (5.1) and is refused: write the letters, as in
+`\operatorname{Factor}((x, i) \mapsto x^{2} - i^{2})`, or use another name.
 Explicit binders never acquire extra names. The multivariate field must be
 `\mathbb{Q}`. Real and complex factorization use a single indeterminate.
 
@@ -20181,7 +20221,7 @@ It certifies equality on exactly the original domain. A lower cost is
 a selection criterion, with no claim of global optimality.
 
 Free letters in this fragment are real, with `e` reserved for the natural
-base. An optional single-letter map binds just that variable. Supported
+base and `i` for the imaginary unit, which is refused here (5.1). An optional single-letter map binds just that variable. Supported
 compositions include integer powers, principal roots of products of
 complete powers with nonnegative integer coefficients, absolute values,
 squared sines and cosines of equivalent arguments, exponentials and

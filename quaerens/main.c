@@ -752,7 +752,8 @@
  *       serie numeriche, \sum_{n=n_0}^{\infty}; 9i-6: il limite in più
  *       variabili, \lim_{(x, y, z) \to (a, b, c)}; 9n: la parte intera e
  *       le funzioni per casi, \lfloor u \rfloor e \begin{cases}; 9n-1: il
- *       valore principale, \operatorname{PV}\int; 9o: valori algebrici ed estremi)
+ *       valore principale, \operatorname{PV}\int; 9o: valori algebrici ed
+ *       estremi; 9q: la i che niente dichiara, per chi ha parametri reali)
  *   14. Insiemi: notazione e albero
  *   17. Quantificatori: notazione e albero (17b-1: lettere con un numero per
  *       pedice; 17z-1: domini intervallo)
@@ -1388,6 +1389,7 @@
  *       59g. Rifiuti strutturati del metodo e della clausola effettivi
  *       59i. Le lettere con un significato fisso (e, I), quando sono legate
  *       59j. Un nome con due significati: il nome nuovo o il rifiuto
+ *       59k. Chi dichiara una lettera, e la i, la e e \pi che niente dichiara
  *       59r. Sorgente dei germi e raggio positivo come testimone locale
  *  640. Giudizi: ciò che un enunciato dice, comunque sia scritto
  *       640a. Strutture e interfaccia: lettere, nodi, passi del confronto
@@ -9768,6 +9770,75 @@ static int parse_limit_several(const char *text, LimitSeveral *out) {
     return 1;
 }
 
+/* 9q. LA i CHE NIENTE DICHIARA
+ *
+ * Una lettera che nessuno dichiara è un parametro: l'enunciato vale per ogni suo
+ * valore (manuale, "Other letters"). La i no: da sola è l'unità immaginaria. Chi
+ * la prende come un parametro reale decide un altro enunciato:
+ *
+ *   - \int_{0}^{i^{2}} x \, dx = \frac{1}{2} è vero, perché l'estremo è -1, e
+ *     con i = 2 risultava falso;
+ *   - \frac{\partial}{\partial x} \frac{x}{i^{2} + 1} = \frac{1}{i^{2} + 1} vale
+ *     per ogni i reale e risultava dimostrato, ma i^{2} + 1 è zero e nessuno dei
+ *     due membri ha un valore.
+ *
+ * Se nel testo scritto c'è una i così lo chiede 59k, una volta sola: qui il
+ * quantificatore che dichiara la lettera può essere già stato tolto. Il rifiuto
+ * invece non può stare davanti a tutti i metodi. Molti leggono la i per quello che
+ * è, l'unità in un coefficiente di Fourier o un indice in T_{ij}, e spesso vengono
+ * dopo uno che la prenderebbe per un numero reale. Lo danno perciò le grammatiche
+ * di chi ha parametri reali, che passano i loro alberi a real_term(): il metodo
+ * risponde NON TRATTATO, e tocca al successivo. e e \pi sono numeri già per
+ * chiunque legga un'espressione. */
+
+/* Il motivo del rifiuto. */
+#define UNDECLARED_UNIT "a letter i that nothing declares is the imaginary unit, and this method reads its letters as real numbers: " \
+                        "declare it, as in \\forall i \\in \\mathbb{R} or i \\mapsto i^{2}, or use another letter"
+
+/* 0 se l'enunciato in corso contiene delle i e le dichiara tutte (59k). Se non ne
+ * contiene, una i che compare dopo l'ha scritta un metodo, ed è l'unità. Vale 1 anche
+ * per un testo che 59k non ha visto. */
+static int undeclared_unit = 1;
+
+/* Un indice che nasconde una variabile dell'ambiente dentro una somma.
+ * name e il nome locale, outer il contesto esterno preso in prestito.
+ * La cella vive nel frame ricorsivo che la possiede: una cella per indice,
+ * senza copiare un vettore sempre piu lungo a ogni livello. */
+typedef struct NameScope NameScope;
+struct NameScope { int name; const NameScope *outer; };
+
+/* Ritorna 1 se name e nascosto da uno degli indici interni attivi. */
+static int name_shadowed(const NameScope *scope, int name) {
+    for (; scope; scope = scope->outer) if (scope->name == name) return 1;
+    return 0;
+}
+
+/* Ritorna 1 se nel sotto-albero node compare, libera, la lettera name;
+ * con name uguale a 0, una lettera qualsiasi che non sia il numero e né pi
+ * greco. Libera vuol dire non legata come indice da una somma o da un
+ * prodotto che la contiene: in \sum_{k=1}^{3} k non c'è nessuna lettera
+ * libera. shadow collega gli indici già incontrati (NULL all'inizio). */
+static int uses_free_letter(const Node *node, int name, const NameScope *shadow) {
+    if (!node) return 0;
+    if (node->kind == N_VAR)
+        return !name_shadowed(shadow, node->name) && (name ? node->name == name : node->name != 'e' && node->name != VAR_PI);
+    if (node->kind == N_BIGOP) {
+        if (uses_free_letter(node->a, name, shadow) || uses_free_letter(node->b, name, shadow)) return 1;
+        NameScope inner = {node->name, shadow};
+        return uses_free_letter(node->c, name, &inner);
+    }
+    return uses_free_letter(node->a, name, shadow) || uses_free_letter(node->b, name, shadow) ||
+           uses_free_letter(node->c, name, shadow);
+}
+
+/* Ritorna tree, un'espressione le cui lettere libere sono numeri reali. Se fra
+ * loro c'è una i che niente dichiara lo dice syntax_error. bound è la lettera che
+ * chi legge dichiara, come la x di un integrale fra due estremi, o 0. */
+static Node *real_term(Node *tree, int bound) {
+    if (undeclared_unit && bound != 'i' && uses_free_letter(tree, 'i', NULL)) syntax(UNDECLARED_UNIT);
+    return tree;
+}
+
 /* 9j. GLI INTEGRALI
  *
  *     \int \frac{x + 2}{x^{2} - 4x + 4} \, dx = \ln|x - 2| - \frac{4}{x - 2} + c
@@ -10085,6 +10156,16 @@ static int parse_integral_statement(const char *text, IntegralStatement *out) {
         }
     }
     if (token.kind != T_END) syntax("unexpected text after the statement");
+
+    /* Le altre lettere sono parametri reali (9q). */
+    real_term(out->integrand, out->definite ? out->variable : 0);
+    real_term(out->lower, 0);
+    real_term(out->upper, 0);
+    real_term(out->answer, 0);
+    for (int k = 0; k < out->cases; k++) {
+        real_term(out->piece[k].answer, 0);
+        if (undeclared_unit && (strchr(out->piece[k].zero, 'i') || strchr(out->piece[k].nonzero, 'i'))) syntax(UNDECLARED_UNIT);
+    }
     return syntax_error == NULL;
 }
 
@@ -20354,6 +20435,8 @@ typedef struct {
  * conserva deve copiarla. */
 typedef struct {
     const char *formula;        /* formula LaTeX terminata da '\0', presa in prestito */
+    const char *written, *written_end;   /* la formula com'è scritta, dentro il testo dell'\item: con il
+                                            quantificatore e le ipotesi che 21b toglie */
     int variable;               /* variabile di induzione */
     int has_base;               /* 1 se l'enunciato dice il caso base */
     long long base;             /* il caso base, se has_base */
@@ -20906,6 +20989,8 @@ static const char *read_item(const char *item, const char *end, Item *out) {
     const char *after = item_content(stop + closing, end);
     if (after < end && *after == '.') after = item_content(after + 1, end);
     if (after != end) return TEXT_AFTER_FORMULA;
+    out->written = start;
+    out->written_end = stop;
 
     /* 21c. Le parentesi attorno a tutta la formula, anche una dentro
      * l'altra: resta quello che racchiudono, con davanti ciò che precede la
@@ -22180,6 +22265,20 @@ static int parse_partial_statement(const char *text, PartialStatement *out) {
         }
     }
     if (token.kind != T_END) syntax("unexpected text after the statement");
+
+    /* Le lettere che non sono variabili di una funzione sono parametri reali (9q). */
+    int bound = 0;
+    for (int k = 0; k < out->functions; k++)
+        for (int j = 0; j < out->function[k].variables; j++) if (out->function[k].variable[j] == 'i') bound = 'i';
+    for (int k = 0; k < out->functions; k++) real_term(out->function[k].body, bound);
+    for (int k = 0; k < out->operands; k++) {
+        real_term(out->operand[k].body, bound);
+        for (int j = 0; j < MAX_FUNCTION_VARIABLES; j++) real_term(out->operand[k].point[j], bound);
+    }
+    for (int k = 0; k < out->claims; k++) {
+        real_term(out->claim[k].lhs, bound);
+        real_term(out->claim[k].rhs, bound);
+    }
 
     /* Da qui in poi ogni lettore torna quello di sempre, anche dopo un
      * errore. */
@@ -24336,6 +24435,8 @@ static int parse_index_hypotheses(const char *formula, IndexStatement *out) {
  * Mean accetta, oltre alla binomiale, le leggi con nome di law_names[]
  * (Poisson, Gamma, Beta, N, Pareto, NegBin, Uniform, Laplace) con parametri
  * qualsiasi espressioni.
+ * I parametri dei modelli sono numeri reali: ogni espressione di queste
+ * grammatiche si legge con sampling_term().
  */
 
 /* Legge un singolo simbolo letterale, oppure segnala l'errore nel modello. */
@@ -24343,6 +24444,18 @@ static int sampling_letter(void) {
     if (token.kind != T_LETTER) { syntax("a letter is needed in the statistical model"); return 0; }
     int name = token.ch;
     next_token();
+    return name;
+}
+
+/* Legge un'espressione del modello. Le sue lettere sono numeri reali (9q), tranne own,
+ * quella che il pedice dichiara, o 0. */
+static Node *sampling_term(int own) { return real_term(parse_expr(), own); }
+
+/* Legge la lettera di un parametro del modello, che non può essere un numero. */
+static int sampling_parameter(void) {
+    int name = sampling_letter();
+    if (name == 'i' && undeclared_unit) syntax(UNDECLARED_UNIT);
+    if (name == 'e') syntax("e is Euler's number: give the parameter of the model another name");
     return name;
 }
 
@@ -24379,9 +24492,9 @@ static Node *parse_binomial_operator(const char *text, const char *name, int *ob
     next_token();
     if (token.kind != T_OPEN) { syntax(shape); return NULL; }
     next_token();
-    *size = sampling_letter();
+    *size = sampling_parameter();
     expect_char(',', shape);
-    *parameter = sampling_letter();
+    *parameter = sampling_parameter();
     if (token.kind != T_CLOSE) { syntax(shape); return NULL; }
     next_token();
     expect_char('}', shape);
@@ -24397,11 +24510,11 @@ static Node *parse_binomial_operator(const char *text, const char *name, int *ob
         next_token();
         for (int i=0; i<3; i++) {
             if (i) expect_char(ESCAPED+'\\',"the next row of the threshold is missing");
-            branch[i]=parse_expr();
+            branch[i]=sampling_term(*observed);
             expect_char('&',"the condition of the branch is missing");
             if (sampling_letter()!=*observed) { syntax("the threshold requires the declared count"); return NULL; }
             expect_char("<=>"[i],"the branches less than, equal and greater are needed in order");
-            Node *cut=parse_expr();
+            Node *cut=sampling_term(0);
             if (syntax_error || !cut) return NULL;
             if (i && !node_equal(cut,threshold->cut)) { syntax("the threshold changes between the branches"); return NULL; }
             threshold->cut=cut;
@@ -24411,7 +24524,7 @@ static Node *parse_binomial_operator(const char *text, const char *name, int *ob
         }
         next_token();
         target=branch[0]; threshold->at=branch[1]; threshold->above=branch[2];
-    } else target=parse_expr();
+    } else target=sampling_term(*observed);
     if (token.kind != T_CLOSE) { syntax("the final parenthesis of the target is missing"); return NULL; }
     next_token();
     if (token.kind != T_END) syntax("unexpected text after the target");
@@ -24463,14 +24576,14 @@ static int parse_sampling_law(const char *text, SamplingLaw *law) {
     sampling_parenthesis(1);
     while (!syntax_error) {
         if (law->count == (int)(sizeof law->mass / sizeof *law->mass)) { syntax("too many outcomes of the finite model" RESOURCE_LIMIT(RESOURCE_SIZE)); return 0; }
-        law->mass[law->count++] = parse_expr();
+        law->mass[law->count++] = sampling_term(law->parameter);
         if (!is_char(',')) break;
         next_token();
     }
     sampling_parenthesis(0);
     expect_char(',', "the function to be estimated is missing");
     if (syntax_error) return 0;
-    law->target = parse_expr();
+    law->target = sampling_term(law->parameter);
     sampling_parenthesis(0);
     if (token.kind != T_END) syntax("unexpected text after the finite model");
     return !syntax_error;
@@ -24500,8 +24613,8 @@ static int parse_bernoulli_request(const char *text, BernoulliRequest *request) 
     next_token();
     expect_char('_', "the sample size is missing");
     expect_char('{', "the brace of the sample sizes is missing");
-    request->total = parse_expr();
-    if (is_char(',')) { next_token(); request->block = parse_expr(); }
+    request->total = sampling_term(0);
+    if (is_char(',')) { next_token(); request->block = sampling_term(0); }
     expect_char('}', "the final brace of the sample sizes is missing");
     sampling_parenthesis(1);
     if (request->block) {
@@ -24510,10 +24623,10 @@ static int parse_bernoulli_request(const char *text, BernoulliRequest *request) 
         sampling_parenthesis(1);
     }
     if (syntax_error) return 0;
-    request->left = parse_expr();
+    request->left = sampling_term(0);
     if (request->block) {
         if (!parse_claim_relation(&request->relation)) { syntax("the comparison in the event is missing"); return 0; }
-        request->right = parse_expr();
+        request->right = sampling_term(0);
         sampling_parenthesis(0);
     }
     sampling_parenthesis(0);
@@ -24542,7 +24655,7 @@ static int parse_thinning(const char *text, ThinningRequest *q) {
     if (!is_command("operatorname") || !matrix_word(word, sizeof word) || strcmp(word, "Thin")) return 0;
     next_token();
     expect_char('_', "the inclusion probability is missing");
-    q->keep = parse_group();
+    q->keep = real_term(parse_group(), 0);
     sampling_parenthesis(1);
     if (!is_command("operatorname") || !matrix_word(q->law, sizeof q->law)) return 0;
     int shaped = !strcmp(q->law, "Bin") || !strcmp(q->law, "NegBin");
@@ -24550,11 +24663,11 @@ static int parse_thinning(const char *text, ThinningRequest *q) {
     next_token();
     sampling_parenthesis(1);
     if (shaped) {
-        q->shape = parse_expr();
+        q->shape = sampling_term(0);
         expect_char(',', "the parameter of the count law is missing");
     }
     if (syntax_error) return 0;
-    q->parameter = parse_expr();
+    q->parameter = sampling_term(0);
     sampling_parenthesis(0);
     sampling_parenthesis(0);
     if (token.kind != T_END) syntax("unexpected text after the count law");
@@ -24581,7 +24694,7 @@ static Node *parse_statistical_function(const char *text, char *name, size_t siz
     if (braces) expect_char('}', "the final brace of the subscript is missing");
     sampling_parenthesis(1);
     if (syntax_error) return NULL;
-    Node *argument = parse_expr();
+    Node *argument = sampling_term(*subscript);
     sampling_parenthesis(0);
     if (token.kind != T_END) syntax("unexpected text after the statistical argument");
     return syntax_error ? NULL : argument;
@@ -24604,7 +24717,7 @@ static int parse_beta_update(const char *text, int *variable, Node *arg[5]) {
     sampling_parenthesis(1);
     for (int i=0; i<5 && !syntax_error; i++) {
         if (i) expect_char(',',"an argument of the beta update is missing");
-        if (!syntax_error) arg[i]=parse_expr();
+        if (!syntax_error) arg[i]=sampling_term(i == 4 ? *variable : 0);
     }
     sampling_parenthesis(0);
     if (token.kind!=T_END) syntax("unexpected text after the beta update");
@@ -24658,15 +24771,15 @@ static int parse_law_mean(const char *text, LawMean *q) {
     q->kind = (LawKind)kind;
     next_token();
     sampling_parenthesis(1);
-    if (!syntax_error) q->first = parse_expr();
+    if (!syntax_error) q->first = sampling_term(0);
     if (!syntax_error && law_names[kind].parameters == 2) {
         expect_char(',', "the second parameter of the law is missing");
-        if (!syntax_error) q->second = parse_expr();
+        if (!syntax_error) q->second = sampling_term(0);
     }
     sampling_parenthesis(0);
     expect_char('}', "the final brace of the subscript is missing");
     sampling_parenthesis(1);
-    if (!syntax_error) q->function = parse_expr();
+    if (!syntax_error) q->function = sampling_term(q->observed);
     sampling_parenthesis(0);
     if (token.kind != T_END) syntax("unexpected text after the function to be averaged");
     return !syntax_error;
@@ -24704,27 +24817,27 @@ static int parse_quadratic_request(const char *text, QuadraticRequest *q) {
     expect_char('_', "the subscript of the sublevel is missing");
     expect_char('{', "the brace of the subscript is missing");
     if (q->model != QUADRATIC_SUBLEVEL) {
-        q->size = parse_expr();
+        q->size = sampling_term(0);
         expect_char(',', "the parameter to be estimated is missing");
     }
     q->variable = sampling_letter();
     if (q->model == QUADRATIC_SUBLEVEL && is_command("in")) {
         next_token();
         expect_char('[', "a closed interval is needed");
-        q->lower = parse_expr();
+        q->lower = sampling_term(0);
         expect_char(',', "the second endpoint is missing");
-        q->upper = parse_expr();
+        q->upper = sampling_term(0);
         expect_char(']', "the closing of the interval is missing");
     }
     expect_char('}', "the final brace of the subscript is missing");
     sampling_parenthesis(1);
     if (syntax_error) return 0;
-    if (q->model == QUADRATIC_SUBLEVEL) q->polynomial = parse_expr();
+    if (q->model == QUADRATIC_SUBLEVEL) q->polynomial = sampling_term(q->variable);
     else {
-        q->mean = parse_expr();
+        q->mean = sampling_term(0);
         expect_char(',', "the variance is missing");
         if (syntax_error) return 0;
-        q->variance = parse_expr();
+        q->variance = sampling_term(0);
     }
     sampling_parenthesis(0);
     if (token.kind != T_END) syntax("unexpected text after the sublevel");
@@ -24771,6 +24884,7 @@ static int parse_cdf_integral(const char *text, CdfDifferenceIntegral *out) {
     sampling_parenthesis(0);
     if (sampling_letter() != 'd') return 0;
     out->variable=sampling_letter();
+    for (int i=0; i<2; i++) real_term(out->arg[i],out->variable);
     return !syntax_error && token.kind == T_END && islower((unsigned char)out->variable);
 }
 
@@ -24805,7 +24919,7 @@ static Node *parse_tail_expectation(const char *text, int *variable, int *positi
     expect_char('}',"the final brace of the model is missing");
     sampling_parenthesis(1);
     if (syntax_error) return NULL;
-    Node *polynomial=parse_expr();
+    Node *polynomial=sampling_term(*variable);
     sampling_parenthesis(0);
     if (token.kind!=T_END) syntax("unexpected text after the function to be averaged");
     return syntax_error ? NULL : polynomial;
@@ -24841,7 +24955,7 @@ static int parse_order_interval(const char *text, OrderInterval *request) {
     next_token();
     expect_char('_', "the sample size is missing");
     expect_char('{', "the brace of the sample size is missing");
-    request->size = parse_expr();
+    request->size = sampling_term(0);
     expect_char('}', "the final brace of the sample size is missing");
     sampling_parenthesis(1);
     request->maximum = is_command("max");
@@ -24849,7 +24963,7 @@ static int parse_order_interval(const char *text, OrderInterval *request) {
     next_token();
     expect_char(',', "the quantile of the standardized population is missing");
     if (syntax_error) return 0;
-    request->quantile = parse_expr();
+    request->quantile = sampling_term(0);
     sampling_parenthesis(0);
     if (token.kind != T_END) syntax("unexpected text after the quantile");
     return !syntax_error;
@@ -25169,9 +25283,9 @@ static int parse_srs(const char *source,SrsQuery *q) {
     if (!q->unbiased && strcmp(operation,"SampleMoment")) return 0;
     next_token();
     if (!sm_take_char('_') || !sm_take_char('{')) return 0;
-    q->sample=sampling_letter();
+    q->sample=sampling_parameter();
     if (!q->sample || !sm_take_char(',')) return 0;
-    q->population=sampling_letter();
+    q->population=sampling_parameter();
     if (!q->population || q->population==q->sample || !sm_take_char('}') || token.kind!=T_OPEN || token.ch!='(') return 0;
     long long total=0;
     do {
@@ -48315,19 +48429,6 @@ static int env_varies(int name) {
 
 static Rat eval(const Node *node);
 
-/* Un indice che nasconde una variabile dell'ambiente dentro una somma.
- * name e il nome locale, outer il contesto esterno preso in prestito.
- * La cella vive nel frame ricorsivo che la possiede: una cella per indice,
- * senza copiare un vettore sempre piu lungo a ogni livello. */
-typedef struct NameScope NameScope;
-struct NameScope { int name; const NameScope *outer; };
-
-/* Ritorna 1 se name e nascosto da uno degli indici interni attivi. */
-static int name_shadowed(const NameScope *scope, int name) {
-    for (; scope; scope = scope->outer) if (scope->name == name) return 1;
-    return 0;
-}
-
 /* Ritorna 1 se nel sotto-albero node compare, libera, una variabile che in
  * questo momento è legata a un valore che cambia (vedi env_varies()). shadow collega gli indici di somme interne
  * gia incontrati: sono legati dalla loro somma, non dall'ambiente. */
@@ -48341,24 +48442,6 @@ static int uses_bound_variable(const Node *node, const NameScope *shadow) {
     }
     return uses_bound_variable(node->a, shadow) || uses_bound_variable(node->b, shadow) ||
            uses_bound_variable(node->c, shadow);
-}
-
-/* Ritorna 1 se nel sotto-albero node compare, libera, la lettera name;
- * con name uguale a 0, una lettera qualsiasi che non sia il numero e né pi
- * greco. Libera vuol dire non legata come indice da una somma o da un
- * prodotto che la contiene: in \sum_{k=1}^{3} k non c'è nessuna lettera
- * libera. shadow collega gli indici già incontrati (NULL all'inizio). */
-static int uses_free_letter(const Node *node, int name, const NameScope *shadow) {
-    if (!node) return 0;
-    if (node->kind == N_VAR)
-        return !name_shadowed(shadow, node->name) && (name ? node->name == name : node->name != 'e' && node->name != VAR_PI);
-    if (node->kind == N_BIGOP) {
-        if (uses_free_letter(node->a, name, shadow) || uses_free_letter(node->b, name, shadow)) return 1;
-        NameScope inner = {node->name, shadow};
-        return uses_free_letter(node->c, name, &inner);
-    }
-    return uses_free_letter(node->a, name, shadow) || uses_free_letter(node->b, name, shadow) ||
-           uses_free_letter(node->c, name, shadow);
 }
 
 /* Valuta il corpo della somma o prodotto node con l'indice legato a index. */
@@ -126183,10 +126266,81 @@ static int contains_sequence(const Node *tree, int name) {
                     contains_sequence(tree->b,name) || contains_sequence(tree->c,name));
 }
 
+/* 26a-1. LA i DI UNA RICORRENZA. I conti di questo capitolo tengono le lettere per
+ * numeri reali, e una i che niente dichiara è l'unità immaginaria (9q). Ciò che si
+ * dimostra per ogni i reale vale però anche per l'unità quando la i, e i termini della
+ * successione, che ne dipendono, stanno solo in somme, prodotti, potenze con un
+ * esponente naturale e quozienti con un divisore diverso da zero per i^{2} = -1. Fissato
+ * n, infatti, i due membri della tesi sono allora funzioni razionali di i: se coincidono
+ * per ogni i reale in cui sono definite, cioè per infiniti valori, sono la stessa
+ * funzione, e coincidono nell'unità, dove nessun divisore si annulla. Per lo stesso
+ * motivo, se per un n la loro differenza è un numero diverso da zero, lo è anche per
+ * l'unità. Dentro un valore assoluto o un'altra funzione no: |i|^{2} = i^{2} vale per
+ * ogni i reale, e non per l'unità. */
+
+/* Ritorna 1 se tree contiene la i, libera, o un termine di una successione. */
+static int depends_on_unit(const Node *tree) {
+    return tree && (tree->kind == N_SEQ || uses_free_letter(tree, 'i', NULL) || depends_on_unit(tree->a) || depends_on_unit(tree->b) || depends_on_unit(tree->c));
+}
+
+/* Ritorna 1 se l'esponente e è un numero naturale per ogni n >= low: a n + c, o somme,
+ * prodotti e potenze di esponenti così. */
+static int natural_exponent(Node *e, long long low) {
+    long long a, c;
+    int affine = rat_affine(eval(e), &a, &c) && !failure;
+    failure = NULL;
+    if (affine) return a >= 0 && (__int128)a * low + c >= 0;
+    return (e->kind == N_ADD || e->kind == N_MUL || e->kind == N_POW) && natural_exponent(e->a, low) && natural_exponent(e->b, low);
+}
+
+/* Ritorna 1 se tree, fatto come chiede rational_in_unit(), non si annulla nell'unità: è
+ * un numero diverso da zero, o un prodotto o una potenza di numeri così. */
+static int nonzero_at_unit(Node *tree) {
+    if (!depends_on_unit(tree)) return 1;
+    if (tree->kind == N_MUL) return nonzero_at_unit(tree->a) && nonzero_at_unit(tree->b);
+    if (tree->kind == N_POW) return nonzero_at_unit(tree->a);
+    int bindings = env_count;
+    Rat unit = rat_int(1);
+    unit.num = poly_const((Num){frac_int(0), frac_int(1)});
+    Num value = num_int(0);
+    int known = env_push('i', unit) && rat_number(eval(tree), &value) && !failure;
+    env_count = bindings;
+    failure = NULL;
+    return known && !(frac_is_zero(value.re) && frac_is_zero(value.im));
+}
+
+/* Ritorna 1 se, per ogni n >= low, tree è una funzione razionale della i e dei termini
+ * della successione, definita nell'unità. */
+static int rational_in_unit(const Node *tree, long long low) {
+    if (!depends_on_unit(tree)) return 1;
+    switch (tree->kind) {
+    case N_VAR: return 1;
+    case N_SEQ: return !depends_on_unit(tree->a);
+    case N_NEG: return rational_in_unit(tree->a, low);
+    case N_ADD: case N_SUB: case N_MUL: return rational_in_unit(tree->a, low) && rational_in_unit(tree->b, low);
+    case N_DIV: return rational_in_unit(tree->a, low) && rational_in_unit(tree->b, low) && nonzero_at_unit(tree->b);
+    case N_POW: return natural_exponent(tree->b, low) && rational_in_unit(tree->a, low);
+    default: return 0;
+    }
+}
+
+/* Ritorna 1 se statement, i cui indici partono da low, contiene la i dove i conti con
+ * le lettere reali non la decidono. Un confronto con < o \le non si trasporta: i numeri
+ * complessi non hanno un ordine. */
+static int unit_misread(const SequenceStatement *statement, long long low) {
+    int present = 0, rational = 1;
+    for (int k = 0; k < statement->givens + statement->claims; k++) {
+        const Statement *s = k < statement->givens ? &statement->given[k] : &statement->claim[k - statement->givens];
+        present |= uses_free_letter(s->lhs, 'i', NULL) || uses_free_letter(s->rhs, 'i', NULL);
+        rational &= s->relation == REL_EQ && rational_in_unit(s->lhs, low) && rational_in_unit(s->rhs, low);
+    }
+    return present && !rational;
+}
+
 /* Legge le ipotesi di statement come dichiarazione di una successione, con
  * `variable` variabile di induzione, e riempie *seq. Ritorna NULL se hanno
  * la forma richiesta (vedi la testa del capitolo), altrimenti il motivo, in
- * italiano. */
+ * inglese. */
 static const char *declared_read(const SequenceStatement *statement, int variable, Declared *seq) {
     long long index[MAX_GIVEN], low = 0, high = 0;
     Node *value[MAX_GIVEN];
@@ -126242,7 +126396,7 @@ static const char *declared_read(const SequenceStatement *statement, int variabl
     seq->since = (long long)since;
     if (statement->has_since && (statement->since_name != variable || statement->since != seq->since))
         return "the rule is given by an n different from the one needed for it to define all the terms after the initial values";
-    return NULL;
+    return undeclared_unit && unit_misread(statement, seq->since < seq->first ? seq->since : seq->first) ? UNDECLARED_UNIT : NULL;
 }
 
 /* Ritorna 1 se in tree compare la variabile name, non come indice di una
@@ -129187,14 +129341,10 @@ static Verdict prove_derivative(const char *formula, int variable, int has_base,
     Node *f = statement.function, *g = statement.formula;
     if (failure) { verdict.reason = failure; return verdict; }
 
-    /* Una i libera può essere l'unità immaginaria. Non si può smentire
-     * un'identità complessa assegnandole valori reali arbitrari. Gli
-     * indici legati, la variabile di derivazione e l'ordine sono distinti. */
-    if (x != 'i' && statement.order != 'i' && variable != 'i' &&
-        (uses_free_letter(f, 'i', NULL) || uses_free_letter(g, 'i', NULL))) {
-        verdict.reason = "declare the domain of the differentiation variable and any real parameter i with explicit quantifiers";
-        return verdict;
-    }
+    /* Le altre lettere sono parametri reali (9q). */
+    real_term(f, 0);
+    real_term(g, 0);
+    if (syntax_error) { verdict.reason = syntax_error; return verdict; }
 
     /* 27j. I segni di derivata dentro la funzione o la formula. */
     derivative_signs = 0;
@@ -199442,7 +199592,7 @@ static Verdict solve_srs(const char *source) {
     integral_reset();
     SrsQuery q={0};
     if (!parse_srs(source,&q)) return (Verdict){.outcome=UNSUPPORTED,
-        .reason="a finite sample moment requires two distinct size letters and a nonempty list of positive integer powers"};
+        .reason=syntax_error?syntax_error:"a finite sample moment requires two distinct size letters and a nonempty list of positive integer powers"};
     if (!srs_expansion(&q,answer,sizeof answer)) return (Verdict){.outcome=NOT_PROVED,
         .reason=failure?failure:"the partition expansion exceeds the answer or coefficient budget"};
     certificate_length=certificate_broken=0;
@@ -200991,7 +201141,7 @@ static Verdict solve_cdf_integral(const char *formula) {
     proof_reset();
     integral_reset();
     if (!parse_cdf_integral(formula,&q) || failure)
-        return (Verdict){.outcome=UNSUPPORTED,.reason="the difference of one same distribution function over the whole line is needed"};
+        return (Verdict){.outcome=UNSUPPORTED,.reason=syntax_error ? syntax_error : "the difference of one same distribution function over the whole line is needed"};
     for (int i=0; i<2; i++)
         if (!affine_statistic(q.arg[i],q.variable,&lines[i]))
             return (Verdict){.outcome=UNSUPPORTED,.reason="the arguments of the distribution function must be affine"};
@@ -201184,7 +201334,7 @@ static Verdict solve_transport_cost(const char *formula) {
     integral_reset();
     Node *cost=parse_statistical_function(formula,name,sizeof name,&f,&g);
     if (!cost || strcmp(name,"TransportCost") || !isupper((unsigned char)f) || !isupper((unsigned char)g))
-        return (Verdict){.outcome=UNSUPPORTED,.reason="two distribution functions and a shift cost in u are needed"};
+        return (Verdict){.outcome=UNSUPPORTED,.reason=syntax_error ? syntax_error : "two distribution functions and a shift cost in u are needed"};
     PolygonalLoss loss={.constant={0,1},.slope={0,1}};
     if (!collect_loss(cost,frac_int(1),&loss,1) || failure)
         return (Verdict){.outcome=UNSUPPORTED,.reason="a piecewise affine cost with rational knots is needed"};
@@ -201257,7 +201407,7 @@ static Verdict solve_tail_expectation(const char *formula) {
     proof_reset();
     integral_reset();
     Node *g=parse_tail_expectation(formula,&x,&positive,&field);
-    if (!g || failure) return (Verdict){.outcome=UNSUPPORTED,.reason=failure ? failure : "an expectation with declared support and variable is needed"};
+    if (!g || failure) return (Verdict){.outcome=UNSUPPORTED,.reason=failure ? failure : syntax_error ? syntax_error : "an expectation with declared support and variable is needed"};
     QPoly polynomial,remainder,denominator;
     if (!sampling_division(g,x,&polynomial,&remainder,&denominator) || remainder.degree>=0)
         return (Verdict){.outcome=UNSUPPORTED,.reason="a polynomial in the random variable is needed"};
@@ -201570,7 +201720,7 @@ static Verdict solve_beta_update(const char *formula) {
     proof_reset();
     integral_reset();
     if (!parse_beta_update(formula,&x,input) || x<'a' || x>'z')
-        return (Verdict){.outcome=UNSUPPORTED,.reason="unreadable beta update"};
+        return (Verdict){.outcome=UNSUPPORTED,.reason=syntax_error ? syntax_error : "unreadable beta update"};
     for (int i=0; i<5; i++)
         if (!node_everywhere(input[i]) || (i<4 && node_mentions(input[i],x)))
             return (Verdict){.outcome=UNSUPPORTED,.reason="fixed parameters and a polynomial objective are needed"};
@@ -227385,6 +227535,7 @@ static int dpo_implicit_tuple(LaWork *w,DpoQuery *q,const Node *n) {
     if(!la_spend(w,1))return 0;
     if(n->kind==N_VAR){
         if(n->name<1 || n->name>UCHAR_MAX || !isalpha((unsigned char)n->name))return 0;
+        if(n->name=='i' && undeclared_unit)return la_error(w,UNDECLARED_UNIT);
         for(int i=0;i<q->variables;i++)if(q->names[i]==n->name)return 1;
         int *names=la_allocate(w,(size_t)q->variables+1,sizeof *names);
         if(!names)return 0;
@@ -283490,6 +283641,14 @@ static int prove_step_sequences(const char *source,Verdict *verdict) {
         failure=NULL;
         return 0;
     }
+    /* Un'uguaglianza non dichiara la i (59k): i = 2 dice il falso dell'unità immaginaria, non
+     * la definisce. Il nome di una funzione o di una successione è un'altra cosa. */
+    int unit=nu_find(q,'i');
+    if (undeclared_unit && unit>=0 && q->name[unit].kind=='c') {
+        nu_release(q,text,v,&out);
+        *verdict=(Verdict){.outcome=UNSUPPORTED,.reason=UNDECLARED_UNIT};
+        return 1;
+    }
     LaWork w=la_work();
     const char *disorder=q->error=nu_disorder(q);
     while (truth<0 && bits<3072 && !disorder && !failure && !qa_stopped) {
@@ -339208,7 +339367,7 @@ static int prove_real_congruence(const char *source,Verdict *answer) {
             q.bound=name;next_token();
         }else parser_restore(state);
     }
-    Node *tree=parse_sum();
+    Node *tree=real_term(parse_sum(),q.bound);
     if(token.kind!=T_CLOSE || token.ch!=')')goto done;
     next_token();
     if(token.kind!=T_END || failure || syntax_error)goto done;
@@ -371607,6 +371766,15 @@ static int composition_letter(const char *s, size_t length, int name) {
     return 0;
 }
 
+/* Ritorna 1, con il rifiuto in *verdict, se in text c'è una i che niente dichiara (9q).
+ * I parametri delle leggi nel pedice sono numeri reali, e i metodi che le leggono
+ * riscrivono pezzi di testo: la domanda si fa una volta sola, sul testo intero. */
+static int laws_refuse_unit(const char *text, Verdict *verdict) {
+    if (!undeclared_unit || !composition_letter(text, strlen(text), 'i')) return 0;
+    *verdict = (Verdict){.outcome = UNSUPPORTED, .reason = UNDECLARED_UNIT};
+    return 1;
+}
+
 /* Aggiunge a out la voce "word N esadecimali" con il testo text. */
 static void composition_entry(DtText *out, const char *word, const char *text) {
     dt_put(out, "%s %zu ", word, strlen(text));
@@ -376090,7 +376258,9 @@ static int solve_distribution(const char *formula, Verdict *verdict) {
  * ripartizione (431) o un integrale (417). Se nessuno decide, il motivo è quello dell'ultimo, che copre più
  * funzioni. */
 static Verdict law_expectation(const char *formula) {
-    Verdict moments = strstr(formula, "\\operatorname{Bin}") ? solve_binomial_mean(formula) : solve_law_mean(formula), other;
+    Verdict other;
+    if (laws_refuse_unit(formula, &other)) return other;
+    Verdict moments = strstr(formula, "\\operatorname{Bin}") ? solve_binomial_mean(formula) : solve_law_mean(formula);
     if (moments.outcome == SOLVED) return moments;
     return solve_count_mean(formula, &other) || solve_power_mean(formula, &other) || solve_distribution(formula, &other) || solve_expectation(formula, &other) ? other : moments;
 }
@@ -377972,6 +378142,8 @@ static Verdict solve_convergence(const char *formula) {
     static char source[MAX_FORMULA];
     const char *claim = NULL;
     Composition c = {0};
+    Verdict refused;
+    if (laws_refuse_unit(formula, &refused)) return refused;
     memset(&v, 0, sizeof v);
     snprintf(source, sizeof source, "%s", formula);
     integral_reset();
@@ -399488,7 +399660,7 @@ static Verdict prove_core_body(const Item *item) {
         if (stack_guard) return too_long;
         Verdict composed;
         if (prove_joint_claim(formula, &composed)) return nfd_route(CONJUNCTION_ROUTE, CONJUNCTION_FORM, composed);
-        if (solve_regions(formula, &composed)) return nfd_route(REGIONS_ROUTE, REGIONS_FORM, composed);
+        if (laws_refuse_unit(formula, &composed) || solve_regions(formula, &composed)) return nfd_route(REGIONS_ROUTE, REGIONS_FORM, composed);
         if (solve_mean_limit(formula, &composed)) return nfd_route("limits of expectations (chapter 422)",
             "a limit at a rational point or at infinity of one product, with Mean, Prob and Var of laws written in their subscripts", composed);
         if (solve_composition(formula, &composed)) return nfd_route("expectations inside a statement (chapter 419)",
@@ -429331,11 +429503,233 @@ static int bound_matrix_original(const char *source, const BoundNames *names, Ve
     return checked;
 }
 
+/* 59k. CHI DICHIARA UNA LETTERA, E LA i, LA e E \pi CHE NIENTE DICHIARA
+ *
+ * Da sole la i è l'unità immaginaria, la e il numero di Nepero e \pi il numero pi
+ * greco. Se il testo le dichiara sono lettere come le altre. Lo si guarda qui, una
+ * volta sola e sul testo com'è scritto, perché i lettori sono centinaia e a molti il
+ * testo arriva già senza il quantificatore. nf_declared() dice, per ogni token, quali
+ * lettere qualcosa dichiara lì:
+ *
+ *   k1. un quantificatore, o un insieme \{i \in D \mid C\}, quelle che nomina
+ *       (nf_binder(), 59j), fra i nomi e nel corpo. Il dominio resta fuori;
+ *   k2. l'indice di una somma, un prodotto, un limite, un estremo, un'unione, quelle che
+ *       nomina da sole o prima di un confronto o di \to: \sum_{i=1}^{n} i. Valgono
+ *       nell'indice e nella portata, che è quella del manuale (4.4): il prodotto che
+ *       segue, fino al primo + o -. Un altro operatore dichiara nelle sue parentesi
+ *       quelle che nomina prima di un confronto, \operatorname{Mean}_{i \sim L}(g);
+ *   k3. un integrale con gli estremi, o su un insieme, quelle dei suoi differenziali,
+ *       fino all'ultimo: \int_{0}^{1} i \, di;
+ *   k4. un'ipotesi, fino alla fine del suo livello, quelle che un termine della
+ *       congiunzione mette in un ordine o in un insieme, da sole o in un elenco: i > 0
+ *       \implies ..., 0 < i < 1 \implies ..., a, i \in \mathbb{R} \implies .... Un numero
+ *       complesso non sta in un ordine, quindi lì la i è un'altra lettera. Un = o un \ne
+ *       invece valgono anche per l'unità; e la e e \pi sono numeri reali, che in un
+ *       ordine restano quello che sono: \pi > 3.
+ *
+ * Dove la portata non è certa la lettera conta come non dichiarata. Per la i si perde un
+ * verdetto, e non se ne dà uno falso. Chi ha una lettera sua la conosce già, e la dice a
+ * real_term() (9q): f(x, i) = ..., (x, i) \mapsto ..., il pedice di
+ * \operatorname{BetaUpdate}_{i}.
+ *
+ * Per i, e e \pi ne escono due risposte. La prima è undeclared_unit: se una i è l'unità, e
+ * \mathrm{i} lo è sempre, i metodi con parametri reali la rifiutano (9q), e tocca a chi la
+ * legge per quello che è. La seconda è il rifiuto della lettera di una derivata, o di una
+ * primitiva. In \sum_{i=1}^{n} i la i è legata, e il risultato non la contiene; in
+ * \frac{d}{di} \ln i = \frac{1}{i} e in \int i \, di = \frac{i^{2}}{2} + c resta libera, e
+ * nel risultato è l'unità. Rispetto a un numero non si deriva: le tre lettere vi stanno
+ * solo se qualcosa intorno le dichiara. */
+#define VALUED_LETTER "the letter of a derivative or of an antiderivative stays free in the result, where i, e and \\pi are numbers: " \
+                      "declare it, as in \\forall i \\in \\mathbb{R}, or give it another name"
+
+/* Aggiunge a *names la lettera nel token p, se è un nome senza indice né apice: e_{1} e i'
+ * sono altri nomi. */
+static void nf_name_in(const JdReader *r, int p, JdLetters *names) {
+    int name = jd_char(r, p + 1, '_') || jd_char(r, p + 1, '\'') ? -1 : jd_name(r, p);
+    if (name >= 0) jd_add(names, name);
+}
+
+/* Aggiunge names alle lettere dichiarate nei token [from, to). */
+static void nf_declare(JdLetters *declared, int from, int to, JdLetters names) {
+    for (; jd_any(names) && from < to; from++) declared[from] = jd_union(declared[from], names);
+}
+
+/* Le lettere fra i nomi [from, to) di una dichiarazione. */
+static JdLetters nf_names(NfReader *s, const JdReader *r, size_t from, size_t to) {
+    JdLetters names = {{0, 0}};
+    for (size_t a = from, end; a < to && (end = nf_binder_name(s, a, to)) > a; a = end + 1) nf_name_in(r, (int)a, &names);
+    return names;
+}
+
+/* La fine del tratto senza confronti né connettivi che comincia in q. */
+static int nf_level_end(const JdReader *r, int q) {
+    while (q < r->end && !nf_bars_apart(r->s, (size_t)q) && jd_word(r, q)->kind != JD_RELATES) q = jd_skip(r, q);
+    return q;
+}
+
+/* 1 se in k sta un segno d'ordine o \in, -1 per un altro confronto, 0 se non è un confronto. */
+static int nf_compared(const JdReader *r, int k) {
+    if (jd_is(r, k, "in") || jd_relation(r, k) >= JD_LESS) return 1;
+    return jd_relation(r, k) != JD_OPAQUE || jd_word(r, k)->kind == JD_RELATES ? -1 : 0;
+}
+
+/* Aggiunge a *names le lettere di [a, b) se è un elenco di nomi, come a, i; niente se è
+ * un'espressione. */
+static void nf_listed(const JdReader *r, int a, int b, JdLetters *names) {
+    for (int k = a; k < b; k++) if ((k - a) % 2 ? !jd_char(r, k, ',') : jd_name(r, k) < 0) return;
+    for (int k = a; k < b; k += 2) nf_name_in(r, k, names);
+}
+
+/* k4. Le lettere che la condizione [a, b) dichiara. Di ogni termine della congiunzione si
+ * guardano i membri della catena, 0 < i < 1: la lettera, o il suo elenco, deve essere un
+ * membro intero, fra segni d'ordine soltanto. */
+static JdLetters nf_given(const JdReader *r, int a, int b) {
+    JdLetters names = {{0, 0}};
+    jd_strip(r, &a, &b);
+    if (jd_weakest(r, a, b) > JD_AND) return names;
+    for (int end; a < b; a = end + 1) {
+        int from = a, to = end = jd_member_end(r, JD_AND, a, a, b), before = 0;
+        jd_strip(r, &from, &to);
+        if (jd_weakest(r, from, to) != JD_OPAQUE) continue;
+        for (int cut, after; from < to; from = cut + 1, before = after) {
+            for (cut = from; cut < to && !nf_compared(r, cut);) cut = jd_skip(r, cut);
+            after = cut < to ? nf_compared(r, cut) : 0;
+            if (before >= 0 && after >= 0 && before + after > 0) nf_listed(r, from, cut, &names);
+        }
+    }
+    jd_remove(&names, 'e' - 'a');
+    jd_remove(&names, JD_NAME_PI);
+    return names;
+}
+
+/* k4. Segna le lettere che le ipotesi del livello [a, b) dichiarano. A \implies B \implies C
+ * è A \implies (B \implies C), e \iff divide due enunciati. */
+static void nf_hypotheses(const JdReader *r, int a, int b, JdLetters *declared) {
+    JdLetters names = {{0, 0}};
+    for (int end; a < b; a = end + 1) {
+        for (end = a; end < b && !(jd_word(r, end)->kind == JD_JOINS && jd_word(r, end)->op >= JD_IMPLIES);) end = jd_skip(r, end);
+        int given = end < b && jd_word(r, end)->op == JD_IMPLIES;
+        if (given) names = jd_union(names, nf_given(r, a, end));
+        nf_declare(declared, a, end, names);
+        if (!given) names = (JdLetters){{0, 0}};
+    }
+}
+
+/* k2. Segna le lettere che l'indice dell'operatore nel token p dichiara. */
+static void nf_indexed(NfReader *s, const JdReader *r, int p, JdLetters *declared) {
+    int q = (int)nf_literal_next(s, (size_t)p), binder = jd_word(r, p)->flags & JD_IS_BINDER;
+    JdLetters names = {{0, 0}};
+    for (int next; jd_char(r, q, '_') || jd_char(r, q, '^'); q = next) {
+        size_t from, to;
+        next = jd_script(r, q + 1, r->end);
+        if (!jd_char(r, q, '_') || !jd_opened(r, q + 1, '{')) continue;
+        size_t after = nf_binder_names(s, (size_t)q + 1, (size_t)next - 1, &from, &to);
+        JdLetters own = nf_given(r, q + 2, next - 1);   /* 1 \le i < j \le n */
+        if (after && (nf_relation(s, after - 1) || nf_word(s, after, "to") || nf_word(s, after, "rightarrow") || (binder && (int)after == next - 1)))
+            own = jd_union(own, nf_names(s, r, from, to));
+        nf_declare(declared, q + 1, next, own);
+        names = jd_union(names, own);
+    }
+    if (jd_any(names)) nf_declare(declared, q, binder ? jd_addend_end(r, q, nf_level_end(r, q)) : jd_opened(r, q, '(') ? jd_skip(r, q) : q, names);
+}
+
+/* Le lettere dei differenziali dell'integrale nel token p, che stanno, con il suo corpo, in
+ * [*from, *to). Senza indici, *from = p + 1, è una primitiva. */
+static JdLetters nf_integrated(const JdReader *r, int p, int *from, int *to) {
+    int q = *from = jd_unscripted(r, p + 1, r->end), limit = nf_level_end(r, q), high = 0;
+    JdLetters names = {{0, 0}};
+    for (int k = p + 1; k < q; k = jd_script(r, k + 1, q)) high |= jd_char(r, k, '^');
+    *to = q;
+    int at = jd_own_differential(r, q, limit), letter = at ? jd_differential(r, at, limit) : jd_upper_differential(r, q, limit, to);
+    while (letter) {
+        nf_name_in(r, letter, &names);
+        if (at) *to = letter + 1;
+        letter = at && !high ? jd_differential(r, *to, limit) : 0;   /* \int_{D} f \, dx \, dy */
+    }
+    return names;
+}
+
+/* Mette in declared[p], per ogni token p di s, le lettere che qualcosa dichiara lì. Ogni
+ * dichiarazione viene prima di ciò che dichiara: basta un passaggio. */
+static void nf_declared(NfReader *s, JdReader *r, JdLetters *declared) {
+    nf_hypotheses(r, 0, r->end, declared);
+    for (int p = 0; p < r->end; p = (int)nf_literal_next(s, (size_t)p)) {
+        NfBinder b;
+        r->scope = declared[p];   /* se la d è una lettera, dx è un prodotto */
+        if (jd_opened(r, p, '(')) nf_hypotheses(r, p + 1, jd_mate(r, p), declared);
+        if (nf_binder(s, (size_t)p, &b)) {
+            JdLetters names = nf_names(s, r, b.from, b.to);
+            nf_declare(declared, (int)b.from, (int)b.to, names);
+            nf_declare(declared, (int)b.body, (int)b.end, names);
+        } else if (jd_word(r, p)->kind == JD_INTEGRATES) {
+            int from, to;
+            JdLetters names = nf_integrated(r, p, &from, &to);
+            if (from > p + 1) nf_declare(declared, from, to, names);
+        } else if (s->token[p].kind == NF_COMMAND) nf_indexed(s, r, p, declared);
+    }
+}
+
+/* Le lettere rispetto a cui deriva la frazione nel token p, \frac{d}{di} o
+ * \frac{\partial^{2} f}{\partial x \partial i}; nessuna se non è una derivata. */
+static JdLetters nf_derived(const JdReader *r, int p) {
+    int over = p + 1, under = jd_opened(r, over, '{') ? jd_skip(r, over) : 0, d = 'd' - 'a';
+    JdLetters names = {{0, 0}};
+    if (jd_word(r, p)->op != JD_FRACTION || !under || !jd_opened(r, under, '{')) return names;
+    int upright = jd_named(r, over + 1) && jd_mate(r, over + 2) == over + 4 && jd_name(r, over + 3) == d;
+    if (!jd_is(r, over + 1, "partial") && !upright && (jd_name(r, over + 1) != d || jd_has(r->scope, d))) return names;
+    for (int k = under + 1, close = jd_mate(r, under); k < close; k++) {
+        int letter = jd_is(r, k, "partial") ? k + 1 : jd_differential(r, k, close);
+        if (letter) nf_name_in(r, letter, &names);
+    }
+    return names;
+}
+
+/* Guarda le lettere i, e e \pi di text, e mette undeclared_unit. La forma è valida,
+ * oppure dice quale derivata o primitiva è rispetto a un numero, o che manca la memoria.
+ * Un testo che non si divide in gruppi lo giudica chi lo legge. */
+static NormalShape valued_letters_check(const char *text) {
+    static const int number[] = {'i' - 'a', 'e' - 'a', JD_NAME_PI};
+    NfReader s = {.text = text, .length = strlen(text), .shape = {.status = NF_SHAPE_VALID, .opening = (size_t)-1, .family = "formal statement", .expected = "a complete statement"}, .mixed = 1};
+    int read = nf_lex(&s) && nf_delimiters(&s) && nf_environment(&s), valued = 0, units = 0, loose = 0;
+    undeclared_unit = 1;
+    if (!read && s.shape.status != NF_SHAPE_RESOURCE) s.shape.status = NF_SHAPE_VALID;
+    for (size_t p = 0; read && p < s.count && !valued; p++) valued = nf_word(&s, p, "pi") || (s.token[p].kind == NF_NAME && strchr("ie", s.token[p].ch));
+    JdLetters *declared = valued ? calloc(s.count, sizeof *declared) : NULL;
+    if (valued && !declared) {
+        work_allocation_failed = 1;
+        nf_problem(&s, NF_SHAPE_RESOURCE, 0, 0, (size_t)-1, "available memory", OUT_OF_MEMORY);
+    }
+    if (declared) {
+        JdReader r = {.s = &s, .end = (int)s.count, .bars = 1};   /* una barra ferma la portata di una somma */
+        jd_recognize(&r, &s);
+        nf_declared(&s, &r, declared);
+        for (int p = 0; p < r.end; p = (int)nf_literal_next(&s, (size_t)p)) {
+            int from = p + 1, to, refused = 0;
+            r.scope = declared[p];
+            JdLetters by = jd_word(&r, p)->kind == JD_INTEGRATES ? nf_integrated(&r, p, &from, &to) : nf_derived(&r, p), own = {{0, 0}};
+            for (int k = 0; from == p + 1 && k < 3; k++) refused |= jd_has(by, number[k]) && !jd_has(declared[p], number[k]);
+            if (refused) {
+                nf_problem(&s, NF_SHAPE_UNSUPPORTED, s.token[p].at, s.token[p].end, (size_t)-1, "a letter that is not a number", VALUED_LETTER);
+                break;
+            }
+            int upright = nf_word(&s, (size_t)p, "mathrm") && nf_group_word(&s, (size_t)p + 1, "i");
+            nf_name_in(&r, p, &own);
+            units |= upright || jd_has(own, number[0]);
+            loose |= upright || (jd_has(own, number[0]) && !jd_has(declared[p], number[0]));
+        }
+    }
+    undeclared_unit = !units || loose;
+    free(declared);
+    free(s.token);
+    return s.shape;
+}
+
 /* 59a-1. LE REGOLE DI OGNI GRAMMATICA, SU OGNI STRADA. Il rifiuto dei numeri
  * accostati (9k), di un decimale senza le graffe che gli servono (8a), delle
  * barre che si leggono in due modi (59a-2) e delle altre scritture con più
  * letture (59a-3) è la risposta all'enunciato, e si dà prima di scegliere chi lo
- * legge.
+ * legge. Lo stesso vale per la lettera di una derivata o di una primitiva che è un
+ * numero; e lì si guarda anche se una i è l'unità immaginaria (59k).
  * prove_with_context_raw() lo dava, ma il suo NON TRATTATO lascia provare i
  * metodi seguenti: quelli chiesti per ultimi in prove_with_context(), le
  * richieste (277, 278) e la ricerca composizionale (207) rileggevano il testo
@@ -429344,13 +429738,13 @@ static int bound_matrix_original(const char *source, const BoundNames *names, Ve
  * \int_{0}^{4} 2\frac{1}{2}\,dx = 4. Il resto della forma comune invece non è
  * definitivo: certi capitoli leggono notazioni che lei non conosce.
  *
- * Si chiede per il testo di un \item, o di chi chiama dal livello più
- * esterno; quello delle domande interne lo scrive il motore. Ritorna 1 con il
- * rifiuto in *verdict, senza lasciare figure o spiegazioni dell'enunciato di
- * prima; altrimenti 0. */
+ * Si chiede per il testo di un \item com'è scritto, o per quello di chi
+ * chiama dal livello più esterno; quello delle domande interne lo scrive il
+ * motore. Ritorna 1 con il rifiuto in *verdict, senza lasciare figure o
+ * spiegazioni dell'enunciato di prima; altrimenti 0. */
 static int written_form_refused(const char *text, Verdict *verdict) {
     work_allocation_failed = stack_exhausted = 0;
-    if (!nf_shape_refused(normal_rules_check(text), verdict)) return 0;
+    if (!nf_shape_refused(normal_rules_check(text), verdict) && !nf_shape_refused(valued_letters_check(text), verdict)) return 0;
     cx_clear_display();
     return 1;
 }
@@ -429676,9 +430070,13 @@ static Verdict qa_prove_item_body(const char *item, const char *end) {
     BoundNames names;
     Verdict refused;
     const char *problem = read_item(item, end, &statement);
-    /* Prima di ogni strada, anche di un metodo chiesto da solo (212a). */
-    if (!problem && written_form_refused(statement.formula, &refused))
-        return hint_verdict(refused, statement.formula, statement.formula + strlen(statement.formula));
+    /* Prima di ogni strada, anche di un metodo chiesto da solo (212a), e sulla formula com'è
+     * scritta: in quella di una ricorrenza (21b) mancano le ipotesi sui parametri. */
+    char *written = problem ? NULL : nfd_text_copy(statement.written, (size_t)(statement.written_end - statement.written));
+    if (!problem && !written) problem = OUT_OF_MEMORY;
+    int malformed = !problem && written_form_refused(written, &refused);
+    free(written);
+    if (malformed) return hint_verdict(refused, statement.written, statement.written_end);
     int renamed = problem ? 0 : bound_names(statement.formula, statement.variable, &names);
     if (problem || renamed < 0) {
         solution_plots_clear();

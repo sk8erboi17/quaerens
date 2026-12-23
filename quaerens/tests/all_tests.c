@@ -207,6 +207,7 @@
  *       7.33a7 test_letters_outside
  *       7.33a8 test_fixed_names
  *       7.33a9 test_letters_with_a_number
+ *       7.33a10 test_undeclared_unit
  *       7.33 test_normal_form_text
  *       7.34 test_multiprecision_intervals
  *       7.34fz test_interval_products_fz
@@ -15198,6 +15199,8 @@ static int test_bound_names_block(const char *block, const char *outcomes, const
         {'O', "is used outside the parentheses of the quantifier"},   /* un nome usato fuori dalla sua portata */
         {'Q', "as a number, so "},                                /* un nome dichiarato, usato con il suo significato fisso */
         {'V', "a comma in braces"},                               /* 1{,}000 */
+        {'J', "a letter i that nothing declares"},                /* l'unità per chi ha lettere reali (9q) */
+        {'L', "stays free in the result"},                        /* \frac{d}{di}, \int i \, di (59k) */
     };
     engine_init();
     char *data = read_domain_file(block);
@@ -15958,6 +15961,87 @@ static int test_letters_with_a_number(void) {
     Verdict v = prove("\\{x \\in \\mathbb{R} \\mid \\exists x_{1} \\in \\mathbb{R}\\ (x_{1}^{2} = x)\\}", 'n', 0, 0);
     check(v.outcome == SOLVED && v.detail && !strcmp(v.detail, "x \\ge 0") && !(v.note && strstr(v.note, "renamed")) &&
           v.proof && !strncmp(v.proof, named, sizeof named - 1), "the proof of a request says which letter stands for a name with a subscript");
+    return failures != 0;
+}
+
+/* 7.33a10. Una i che niente dichiara è l'unità immaginaria (59k), e chi legge
+ * lettere reali la rifiuta (9q): prima ne faceva un parametro, e
+ * \int_{0}^{i} x \, dx = -\frac{1}{2} era falso con i = \frac{3}{2}. Prima la
+ * domanda da sola, sul testo: ogni riga cade se si toglie la regola che la decide.
+ * UNIT, una i è l'unità; DECLARED, sono tutte dichiarate; NO_UNIT, non ce n'è;
+ * VALUED, la lettera di una derivata o di una primitiva è un numero.
+ *
+ * Poi il blocco: una coppia per ogni grammatica con lettere reali, la i rifiutata e
+ * un'altra lettera che tiene la sua risposta, e i vicini in cui la i è dichiarata, o è
+ * letta come unità da chi la conosce. Infine gli altri ingressi del motore: le
+ * relazioni in un'incognita non leggono la i come un'incognita. */
+static int test_undeclared_unit(void) {
+    enum { UNIT, DECLARED, NO_UNIT, VALUED };
+    static const struct { const char *text; int answer; } scopes[] = {
+        /* k1. un quantificatore, un insieme: i nomi e il corpo, non il dominio */
+        {"\\forall i \\in \\mathbb{R}\\ (i^{2} \\ge 0)", DECLARED}, {"\\{i \\in \\mathbb{N} \\mid i \\le 3\\} = A", DECLARED},
+        {"\\{i \\in \\mathbb{R} \\mid \\frac{d}{di} (i^{2}) = 2\\}", DECLARED}, {"\\forall i \\in [0, i]\\ (i \\ge 0)", UNIT},
+        {"\\forall x \\in [0, i]\\ (x \\ge 0)", UNIT}, {"\\forall i \\in \\mathbb{R}\\ (i^{2} \\ge 0) \\land i^{2} = -1", UNIT},
+        {"\\exists i_{0} \\in \\mathbb{N}\\ (i_{0} = i)", UNIT}, {"\\forall i \\in \\mathbb{R}\\ (\\mathrm{i}^{2} = -1)", UNIT},
+        /* k2. un indice, e la sua portata fino al primo + o - */
+        {"\\sum_{i=1}^{3} i^{2} = 14", DECLARED}, {"\\sum_{1 \\le i < j \\le 3} i j = 11", DECLARED}, {"\\lim_{i \\to 2} i^{2} = 4", DECLARED},
+        {"\\bigcup_{i \\in A} U_{i} = X", DECLARED}, {"\\operatorname{Mean}_{i \\sim \\operatorname{N}(0, 1)}(i^{2}) = 1", DECLARED},
+        {"\\sum_{i=1}^{2} \\frac{d}{di} i^{2} = 6", DECLARED}, {"\\sum_{i=1}^{3} i + i = 6", UNIT}, {"\\sum_{k=1}^{3} i k = 6 i", UNIT},
+        {"\\operatorname{Mean}_{i \\sim \\operatorname{N}(0, 1)}(i^{2}) = i", UNIT}, {"\\operatorname{BetaUpdate}_{i}(1, 1, 2, 0, i^{2})", UNIT},
+        /* k3. un integrale con gli estremi, o su un insieme, fino all'ultimo differenziale */
+        {"\\int_{0}^{1} i \\, di = \\frac{1}{2}", DECLARED}, {"\\int_{0}^{1} \\frac{di}{1 + i^{2}} = \\frac{\\pi}{4}", DECLARED},
+        {"\\int_{D} i y \\, di \\, dy = 1", DECLARED}, {"\\int_{0}^{i} i \\, di = \\frac{1}{2}", UNIT}, {"\\int_{0}^{1} i \\, di = i", UNIT},
+        {"\\int_{0}^{1} i x \\, dx = \\frac{i}{2}", UNIT},
+        /* k4. un'ipotesi che mette la lettera in un ordine o in un insieme */
+        {"i > 0 \\implies i^{2} > 0", DECLARED}, {"0 < i \\land i < 1 \\implies i^{2} < 1", DECLARED}, {"0 < i < 1 \\implies i^{2} < 1", DECLARED},
+        {"a, i \\in \\mathbb{R} \\implies a i = i a", DECLARED}, {"\\forall n \\in \\mathbb{N}\\ (i > 0 \\implies i^{n} > 0)", DECLARED},
+        {"i > 0 \\implies \\frac{d}{di} i^{2} = 2 i", DECLARED}, {"i = 2 \\implies i^{2} = 4", UNIT}, {"i \\ne 1 \\implies i^{2} = 4", UNIT},
+        {"i > 0 \\iff i^{2} > 0", UNIT}, {"i^{2} > 0 \\implies i = 1", UNIT}, {"i > 0 \\lor i < 0 \\implies i^{2} > 0", UNIT},
+        /* la lettera di una derivata, di una derivata parziale, di una primitiva */
+        {"\\frac{d}{di} i^{2} = 2 i", VALUED}, {"\\frac{d}{de} e^{2} = 2 e", VALUED}, {"\\frac{d}{d\\pi} \\pi^{2} = 2 \\pi", VALUED},
+        {"\\frac{\\mathrm{d}}{\\mathrm{d}i} i^{2} = 2 i", VALUED}, {"\\frac{d^{2}}{di^{2}} i^{3} = 6 i", VALUED},
+        {"\\frac{\\partial^{2} f}{\\partial x \\partial i} = 1", VALUED}, {"\\int i \\, di = \\frac{i^{2}}{2} + c", VALUED}, {"\\int \\frac{di}{i}", VALUED},
+        {"\\int e \\, de = \\frac{e^{2}}{2} + c", VALUED}, {"\\sum_{i=1}^{2} i + \\frac{d}{di} i^{2} = 6", VALUED}, {"e > 0 \\implies \\frac{d}{de} e^{2} = 2 e", VALUED},
+        {"\\forall e \\in \\mathbb{R}\\ (\\frac{d}{de} (e^{2}) = 2 e)", NO_UNIT}, {"\\int_{0}^{1} \\pi \\, d\\pi = \\frac{1}{2}", NO_UNIT},
+        {"\\frac{\\partial}{\\partial x} e^{x} = e^{x}", NO_UNIT}, {"\\forall d, i \\in \\mathbb{R}\\ (\\frac{d}{d i} = \\frac{1}{i})", DECLARED},
+    };
+    for (size_t i = 0; i < sizeof scopes / sizeof *scopes; i++) {
+        NormalShape shape = valued_letters_check(scopes[i].text);
+        int valued = shape.status == NF_SHAPE_UNSUPPORTED && strstr(shape.reason, "stays free in the result");
+        /* Senza nessuna i la risposta di undeclared_unit è quella di prima: un parametro reale non la incontra. */
+        int ok = scopes[i].answer == VALUED ? valued : shape.status == NF_SHAPE_VALID && undeclared_unit == (scopes[i].answer != DECLARED);
+        if (!ok) printf("  %s: %s, %d\n", scopes[i].text, shape.reason, undeclared_unit);
+        check(ok, "a letter i is the imaginary unit where nothing declares it, and i, e and \\pi are not the letter of a derivative or of an antiderivative");
+    }
+    static const char *const parts[] = {
+        "a^{2}", "x + c & a = 0", "2a \\cdot x", "a", "anp", "n \\ge 2", "\\frac{\\binom{t}{1}}{\\binom{a}{1}}",
+        "\\operatorname{Poisson}\\left(am\\right)", "\\frac{a^{2} + 5a + 6}{a^{2} + 7a + 12}", "B=-2na", "\\frac{b}{1 - a} & a<0",
+        "\\left(1 - H\\right)^{-\\frac{1}{a}}", "\\frac{(a)_{\\underline{1}}}{(N)_{\\underline{1}}}", "a", "(x + a)\\cdot(x - a)",
+        "\\operatorname{OnDomain}(x,a\\ne0)", "\\operatorname{OnDomain}(|a|,", "x - a", "x^{2} - a^{2}", "i = -2 \\lor i = 2", "1", "\\frac{3}{5}",
+        "B=-2nt", "(i + x)\\cdot(i - x)", "\\operatorname{OnDomain}(|i|,", "2 i", "(x-((-i)))\\cdot(x-((i)))"
+    };
+    static const EntryCase cases[] = {
+        {DIRECT, NULL, "\\int_{0}^{i} 3 x^{2} \\, dx = i^{3}", UNSUPPORTED},
+        {DIRECT, NULL, "\\int_{0}^{a} 3 x^{2} \\, dx = a^{3}", PROVED},
+        {DIRECT, NULL, "\\forall i \\in \\mathbb{R}\\ (\\int_{0}^{i} 3 x^{2} \\, dx = i^{3})", PROVED},
+        {DIRECT, NULL, "\\frac{d}{di} i^{2} = 2 i", UNSUPPORTED},
+        {DIRECT, NULL, "\\frac{d}{da} a^{2} = 2 a", PROVED},
+        {PHYSICS, NULL, "\\frac{d}{di} i^{2} = 2 i", UNSUPPORTED},
+        {RELATION, NULL, "\\frac{d}{di} i^{2} = 2 i", UNSUPPORTED},
+        {RELATION, NULL, "x^{2} = 4", SOLVED},
+    };
+    test_bound_names_block("undeclared_unit",
+                           "JPFPFFNNPFNPPJJPJJNNJPJFJPJPJSJSJSJPJPJPJPJPJPJPJPJPJPJPJPJPJPJFJPJSJSJPJPJPJSJSJSJSJSJSJSJSJSJSJSJS"
+                           "JSJSJPJFLLLLLLLLLLLLPPPPFPSPSPPFPPPPPPPPSSSSPPPPFSPPFSPPPPF", parts);
+    check_entries(cases, sizeof cases / sizeof *cases, "a letter i that nothing declares", "stays free in the result");
+    /* Un metodo chiesto da solo (--method) non riporta il motivo del suo lettore, ma non dà un verdetto. */
+    static const char *const alone[] = {"$\\displaystyle \\int_{0}^{i} 3 x^{2} \\, dx = i^{3}$", "$\\displaystyle \\int_{0}^{a} 3 x^{2} \\, dx = a^{3}$"};
+    for (int k = 0; k < 2; k++) {
+        cp_method_name = "integral";
+        Verdict v = prove_item(alone[k], alone[k] + strlen(alone[k]));
+        cp_method_name = NULL;
+        check(v.outcome == (k ? PROVED : NOT_PROVED) && !v.certificate == !k, "a method asked alone does not take the imaginary unit for a real number either");
+    }
     return failures != 0;
 }
 
@@ -302345,6 +302429,7 @@ static const Test tests[] = {
     {"engine/test_letters_outside", WITH_ENGINE, IN_ENGINE(test_letters_outside)},
     {"engine/test_fixed_names", WITH_ENGINE, IN_ENGINE(test_fixed_names)},
     {"engine/test_letters_with_a_number", WITH_ENGINE, IN_ENGINE(test_letters_with_a_number)},
+    {"engine/test_undeclared_unit", WITH_ENGINE, IN_ENGINE(test_undeclared_unit)},
     {"engine/test_several_angles", WITH_ENGINE, IN_ENGINE(test_several_angles)},
     {"engine/test_angle_zero_exponents", WITH_ENGINE, IN_ENGINE(test_angle_zero_exponents)},
     {"engine/test_notation_hints", WITH_ENGINE, IN_ENGINE(test_notation_hints)},
