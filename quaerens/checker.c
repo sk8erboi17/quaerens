@@ -22,6 +22,15 @@
  * valore SI, la verità o falsità dell'uguaglianza o l'insieme completo
  * delle soluzioni affini della sorgente, assumendo il modello scritto.
  *
+ * Per i sistemi fisici (843) un certificato accettato dimostra che il
+ * modello di riferimento della voce, e quello più semplice se c'è, hanno
+ * almeno una soluzione per t >= 0 e che in ogni soluzione le quantità chieste
+ * valgono ciò che è scritto, qualunque sia il valore dei parametri che
+ * rispetta le condizioni della voce. Le leggi sono quelle del catalogo (844) e
+ * della voce, prese come ipotesi: che descrivano il mondo, che l'errore di
+ * un'approssimazione sia piccolo, e che una soluzione resti nel campo in cui
+ * una legge vale (\mathbf{valid}) non è dimostrato.
+ *
  * mathresearcher (main.c) cerca le dimostrazioni. Quando ne trova una per
  * induzione scrive un certificato: l'enunciato e un solo dato in più, che
  * basta a ricontrollare il passo induttivo senza rifare la ricerca. Per un
@@ -2586,6 +2595,16 @@
  *  640. La stessa voce in un'altra forma: statement, versione 2 (640a come si
  *       legge, 640b che cosa può cambiare, 640c quando un testo è
  *       trasparente, 640d il certificato)
+ *  843. Sistemi fisici: il certificato, il teorema, le strutture.
+ *  844. Sistemi fisici: il catalogo delle classi.
+ *  845. Sistemi fisici: gettoni, percorsi, espressioni.
+ *  846. Sistemi fisici: le dimensioni.
+ *  847. Sistemi fisici: le dichiarazioni.
+ *  848. Sistemi fisici: il campo K, i segni, le radici.
+ *  849. Sistemi fisici: le funzioni del tempo.
+ *  850. Sistemi fisici: istanze, parametri, valori.
+ *  851. Sistemi fisici: collegamenti, modelli, equazioni.
+ *  852. Sistemi fisici: il certificato.
  *   16. main
  */
 
@@ -159359,43 +159378,162 @@ done:
  * soltanto dopo aver escluso strutturalmente operazioni non affini: un
  * prodotto richiede un fattore costante e una divisione un denominatore
  * costante non nullo. Si verifica l'equazione fornita, non la legge fisica.
+ *
+ * 269a legge le unità, e serve anche ai sistemi fisici (843):
+ *
+ *     unità   := { prodotto [ / ( fattore | "(" prodotto ")" ) ] }
+ *     fattore := simbolo [ ^ cifra | ^ { [-] cifre } ]
+ *     simbolo := simbolo della tabella | prefisso simbolo con prefisso
+ *
+ * Due fattori sono separati da \cdot o da uno spazio che si stampa: con il
+ * solo spazio bianco \mathrm{m s} (metro per secondo) e \mathrm{ms}
+ * (millisecondo) si stampano uguali, quindi è un errore. Un simbolo della
+ * tabella vince su un prefisso: cd è la candela, min il minuto. Ogni unità è
+ * un multiplo di quella coerente, mai con uno zero spostato (niente gradi
+ * Celsius), quindi si moltiplicano come numeri.
  */
+#define CK_UNIT_POWER 32         /* valore assoluto dell'esponente di un fattore */
+#define CK_UNIT_EXPONENT 1000000 /* esponente di una grandezza di base */
+
+/* Un'unità di misura: quante unità SI coerenti vale (scale, positivo) e gli
+ * esponenti delle grandezze di base, nell'ordine kg m s A K mol cd. */
+typedef struct {
+    CkNum scale;
+    int dim[7];
+} CkUnit;
+
+/* Se in *at c'è il comando LaTeX name, intero, lo supera e ritorna 1. */
+static int ck_unit_command(const char **at, const char *name) {
+    size_t n = strlen(name);
+    if (strncmp(*at, name, n) || isalpha((unsigned char)(*at)[n])) return 0;
+    *at += n;
+    return 1;
+}
+
+/* Se in *at c'è il carattere c lo supera e ritorna 1. */
+static int ck_unit_mark(const char **at, char c) {
+    if (**at != c) return 0;
+    ++*at;
+    return 1;
+}
+
+/* Supera gli spazi; ritorna 1 se almeno uno lascia un vuoto nella stampa. */
+static int ck_unit_space(const char **at) {
+    int printed = 0;
+    for (;;) {
+        const char *s = *at;
+        if (isspace((unsigned char)*s)) ++*at;
+        else if (*s == '~') { ++*at; printed = 1; }
+        else if (*s == '\\' && s[1] && strchr(",:; ", s[1])) { *at += 2; printed = 1; }
+        else if (ck_unit_command(at, "\\quad") || ck_unit_command(at, "\\qquad")) printed = 1;
+        else return printed;
+    }
+}
+
+/* Legge in *u un simbolo con il suo eventuale prefisso; ritorna 0 se non
+ * c'è. Il primo giro prova senza prefisso: così la tabella vince. Il
+ * simbolo finisce dove finiscono le lettere: m\Omega è un milliohm, non un
+ * metro seguito da un ohm. */
+static int ck_unit_symbol(const char **at, CkUnit *u) {
+    static const struct {
+        const char *name; /* maiuscole e minuscole sono diverse */
+        int scale;        /* unità coerenti, o il reciproco se negativo */
+        int prefixed;     /* 1 se può avere un prefisso */
+        int dim[7];       /* kg m s A K mol cd */
+    } unit[] = {
+        {"kg", 1, 0, {1}}, {"m", 1, 1, {0, 1}}, {"s", 1, 1, {0, 0, 1}}, {"A", 1, 1, {0, 0, 0, 1}},
+        {"K", 1, 1, {0, 0, 0, 0, 1}}, {"mol", 1, 1, {0, 0, 0, 0, 0, 1}}, {"cd", 1, 0, {0, 0, 0, 0, 0, 0, 1}},
+        {"g", -1000, 1, {1}}, {"min", 60, 0, {0, 0, 1}}, {"h", 3600, 0, {0, 0, 1}}, {"L", -1000, 1, {0, 3}},
+        {"rad", 1, 0, {0}}, {"Hz", 1, 1, {0, 0, -1}}, {"N", 1, 1, {1, 1, -2}}, {"J", 1, 1, {1, 2, -2}},
+        {"W", 1, 1, {1, 2, -3}}, {"Pa", 1, 1, {1, -1, -2}}, {"C", 1, 1, {0, 0, 1, 1}}, {"V", 1, 1, {1, 2, -3, -1}},
+        {"\\Omega", 1, 1, {1, 2, -3, -2}}, {"S", 1, 1, {-1, -2, 3, 2}}, {"F", 1, 1, {-1, -2, 4, 2}},
+        {"H", 1, 1, {1, 2, -2, -2}}, {"Wb", 1, 1, {1, 2, -2, -1}}, {"T", 1, 1, {1, 0, -2, -1}}
+    };
+    static const struct { const char *name; int ten; /* potenza di dieci */ } prefix[] = {
+        {"", 0}, {"G", 9}, {"M", 6}, {"k", 3}, {"d", -1}, {"c", -2}, {"m", -3}, {"\\mu", -6}, {"n", -9}, {"p", -12}
+    };
+    for (size_t p = 0; p < sizeof prefix / sizeof *prefix; p++) {
+        const char *s = *at;
+        if (*prefix[p].name == '\\') {
+            /* Lo spazio che chiude il comando \mu fa parte del simbolo. */
+            if (!ck_unit_command(&s, prefix[p].name)) continue;
+            while (isspace((unsigned char)*s)) s++;
+        } else {
+            if (strncmp(s, prefix[p].name, strlen(prefix[p].name))) continue;
+            s += strlen(prefix[p].name);
+        }
+        for (size_t i = 0; i < sizeof unit / sizeof *unit; i++) {
+            const char *end = s;
+            if ((p && !unit[i].prefixed) || !ck_unit_command(&end, unit[i].name) || !strncmp(end, "\\Omega", 6)) continue;
+            int k = unit[i].scale;
+            u->scale = ck_num_mul(k > 0 ? ck_num_int(k) : ck_num_make(1, -k),
+                                  ck_num_integer_power(ck_num_int(10), ck_num_int(prefix[p].ten)));
+            memcpy(u->dim, unit[i].dim, sizeof u->dim);
+            *at = end;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Legge un prodotto di fattori e lo moltiplica in *u, o lo divide se sign è
+ * -1. single chiede un fattore solo. Si ferma davanti a "/", ")" o "}". */
+static int ck_unit_product(const char **at, CkUnit *u, int sign, int single) {
+    for (;;) {
+        CkUnit factor;
+        int power = 1;
+        ck_unit_space(at);
+        if (!ck_unit_symbol(at, &factor)) return 0;
+        if (**at == '^') {
+            const char *s = *at + 1;
+            int braces = *s == '{', minus = braces && s[1] == '-';
+            s += braces + minus;
+            if (!isdigit((unsigned char)*s)) return 0;
+            for (power = 0; isdigit((unsigned char)*s) && power <= CK_UNIT_POWER; s++) {
+                power = 10 * power + (*s - '0');
+                if (!braces) { s++; break; }
+            }
+            if (power > CK_UNIT_POWER || (braces && !ck_unit_mark(&s, '}'))) return 0;
+            if (minus) power = -power;
+            *at = s;
+        }
+        power *= sign;
+        u->scale = ck_num_mul(u->scale, ck_num_integer_power(factor.scale, ck_num_int(power)));
+        for (int j = 0; j < 7; j++) {
+            u->dim[j] += power * factor.dim[j];
+            if (abs(u->dim[j]) > CK_UNIT_EXPONENT) ck_unsupported("a unit has too large an exponent");
+        }
+        if (ck_status != CK_ACCEPTED) return 0;
+
+        /* Un altro fattore chiede un separatore che si veda. */
+        int printed = ck_unit_space(at), dot = ck_unit_command(at, "\\cdot");
+        if (dot) ck_unit_space(at);
+        if (**at == '/' || **at == ')' || **at == '}') return !dot;
+        if (single || !(printed || dot)) return 0;
+    }
+}
+
+/* Legge in *u l'unità scritta tra graffe in *at, e la supera. Ritorna 0 se
+ * non segue la grammatica qui sopra. */
+static int ck_unit_read(const char **at, CkUnit *u) {
+    *u = (CkUnit){ck_num_int(1), {0}};
+    if (!ck_unit_mark(at, '{') || !ck_unit_product(at, u, 1, 0)) return 0;
+    if (ck_unit_mark(at, '/')) {
+        ck_unit_space(at);
+        int open = ck_unit_mark(at, '(');
+        if (!ck_unit_product(at, u, -1, !open) || (open && !ck_unit_mark(at, ')'))) return 0;
+        ck_unit_space(at);
+    }
+    return ck_unit_mark(at, '}');
+}
 
 /* Una grandezza valutata nei due punti: at[i] è il numero in unità di
- * base per l'incognita i, dim gli esponenti in ordine m,s,kg,A,K,mol,cd.
+ * base per l'incognita i, dim gli esponenti nell'ordine di CkUnit.
  * I razionali grandi appartengono all'arena del controllo corrente. */
 typedef struct {
     CkNum at[2];
     int dim[7];
 } CkPhysical;
-
-/* Ricostruisce una unità dal simbolo racchiuso tra graffe. Il fattore
- * indica la scala, o il reciproco della scala quando è negativo. */
-static int ck_physical_unit(CkLaSource *s, CkPhysical *v) {
-    static const struct {
-        const char *name;  /* Simbolo sensibile a maiuscole e minuscole. */
-        int scale;         /* Intero non nullo, negativo se divisore. */
-        int dim[7];        /* Esponenti nella base del verificatore. */
-    } unit[] = {
-        {"m",1,{1}}, {"s",1,{0,1}}, {"kg",1,{0,0,1}}, {"A",1,{0,0,0,1}},
-        {"K",1,{0,0,0,0,1}}, {"mol",1,{0,0,0,0,0,1}}, {"cd",1,{0,0,0,0,0,0,1}},
-        {"km",1000,{1}}, {"cm",-100,{1}}, {"mm",-1000,{1}}, {"g",-1000,{0,0,1}},
-        {"ms",-1000,{0,1}}, {"min",60,{0,1}}, {"h",3600,{0,1}},
-        {"N",1,{1,-2,1}}, {"J",1,{2,-2,1}}, {"W",1,{2,-3,1}}, {"Pa",1,{-1,-2,1}},
-        {"V",1,{2,-3,1,-1}}, {"C",1,{0,1,0,1}}, {"Hz",1,{0,-1}}
-    };
-    if (!ck_la_take(s, "{")) return 0;
-    for (size_t i = 0; i < sizeof unit / sizeof *unit; i++) {
-        size_t n = strlen(unit[i].name);
-        if (strncmp(s->at, unit[i].name, n) || s->at[n] != '}') continue;
-        s->at += n + 1;
-        int k = unit[i].scale;
-        v->at[0] = v->at[1] = k > 0 ? ck_num_int(k) : ck_num_make(1, -k);
-        memcpy(v->dim, unit[i].dim, sizeof v->dim);
-        return 1;
-    }
-    return 0;
-}
 
 /* Esegue il prodotto o il quoziente sui due valori solo se l'operazione
  * preserva l'affinità e l'intero dominio reale. Il primo operando cambia. */
@@ -159422,7 +159560,11 @@ static int ck_physical_factor(CkLaSource *s, int var, int depth, CkPhysical *v) 
     int negative = ck_la_take(s, "-");
     if (!negative) ck_la_take(s, "+");
     if (ck_la_take(s, "\\mathrm")) {
-        if (!ck_physical_unit(s, v)) return 0;
+        CkUnit u;
+        ck_la_space(s);
+        if (!ck_unit_read(&s->at, &u)) return 0;
+        v->at[0] = v->at[1] = u.scale;
+        memcpy(v->dim, u.dim, sizeof v->dim);
     } else if (ck_la_take(s, "\\frac")) {
         CkPhysical den;
         if (!ck_la_take(s, "{") || !ck_physical_sum(s, var, depth + 1, v) || !ck_la_take(s, "}") ||
@@ -241934,6 +242076,3667 @@ done:
     return answer;
 }
 
+/* =============================================================================
+ * 843. SISTEMI FISICI: IL TEOREMA, LE STRUTTURE, LA MEMORIA
+ * ============================================================================
+ *
+ * A che cosa serve. "Una batteria, una resistenza e un condensatore in serie:
+ * quanto vale la tensione dopo 6 secondi?" Chi scrive la voce dice quali cose
+ * ci sono, che cosa se ne sa, che cosa tocca che cosa e che cosa vuole
+ * sapere. Il motore trova le leggi di ogni cosa, scrive un'equazione per legge
+ * e per contatto, risolve e risponde. Qui la voce si rilegge da capo, le
+ * equazioni si ricostruiscono, e la soluzione si controlla per sostituzione.
+ *
+ *     certificate physical-system
+ *     version 1
+ *     source N <esadecimale>             la voce
+ *     answer N <esadecimale>             la risposta
+ *     root X                             una lettera nuova: la radice di X > 0
+ *     radical X \to V                    la radice di X è V: V^2 = X, V >= 0
+ *     letter L                           un numero reale qualsiasi
+ *     model reference                    poi, forse, un blocco: model simpler
+ *     fragment r.\mathit{heating} none   una riga per fenomeno di ogni istanza
+ *     dropped K                          (solo simpler) una condizione iniziale lasciata
+ *     block                              un gruppo di stati
+ *     state c.v
+ *     use O E M                          S = somma dei M D^O E, con E un'equazione
+ *     derive \dot{c.v} V                 S è l'atomo meno V, quindi l'atomo vale V
+ *     let s.i V                          un valore che serve solo all'esistenza
+ *     given K M                          somma delle condizioni iniziali K per M
+ *     start c.v V                        è c.v(0) - V, quindi c.v(0) = V
+ *     arbitrary c.v L                    c.v(0) è una lettera
+ *     solution c.v V                     V soddisfa il sistema esplicito e il valore iniziale
+ *     end
+ *
+ * IL TEOREMA. Le ipotesi sono: le leggi e le condizioni delle classi della
+ * voce e del catalogo (844), i collegamenti, i dati, le condizioni requires
+ * del sistema, che valgono per i parametri come numeri reali qualsiasi. Un
+ * certificato accettato dimostra che, per ogni valore dei parametri che
+ * rispetta quelle condizioni:
+ *
+ *   1. il modello di riferimento, che è quello descritto in 851b, ha almeno una
+ *      soluzione: funzioni infinitamente derivabili su [0, +infinito) che
+ *      soddisfano ogni equazione per ogni t >= 0 e ogni condizione iniziale;
+ *   2. in ogni sua soluzione ciascuna quantità chiesta vale ciò che dice la
+ *      risposta, per ogni t >= 0 se la risposta dipende da t;
+ *   3. se c'è un blocco simpler, 1 e 2 valgono anche per quel modello, tolte
+ *      le condizioni iniziali elencate dalle righe dropped.
+ *
+ * NON dimostra che il modello descriva il mondo, né che i frammenti scelti
+ * siano quelli giusti per lo scopo di chi chiede. Se le condizioni requires
+ * del sistema si contraddicono, l'enunciato è vero ma vuoto: dove le regole
+ * dei segni se ne accorgono la risposta è "non lo so controllare".
+ *
+ * PERCHÉ BASTA. Si fissi una soluzione del modello.
+ *
+ *   Derivazioni. Le equazioni E_k valgono per ogni t, quindi anche le loro
+ *   derivate e S = \sum_k M_k D^{O_k} E_k, che è zero. In S si sostituiscono
+ *   gli atomi già noti; se resta "atomo meno V", l'atomo vale V.
+ *
+ *   Unicità. Gli stati chiesti sono quelli da cui dipende la domanda e, via
+ *   via, quelli da cui dipendono le loro derivate. Per ciascuno y' = f(y, t)
+ *   viene da una riga derive: un sistema che non nomina altro, con f polinomio
+ *   in y e regolare in t. Due soluzioni con gli stessi valori iniziali
+ *   coincidono (Cauchy-Lipschitz), quindi la forma chiusa che verifica y' =
+ *   f(y, t) e i valori iniziali è la soluzione. Un valore iniziale che nessuna
+ *   condizione fissa è una lettera L; la risposta non la contiene.
+ *
+ *   Esistenza. I blocchi di stati si risolvono uno dopo l'altro: ciascuno è un
+ *   sistema lineare a coefficienti continui, che ha soluzione su tutta la
+ *   semiretta. Le righe derive e let danno un valore a ogni altra incognita,
+ *   e con quei valori ogni equazione e ogni condizione iniziale diventa
+ *   un'identità. I valori devono essere quelli di funzioni: se x' ha un
+ *   valore, è la derivata del valore di x (852e). Senza questo controllo le
+ *   leggi x = 0 e x' = 1 passerebbero, ciascuna con il suo valore.
+ *
+ * Una riga let non dimostra nulla sulle soluzioni: non entra nelle
+ * derivazioni, nel sistema degli stati chiesti o nelle quantità chieste.
+ *
+ * FUORI DALLA VERSIONE 1, con risposta "non lo so controllare": \mathbf{valid}
+ * in una classe o in un frammento usato, \mathbf{prove}, \mathbf{within}, un
+ * divisore o una radice che dipende da un'incognita o dal tempo, funzioni
+ * diverse da quelle di 849, più di CK_MAX_VARS lettere e radici.
+ *
+ * I capitoli: 844 il catalogo; 845 gettoni, percorsi, espressioni; 846 le
+ * dimensioni; 847 le dichiarazioni; 848 il campo K e i segni; 849 le funzioni
+ * del tempo; 850 istanze, parametri, valori; 851 collegamenti, modelli,
+ * equazioni; 852 il certificato.
+ */
+#define CK_NET_PATH 12          /* nomi di un percorso */
+#define CK_NET_NESTING 64       /* parentesi e funzioni una dentro l'altra */
+#define CK_NET_DEPTH 200        /* espressioni aperte insieme mentre se ne calcola una, attraverso i parametri */
+#define CK_NET_DIGITS 2000      /* cifre di un numero scritto */
+#define CK_NET_INSTANCES 2001   /* istanze, il sistema compreso */
+#define CK_NET_UNKNOWNS 65536   /* incognite */
+#define CK_NET_INSTANTS 1024    /* istanti diversi nominati dalle domande, con t e \infty */
+#define CK_NET_ORDER 16         /* ordini di derivazione di un'incognita, zero compreso */
+#define CK_NET_BITS 32          /* fenomeni di una classe, e frammenti di un fenomeno: un bit di unsigned ciascuno */
+#define CK_NET_BUCKETS 1024     /* catene della tabella dei nomi */
+
+/* L'insieme dei segni che un numero reale può avere: una somma di questi. Il
+ * segno s, -1, 0 o 1, è il bit s + 1. */
+#define CK_NET_NEGATIVE 1
+#define CK_NET_ZERO 2
+#define CK_NET_POSITIVE 4
+#define CK_NET_ANY 7
+
+/* Le specie di espressione. */
+typedef enum {
+    CK_NET_NUMBER,                              /* un numero o un'unità, in value */
+    CK_NET_PI, CK_NET_TIME,
+    CK_NET_NAME,                                /* un percorso, derivato power volte */
+    CK_NET_SUM,                                 /* figli sommati, o sottratti se flag */
+    CK_NET_PRODUCT,                             /* figli moltiplicati, o divisori se flag */
+    CK_NET_POWER,                               /* il figlio alla power */
+    CK_NET_ROOT, CK_NET_EXP, CK_NET_COS, CK_NET_SIN,
+    CK_NET_OTHER                                /* tangente e logaritmo: si leggono, non si calcolano */
+} CkNetKind;
+
+typedef struct CkNetNode CkNetNode;
+typedef struct CkNetClass CkNetClass;
+
+/* Un percorso, r_{1}.p.v. I campi da parameter in poi li riempie
+ * ck_net_find() (845b): il percorso attraversa i componenti part[0], ... a
+ * partire dalla classe in cui è scritto, e finisce nel parametro o
+ * nell'incognita index. */
+typedef struct {
+    int names, name[CK_NET_PATH]; /* posti nella tabella dei nomi */
+    int forever;                  /* in una domanda: 1 se è letto a \infty */
+    const CkNetNode *time;        /* in una domanda: l'istante in cui è letto, NULL se è t */
+    int parameter;                /* 1 se nomina un parametro, 0 se un'incognita */
+    int parts, part[CK_NET_PATH];
+    int index;
+} CkNetPath;
+
+/* Un'espressione. I figli sono in lista, così una somma lunga non costa
+ * ricorsione. from è dove comincia nel testo; to, dove finisce, c'è solo per
+ * un numero e per una somma (ck_net_is_zero()). */
+struct CkNetNode {
+    CkNetKind kind;
+    int flag, power;
+    const char *from, *to;
+    CkNetNode *child, *next;
+    CkNetPath *path;
+    CkUnit value;
+};
+
+/* Dove è dichiarato un nome: nel corpo della classe (phenomenon = -1) o nei
+ * frammenti di un fenomeno segnati in fragments. */
+typedef struct { int phenomenon; unsigned fragments; } CkNetOwner;
+
+/* Una variabile: di una classe di porte, o un'incognita di una classe. In
+ * una classe port è la porta a cui appartiene, -1 se è interna. */
+typedef struct {
+    int name, flow, dim[7];
+    int port;
+    CkNetOwner owner;
+} CkNetSlot;
+
+/* Una classe di porte: tanti flussi quante altre variabili. */
+typedef struct { int name, slots; CkNetSlot *slot; } CkNetConnector;
+
+/* Una porta di una classe; le sue variabili sono le incognite della classe da
+ * slot in poi, nell'ordine della classe di porte. */
+typedef struct { int name, connector, slot; CkNetOwner owner; } CkNetPort;
+
+/* Un parametro; timed dice se può dipendere da t, value è il valore di
+ * default o NULL. */
+typedef struct { int name, timed, dim[7]; CkNetNode *value; } CkNetParameter;
+
+/* Un componente: un'istanza di class, con un argomento, o NULL, per ogni
+ * parametro. */
+typedef struct { int name; const CkNetClass *class; CkNetNode **argument; } CkNetPart;
+
+/* Una legge (left = right) o una condizione. relation è l'insieme dei segni
+ * che left - right deve avere. number è il posto tra le leggi dello stesso
+ * corpo o frammento, da 1; fragment vale solo se phenomenon non è -1. */
+typedef struct {
+    CkNetNode *left, *right;
+    int relation, phenomenon, fragment, number;
+    int valid; /* condizione sulla soluzione: fuori dalla versione 1 */
+} CkNetLaw;
+
+/* Un connect: i percorsi scritti e, dopo ck_net_check_class(), la porta di
+ * ciascuno; part è il componente, -1 per una porta della classe stessa. */
+typedef struct { int part, port; } CkNetEnd;
+typedef struct { int count; CkNetPath **path; CkNetEnd *end; } CkNetJoint;
+
+/* Un frammento di un fenomeno. near e want sono i nomi scritti dopo
+ * \mathbf{approximates} e \mathbf{needs}; above sono i frammenti che
+ * approssima, direttamente o no, needs i fenomeni della classe che vuole. */
+typedef struct {
+    int name, nears, wants, *near, *want;
+    unsigned above, needs;
+} CkNetFragment;
+typedef struct { int name, optional, fragments; CkNetFragment *fragment; } CkNetPhenomenon;
+
+/* Una classe. Quella che ne estende un'altra ne copia i vettori e aggiunge in
+ * fondo, quindi i posti della classe estesa restano gli stessi. Il sistema è
+ * una classe come le altre, senza porte; i suoi parametri sono le lettere. */
+struct CkNetClass {
+    int name;
+    int parameters, slots, ports, parts, laws, conditions, joints, phenomena;
+    CkNetParameter *parameter;
+    CkNetSlot *slot;
+    CkNetPort *port;
+    CkNetPart *part;
+    CkNetLaw *law, *condition;
+    CkNetJoint *joint;
+    CkNetPhenomenon *phenomenon;
+};
+
+/* Una scelta di \mathbf{model}: il fenomeno, e il nome del frammento o -1 per
+ * \mathbf{none}. */
+typedef struct { CkNetPath *path; int name; } CkNetChoice;
+
+/* Una quantità chiesta, con il suo testo e la sua dimensione. */
+typedef struct { CkNetNode *node; const char *from, *to; int dim[7]; } CkNetGoal;
+
+/* Un fattore di un denominatore: un divisore della tabella (848) e la sua
+ * potenza, positiva. */
+typedef struct { int divisor, power; } CkNetFactor;
+
+/* Un elemento di K, il campo delle funzioni razionali delle lettere con le
+ * radici dichiarate: num diviso per il prodotto dei count fattori den, in
+ * ordine di divisore. sign è un insieme di segni che contiene quello vero,
+ * per come l'elemento è stato calcolato. */
+typedef struct {
+    CkPoly num;
+    int count;
+    const CkNetFactor *den;
+    int sign;
+} CkNetK;
+
+/* Un polinomio monico che le ipotesi provano diverso da zero, con i segni che
+ * può avere. */
+typedef struct { CkPoly p; int sign; } CkNetDivisor;
+
+/* Una radice dichiarata: il radicando, e la lettera che la rappresenta o, se
+ * letter è -1, il valore. */
+typedef struct { CkNetK square, value; int letter; } CkNetRoot;
+
+/* Un'ipotesi sui parametri: il segno di p sta in sign. */
+typedef struct { CkPoly p; int sign; } CkNetFact;
+
+/* La funzione rate t + start: l'esponente di e, o l'angolo di un coseno. */
+typedef struct { CkNetK rate, start; } CkNetForm;
+
+/* Il termine c t^power e^{forma rate} trig(forma angle), per un prodotto di
+ * count atomi. rate e angle sono posti nella tabella delle forme; trig è 0
+ * (nessuna funzione, e allora angle è 0), CK_NET_COSINE o CK_NET_SINE. Gli
+ * atomi sono in ordine, ripetuti se la potenza è maggiore di uno. place serve
+ * a ck_net_collect(). */
+#define CK_NET_COSINE 1
+#define CK_NET_SINE 2
+typedef struct {
+    CkNetK c;
+    int power, rate, angle, trig, count, place;
+    int *atom;
+} CkNetTerm;
+
+/* Una somma di termini. Dopo ck_net_collect() sono in ordine, diversi e con
+ * coefficiente non nullo: il valore è zero se non ce n'è nessuno. */
+typedef struct { int count; CkNetTerm *term; } CkNetValue;
+
+/* Il valore di un parametro di un'istanza: da calcolare, in calcolo, noto, o
+ * mancante. */
+typedef enum { CK_NET_FRESH, CK_NET_BUSY, CK_NET_READY, CK_NET_MISSING } CkNetProgress;
+typedef struct { CkNetProgress progress; CkNetValue value; } CkNetBinding;
+
+/* Un'istanza: il componente part di parent. I suoi componenti sono le istanze
+ * child, child + 1, ...; le sue incognite, porte e fenomeni cominciano dai
+ * posti unknown, port e choice delle numerazioni di tutto il sistema. */
+typedef struct {
+    const CkNetClass *class;
+    int parent, part, child;
+    int unknown, port, choice;
+    CkNetBinding *binding;
+} CkNetInstance;
+
+/* Che cosa si sa di un atomo in un blocco model: nulla, è uno stato (al posto
+ * state), o ha una riga derive o let con il suo valore. */
+typedef enum { CK_NET_UNKNOWN, CK_NET_STATE, CK_NET_DERIVED, CK_NET_LET } CkNetStanding;
+typedef struct { CkNetStanding standing; int state; CkNetValue value; } CkNetKnown;
+
+/* Uno stato: il suo blocco, il valore iniziale e la soluzione, se c'è la riga
+ * (started, solved). asked è 1 se una domanda dipende da lui, 2 quando la sua
+ * soluzione è stata controllata. */
+typedef struct {
+    int atom, block, asked, started, solved;
+    CkNetValue start, solution;
+} CkNetState;
+
+/* Un nome, nella scrittura canonica. next è il seguente della catena, contato
+ * da 1; used dice se compare nella voce. */
+typedef struct { const char *text; int next, used; } CkNetWord;
+
+/* Il gettone corrente, dal carattere from al carattere to escluso. Di un
+ * numero value.scale è il valore; di un nome o di una classe name è il posto
+ * nella tabella dei nomi. */
+typedef enum { CK_NET_T_END, CK_NET_T_MARK, CK_NET_T_NUMBER, CK_NET_T_UNIT, CK_NET_T_NAME, CK_NET_T_CLASS } CkNetTokenKind;
+typedef struct {
+    CkNetTokenKind kind;
+    const char *from, *to;
+    int name;
+    CkUnit value;
+} CkNetToken;
+
+/* Che cosa può nominare l'espressione di cui si calcola il valore. */
+typedef enum {
+    CK_NET_CLOSED,    /* nessuna incognita */
+    CK_NET_STILL,     /* nemmeno t: gli elementi di K */
+    CK_NET_LAWS,      /* le incognite del modello */
+    CK_NET_VALUES,    /* gli stati del blocco */
+    CK_NET_QUESTIONS  /* le incognite, lette in un istante */
+} CkNetMode;
+
+/* Un pezzo della memoria che dura fino alla fine del controllo; i dati
+ * cominciano dopo CK_NET_HEADER byte. */
+#define CK_NET_HEADER 32
+typedef struct CkNetBlock { struct CkNetBlock *next; size_t used, size; } CkNetBlock;
+
+/* Il controllo di un certificato. I vettori segnati "heap" si liberano alla
+ * fine; gli altri stanno nell'arena. */
+typedef struct {
+    /* La lettura: il testo, il punto a cui si è arrivati, il gettone corrente,
+     * dove finisce e di che specie è quello prima. */
+    const char *text, *at, *end, *past;
+    CkNetToken now;
+    CkNetTokenKind before;
+    const char *place;              /* che cosa si legge, per i messaggi; NULL in una riga del certificato */
+    const char *spot;               /* il punto di cui parla un messaggio, NULL se è il gettone corrente */
+    int nesting;
+    int asking;                     /* si legge una domanda: c.v(t) */
+    int marking;                    /* si legge la voce: i nomi si segnano usati */
+    int line;                       /* la riga corrente del certificato, e ciò che ne resta */
+    const char *row, *row_end;
+
+    /* I nomi e le dichiarazioni. */
+    CkNetWord *word;                /* heap */
+    size_t word_room;
+    int words, bucket[CK_NET_BUCKETS];
+    int connectors, classes, starts, choices, goals;
+    CkNetConnector *connector;
+    CkNetClass **class, *system;
+    CkNetLaw *start;                /* le condizioni iniziali */
+    CkNetChoice *choice;
+    CkNetGoal *goal;
+    CkNetValue *answer;             /* il valore scritto per ogni domanda */
+    int own;                        /* i parametri scritti nella voce: gli altri sono delle righe letter */
+
+    /* Il campo K e le funzioni del tempo. */
+    int letters, letter[CK_MAX_VARS]; /* i segni possibili di ogni lettera */
+    int letter_of[CK_MAX_VARS];     /* la lettera di ogni parametro del sistema */
+    int roots, facts, divisors, forms;
+    CkNetRoot *root;
+    CkNetFact *fact;
+    CkNetDivisor *divisor;          /* heap */
+    CkNetForm *form;                /* heap */
+    size_t divisor_room, form_room;
+    int quiet, waiting;             /* si prova una condizione, e le manca una riga (852c) */
+    unsigned char *assumed;         /* le condizioni del sistema già prese come ipotesi */
+
+    /* Le istanze e i collegamenti. */
+    int instances, unknowns, ports, phenomena, atoms, depth;
+    CkNetInstance *instance;
+    int *owner_of;                  /* l'istanza di ogni porta */
+    int *ring;                      /* il capo seguente dello stesso anello (851a) */
+    unsigned char *named;           /* il capo compare in un connect */
+    unsigned char *attached;        /* 2 se la porta è attaccata, 1 se no */
+    unsigned *applicable;           /* i frammenti applicabili di ogni fenomeno */
+    int *reference;                 /* il frammento del modello di riferimento, -1 se nessuno */
+
+    /* Il blocco model in lettura. */
+    CkNetMode mode;
+    int *chosen;                    /* il frammento di ogni fenomeno, -1 se nessuno */
+    unsigned char *active, *port_active; /* le incognite e le porte che ci sono */
+    unsigned char *dropped;         /* le condizioni iniziali lasciate */
+    CkNetKnown *known;              /* uno per atomo */
+    CkNetState *state;              /* heap */
+    size_t state_room;
+    int states, blocks;
+    int target;                     /* l'atomo che una riga derive ricava, o -1 */
+    int instants;                   /* 0 è t, 1 è \infty, poi quelli di instant */
+    CkNetK *instant;
+    int endlesses, *endless;        /* gli atomi letti a \infty */
+
+    CkNetBlock *memory;             /* heap */
+    size_t kept;
+} CkNet;
+
+/* Il blocco di riserva di ck_alloc() e di ck_net_push() deve contenere ciò che
+ * si alloca uno per volta e l'elemento più grande di un vettore, una radice. */
+_Static_assert(sizeof(CkNetClass) <= CK_SPARE_BYTES && sizeof(CkNetPath) <= CK_SPARE_BYTES
+               && sizeof(CkNetNode) <= CK_SPARE_BYTES && sizeof(CkNetRoot) <= CK_SPARE_BYTES,
+               "the spare block must hold a class, a path, an expression and a root");
+_Static_assert(sizeof(CkNetBlock) <= CK_NET_HEADER, "the data of a block begin after its header");
+
+/* Ritorna 1 finché nulla è stato rifiutato o dichiarato non controllabile:
+ * dopo, ogni ciclo e ogni conto si ferma. */
+static int ck_net_fine(void) { return ck_status == CK_ACCEPTED; }
+
+/* Addebita cost unità al budget di chi chiama; ritorna 0 se il controllo deve
+ * fermarsi. */
+static int ck_net_work(unsigned long long cost) {
+    unsigned long long limit = (unsigned long long)ck_eval_limit;
+    if (!ck_net_fine()) return 0;
+    if (ck_finite_work > limit || cost > limit - ck_finite_work) {
+        ck_unsupported("physical system checking work exhausted");
+        return 0;
+    }
+    ck_finite_work += cost;
+    return 1;
+}
+
+/* Rifiuta il certificato, dicendo in quale riga, o in quale carattere del
+ * testo che si sta leggendo. */
+static void ck_net_reject(const CkNet *q, const char *format, ...) {
+    static _Thread_local char message[480];
+    int n = 0;
+    va_list list;
+    if (!ck_net_fine()) return;
+    if (q->place) n = snprintf(message, sizeof message, "%s, character %ld: ", q->place, (long)((q->spot ? q->spot : q->now.from) - q->text) + 1);
+    else n = snprintf(message, sizeof message, "line %d: ", q->line);
+    va_start(list, format);
+    vsnprintf(message + n, sizeof message - (size_t)n, format, list);
+    va_end(list);
+    ck_reject(message);
+}
+
+/* Prende nell'arena count elementi di unit byte, azzerati. Ritorna NULL se
+ * non ci stanno: chi chiama deve guardare. */
+static void *ck_net_array(size_t count, size_t unit) {
+    if (count > CK_ARENA_BYTES / unit) { ck_unsupported("checker memory exhausted"); return NULL; }
+    void *block = ck_alloc((count + 1) * unit);
+    return ck_net_fine() ? memset(block, 0, (count + 1) * unit) : NULL;
+}
+
+/* Aggiunge un elemento azzerato in fondo a un vettore dell'arena e lo
+ * ritorna. *place è il puntatore al vettore, *count quanti elementi ha. Il
+ * posto raddoppia quando il numero arriva a una potenza di due, da 4 in su:
+ * per questo non serve ricordare la capacità, e un vettore non si allunga mai
+ * da una sua copia (847). Senza memoria ritorna un elemento di riserva. */
+static void *ck_net_push(void *place, int *count, size_t unit) {
+    static _Thread_local _Alignas(16) char spare[CK_SPARE_BYTES];
+    char *data;
+    size_t n = (size_t)*count;
+    memcpy(&data, place, sizeof data);
+    if (!n || (n >= 4 && !(n & (n - 1)))) {
+        char *wide = n < CK_ARENA_BYTES / unit / 4 ? ck_net_array(n ? 2 * n : 4, unit) : NULL;
+        if (!wide) { ck_unsupported("checker memory exhausted"); return memset(spare, 0, sizeof spare); }
+        if (n) memcpy(wide, data, n * unit);
+        memcpy(place, &wide, sizeof wide);
+        data = wide;
+    }
+    ++*count;
+    return memset(data + n * unit, 0, unit);
+}
+
+/* Copia size byte nella memoria che dura fino alla fine. L'arena invece si
+ * libera a ogni gruppo di righe: ciò che una riga lascia alle seguenti (nomi,
+ * divisori, forme, valori) passa di qui. */
+static void *ck_net_keep(CkNet *q, const void *data, size_t size) {
+    size_t need = (size + 15) & ~(size_t)15;
+    if (!q->memory || need > q->memory->size - q->memory->used) {
+        size_t room = need > ((size_t)1 << 20) ? need : (size_t)1 << 20;
+        CkNetBlock *b = room <= CK_ARENA_BYTES - q->kept ? malloc(CK_NET_HEADER + room) : NULL;
+        if (!b) { ck_unsupported("checker memory exhausted"); return NULL; }
+        *b = (CkNetBlock){q->memory, 0, room};
+        q->memory = b;
+        q->kept += room;
+    }
+    char *to = (char *)q->memory + CK_NET_HEADER + q->memory->used;
+    q->memory->used += need;
+    return size ? memcpy(to, data, size) : to;
+}
+
+/* =============================================================================
+ * 844. SISTEMI FISICI: IL CATALOGO DELLE CLASSI
+ * ============================================================================
+ *
+ * Le classi che ogni voce può usare senza dichiararle: è la libreria delle
+ * leggi, nella notazione di 847. Il teorema (843) vale per queste leggi, e
+ * quindi il catalogo fa parte dell'enunciato. Le citazioni dei libri stanno
+ * nel catalogo del programma: qui non servono.
+ *
+ * Warning: una classe cambiata qui cambia il significato delle voci. Il
+ * catalogo del programma deve dire le stesse leggi, parola per parola.
+ */
+static const char *const ck_net_catalogue[] = {
+    "\\mathbf{port} \\operatorname{Pin}(v \\colon \\mathrm{V}, \\mathbf{flow} i \\colon \\mathrm{A});",
+    "\\mathbf{port} \\operatorname{Flange}(s \\colon \\mathrm{m}, \\mathbf{flow} f \\colon \\mathrm{N});",
+    "\\mathbf{port} \\operatorname{Shaft}(\\theta \\colon \\mathrm{rad}, \\mathbf{flow} \\tau \\colon \\mathrm{N \\cdot m});",
+    "\\mathbf{port} \\operatorname{HeatPort}(T \\colon \\mathrm{K}, \\mathbf{flow} Q \\colon \\mathrm{W});",
+    "\\mathbf{port} \\operatorname{FluidPort}(p \\colon \\mathrm{Pa}, \\mathbf{flow} q \\colon \\mathrm{m^3/s});",
+    /* Elettricità. */
+    "\\mathbf{class} \\operatorname{Ground} "
+      "\\mathbf{ports} p \\colon \\operatorname{Pin}; "
+      "\\mathbf{laws} p.v = 0; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{TwoPin} "
+      "\\mathbf{ports} p, n \\colon \\operatorname{Pin}; "
+      "\\mathbf{variables} v \\colon \\mathrm{V}, i \\colon \\mathrm{A}; "
+      "\\mathbf{laws} v = p.v - n.v, p.i + n.i = 0, i = p.i; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Resistor}(R \\colon \\mathrm{\\Omega}) \\mathbf{extends} \\operatorname{TwoPin}; "
+      "\\mathbf{requires} R > 0; "
+      "\\mathbf{laws} v = R i; "
+      "\\mathbf{phenomenon} \\mathit{heating} \\mathbf{optional} "
+        "\\mathbf{fragment} \\mathit{joule} \\colon \\mathbf{ports} h \\colon \\operatorname{HeatPort}; \\mathbf{laws} h.Q = -v i; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Wire}(R \\colon \\mathrm{\\Omega}) \\mathbf{extends} \\operatorname{TwoPin}; "
+      "\\mathbf{phenomenon} \\mathit{resistance} "
+        "\\mathbf{fragment} \\mathit{ohmic} \\colon \\mathbf{requires} R > 0; \\mathbf{laws} v = R i; "
+        "\\mathbf{fragment} \\mathit{ideal} \\mathbf{approximates} \\mathit{ohmic} \\colon \\mathbf{laws} v = 0; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Capacitor}(C \\colon \\mathrm{F}) \\mathbf{extends} \\operatorname{TwoPin}; "
+      "\\mathbf{requires} C > 0; "
+      "\\mathbf{phenomenon} \\mathit{charge} "
+        "\\mathbf{fragment} \\mathit{storage} \\colon \\mathbf{laws} i = C \\dot{v}; "
+        "\\mathbf{fragment} \\mathit{equilibrium} \\mathbf{approximates} \\mathit{storage} \\colon \\mathbf{laws} i = 0; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Inductor}(L \\colon \\mathrm{H}) \\mathbf{extends} \\operatorname{TwoPin}; "
+      "\\mathbf{requires} L > 0; "
+      "\\mathbf{phenomenon} \\mathit{flux} "
+        "\\mathbf{fragment} \\mathit{storage} \\colon \\mathbf{laws} v = L \\dot{i}; "
+        "\\mathbf{fragment} \\mathit{equilibrium} \\mathbf{approximates} \\mathit{storage} \\colon \\mathbf{laws} v = 0; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Battery}(E \\colon \\mathrm{V}, r \\colon \\mathrm{\\Omega}) \\mathbf{extends} \\operatorname{TwoPin}; "
+      "\\mathbf{phenomenon} \\mathit{resistance} "
+        "\\mathbf{fragment} \\mathit{internal} \\colon \\mathbf{requires} r > 0; \\mathbf{laws} v = E + r i; "
+        "\\mathbf{fragment} \\mathit{ideal} \\mathbf{approximates} \\mathit{internal} \\colon \\mathbf{laws} v = E; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{VoltageSource}(V(t) \\colon \\mathrm{V}) \\mathbf{extends} \\operatorname{TwoPin}; "
+      "\\mathbf{laws} v = V; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{CurrentSource}(I(t) \\colon \\mathrm{A}) \\mathbf{extends} \\operatorname{TwoPin}; "
+      "\\mathbf{laws} i = I; "
+    "\\mathbf{end};",
+    /* Moto lungo una retta. */
+    "\\mathbf{class} \\operatorname{Fixed}(s_0(t) \\colon \\mathrm{m} = 0) "
+      "\\mathbf{ports} p \\colon \\operatorname{Flange}; "
+      "\\mathbf{laws} p.s = s_0; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Mass}(m \\colon \\mathrm{kg}, g \\colon \\mathrm{m/s^2}) "
+      "\\mathbf{ports} p \\colon \\operatorname{Flange}; "
+      "\\mathbf{variables} s \\colon \\mathrm{m}, v \\colon \\mathrm{m/s}, a \\colon \\mathrm{m/s^2}, w \\colon \\mathrm{N}; "
+      "\\mathbf{requires} m > 0; "
+      "\\mathbf{laws} s = p.s, v = \\dot{s}, a = \\dot{v}; "
+      "\\mathbf{phenomenon} \\mathit{weight} "
+        "\\mathbf{fragment} \\mathit{gravity} \\colon \\mathbf{laws} w = m g; "
+        "\\mathbf{fragment} \\mathit{weightless} \\mathbf{approximates} \\mathit{gravity} \\colon \\mathbf{laws} w = 0; "
+      "\\mathbf{phenomenon} \\mathit{inertia} "
+        "\\mathbf{fragment} \\mathit{newton} \\colon \\mathbf{laws} m a = p.f + w; "
+        "\\mathbf{fragment} \\mathit{static} \\mathbf{approximates} \\mathit{newton} \\colon \\mathbf{laws} p.f + w = 0; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Link} "
+      "\\mathbf{ports} a, b \\colon \\operatorname{Flange}; "
+      "\\mathbf{variables} x \\colon \\mathrm{m}, f \\colon \\mathrm{N}; "
+      "\\mathbf{laws} x = b.s - a.s, b.f = f, a.f = -f; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Spring}(k \\colon \\mathrm{N/m}, l_0 \\colon \\mathrm{m} = 0) \\mathbf{extends} \\operatorname{Link}; "
+      "\\mathbf{requires} k > 0; "
+      "\\mathbf{laws} f = k (x - l_0); "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Rod}(l \\colon \\mathrm{m}, k \\colon \\mathrm{N/m}) \\mathbf{extends} \\operatorname{Link}; "
+      "\\mathbf{phenomenon} \\mathit{elasticity} "
+        "\\mathbf{fragment} \\mathit{elastic} \\colon \\mathbf{requires} k > 0; \\mathbf{laws} f = k (x - l); "
+        "\\mathbf{fragment} \\mathit{rigid} \\mathbf{approximates} \\mathit{elastic} \\colon \\mathbf{laws} x = l; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Damper}(c \\colon \\mathrm{N \\cdot s/m}) \\mathbf{extends} \\operatorname{Link}; "
+      "\\mathbf{requires} c > 0; "
+      "\\mathbf{laws} f = c \\dot{x}; "
+      "\\mathbf{phenomenon} \\mathit{heating} \\mathbf{optional} "
+        "\\mathbf{fragment} \\mathit{friction} \\colon \\mathbf{ports} h \\colon \\operatorname{HeatPort}; \\mathbf{laws} h.Q = -f \\dot{x}; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Force}(F(t) \\colon \\mathrm{N}) "
+      "\\mathbf{ports} p \\colon \\operatorname{Flange}; "
+      "\\mathbf{laws} p.f = -F; "
+    "\\mathbf{end};",
+    /* Rotazione attorno a un asse fisso. */
+    "\\mathbf{class} \\operatorname{FixedShaft}(\\theta_0(t) \\colon \\mathrm{rad} = 0) "
+      "\\mathbf{ports} p \\colon \\operatorname{Shaft}; "
+      "\\mathbf{laws} p.\\theta = \\theta_0; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Inertia}(I \\colon \\mathrm{kg \\cdot m^2}) "
+      "\\mathbf{ports} p \\colon \\operatorname{Shaft}; "
+      "\\mathbf{variables} \\theta \\colon \\mathrm{rad}, \\omega \\colon \\mathrm{rad/s}, \\alpha \\colon \\mathrm{rad/s^2}; "
+      "\\mathbf{requires} I > 0; "
+      "\\mathbf{laws} \\theta = p.\\theta, \\omega = \\dot{\\theta}, \\alpha = \\dot{\\omega}; "
+      "\\mathbf{phenomenon} \\mathit{inertia} "
+        "\\mathbf{fragment} \\mathit{newton} \\colon \\mathbf{laws} I \\alpha = p.\\tau; "
+        "\\mathbf{fragment} \\mathit{static} \\mathbf{approximates} \\mathit{newton} \\colon \\mathbf{laws} p.\\tau = 0; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Coupling} "
+      "\\mathbf{ports} a, b \\colon \\operatorname{Shaft}; "
+      "\\mathbf{variables} \\theta \\colon \\mathrm{rad}, \\tau \\colon \\mathrm{N \\cdot m}; "
+      "\\mathbf{laws} \\theta = b.\\theta - a.\\theta, b.\\tau = \\tau, a.\\tau = -\\tau; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{TorsionSpring}(\\kappa \\colon \\mathrm{N \\cdot m}, \\theta_0 \\colon \\mathrm{rad} = 0) \\mathbf{extends} \\operatorname{Coupling}; "
+      "\\mathbf{requires} \\kappa > 0; "
+      "\\mathbf{laws} \\tau = \\kappa (\\theta - \\theta_0); "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{RotationalDamper}(c \\colon \\mathrm{N \\cdot m \\cdot s}) \\mathbf{extends} \\operatorname{Coupling}; "
+      "\\mathbf{requires} c > 0; "
+      "\\mathbf{laws} \\tau = c \\dot{\\theta}; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Gear}(r \\colon 1) "
+      "\\mathbf{ports} a, b \\colon \\operatorname{Shaft}; "
+      "\\mathbf{requires} r \\ne 0; "
+      "\\mathbf{laws} a.\\theta = r b.\\theta, r a.\\tau + b.\\tau = 0; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Torque}(M(t) \\colon \\mathrm{N \\cdot m}) "
+      "\\mathbf{ports} p \\colon \\operatorname{Shaft}; "
+      "\\mathbf{laws} p.\\tau = -M; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Wheel}(R \\colon \\mathrm{m}) "
+      "\\mathbf{ports} a \\colon \\operatorname{Shaft}, b \\colon \\operatorname{Flange}; "
+      "\\mathbf{requires} R > 0; "
+      "\\mathbf{laws} b.s = R a.\\theta, a.\\tau = -R b.f; "
+    "\\mathbf{end};",
+    /* Calore. */
+    "\\mathbf{class} \\operatorname{ThermalBody}(C \\colon \\mathrm{J/K}) "
+      "\\mathbf{ports} p \\colon \\operatorname{HeatPort}; "
+      "\\mathbf{variables} T \\colon \\mathrm{K}; "
+      "\\mathbf{requires} C > 0; "
+      "\\mathbf{laws} T = p.T; "
+      "\\mathbf{phenomenon} \\mathit{energy} "
+        "\\mathbf{fragment} \\mathit{storage} \\colon \\mathbf{laws} p.Q = C \\dot{T}; "
+        "\\mathbf{fragment} \\mathit{equilibrium} \\mathbf{approximates} \\mathit{storage} \\colon \\mathbf{laws} p.Q = 0; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{ThermalConductor}(G \\colon \\mathrm{W/K}) "
+      "\\mathbf{ports} a, b \\colon \\operatorname{HeatPort}; "
+      "\\mathbf{variables} P \\colon \\mathrm{W}; "
+      "\\mathbf{requires} G > 0; "
+      "\\mathbf{laws} P = a.Q, a.Q + b.Q = 0, P = G (a.T - b.T); "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{FixedTemperature}(T_0(t) \\colon \\mathrm{K}) "
+      "\\mathbf{ports} p \\colon \\operatorname{HeatPort}; "
+      "\\mathbf{laws} p.T = T_0; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{HeatSource}(P(t) \\colon \\mathrm{W}) "
+      "\\mathbf{ports} p \\colon \\operatorname{HeatPort}; "
+      "\\mathbf{laws} p.Q = -P; "
+    "\\mathbf{end};",
+    /* Liquidi; le pressioni sono quelle oltre l'atmosferica. */
+    "\\mathbf{class} \\operatorname{Reservoir}(p_0(t) \\colon \\mathrm{Pa} = 0) "
+      "\\mathbf{ports} a \\colon \\operatorname{FluidPort}; "
+      "\\mathbf{laws} a.p = p_0; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Tank}(A \\colon \\mathrm{m^2}, \\rho \\colon \\mathrm{kg/m^3}, g \\colon \\mathrm{m/s^2}) "
+      "\\mathbf{ports} a \\colon \\operatorname{FluidPort}; "
+      "\\mathbf{variables} h \\colon \\mathrm{m}; "
+      "\\mathbf{requires} A > 0, \\rho > 0, g > 0; "
+      "\\mathbf{laws} a.p = \\rho g h; "
+      "\\mathbf{phenomenon} \\mathit{level} "
+        "\\mathbf{fragment} \\mathit{storage} \\colon \\mathbf{laws} a.q = A \\dot{h}; "
+        "\\mathbf{fragment} \\mathit{steady} \\mathbf{approximates} \\mathit{storage} \\colon \\mathbf{laws} a.q = 0; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Pipe}(R \\colon \\mathrm{Pa \\cdot s/m^3}) "
+      "\\mathbf{ports} a, b \\colon \\operatorname{FluidPort}; "
+      "\\mathbf{variables} q \\colon \\mathrm{m^3/s}; "
+      "\\mathbf{requires} R > 0; "
+      "\\mathbf{laws} q = a.q, a.q + b.q = 0, a.p - b.p = R q; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{FlowSource}(R_V(t) \\colon \\mathrm{m^3/s}) "
+      "\\mathbf{ports} a \\colon \\operatorname{FluidPort}; "
+      "\\mathbf{laws} a.q = -R_V; "
+    "\\mathbf{end};",
+    /* Da un dominio a un altro. */
+    "\\mathbf{class} \\operatorname{Machine}(k \\colon \\mathrm{V \\cdot s}) \\mathbf{extends} \\operatorname{TwoPin}; "
+      "\\mathbf{ports} b \\colon \\operatorname{Shaft}; "
+      "\\mathbf{requires} k \\ne 0; "
+      "\\mathbf{laws} v = k \\dot{b.\\theta}, b.\\tau = -k i; "
+    "\\mathbf{end};",
+    "\\mathbf{class} \\operatorname{Piston}(A \\colon \\mathrm{m^2}) "
+      "\\mathbf{ports} a \\colon \\operatorname{FluidPort}, b \\colon \\operatorname{Flange}; "
+      "\\mathbf{requires} A > 0; "
+      "\\mathbf{laws} b.f = -A a.p, a.q = A \\dot{b.s}; "
+    "\\mathbf{end};",
+};
+/* =============================================================================
+ * 845. SISTEMI FISICI: GETTONI, PERCORSI, ESPRESSIONI
+ * ============================================================================
+ *
+ * Un solo lettore per il catalogo, la voce, la risposta e le righe del
+ * certificato: la notazione è la stessa.
+ *
+ * 845a. I gettoni.
+ *
+ *     numero  := cifre [ . cifre ]
+ *     nome    := base [ _ carattere | _{ parola } ]
+ *     base    := lettera latina | lettera greca | \mathit{ parola }
+ *     classe  := \operatorname{ parola }
+ *     unità   := \mathrm{ ... }                                         (269a)
+ *
+ * Una parola è fatta di lettere e cifre. Ogni altro comando e ogni altro
+ * carattere è un segno, che si confronta com'è scritto: anche \mathbf{laws},
+ * e le lettere riservate e (Eulero) e t (il tempo). Gli spazi, quelli LaTeX
+ * compresi, separano e basta. Il lettore si ferma al primo errore: da lì in
+ * poi ogni gettone è la fine del testo, e i cicli che leggono finiscono.
+ */
+
+/* Ritorna quanti caratteri da at in poi, prima della fine del testo,
+ * soddisfano belongs. */
+static size_t ck_net_run(const CkNet *q, const char *at, int (*belongs)(int)) {
+    size_t n = 0;
+    while (at + n < q->end && belongs((unsigned char)at[n])) n++;
+    return n;
+}
+
+/* Ritorna 1 se in at comincia word. Un comando LaTeX finisce dove finiscono
+ * le lettere: in \infty non comincia \in. */
+static int ck_net_at(const CkNet *q, const char *at, const char *word) {
+    size_t n = strlen(word);
+    if ((size_t)(q->end - at) < n || memcmp(at, word, n)) return 0;
+    return *word != '\\' || !isalpha((unsigned char)word[n - 1]) || !ck_net_run(q, at + n, isalpha);
+}
+
+/* Supera ciò che separa i gettoni senza significare nulla. */
+static void ck_net_space(CkNet *q) {
+    static const char *const blank[] = {"\\,", "\\;", "\\:", "\\!", "~", "\\quad", "\\qquad", "\\displaystyle", "\\left", "\\right"};
+    size_t i = 0;
+    while (q->at < q->end && i < sizeof blank / sizeof *blank) {
+        if (isspace((unsigned char)*q->at)) q->at++;
+        else if (*q->at == '\\' && ck_net_run(q, q->at + 1, isspace)) q->at += 2;
+        else if (*q->at == '%') while (q->at < q->end && *q->at != '\n') q->at++;
+        else if (ck_net_at(q, q->at, blank[i])) q->at += strlen(blank[i]);
+        else { i++; continue; }
+        i = 0;
+    }
+}
+
+/* Se in at c'è { parola } ritorna la lunghezza della parola, altrimenti 0. */
+static size_t ck_net_braced(const CkNet *q, const char *at) {
+    if (at == q->end || *at != '{') return 0;
+    size_t n = ck_net_run(q, at + 1, isalnum);
+    return at + 1 + n < q->end && at[1 + n] == '}' ? n : 0;
+}
+
+/* Ritorna 1 se gli n caratteri in at sono il comando di una lettera greca.
+ * \pi manca: è il numero. */
+static int ck_net_greek(const char *at, size_t n) {
+    static const char *const letter[] = {
+        "alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "theta", "vartheta", "iota", "kappa",
+        "lambda", "mu", "nu", "xi", "varpi", "rho", "varrho", "sigma", "varsigma", "tau", "upsilon", "phi", "varphi", "chi",
+        "psi", "omega", "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega", "ell", "hbar"
+    };
+    for (size_t i = 0; i < sizeof letter / sizeof *letter; i++)
+        if (n == strlen(letter[i]) + 1 && !memcmp(at + 1, letter[i], n - 1)) return 1;
+    return 0;
+}
+
+/* Ritorna il posto nella tabella dei nomi del testo di n caratteri in base,
+ * seguito da _{pedice} se il pedice, di m caratteri, c'è: è la scrittura
+ * canonica, e due nomi sono lo stesso nome se hanno lo stesso posto. */
+static int ck_net_intern(CkNet *q, const char *base, size_t n, const char *index, size_t m) {
+    char *text = ck_net_array(n + m + 4, 1);
+    unsigned hash = 0;
+    if (!text) return 0;
+    memcpy(text, base, n);
+    if (m) {
+        memcpy(text + n, "_{", 2);
+        memcpy(text + n + 2, index, m);
+        text[n + m + 2] = '}';
+        n += m + 3;
+    }
+    for (size_t i = 0; i < n; i++) hash = 31 * hash + (unsigned char)text[i];
+
+    /* bucket e next contano da 1: zero è la fine della catena. */
+    int *bucket = &q->bucket[hash % CK_NET_BUCKETS], w = *bucket;
+    while (w && ck_net_work(1) && strcmp(q->word[w - 1].text, text)) w = q->word[w - 1].next;
+    if (!w && ck_reserve((void **)&q->word, &q->word_room, (size_t)q->words + 1, sizeof *q->word)) {
+        q->word[q->words] = (CkNetWord){ck_net_keep(q, text, n + 1), *bucket, 0};
+        *bucket = w = ++q->words;
+    }
+    if (!ck_net_fine()) return 0;
+    if (q->marking) q->word[w - 1].used = 1;
+    return w - 1;
+}
+
+/* Legge in q->now il gettone seguente. */
+static void ck_net_next(CkNet *q) {
+    CkNetToken *t = &q->now;
+    q->past = t->to;
+    q->before = t->kind;
+    q->spot = NULL;
+    ck_net_space(q);
+    const char *s = q->at;
+    size_t n = 1, m = 0;
+    *t = (CkNetToken){.kind = CK_NET_T_END, .from = s, .to = s};
+    if (s == q->end || !ck_net_work(1)) return;
+    t->kind = CK_NET_T_MARK;
+    if (isdigit((unsigned char)*s)) {
+        /* Un punto tra due cifre è quello decimale. */
+        CkNum tail;
+        t->kind = CK_NET_T_NUMBER;
+        n = ck_net_run(q, s, isdigit);
+        if (s + n < q->end && s[n] == '.') m = ck_net_run(q, s + n + 1, isdigit);
+        if (n + m > CK_NET_DIGITS) ck_unsupported("a number has too many digits");
+        else if (ck_decimal_value(s, n, &t->value.scale) && m && ck_decimal_value(s + n + 1, m, &tail))
+            t->value.scale = ck_num_add(t->value.scale, ck_num_mul(tail, ck_num_integer_power(ck_num_int(10), ck_num_int(-(long long)m))));
+        if (m) n += m + 1;
+    } else if (*s == '\\' || isalpha((unsigned char)*s)) {
+        if (*s == '\\') n += ck_net_run(q, s + 1, isalpha);
+        int class = ck_net_at(q, s, "\\operatorname"), italic = ck_net_at(q, s, "\\mathit");
+        if (ck_net_at(q, s, "\\mathrm")) {
+            /* Fuori dal certificato il testo finisce con uno zero: 269a si ferma lì. */
+            const char *u = s + n;
+            t->kind = CK_NET_T_UNIT;
+            if (!q->place) ck_net_reject(q, "the numbers of a certificate have no units");
+            else if (!ck_unit_read(&u, &t->value)) ck_net_reject(q, "this is not a unit of measure");
+            n = (size_t)(u - s);
+        } else if (class || italic || ck_net_at(q, s, "\\mathbf")) {
+            m = ck_net_braced(q, s + n);
+            if (!m) ck_net_reject(q, "expected a word between braces");
+            n += m + 2;
+        }
+        if (class && ck_net_fine()) {
+            t->kind = CK_NET_T_CLASS;
+            t->name = ck_net_intern(q, s, n, NULL, 0);
+        } else if (ck_net_fine() && (italic || *s != '\\' || ck_net_greek(s, n))) {
+            /* Un nome, con il suo pedice. */
+            const char *index = s + n + 1;
+            size_t base = n;
+            m = 0;
+            if (index < q->end && s[n] == '_') {
+                m = ck_net_braced(q, index);
+                if (m) { index++; n += m + 3; }
+                else if (isalnum((unsigned char)*index)) { m = 1; n += 2; }
+                else ck_net_reject(q, "expected a subscript of letters and digits");
+            }
+            if (m || base > 1 || (*s != 'e' && *s != 't')) {
+                t->kind = CK_NET_T_NAME;
+                t->name = ck_net_intern(q, s, base, index, m);
+            }
+        }
+    }
+    q->at = t->to = s + n;
+    if (!ck_net_fine()) t->kind = CK_NET_T_END;
+}
+
+/* Apre il lettore sul testo da at a end, e legge il primo gettone. text è
+ * l'inizio di tutto il testo: i messaggi contano i caratteri da lì. */
+static void ck_net_open(CkNet *q, const char *place, const char *text, const char *at, const char *end) {
+    q->place = place;
+    q->text = text;
+    q->at = at;
+    q->end = end;
+    q->nesting = 0;
+    q->now = (CkNetToken){.kind = CK_NET_T_END, .from = at, .to = at};
+    ck_net_next(q);
+}
+
+/* Ritorna 1 se il gettone corrente è il segno mark. */
+static int ck_net_is(const CkNet *q, const char *mark) {
+    size_t n = strlen(mark);
+    return ck_net_fine() && q->now.kind == CK_NET_T_MARK && (size_t)(q->now.to - q->now.from) == n && !memcmp(q->now.from, mark, n);
+}
+
+/* Se il gettone corrente è mark lo supera e ritorna 1. */
+static int ck_net_take(CkNet *q, const char *mark) {
+    if (!ck_net_is(q, mark)) return 0;
+    ck_net_next(q);
+    return 1;
+}
+
+/* Supera mark, che deve esserci. */
+static void ck_net_expect(CkNet *q, const char *mark) {
+    if (!ck_net_take(q, mark)) ck_net_reject(q, "expected %s", mark);
+}
+
+/* Legge un nome e ne ritorna il posto nella tabella. */
+static int ck_net_name(CkNet *q) {
+    int name = q->now.name;
+    if (q->now.kind != CK_NET_T_NAME) ck_net_reject(q, "expected a name");
+    ck_net_next(q);
+    return name;
+}
+
+/* Alla fine di un testo o di un campo non deve restare nulla. */
+static void ck_net_finished(CkNet *q) {
+    if (q->now.kind != CK_NET_T_END) ck_net_reject(q, "unexpected text");
+}
+
+/* -----------------------------------------------------------------------------
+ * 845b. I percorsi
+ *
+ * r_{1}.p.v si legge da sinistra, a partire dalla classe in cui è scritto:
+ * un componente, poi nella sua classe una porta, poi una variabile della
+ * porta. Dentro una classe i nomi sono tutti diversi, qualunque cosa
+ * nominino, quindi la lettura è una sola.
+ */
+
+/* Legge un percorso. */
+static CkNetPath *ck_net_path(CkNet *q) {
+    CkNetPath *path = memset(ck_alloc(sizeof *path), 0, sizeof *path);
+    do {
+        if (path->names == CK_NET_PATH) ck_net_reject(q, "a path has at most %d names", CK_NET_PATH);
+        else path->name[path->names++] = ck_net_name(q);
+    } while (ck_net_take(q, "."));
+    return path;
+}
+
+/* Il percorso com'è scritto, per i messaggi: vale fino alla chiamata dopo.
+ * Dopo un errore è vuoto: la tabella dei nomi può mancare. */
+static const char *ck_net_spell(const CkNet *q, const CkNetPath *path) {
+    static _Thread_local char text[160];
+    size_t n = 0;
+    text[0] = 0;
+    for (int i = 0; ck_net_fine() && i < path->names && n < sizeof text; i++)
+        n += (size_t)snprintf(text + n, sizeof text - n, "%s%s", i ? "." : "", q->word[path->name[i]].text);
+    return text;
+}
+
+/* Tutti i frammenti di un fenomeno, un bit per ciascuno. */
+static unsigned ck_net_every(const CkNetPhenomenon *p) { return p->fragments == CK_NET_BITS ? ~0u : (1u << p->fragments) - 1; }
+
+/* Ritorna 1 se dal corpo della classe (phenomenon = -1), o da un suo
+ * frammento, si può usare ciò che è dichiarato in owner: il corpo, lo stesso
+ * frammento, o tutti i frammenti di un fenomeno che c'è sempre. */
+static int ck_net_visible(const CkNetClass *c, CkNetOwner owner, int phenomenon, int fragment) {
+    if (owner.phenomenon < 0) return 1;
+    const CkNetPhenomenon *p = &c->phenomenon[owner.phenomenon];
+    if (owner.phenomenon == phenomenon && (owner.fragments >> fragment & 1)) return 1;
+    return !p->optional && owner.fragments == ck_net_every(p);
+}
+
+/* Ritorna il posto nella classe del componente name, o -1. */
+static int ck_net_find_part(const CkNetClass *c, int name) {
+    int i = c->parts - 1;
+    while (i >= 0 && c->part[i].name != name) i--;
+    return i;
+}
+
+/* Ritorna il posto nella classe della porta name, o -1. */
+static int ck_net_find_port(const CkNetClass *c, int name) {
+    int i = c->ports - 1;
+    while (i >= 0 && c->port[i].name != name) i--;
+    return i;
+}
+
+/* Ritorna il posto nella classe del fenomeno name, o -1. */
+static int ck_net_find_phenomenon(const CkNetClass *c, int name) {
+    int i = c->phenomena - 1;
+    while (i >= 0 && c->phenomenon[i].name != name) i--;
+    return i;
+}
+
+/* Ritorna il posto del frammento name nel fenomeno, o -1. */
+static int ck_net_find_fragment(const CkNetPhenomenon *p, int name) {
+    int i = p->fragments - 1;
+    while (i >= 0 && p->fragment[i].name != name) i--;
+    return i;
+}
+
+/* Cerca il parametro o l'incognita che node nomina, da un posto della classe
+ * c indicato come in ck_net_visible(), e riempie gli altri campi del suo
+ * percorso. I nomi che appartengono a un frammento di un componente si trovano
+ * sempre: se nel modello non ci sono lo dice chi ne usa il valore (850). */
+static void ck_net_find(CkNet *q, const CkNetClass *c, int phenomenon, int fragment, const CkNetNode *node) {
+    CkNetPath *path = node->path;
+    int part, at = 0;
+    path->parts = 0;
+    while (ck_net_work(1 + (unsigned long long)(c->parts + c->slots)) && at + 1 < path->names && (part = ck_net_find_part(c, path->name[at])) >= 0) {
+        path->part[path->parts++] = part;
+        c = c->part[part].class;
+        at++;
+    }
+
+    /* Resta un parametro, una variabile interna o una porta con la sua variabile. */
+    int name = path->name[at], rest = path->names - at - 1, port = rest == 1 ? ck_net_find_port(c, name) : -1;
+    if (port >= 0) name = path->name[at + 1];
+    for (path->index = 0; !rest && path->index < c->parameters; path->index++)
+        if (c->parameter[path->index].name == name) {
+            if (node->power) ck_net_reject(q, "the parameter %s has no derivative", ck_net_spell(q, path));
+            path->parameter = 1;
+            return;
+        }
+    path->parameter = 0;
+    for (path->index = 0; path->index < c->slots; path->index++) {
+        const CkNetSlot *s = &c->slot[path->index];
+        if (s->name != name || s->port != port || rest != (port >= 0)) continue;
+        if (at || ck_net_visible(c, s->owner, phenomenon, fragment)) return;
+        ck_net_reject(q, "%s belongs to a fragment that may be missing here", ck_net_spell(q, path));
+        return;
+    }
+    ck_net_reject(q, "%s is not a parameter or a variable", ck_net_spell(q, path));
+}
+
+/* -----------------------------------------------------------------------------
+ * 845c. Le espressioni
+ *
+ *     somma    := [ - | + ] prodotto { ( + | - ) prodotto }
+ *     prodotto := fattore { [ \cdot | \times ] fattore }
+ *     fattore  := base [ ^ intero ]       intero := cifra | { [ - ] cifre }
+ *     base     := numero | unità | percorso | ( somma ) | \frac{somma}{somma}
+ *               | \sqrt{somma} | funzione fattore | e^{somma} | e^fattore
+ *               | \pi | t | \dot{percorso} | \ddot{percorso}
+ *     funzione := \sin | \cos | \tan | \ln | \exp
+ *
+ * Due numeri accanto sono un errore: 2 3 si stampa come 23. Nelle domande
+ * c.v(t), c.v(3\,\mathrm{s}) e c.v(\infty) sono valori in un istante, se c.v
+ * è una variabile; altrove, e dopo un parametro, la parentesi moltiplica.
+ * Nelle righe del certificato la derivata di ordine k >= 3 è D^{k}{c.v}.
+ */
+static CkNetNode *ck_net_sum(CkNet *q);
+static CkNetNode *ck_net_factor(CkNet *q);
+
+/* Ritorna un nodo nuovo, che comincia dal gettone corrente. */
+static CkNetNode *ck_net_node(CkNet *q, CkNetKind kind) {
+    CkNetNode *node = memset(ck_alloc(sizeof *node), 0, sizeof *node);
+    node->kind = kind;
+    node->from = q->now.from;
+    return node;
+}
+
+/* Legge un esponente intero, di valore assoluto al più CK_UNIT_POWER. */
+static int ck_net_exponent(CkNet *q) {
+    int braces = ck_net_take(q, "{"), minus = braces && ck_net_take(q, "-"), n = 0;
+    const char *s = q->now.from;
+    if (q->now.kind != CK_NET_T_NUMBER || (!braces && q->now.to != s + 1)) ck_net_reject(q, "expected an integer exponent");
+    for (; ck_net_fine() && s < q->now.to; s++) {
+        n = *s == '.' ? CK_UNIT_POWER + 1 : 10 * n + (*s - '0');
+        if (n > CK_UNIT_POWER) ck_net_reject(q, "an exponent must be an integer between -%d and %d", CK_UNIT_POWER, CK_UNIT_POWER);
+    }
+    ck_net_next(q);
+    if (braces) ck_net_expect(q, "}");
+    return minus ? -n : n;
+}
+
+/* Se in una riga del certificato comincia qui D^{k}{ con k >= 3, supera
+ * D^{k} e ritorna k; altrimenti ritorna 0. Un fattore non è mai seguito da
+ * una graffa aperta: non c'è un'altra lettura. */
+static int ck_net_high_order(CkNet *q) {
+    const char *s = q->now.from;
+    int order = 0;
+    if (q->place || !ck_net_at(q, s, "D^{")) return 0;
+    for (s += 3; s < q->end && isdigit((unsigned char)*s) && order < CK_NET_ORDER; s++) order = 10 * order + (*s - '0');
+    if (!ck_net_at(q, s, "}{")) return 0;
+    if (order < 3) ck_net_reject(q, "the first two derivatives are written \\dot and \\ddot");
+    if (order >= CK_NET_ORDER) ck_unsupported("a derivative has too high an order");
+    q->at = s + 1;
+    ck_net_next(q);
+    return order;
+}
+
+/* Legge una base (845c). */
+static CkNetNode *ck_net_base(CkNet *q) {
+    static const struct { const char *name; CkNetKind kind; } function[] = {
+        {"\\sin", CK_NET_SIN}, {"\\cos", CK_NET_COS}, {"\\exp", CK_NET_EXP}, {"\\tan", CK_NET_OTHER}, {"\\ln", CK_NET_OTHER}
+    };
+    CkNetNode *node = ck_net_node(q, CK_NET_NUMBER);
+    size_t f = 0;
+    if (q->nesting >= CK_NET_NESTING) ck_unsupported("an expression is nested too deeply");
+    q->nesting++;
+    while (f < sizeof function / sizeof *function && !ck_net_is(q, function[f].name)) f++;
+    if (!ck_net_fine()) return node;
+    if (q->now.kind == CK_NET_T_NUMBER || q->now.kind == CK_NET_T_UNIT) {
+        node->value = q->now.value;
+        ck_net_next(q);
+        node->to = q->past;
+    } else if (ck_net_take(q, "(")) {
+        const char *from = node->from;
+        node = ck_net_sum(q);
+        node->from = from; /* "(0)" non è il solo 0 di 846 */
+        ck_net_expect(q, ")");
+    } else if (ck_net_take(q, "\\frac")) {
+        /* Un quoziente è un prodotto con un divisore. */
+        node->kind = CK_NET_PRODUCT;
+        ck_net_expect(q, "{");
+        node->child = ck_net_sum(q);
+        ck_net_expect(q, "}");
+        ck_net_expect(q, "{");
+        node->child->next = ck_net_sum(q);
+        node->child->next->flag = 1;
+        ck_net_expect(q, "}");
+    } else if (ck_net_take(q, "\\sqrt")) {
+        node->kind = CK_NET_ROOT;
+        ck_net_expect(q, "{");
+        node->child = ck_net_sum(q);
+        ck_net_expect(q, "}");
+    } else if (f < sizeof function / sizeof *function) {
+        node->kind = function[f].kind;
+        ck_net_next(q);
+        node->child = ck_net_factor(q);
+    } else if (ck_net_take(q, "e")) {
+        node->kind = CK_NET_EXP;
+        ck_net_expect(q, "^");
+        if (ck_net_take(q, "{")) {
+            node->child = ck_net_sum(q);
+            ck_net_expect(q, "}");
+        } else {
+            /* LaTeX alza solo la prima cifra di e^23. */
+            if (q->now.kind == CK_NET_T_NUMBER && q->now.to != q->now.from + 1) ck_net_reject(q, "expected braces around the exponent");
+            node->child = ck_net_factor(q);
+        }
+    } else if (ck_net_take(q, "\\pi")) node->kind = CK_NET_PI;
+    else if (ck_net_take(q, "t")) node->kind = CK_NET_TIME;
+    else if (q->now.kind == CK_NET_T_NAME || ck_net_is(q, "\\dot") || ck_net_is(q, "\\ddot")) {
+        node->kind = CK_NET_NAME;
+        node->power = ck_net_take(q, "\\dot") ? 1 : ck_net_take(q, "\\ddot") ? 2 : ck_net_high_order(q);
+        int braces = node->power && ck_net_take(q, "{");
+        node->path = ck_net_path(q);
+        if (braces) ck_net_expect(q, "}");
+
+        /* Nella voce i nomi si cercano quando la classe è letta tutta (846).
+         * Una riga del certificato la segue, e una domanda ne ha bisogno. */
+        if (q->asking || !q->place) ck_net_find(q, q->system, -1, 0, node);
+        if (q->asking && !node->path->parameter && ck_net_take(q, "(")) {
+            node->path->forever = ck_net_take(q, "\\infty");
+            if (!node->path->forever) node->path->time = ck_net_sum(q);
+            ck_net_expect(q, ")");
+        }
+    } else ck_net_reject(q, "expected an expression");
+    q->nesting--;
+    return node;
+}
+
+/* Legge un fattore (845c). */
+static CkNetNode *ck_net_factor(CkNet *q) {
+    CkNetNode *base = ck_net_base(q);
+    if (!ck_net_is(q, "^")) return base;
+    CkNetNode *node = ck_net_node(q, CK_NET_POWER);
+    ck_net_next(q);
+    node->child = base;
+    node->power = ck_net_exponent(q);
+    return node;
+}
+
+/* Ritorna 1 se il gettone corrente può cominciare una base: dopo un
+ * fattore, allora, si moltiplica. */
+static int ck_net_starts(const CkNet *q) {
+    static const char *const mark[] = {"(", "\\frac", "\\sqrt", "\\sin", "\\cos", "\\tan", "\\ln", "\\exp", "e", "\\pi", "t", "\\dot", "\\ddot"};
+    CkNetTokenKind kind = q->now.kind;
+    for (size_t i = 0; i < sizeof mark / sizeof *mark; i++)
+        if (ck_net_is(q, mark[i])) return 1;
+    return ck_net_fine() && (kind == CK_NET_T_NUMBER || kind == CK_NET_T_UNIT || kind == CK_NET_T_NAME);
+}
+
+/* Legge un prodotto (845c). */
+static CkNetNode *ck_net_product(CkNet *q) {
+    CkNetNode *node = ck_net_node(q, CK_NET_PRODUCT), **last = &node->child;
+    int sign;
+    do {
+        *last = ck_net_factor(q);
+        last = &(*last)->next;
+        sign = ck_net_take(q, "\\cdot") || ck_net_take(q, "\\times");
+        if (!sign && q->before == CK_NET_T_NUMBER && q->now.kind == CK_NET_T_NUMBER) ck_net_reject(q, "two numbers in a row");
+    } while (sign || ck_net_starts(q));
+    return node->child->next ? node : node->child;
+}
+
+/* Legge una somma (845c). Un addendo solo, senza segno, resta quello che è. */
+static CkNetNode *ck_net_sum(CkNet *q) {
+    CkNetNode *node = ck_net_node(q, CK_NET_SUM), **last = &node->child;
+    int minus = ck_net_is(q, "-"), sign = minus || ck_net_is(q, "+"), first = sign;
+    do {
+        if (sign) ck_net_next(q);
+        *last = ck_net_product(q);
+        (*last)->flag = minus;
+        last = &(*last)->next;
+        minus = ck_net_is(q, "-");
+        sign = minus || ck_net_is(q, "+");
+    } while (sign);
+    node->to = q->past;
+    return first || node->child->next ? node : node->child;
+}
+
+/* =============================================================================
+ * 846. SISTEMI FISICI: LE DIMENSIONI
+ * ============================================================================
+ *
+ * Ogni espressione ha una dimensione: gli esponenti delle sette grandezze di
+ * base. Una somma e un confronto vogliono dimensioni uguali, l'argomento di
+ * una funzione deve essere un numero puro, una derivata divide per un tempo.
+ * Il solo 0 (o -0), da un lato di un confronto, le ha tutte.
+ *
+ * Una radice dimezza gli esponenti, che dentro un'espressione possono essere
+ * interi o mezzi: \sqrt{3\,\mathrm{kg}} \sqrt{k} è \sqrt{3\,\mathrm{kg}\,k}.
+ * Perciò si calcola con il doppio degli esponenti. Un quarto non si ammette,
+ * e un'espressione intera deve avere esponenti interi.
+ */
+
+/* Dove sta un'espressione, e che cosa può nominare: come in
+ * ck_net_visible(), più unknowns, 1 se può nominare le incognite, e timed, 1
+ * se può dipendere da t. */
+typedef struct {
+    const CkNetClass *class;
+    int phenomenon, fragment, unknowns, timed;
+} CkNetScope;
+
+/* Ritorna 1 se l'espressione è scritta soltanto 0, o -0. */
+static int ck_net_is_zero(const CkNetNode *node) {
+    if (node->kind != CK_NET_NUMBER && node->kind != CK_NET_SUM) return 0;
+    size_t n = (size_t)(node->to - node->from);
+    return (n == 1 && *node->from == '0') || (n == 2 && !memcmp(node->from, "-0", 2));
+}
+
+/* Controlla i nomi e le dimensioni di un'espressione, e mette in dim il
+ * doppio dei suoi esponenti. */
+static void ck_net_measure(CkNet *q, const CkNetScope *s, const CkNetNode *node, int dim[7]) {
+    int part[7];
+    memset(dim, 0, 7 * sizeof *dim);
+    if (!ck_net_work(1)) return;
+    q->spot = node->from;
+    switch (node->kind) {
+    case CK_NET_PI: return;
+    case CK_NET_NUMBER:
+        for (int j = 0; j < 7; j++) dim[j] = 2 * node->value.dim[j];
+        return;
+    case CK_NET_TIME:
+        if (!s->timed) ck_net_reject(q, "t is not allowed here");
+        dim[2] = 2;
+        return;
+    case CK_NET_NAME: {
+        CkNetPath *path = node->path;
+        ck_net_find(q, s->class, s->phenomenon, s->fragment, node);
+        if (!ck_net_fine()) return;
+        const CkNetClass *c = s->class;
+        for (int i = 0; i < path->parts; i++) c = c->part[path->part[i]].class;
+        const int *own = path->parameter ? c->parameter[path->index].dim : c->slot[path->index].dim;
+        if (path->parameter && c->parameter[path->index].timed && !s->timed) ck_net_reject(q, "%s depends on t", ck_net_spell(q, path));
+        if (!path->parameter && !s->unknowns) ck_net_reject(q, "the variable %s is not allowed here", ck_net_spell(q, path));
+        for (int j = 0; j < 7; j++) dim[j] = 2 * own[j];
+        dim[2] -= 2 * node->power;
+        if (path->time) {
+            /* L'istante di una domanda è un tempo, e non nomina incognite. */
+            CkNetScope still = *s;
+            still.unknowns = 0;
+            ck_net_measure(q, &still, path->time, part);
+            for (int j = 0; j < 7; j++)
+                if (part[j] != 2 * (j == 2) && !ck_net_is_zero(path->time)) ck_net_reject(q, "%s is not read at a time", ck_net_spell(q, path));
+        }
+        return;
+    }
+    case CK_NET_SUM:
+        for (const CkNetNode *k = node->child; k && ck_net_fine(); k = k->next) {
+            ck_net_measure(q, s, k, part);
+            if (k == node->child) memcpy(dim, part, sizeof part);
+            else if (memcmp(dim, part, sizeof part)) ck_net_reject(q, "a sum has terms of different dimensions");
+        }
+        return;
+    case CK_NET_PRODUCT:
+        for (const CkNetNode *k = node->child; k && ck_net_fine(); k = k->next) {
+            ck_net_measure(q, s, k, part);
+            for (int j = 0; j < 7; j++) {
+                dim[j] += k->flag ? -part[j] : part[j];
+                if (abs(dim[j]) > 2 * CK_UNIT_EXPONENT) ck_unsupported("a dimension has too large an exponent");
+            }
+        }
+        return;
+    case CK_NET_POWER:
+        ck_net_measure(q, s, node->child, dim);
+        for (int j = 0; j < 7 && ck_net_fine(); j++) {
+            dim[j] *= node->power;
+            if (abs(dim[j]) > 2 * CK_UNIT_EXPONENT) ck_unsupported("a dimension has too large an exponent");
+        }
+        return;
+    case CK_NET_ROOT:
+        ck_net_measure(q, s, node->child, dim);
+        for (int j = 0; j < 7; j++) {
+            if (dim[j] % 2) ck_net_reject(q, "a square root of a half power");
+            dim[j] /= 2;
+        }
+        return;
+    default:
+        ck_net_measure(q, s, node->child, dim);
+        for (int j = 0; j < 7; j++)
+            if (dim[j]) ck_net_reject(q, "the argument of a function has a dimension");
+    }
+}
+
+/* Controlla un'espressione che deve avere la dimensione own. */
+static void ck_net_measure_as(CkNet *q, const CkNetScope *s, const CkNetNode *node, const int own[7]) {
+    int dim[7];
+    ck_net_measure(q, s, node, dim);
+    for (int j = 0; j < 7 && !ck_net_is_zero(node); j++)
+        if (dim[j] != 2 * own[j]) ck_net_reject(q, "a value has not the dimension of its name");
+}
+
+/* Controlla i due lati di una legge, di una condizione o di un dato. */
+static void ck_net_measure_law(CkNet *q, const CkNetScope *s, const CkNetLaw *law) {
+    int left[7], right[7];
+    ck_net_measure(q, s, law->left, left);
+    ck_net_measure(q, s, law->right, right);
+    if (ck_net_fine() && memcmp(left, right, sizeof left) && !ck_net_is_zero(law->left) && !ck_net_is_zero(law->right))
+        ck_net_reject(q, "the two sides have different dimensions");
+}
+
+/* =============================================================================
+ * 847. SISTEMI FISICI: LE DICHIARAZIONI
+ * ============================================================================
+ *
+ *     voce      := { porta | classe } sistema
+ *     porta     := \mathbf{port} Classe ( { [ \mathbf{flow} ] nome : unità } ) ;
+ *     classe    := \mathbf{class} Classe [ ( parametri ) ] [ \mathbf{extends} Classe ; ]
+ *                  { sezione ; } { fenomeno } \mathbf{end} ;
+ *     sezione   := \mathbf{ports} | \mathbf{variables} | \mathbf{laws}
+ *                | \mathbf{requires} | \mathbf{valid} | componenti | \mathbf{connect}
+ *     fenomeno  := \mathbf{phenomenon} nome [ \mathbf{optional} ] frammento { frammento }
+ *     frammento := \mathbf{fragment} nome [ \mathbf{approximates} nomi ]
+ *                  [ \mathbf{needs} nomi ] : { sezione ; }
+ *     sistema   := \mathbf{system} { sezione ; } \mathbf{find} somma { , somma }
+ *
+ * Nel sistema ci sono anche \mathbf{parameters}, \mathbf{model} e
+ * \mathbf{initially}, e non ci sono porte; in un frammento ci sono solo
+ * porte, variabili, leggi e condizioni.
+ *
+ * Una classe usa soltanto classi già dichiarate, quindi non può contenere se
+ * stessa. I nomi del suo corpo e dei suoi frammenti sono tutti diversi;
+ * soltanto due frammenti dello stesso fenomeno, che non stanno mai insieme,
+ * possono dichiarare la stessa porta o la stessa variabile, che allora è una
+ * sola. Dopo la lettura si controllano i nomi e le dimensioni di ciò che la
+ * classe aggiunge: ciò che eredita è già stato controllato.
+ */
+
+/* Ritorna il posto della classe di porte name, o -1. */
+static int ck_net_connector(const CkNet *q, int name) {
+    int i = q->connectors - 1;
+    while (i >= 0 && q->connector[i].name != name) i--;
+    return i;
+}
+
+/* Ritorna la classe name, o NULL. */
+static const CkNetClass *ck_net_class(const CkNet *q, int name) {
+    int i = q->classes - 1;
+    while (i >= 0 && q->class[i]->name != name) i--;
+    return i < 0 ? NULL : q->class[i];
+}
+
+/* Legge il nome di una classe nuova. */
+static int ck_net_new_class(CkNet *q) {
+    int name = q->now.name;
+    if (q->now.kind != CK_NET_T_CLASS) ck_net_reject(q, "expected a class name");
+    else if (!ck_net_work((unsigned long long)(q->connectors + q->classes))) return name;
+    else if (ck_net_connector(q, name) >= 0 || ck_net_class(q, name)) ck_net_reject(q, "%s is already declared", q->word[name].text);
+    ck_net_next(q);
+    return name;
+}
+
+/* Un nome nuovo della classe deve essere diverso da tutti gli altri. */
+static void ck_net_new_name(CkNet *q, const CkNetClass *c, int name) {
+    if (!ck_net_work((unsigned long long)(c->parts + c->ports + c->slots + c->parameters))) return;
+    int old = ck_net_find_part(c, name) >= 0 || ck_net_find_port(c, name) >= 0 || ck_net_find_phenomenon(c, name) >= 0;
+    for (int i = 0; i < c->parameters; i++) old |= c->parameter[i].name == name;
+    for (int i = 0; i < c->slots; i++) old |= c->slot[i].port < 0 && c->slot[i].name == name;
+    if (old) ck_net_reject(q, "%s is declared twice", q->word[name].text);
+}
+
+/* Legge a, b, c \colon. Mette i nomi in *name e ritorna quanti sono. */
+static int ck_net_names(CkNet *q, int **name) {
+    int count = 0;
+    *name = NULL;
+    do *(int *)ck_net_push(name, &count, sizeof **name) = ck_net_name(q);
+    while (ck_net_take(q, ","));
+    ck_net_expect(q, "\\colon");
+    return count;
+}
+
+/* Legge un'unità dichiarata, o 1 per un numero puro. Di un'unità dichiarata
+ * conta soltanto la dimensione: i valori portano sempre la loro. */
+static void ck_net_declared_unit(CkNet *q, int dim[7]) {
+    int pure = q->now.kind == CK_NET_T_NUMBER && q->now.to == q->now.from + 1 && *q->now.from == '1';
+    if (!pure && q->now.kind != CK_NET_T_UNIT) ck_net_reject(q, "expected a unit, or 1");
+    memcpy(dim, q->now.value.dim, sizeof q->now.value.dim);
+    ck_net_next(q);
+}
+
+/* Dichiara una porta, con le sue variabili tra le incognite della classe. */
+static void ck_net_add_port(CkNet *q, CkNetClass *c, int name, int connector, CkNetOwner owner) {
+    if (!ck_net_work((unsigned long long)(c->ports + c->slots))) return;
+    int old = ck_net_find_port(c, name);
+    if (old >= 0 && owner.phenomenon >= 0 && c->port[old].owner.phenomenon == owner.phenomenon &&
+        !(c->port[old].owner.fragments & owner.fragments)) {
+        /* La stessa porta in un altro frammento dello stesso fenomeno. */
+        if (c->port[old].connector != connector) ck_unsupported("two fragments declare the same port with different classes");
+        c->port[old].owner.fragments |= owner.fragments;
+        for (int i = 0; i < c->slots; i++) if (c->slot[i].port == old) c->slot[i].owner = c->port[old].owner;
+        return;
+    }
+    ck_net_new_name(q, c, name);
+    if (!ck_net_fine()) return;
+    *(CkNetPort *)ck_net_push(&c->port, &c->ports, sizeof *c->port) = (CkNetPort){name, connector, c->slots, owner};
+    for (int i = 0; i < q->connector[connector].slots && ck_net_fine(); i++) {
+        CkNetSlot *s = ck_net_push(&c->slot, &c->slots, sizeof *s);
+        *s = q->connector[connector].slot[i];
+        s->port = c->ports - 1;
+        s->owner = owner;
+    }
+}
+
+/* Dichiara una variabile interna. */
+static void ck_net_add_variable(CkNet *q, CkNetClass *c, int name, const int dim[7], CkNetOwner owner) {
+    if (!ck_net_work((unsigned long long)c->slots)) return;
+    for (int i = 0; i < c->slots; i++) {
+        CkNetSlot *s = &c->slot[i];
+        if (s->port >= 0 || s->name != name || owner.phenomenon < 0 || s->owner.phenomenon != owner.phenomenon ||
+            (s->owner.fragments & owner.fragments)) continue;
+        if (memcmp(s->dim, dim, sizeof s->dim)) ck_unsupported("two fragments declare the same variable with different units");
+        s->owner.fragments |= owner.fragments;
+        return;
+    }
+    ck_net_new_name(q, c, name);
+    CkNetSlot *s = ck_net_push(&c->slot, &c->slots, sizeof *s);
+    s->name = name;
+    s->port = -1;
+    s->owner = owner;
+    memcpy(s->dim, dim, sizeof s->dim);
+}
+
+/* Supera \cite{testo}, di cui \cite è il gettone corrente. Il testo è libero
+ * ma non contiene graffe né commenti: finisce alla prima graffa chiusa. */
+static void ck_net_citation(CkNet *q) {
+    const char *s = q->at + ck_net_run(q, q->at, isspace);
+    if (s < q->end && *s == '{') for (s++; s < q->end && !strchr("{}%", *s); ) s++;
+    if (s == q->end || *s != '}') ck_net_reject(q, "expected the text of a citation between braces");
+    else q->at = s + 1;
+    ck_net_next(q);
+}
+
+/* Legge due espressioni e il confronto tra loro, che deve essere un'uguaglianza se equation. */
+static CkNetLaw ck_net_comparison(CkNet *q, int equation) {
+    static const struct { const char *mark; int sign; } relation[] = {
+        {"=", CK_NET_ZERO}, {"\\ne", CK_NET_NEGATIVE | CK_NET_POSITIVE}, {"<", CK_NET_NEGATIVE}, {"\\le", CK_NET_NEGATIVE | CK_NET_ZERO},
+        {">", CK_NET_POSITIVE}, {"\\ge", CK_NET_POSITIVE | CK_NET_ZERO}
+    };
+    CkNetLaw law = {.left = ck_net_sum(q), .phenomenon = -1};
+    for (size_t i = 0; i < sizeof relation / sizeof *relation && !law.relation; i++)
+        if (ck_net_is(q, relation[i].mark)) law.relation = relation[i].sign;
+    if (!law.relation || (equation && law.relation != CK_NET_ZERO)) ck_net_reject(q, equation ? "expected =" : "expected a comparison");
+    ck_net_next(q);
+    law.right = ck_net_sum(q);
+    return law;
+}
+
+/* Legge i componenti di una classe: Classe nome(parametro = valore), ... */
+static void ck_net_components(CkNet *q, CkNetClass *c) {
+    const CkNetClass *class = ck_net_work((unsigned long long)q->classes) ? ck_net_class(q, q->now.name) : NULL;
+    if (!class) ck_net_reject(q, "%s is not a class declared before", q->word[q->now.name].text);
+    ck_net_next(q);
+    do {
+        int name = ck_net_name(q);
+        ck_net_new_name(q, c, name);
+        CkNetNode **argument = ck_net_fine() ? ck_net_array((size_t)class->parameters, sizeof *argument) : NULL;
+        if (ck_net_take(q, "(")) {
+            do {
+                int i = 0, given = ck_net_name(q);
+                while (ck_net_fine() && i < class->parameters && class->parameter[i].name != given) i++;
+                if (!ck_net_fine()) return;
+                if (i == class->parameters || argument[i]) {
+                    ck_net_reject(q, i == class->parameters ? "%s is not a parameter of the class" : "%s has two values", q->word[given].text);
+                    return;
+                }
+                ck_net_expect(q, "=");
+                argument[i] = ck_net_sum(q);
+            } while (ck_net_take(q, ","));
+            ck_net_expect(q, ")");
+        }
+        *(CkNetPart *)ck_net_push(&c->part, &c->parts, sizeof *c->part) = (CkNetPart){name, class, argument};
+    } while (ck_net_take(q, ","));
+}
+
+/* Legge una sezione del corpo della classe (phenomenon = -1) o di un suo
+ * frammento, punto e virgola escluso; ritorna 0 se qui non ne comincia una. */
+static int ck_net_section(CkNet *q, CkNetClass *c, int phenomenon, int fragment) {
+    CkNetOwner owner = {phenomenon, phenomenon < 0 ? 0 : 1u << fragment};
+    int *name, count, dim[7], valid = ck_net_is(q, "\\mathbf{valid}");
+    if (c != q->system && ck_net_take(q, "\\mathbf{ports}")) {
+        do {
+            count = ck_net_names(q, &name);
+            int connector = q->now.kind == CK_NET_T_CLASS ? ck_net_connector(q, q->now.name) : -1;
+            if (connector < 0) ck_net_reject(q, "expected a port class declared before");
+            ck_net_next(q);
+            for (int i = 0; i < count && ck_net_fine(); i++) ck_net_add_port(q, c, name[i], connector, owner);
+        } while (ck_net_take(q, ","));
+    } else if (ck_net_take(q, "\\mathbf{variables}")) {
+        do {
+            count = ck_net_names(q, &name);
+            ck_net_declared_unit(q, dim);
+            for (int i = 0; i < count && ck_net_fine(); i++) ck_net_add_variable(q, c, name[i], dim, owner);
+        } while (ck_net_take(q, ","));
+    } else if (ck_net_take(q, "\\mathbf{laws}")) {
+        /* Il numero di una legge conta le leggi dello stesso corpo o frammento. */
+        int number = 0;
+        for (int i = 0; ck_net_work(1) && i < c->laws; i++)
+            if (c->law[i].phenomenon == phenomenon && (phenomenon < 0 || c->law[i].fragment == fragment)) number = c->law[i].number;
+        do {
+            CkNetLaw law = ck_net_comparison(q, 1);
+            if (ck_net_is(q, "\\cite")) ck_net_citation(q);
+            law.phenomenon = phenomenon;
+            law.fragment = fragment;
+            law.number = ++number;
+            *(CkNetLaw *)ck_net_push(&c->law, &c->laws, sizeof law) = law;
+        } while (ck_net_take(q, ","));
+    } else if (valid || ck_net_is(q, "\\mathbf{requires}")) {
+        do {
+            ck_net_next(q);
+            CkNetLaw law = ck_net_comparison(q, 0);
+            law.phenomenon = phenomenon;
+            law.fragment = fragment;
+            law.valid = valid;
+            *(CkNetLaw *)ck_net_push(&c->condition, &c->conditions, sizeof law) = law;
+        } while (ck_net_is(q, ","));
+    } else if (phenomenon < 0 && q->now.kind == CK_NET_T_CLASS) ck_net_components(q, c);
+    else if (phenomenon < 0 && ck_net_take(q, "\\mathbf{connect}")) {
+        CkNetJoint *joint = ck_net_push(&c->joint, &c->joints, sizeof *joint);
+        do *(CkNetPath **)ck_net_push(&joint->path, &joint->count, sizeof *joint->path) = ck_net_path(q);
+        while (ck_net_take(q, ","));
+        if (joint->count < 2) ck_net_reject(q, "\\mathbf{connect} needs two ports");
+    } else return 0;
+    return 1;
+}
+
+/* Legge un fenomeno della classe. */
+static void ck_net_phenomenon(CkNet *q, CkNetClass *c) {
+    int name = ck_net_name(q), index = c->phenomena;
+    ck_net_new_name(q, c, name);
+    if (index >= CK_NET_BITS) ck_unsupported("a class has too many phenomena");
+    CkNetPhenomenon *p = ck_net_push(&c->phenomenon, &c->phenomena, sizeof *p);
+    p->name = name;
+    p->optional = ck_net_take(q, "\\mathbf{optional}");
+    do {
+        ck_net_expect(q, "\\mathbf{fragment}");
+        int own = ck_net_name(q), i = p->fragments;
+        if (ck_net_find_fragment(p, own) >= 0) ck_net_reject(q, "%s is declared twice", q->word[own].text);
+        if (i >= CK_NET_BITS) ck_unsupported("a phenomenon has too many fragments");
+        if (!ck_net_fine()) return;
+        CkNetFragment *f = ck_net_push(&p->fragment, &p->fragments, sizeof *f);
+        f->name = own;
+        if (ck_net_take(q, "\\mathbf{approximates}"))
+            do *(int *)ck_net_push(&f->near, &f->nears, sizeof *f->near) = ck_net_name(q);
+            while (ck_net_take(q, ","));
+        if (ck_net_take(q, "\\mathbf{needs}"))
+            do *(int *)ck_net_push(&f->want, &f->wants, sizeof *f->want) = ck_net_name(q);
+            while (ck_net_take(q, ","));
+        ck_net_expect(q, "\\colon");
+        while (ck_net_section(q, c, index, i)) ck_net_expect(q, ";");
+    } while (ck_net_is(q, "\\mathbf{fragment}"));
+
+    /* "Approssima" è transitiva: si chiude con l'algoritmo di Warshall. Se un
+     * frammento approssima se stesso c'è un ciclo. */
+    for (int i = 0; i < p->fragments && ck_net_fine(); i++)
+        for (int k = 0; k < p->fragment[i].nears; k++) {
+            int other = ck_net_find_fragment(p, p->fragment[i].near[k]);
+            if (other < 0) { ck_net_reject(q, "%s is not a fragment of %s", q->word[p->fragment[i].near[k]].text, q->word[name].text); return; }
+            p->fragment[i].above |= 1u << other;
+        }
+    for (int k = 0; k < p->fragments; k++)
+        for (int i = 0; i < p->fragments; i++)
+            if (p->fragment[i].above >> k & 1) p->fragment[i].above |= p->fragment[k].above;
+    for (int i = 0; i < p->fragments; i++)
+        if (p->fragment[i].above >> i & 1) ck_net_reject(q, "%s approximates itself", q->word[p->fragment[i].name].text);
+}
+
+/* Trova la porta che un percorso di connect nomina: una porta della classe,
+ * o di un suo componente. Una porta della classe deve esserci sempre; quella
+ * di un componente può appartenere a un fenomeno facoltativo, e il
+ * collegamento serve proprio ad averlo (851b). */
+static CkNetEnd ck_net_find_end(CkNet *q, const CkNetClass *c, const CkNetPath *path) {
+    CkNetEnd end = {-1, -1};
+    if (path->names == 1) {
+        end.port = ck_net_find_port(c, path->name[0]);
+        if (end.port >= 0 && !ck_net_visible(c, c->port[end.port].owner, -1, 0)) end.port = -1;
+    } else if (path->names == 2 && (end.part = ck_net_find_part(c, path->name[0])) >= 0)
+        end.port = ck_net_find_port(c->part[end.part].class, path->name[1]);
+    if (end.port < 0) ck_net_reject(q, "%s is not a port that can be connected here", ck_net_spell(q, path));
+    return end;
+}
+
+/* Quanti elementi ha una classe prima di ciò che aggiunge lei. */
+typedef struct { int parameters, parts, laws, conditions, joints, phenomena; } CkNetInherited;
+
+/* Controlla i nomi, le dimensioni e i collegamenti che la classe aggiunge a
+ * quelli ereditati. Se la lettura è fallita la classe può essere a metà, con
+ * un componente senza classe: non la si guarda. */
+static void ck_net_check_class(CkNet *q, const CkNetClass *c, CkNetInherited from) {
+    CkNetScope body = {c, -1, 0, 0, 0};
+    if (!ck_net_fine()) return;
+    for (int i = from.parameters; i < c->parameters && ck_net_fine(); i++) {
+        body.timed = c->parameter[i].timed;
+        if (c->parameter[i].value) ck_net_measure_as(q, &body, c->parameter[i].value, c->parameter[i].dim);
+    }
+    for (int i = from.parts; i < c->parts; i++)
+        for (int k = 0; k < c->part[i].class->parameters && ck_net_fine(); k++) {
+            const CkNetParameter *p = &c->part[i].class->parameter[k];
+            body.timed = p->timed;
+            if (c->part[i].argument[k]) ck_net_measure_as(q, &body, c->part[i].argument[k], p->dim);
+        }
+
+    /* Una condizione requires riguarda i parametri; una valid la soluzione. */
+    for (int i = from.laws; i < c->laws && ck_net_fine(); i++) {
+        CkNetScope s = {c, c->law[i].phenomenon, c->law[i].fragment, 1, 1};
+        ck_net_measure_law(q, &s, &c->law[i]);
+    }
+    for (int i = from.conditions; i < c->conditions && ck_net_fine(); i++) {
+        CkNetScope s = {c, c->condition[i].phenomenon, c->condition[i].fragment, c->condition[i].valid, c->condition[i].valid};
+        ck_net_measure_law(q, &s, &c->condition[i]);
+    }
+
+    /* Un collegamento unisce porte diverse della stessa classe. */
+    for (int i = from.joints; i < c->joints && ck_net_fine(); i++) {
+        CkNetJoint *joint = &c->joint[i];
+        int class = -1;
+        joint->end = ck_net_array((size_t)joint->count, sizeof *joint->end);
+        for (int k = 0; k < joint->count && ck_net_work((unsigned long long)(c->parts + k)); k++) {
+            CkNetEnd end = joint->end[k] = ck_net_find_end(q, c, joint->path[k]);
+            if (!ck_net_fine()) return;
+            int own = (end.part < 0 ? c : c->part[end.part].class)->port[end.port].connector;
+            if (k && own != class) ck_net_reject(q, "%s has not the port class of the ports connected with it", ck_net_spell(q, joint->path[k]));
+            class = own;
+            for (int j = 0; j < k; j++)
+                if (joint->end[j].part == end.part && joint->end[j].port == end.port)
+                    ck_net_reject(q, "%s is connected with itself", ck_net_spell(q, joint->path[k]));
+        }
+    }
+
+    /* I fenomeni che un frammento vuole. */
+    for (int i = from.phenomena; i < c->phenomena && ck_net_fine(); i++)
+        for (int f = 0; f < c->phenomenon[i].fragments; f++)
+            for (int k = 0; k < c->phenomenon[i].fragment[f].wants && ck_net_fine(); k++) {
+                int name = c->phenomenon[i].fragment[f].want[k], other = ck_net_find_phenomenon(c, name);
+                if (other < 0) ck_net_reject(q, "%s is not a phenomenon of the class", q->word[name].text);
+                else c->phenomenon[i].fragment[f].needs |= 1u << other;
+            }
+}
+
+/* Mette in *place una copia del vettore di count elementi, con il posto che
+ * ck_net_push() si aspetta: due classi che estendono la stessa non devono
+ * scrivere nello stesso vettore. */
+static void ck_net_copy(void *place, int count, size_t unit) {
+    void *data, *copy;
+    size_t room = 4;
+    while (room < (size_t)count) room *= 2;
+    memcpy(&data, place, sizeof data);
+    if (!count || !(copy = ck_net_array(room, unit))) return;
+    memcpy(copy, data, (size_t)count * unit);
+    memcpy(place, &copy, sizeof copy);
+}
+
+/* Legge una classe di porte, dopo \mathbf{port}. */
+static void ck_net_read_port(CkNet *q) {
+    CkNetConnector c = {ck_net_new_class(q), 0, NULL};
+    int balance = 0;
+    ck_net_expect(q, "(");
+    do {
+        int flow = ck_net_take(q, "\\mathbf{flow}"), name = ck_net_name(q);
+        for (int i = 0; i < c.slots; i++) if (c.slot[i].name == name) ck_net_reject(q, "%s is declared twice", q->word[name].text);
+        ck_net_expect(q, "\\colon");
+        CkNetSlot *s = ck_net_push(&c.slot, &c.slots, sizeof *s);
+        s->name = name;
+        s->flow = flow;
+        balance += flow ? 1 : -1;
+        ck_net_declared_unit(q, s->dim);
+    } while (ck_net_take(q, ","));
+    ck_net_expect(q, ")");
+    ck_net_expect(q, ";");
+    if (balance) ck_net_reject(q, "a port class has as many flows as other variables");
+    *(CkNetConnector *)ck_net_push(&q->connector, &q->connectors, sizeof c) = c;
+}
+
+/* Legge una classe, dopo \mathbf{class}. */
+static void ck_net_read_class(CkNet *q) {
+    int name = ck_net_new_class(q), own = 0;
+    CkNetParameter *parameter = NULL;
+    CkNetClass *c = memset(ck_alloc(sizeof *c), 0, sizeof *c);
+    if (ck_net_take(q, "(")) {
+        do {
+            CkNetParameter *p = ck_net_push(&parameter, &own, sizeof *p);
+            p->name = ck_net_name(q);
+            if (ck_net_take(q, "(")) {
+                p->timed = 1;
+                ck_net_expect(q, "t");
+                ck_net_expect(q, ")");
+            }
+            ck_net_expect(q, "\\colon");
+            ck_net_declared_unit(q, p->dim);
+            if (ck_net_take(q, "=")) p->value = ck_net_sum(q);
+        } while (ck_net_take(q, ","));
+        ck_net_expect(q, ")");
+    }
+    if (ck_net_take(q, "\\mathbf{extends}")) {
+        const CkNetClass *base = q->now.kind == CK_NET_T_CLASS ? ck_net_class(q, q->now.name) : NULL;
+        if (!base) { ck_net_reject(q, "expected a class declared before"); return; }
+        *c = *base;
+        ck_net_copy(&c->parameter, c->parameters, sizeof *c->parameter);
+        ck_net_copy(&c->slot, c->slots, sizeof *c->slot);
+        ck_net_copy(&c->port, c->ports, sizeof *c->port);
+        ck_net_copy(&c->part, c->parts, sizeof *c->part);
+        ck_net_copy(&c->law, c->laws, sizeof *c->law);
+        ck_net_copy(&c->condition, c->conditions, sizeof *c->condition);
+        ck_net_copy(&c->joint, c->joints, sizeof *c->joint);
+        ck_net_copy(&c->phenomenon, c->phenomena, sizeof *c->phenomenon);
+        ck_net_next(q);
+        ck_net_expect(q, ";");
+    }
+    c->name = name;
+    CkNetInherited from = {c->parameters, c->parts, c->laws, c->conditions, c->joints, c->phenomena};
+    for (int i = 0; i < own && ck_net_fine(); i++) {
+        ck_net_new_name(q, c, parameter[i].name);
+        *(CkNetParameter *)ck_net_push(&c->parameter, &c->parameters, sizeof *parameter) = parameter[i];
+    }
+    while (ck_net_section(q, c, -1, 0)) ck_net_expect(q, ";");
+    while (ck_net_take(q, "\\mathbf{phenomenon}")) ck_net_phenomenon(q, c);
+    ck_net_check_class(q, c, from);
+    ck_net_expect(q, "\\mathbf{end}");
+    ck_net_expect(q, ";");
+    *(CkNetClass **)ck_net_push(&q->class, &q->classes, sizeof c) = c;
+}
+
+/* Legge \mathbf{parameters}, \mathbf{model} o \mathbf{initially}, che stanno
+ * solo nel sistema; ritorna 0 se qui non ne comincia una. */
+static int ck_net_system_section(CkNet *q, CkNetClass *c) {
+    if (ck_net_take(q, "\\mathbf{parameters}")) {
+        do {
+            int *name, dim[7], count = ck_net_names(q, &name);
+            ck_net_declared_unit(q, dim);
+            for (int i = 0; i < count && ck_net_fine(); i++) {
+                ck_net_new_name(q, c, name[i]);
+                CkNetParameter *p = ck_net_push(&c->parameter, &c->parameters, sizeof *p);
+                p->name = name[i];
+                memcpy(p->dim, dim, sizeof dim);
+            }
+        } while (ck_net_take(q, ","));
+    } else if (ck_net_take(q, "\\mathbf{model}")) {
+        do {
+            CkNetChoice *choice = ck_net_push(&q->choice, &q->choices, sizeof *choice);
+            choice->path = ck_net_path(q);
+            ck_net_expect(q, "=");
+            choice->name = ck_net_take(q, "\\mathbf{none}") ? -1 : ck_net_name(q);
+        } while (ck_net_take(q, ","));
+    } else if (ck_net_take(q, "\\mathbf{initially}")) {
+        do *(CkNetLaw *)ck_net_push(&q->start, &q->starts, sizeof *q->start) = ck_net_comparison(q, 1);
+        while (ck_net_take(q, ","));
+    } else return 0;
+    return 1;
+}
+
+/* Legge il sistema con le domande, dopo \mathbf{system}. */
+static void ck_net_read_system(CkNet *q) {
+    CkNetClass *c = q->system = memset(ck_alloc(sizeof *c), 0, sizeof *c);
+    CkNetScope body = {c, -1, 0, 1, 1};
+    int dim[7];
+    c->name = -1;
+    while (ck_net_system_section(q, c) || ck_net_section(q, c, -1, 0)) ck_net_expect(q, ";");
+    ck_net_check_class(q, c, (CkNetInherited){0});
+    for (int i = 0; i < q->starts && ck_net_fine(); i++) ck_net_measure_law(q, &body, &q->start[i]);
+    if (ck_net_is(q, "\\mathbf{prove}")) ck_unsupported("a physical system with \\mathbf{prove} is outside version 1");
+    ck_net_expect(q, "\\mathbf{find}");
+    q->asking = 1;
+    do {
+        /* La risposta ripete il testo della domanda, dal primo all'ultimo gettone. */
+        CkNetGoal goal = {.from = q->now.from};
+        goal.node = ck_net_sum(q);
+        goal.to = q->past;
+        ck_net_measure(q, &body, goal.node, dim);
+        for (int j = 0; j < 7; j++) {
+            if (dim[j] % 2) ck_net_reject(q, "a question has the dimension of a square root");
+            goal.dim[j] = dim[j] / 2;
+        }
+        *(CkNetGoal *)ck_net_push(&q->goal, &q->goals, sizeof goal) = goal;
+    } while (ck_net_take(q, ","));
+    q->asking = 0;
+    if (ck_net_is(q, "\\mathbf{within}")) ck_unsupported("a physical system with \\mathbf{within} is outside version 1");
+    ck_net_finished(q);
+}
+
+/* Legge le dichiarazioni di porte e di classi, fin dove ce ne sono. */
+static void ck_net_declarations(CkNet *q) {
+    for (;;) {
+        if (ck_net_take(q, "\\mathbf{port}")) ck_net_read_port(q);
+        else if (ck_net_take(q, "\\mathbf{class}")) ck_net_read_class(q);
+        else return;
+    }
+}
+
+/* Legge il catalogo e poi la voce. */
+static void ck_net_read_source(CkNet *q, const char *source) {
+    for (size_t i = 0; i < sizeof ck_net_catalogue / sizeof *ck_net_catalogue && ck_net_fine(); i++) {
+        const char *text = ck_net_catalogue[i];
+        ck_net_open(q, "catalogue", text, text, text + strlen(text));
+        ck_net_declarations(q);
+        ck_net_finished(q);
+    }
+    if (!ck_net_fine()) return;
+    q->marking = 1;
+    ck_net_open(q, "source", source, source, source + strlen(source));
+    ck_net_declarations(q);
+    ck_net_expect(q, "\\mathbf{system}");
+    if (ck_net_fine()) ck_net_read_system(q);
+    q->marking = 0;
+}
+
+/* =============================================================================
+ * 848. SISTEMI FISICI: IL CAMPO K E I SEGNI
+ * ============================================================================
+ *
+ * I coefficienti sono funzioni razionali delle lettere: \pi, i parametri del
+ * sistema, le lettere dei valori iniziali arbitrari, e una lettera r per ogni
+ * radice dichiarata, con r^2 = X e r > 0. Ogni conto si fa con polinomi
+ * formali (capitolo 4), quindi vale per ogni valore delle lettere che
+ * rispetta le ipotesi, purché nessun denominatore si annulli.
+ *
+ * Un elemento è un polinomio diviso per potenze di divisori. I divisori sono
+ * polinomi monici di cui si è provato una volta che non si annullano, e
+ * stanno in una tabella: la somma prende il massimo degli esponenti, il
+ * prodotto li somma, e nulla si semplifica. L'elemento è zero se il suo
+ * numeratore, con ogni r^2 sostituito, è il polinomio nullo. Il contrario non
+ * vale (\sqrt{2} \sqrt{3} e \sqrt{6} sono lettere diverse), e non serve: chi
+ * scrive il certificato deve scriverlo in modo che i conti tornino.
+ *
+ * I SEGNI. Di un polinomio P si tiene l'insieme dei segni possibili, che si
+ * restringe con quattro regole. "Non lo so" è una risposta.
+ *
+ *   S1. Il segno di un termine viene da quelli delle sue lettere, e una
+ *       potenza pari non è negativa; termini dello stesso segno danno il
+ *       segno della somma.
+ *   S2. Se P = c H + R, con c un numero e H il polinomio di un'ipotesi, il
+ *       segno viene da quelli di c H e di R (con S1). Basta provare i c che
+ *       cancellano un termine: i c per cui i coefficienti di R hanno il segno
+ *       voluto formano un intervallo, e ai suoi estremi un coefficiente è zero.
+ *   S3. Un prodotto o un quoziente ha il segno che viene dai suoi fattori: si
+ *       tiene accanto all'elemento mentre lo si calcola com'è scritto.
+ *   S4. A + B r, con r una radice: se A e B hanno segni opposti decide
+ *       quello di A per quello di A^2 - B^2 X, perché |A| > |B| r equivale a
+ *       A^2 > B^2 X.
+ *
+ * Con b = 1, a > 1 le regole dicono che a - b è positivo solo se l'ipotesi è
+ * scritta così o si riduce a quella con un numero. Se l'insieme dei segni
+ * resta vuoto le ipotesi si contraddicono.
+ */
+
+/* I segni possibili di x y, dati quelli di x e quelli di y. */
+static int ck_net_sign_times(int a, int b) {
+    int out = 0;
+    for (int x = -1; x <= 1; x++)
+        for (int y = -1; y <= 1; y++)
+            if ((a >> (x + 1) & 1) && (b >> (y + 1) & 1)) out |= 1 << (x * y + 1);
+    return out;
+}
+
+/* I segni possibili di x + y. */
+static int ck_net_sign_plus(int a, int b) {
+    int out = 0;
+    for (int x = -1; x <= 1; x++)
+        for (int y = -1; y <= 1; y++)
+            if ((a >> (x + 1) & 1) && (b >> (y + 1) & 1)) out |= x * y < 0 ? CK_NET_ANY : 1 << ((x ? x : y) + 1);
+    return out;
+}
+
+/* I segni possibili di x^n, con n >= 0. */
+static int ck_net_sign_power(int a, int n) {
+    if (!n) return CK_NET_POSITIVE;
+    return n % 2 ? a : (a & CK_NET_ZERO) | (a & ~CK_NET_ZERO ? CK_NET_POSITIVE : 0);
+}
+
+/* L'insieme che contiene solo il segno di n. */
+static int ck_net_sign_of(CkNum n) { return 1 << (ck_num_sign(n) + 1); }
+
+/* Ritorna a b, addebitando i prodotti dei termini. */
+static CkPoly ck_net_poly_times(CkPoly a, CkPoly b) {
+    return ck_net_work(1 + 2 * (unsigned long long)a.count * (unsigned long long)b.count) ? ck_poly_mul(a, b) : (CkPoly){0, NULL};
+}
+
+/* Ritorna p^n, con n >= 0. */
+static CkPoly ck_net_poly_power(CkPoly p, int n) {
+    CkPoly out = ck_poly_number(ck_num_int(1));
+    while (n-- > 0 && ck_net_fine()) out = ck_net_poly_times(out, p);
+    return out;
+}
+
+/* Il polinomio p come elemento di K, di segno compreso in sign. */
+static CkNetK ck_net_k(CkPoly p, int sign) { return (CkNetK){p, 0, NULL, p.count ? sign : CK_NET_ZERO}; }
+
+/* Il numero n come elemento di K. */
+static CkNetK ck_net_number(CkNum n) { return ck_net_k(ck_poly_number(n), ck_net_sign_of(n)); }
+
+/* La lettera v come elemento di K. */
+static CkNetK ck_net_letter(const CkNet *q, int v) { return ck_net_k(ck_poly_variable(v), q->letter[v]); }
+
+/* Unisce due denominatori: somma gli esponenti se sum, se no ne prende il
+ * massimo. Tutti sono in ordine di divisore. */
+static void ck_net_join(CkNetK *out, const CkNetK *a, const CkNetK *b, int sum) {
+    CkNetFactor *den = ck_net_array((size_t)(a->count + b->count), sizeof *den);
+    int i = 0, k = 0, n = 0;
+    while (den && (i < a->count || k < b->count)) {
+        int left = i < a->count ? a->den[i].divisor : INT_MAX, right = k < b->count ? b->den[k].divisor : INT_MAX;
+        int x = left <= right ? a->den[i++].power : 0, y = right <= left ? b->den[k++].power : 0;
+        den[n].divisor = left < right ? left : right;
+        den[n].power = sum ? x + y : x > y ? x : y;
+        if (den[n++].power > CK_MAX_EXPONENT) ck_unsupported("a denominator has too large an exponent");
+    }
+    out->den = den;
+    out->count = n;
+}
+
+/* Ritorna il numeratore di a sul denominatore di c, che lo contiene. */
+static CkPoly ck_net_lift(const CkNet *q, const CkNetK *a, const CkNetK *c) {
+    CkPoly p = a->num;
+    for (int i = 0, k = 0; i < c->count && ck_net_fine(); i++) {
+        int power = c->den[i].power;
+        if (k < a->count && a->den[k].divisor == c->den[i].divisor) power -= a->den[k++].power;
+        if (power) p = ck_net_poly_times(p, ck_net_poly_power(q->divisor[c->den[i].divisor].p, power));
+    }
+    return p;
+}
+
+/* Sostituisce r^2 = N/D in ogni radice, dall'ultima alla prima: il radicando
+ * di una radice può nominare solo quelle dichiarate prima. Se h è la più alta
+ * potenza di r^2 in P = somma_i c_i (r^2)^i, con c_i di grado al più uno in
+ * r, si scrive P = (somma_i c_i N^i D^{h - i}) / D^h. */
+static CkNetK ck_net_reduce(CkNet *q, CkNetK k) {
+    for (int i = q->roots - 1; i >= 0 && ck_net_fine(); i--) {
+        int v = q->root[i].letter, high = 0;
+        for (int j = 0; v >= 0 && j < k.num.count; j++) if (k.num.term[j].e[v] / 2 > high) high = k.num.term[j].e[v] / 2;
+        if (!high) continue;
+        const CkNetK *square = &q->root[i].square;
+        CkPoly over = ck_poly_number(ck_num_int(1)), sum = {0, NULL};
+        for (int j = 0; j < square->count; j++)
+            over = ck_net_poly_times(over, ck_net_poly_power(q->divisor[square->den[j].divisor].p, square->den[j].power));
+        for (int h = 0; h <= high && ck_net_fine(); h++) {
+            CkTerm *t = ck_net_array((size_t)k.num.count, sizeof *t);
+            int n = 0;
+            for (int j = 0; t && j < k.num.count; j++)
+                if (k.num.term[j].e[v] / 2 == h) { t[n] = k.num.term[j]; t[n++].e[v] %= 2; }
+            if (!t || !n) continue;
+            CkPoly part = ck_net_poly_times(ck_poly_build(t, n), ck_net_poly_times(ck_net_poly_power(square->num, h), ck_net_poly_power(over, high - h)));
+            sum = sum.term ? ck_poly_add(sum, part, 0) : part;
+        }
+        k.num = sum;
+        for (int h = 0; h < high; h++) ck_net_join(&k, &k, square, 1);
+    }
+    return k.num.count ? k : ck_net_k(k.num, CK_NET_ZERO);
+}
+
+/* Ritorna a + b, o a - b se minus. */
+static CkNetK ck_net_plus(CkNet *q, CkNetK a, CkNetK b, int minus) {
+    if (!b.num.count) return a;
+    CkNetK c = {.sign = ck_net_sign_plus(a.sign, minus ? ck_net_sign_times(b.sign, CK_NET_NEGATIVE) : b.sign)};
+    ck_net_join(&c, &a, &b, 0);
+    CkPoly left = ck_net_lift(q, &a, &c), right = ck_net_lift(q, &b, &c);
+    if (ck_net_work(1 + (unsigned long long)left.count + (unsigned long long)right.count)) c.num = ck_poly_add(left, right, minus);
+    return ck_net_reduce(q, c);
+}
+
+/* Ritorna a b. */
+static CkNetK ck_net_times(CkNet *q, CkNetK a, CkNetK b) {
+    CkNetK c = {ck_net_poly_times(a.num, b.num), 0, NULL, ck_net_sign_times(a.sign, b.sign)};
+    if (c.num.count) ck_net_join(&c, &a, &b, 1);
+    return ck_net_reduce(q, c);
+}
+
+/* Ritorna a^n, con n >= 0. */
+static CkNetK ck_net_power(CkNet *q, CkNetK a, int n) {
+    CkNetK c = ck_net_number(ck_num_int(1));
+    for (int i = 0; i < n && ck_net_fine(); i++) c = ck_net_times(q, c, a);
+    if (c.num.count) c.sign &= ck_net_sign_power(a.sign, n);
+    return c;
+}
+
+/* Ritorna 1 se a e b sono formalmente lo stesso elemento. */
+static int ck_net_same(CkNet *q, CkNetK a, CkNetK b) { return !ck_net_plus(q, a, b, 1).num.count && ck_net_fine(); }
+
+/* S1: i segni possibili di p. */
+static int ck_net_sign_terms(const CkNet *q, CkPoly p) {
+    int out = CK_NET_ZERO;
+    if (!ck_net_work((unsigned long long)p.count)) return CK_NET_ANY;
+    for (int i = 0; i < p.count; i++) {
+        int sign = ck_net_sign_of(p.term[i].coef);
+        for (int v = 0; v < q->letters; v++)
+            if (p.term[i].e[v]) sign = ck_net_sign_times(sign, ck_net_sign_power(q->letter[v], p.term[i].e[v]));
+        out = ck_net_sign_plus(out, sign);
+    }
+    return out;
+}
+
+/* S1 e S2: i segni possibili di p. */
+static int ck_net_sign_facts(const CkNet *q, CkPoly p) {
+    int out = ck_net_sign_terms(q, p);
+    for (int f = 0; f < q->facts; f++) {
+        CkPoly h = q->fact[f].p;
+        for (int i = 0, k = 0; i < h.count && ck_net_fine(); i++) {
+            /* I termini sono in ordine in tutti e due i polinomi. */
+            while (k < p.count && ck_term_cmp(&p.term[k], &h.term[i]) < 0) k++;
+            if (k == p.count || ck_term_cmp(&p.term[k], &h.term[i])) continue;
+            CkNum c = ck_num_mul(p.term[k].coef, ck_num_inv(h.term[i].coef));
+            CkPoly rest = ck_poly_add(p, ck_net_poly_times(h, ck_poly_number(c)), 1);
+            out &= ck_net_sign_plus(ck_net_sign_times(ck_net_sign_of(c), q->fact[f].sign), ck_net_sign_terms(q, rest));
+        }
+    }
+    return out;
+}
+
+/* Ritorna 1 se l'insieme contiene un segno solo. */
+static int ck_net_sign_known(int sign) { return !(sign & (sign - 1)); }
+
+static int ck_net_sign_poly(CkNet *q, CkPoly p);
+
+/* I segni possibili di k: quelli del numeratore e dei divisori, tra quelli
+ * che k porta con sé (S3). Se non ne resta nessuno il controllo si ferma. */
+static int ck_net_sign(CkNet *q, CkNetK k) {
+    int out = k.sign;
+    if (!ck_net_sign_known(out) && ck_net_fine()) {
+        out = ck_net_sign_poly(q, k.num);
+        for (int i = 0; i < k.count; i++) out = ck_net_sign_times(out, ck_net_sign_power(q->divisor[k.den[i].divisor].sign, k.den[i].power));
+        out &= k.sign;
+    }
+    if (!out) ck_unsupported("the conditions on the parameters contradict each other");
+    return out;
+}
+
+/* I segni possibili di p con tutte le regole. S4 si applica all'ultima
+ * radice che p contiene: A e B non la contengono più, e la ricorsione
+ * finisce con le radici. */
+static int ck_net_sign_poly(CkNet *q, CkPoly p) {
+    int out = ck_net_sign_facts(q, p), i = q->roots - 1;
+    while (i >= 0 && (q->root[i].letter < 0 || !ck_poly_uses(p, q->root[i].letter))) i--;
+    if (i < 0 || ck_net_sign_known(out)) return out;
+    CkTerm *t[2] = {ck_net_array((size_t)p.count, sizeof(CkTerm)), ck_net_array((size_t)p.count, sizeof(CkTerm))};
+    int n[2] = {0, 0}, v = q->root[i].letter, sign = 0;
+    if (!ck_net_fine()) return out;
+    for (int j = 0; j < p.count; j++) {
+        int odd = p.term[j].e[v];
+        if (odd > 1) return out;
+        t[odd][n[odd]] = p.term[j];
+        t[odd][n[odd]++].e[v] = 0;
+    }
+    CkNetK a = ck_net_k((CkPoly){n[0], t[0]}, CK_NET_ANY), b = ck_net_k((CkPoly){n[1], t[1]}, CK_NET_ANY);
+    a.sign = ck_net_sign(q, a);
+    b.sign = ck_net_sign(q, b);
+    int gap = ck_net_sign(q, ck_net_plus(q, ck_net_times(q, a, a), ck_net_times(q, ck_net_times(q, b, b), q->root[i].square), 1));
+    for (int x = -1; x <= 1; x++)
+        for (int y = -1; y <= 1; y++)
+            for (int d = -1; d <= 1; d++)
+                if ((a.sign >> (x + 1) & 1) && (b.sign >> (y + 1) & 1) && (gap >> (d + 1) & 1))
+                    sign |= 1 << ((!x ? y : !y || x == y ? x : x * d) + 1);
+    return out & sign;
+}
+
+/* Un valore che le regole non danno: se si sta provando (852c) si aspetta la
+ * riga che lo renda possibile, se no non si sa controllare. Ritorna 1, che al
+ * suo posto non fa danni. */
+static CkNetK ck_net_vague(CkNet *q, const char *reason) {
+    if (q->quiet) q->waiting = 1;
+    else ck_unsupported(reason);
+    return ck_net_number(ck_num_int(1));
+}
+
+/* Moltiplica per 1 / p^power il denominatore di k. Il polinomio p, monico,
+ * non si annulla mai: sign sono i segni che può avere. */
+static void ck_net_divide(CkNet *q, CkNetK *k, CkPoly p, int power, int sign) {
+    int i = 0;
+    while (i < q->divisors && ck_net_work(1) && !ck_poly_equal(q->divisor[i].p, p)) i++;
+    if (i == q->divisors && ck_reserve((void **)&q->divisor, &q->divisor_room, (size_t)i + 1, sizeof *q->divisor)) {
+        CkTerm *term = ck_net_keep(q, p.term, (size_t)p.count * sizeof *term);
+        q->divisor[q->divisors++] = (CkNetDivisor){{p.count, term}, sign & ~CK_NET_ZERO};
+    }
+    CkNetFactor factor = {i, power};
+    CkNetK other = {.count = 1, .den = &factor};
+    ck_net_join(k, k, &other, 1);
+}
+
+/* Ritorna 1 / k, se le regole provano che k non è zero. Il numeratore si
+ * scrive come coefficiente direttore, per una lettera alla volta, per ciò che
+ * resta: se il prodotto non è zero nessuno dei fattori lo è. */
+static CkNetK ck_net_inverse(CkNet *q, CkNetK k) {
+    int sign = ck_net_sign(q, k);
+    if (!k.num.count && !q->quiet) ck_net_reject(q, "a division by zero");
+    if (sign & CK_NET_ZERO || !ck_net_fine()) return ck_net_vague(q, "the rules of signs do not prove that a divisor is not zero");
+    CkNetK one = ck_net_number(ck_num_int(1)), out = {.sign = sign};
+    CkPoly rest = k.num;
+    CkNum lead = rest.term[rest.count - 1].coef;
+    out.num = ck_net_poly_times(ck_net_lift(q, &one, &k), ck_poly_number(ck_num_inv(lead)));
+    rest = ck_net_poly_times(rest, ck_poly_number(ck_num_inv(lead)));
+    for (int v = 0; v < q->letters && ck_net_fine(); v++) {
+        int common = CK_MAX_EXPONENT;
+        for (int i = 0; i < rest.count; i++) if (rest.term[i].e[v] < common) common = rest.term[i].e[v];
+        if (!common) continue;
+        for (int i = 0; i < rest.count; i++) rest.term[i].e[v] = (signed char)(rest.term[i].e[v] - common);
+        ck_net_divide(q, &out, ck_poly_variable(v), common, q->letter[v]);
+    }
+    if (!ck_poly_is_constant(rest)) ck_net_divide(q, &out, rest, 1, ck_net_sign_poly(q, rest));
+    return ck_net_reduce(q, out);
+}
+
+/* Prende come ipotesi che il segno di k stia in sign, e ne deduce i segni
+ * delle lettere finché cambiano. Il segno di num / D è quello di num per i
+ * divisori di D con esponente dispari: quelli di segno noto lo cambiano o lo
+ * lasciano, gli altri restano nel polinomio dell'ipotesi. */
+static void ck_net_assume(CkNet *q, CkNetK k, int sign) {
+    CkPoly p = k.num;
+    if (!(ck_net_sign(q, k) & sign)) ck_unsupported("the conditions on the parameters contradict each other");
+    for (int i = 0; i < k.count; i++) {
+        const CkNetDivisor *d = &q->divisor[k.den[i].divisor];
+        if (!(k.den[i].power % 2)) continue;
+        if (ck_net_sign_known(d->sign)) sign = ck_net_sign_times(sign, d->sign);
+        else p = ck_net_poly_times(p, d->p);
+    }
+    *(CkNetFact *)ck_net_push(&q->fact, &q->facts, sizeof *q->fact) = (CkNetFact){p, sign};
+    for (int again = 1; again && ck_net_fine(); ) {
+        again = 0;
+        for (int v = 0; v < q->letters && ck_net_fine(); v++) {
+            int own = q->letter[v] & ck_net_sign_facts(q, ck_poly_variable(v));
+            if (!own) ck_unsupported("the conditions on the parameters contradict each other");
+            again |= own != q->letter[v];
+            q->letter[v] = own;
+        }
+    }
+}
+
+/* Il valore di \sqrt{x}: la radice di un razionale che è un quadrato, o ciò
+ * che una riga root o radical dichiara per un radicando uguale. */
+static CkNetK ck_net_root(CkNet *q, CkNetK x) {
+    CkNum root;
+    if (!x.num.count) return x;
+    if (!x.count && ck_poly_is_constant(x.num) && x.num.term[0].coef.den128 && ck_wq_rational_root(x.num.term[0].coef, &root))
+        return ck_net_number(root);
+    for (int i = 0; i < q->roots && ck_net_fine(); i++)
+        if (ck_net_same(q, q->root[i].square, x)) return q->root[i].letter < 0 ? q->root[i].value : ck_net_letter(q, q->root[i].letter);
+    if (!q->quiet) ck_net_reject(q, "a square root is not among the root and radical lines before");
+    return ck_net_vague(q, "a square root is not declared");
+}
+
+/* Copia k nella memoria che dura fino alla fine. */
+static CkNetK ck_net_keep_k(CkNet *q, CkNetK k) {
+    k.num.term = ck_net_keep(q, k.num.term, (size_t)k.num.count * sizeof *k.num.term);
+    k.den = ck_net_keep(q, k.den, (size_t)k.count * sizeof *k.den);
+    if (!ck_net_fine()) k.num.count = k.count = 0;
+    return k;
+}
+
+/* =============================================================================
+ * 849. SISTEMI FISICI: LE FUNZIONI DEL TEMPO
+ * ============================================================================
+ *
+ * Un valore è una somma di termini
+ *
+ *     c t^n e^{a t + b} {1, \cos, \sin}(w t + p) x_1 x_2 ...
+ *
+ * con c, a, b, w, p in K e x_i atomi: incognite derivate, stati, o i simboli
+ * di 852e. I prodotti di seni e coseni si riscrivono come somme,
+ *
+ *     \cos x \cos y = (\cos(x - y) + \cos(x + y)) / 2
+ *     \sin x \sin y = (\cos(x - y) - \cos(x + y)) / 2
+ *     \sin x \cos y = (\sin(x + y) + \sin(x - y)) / 2
+ *
+ * e i termini simili si sommano: se non resta nulla il valore è zero. Anche
+ * qui il contrario non serve: \cos\pi + 1 resta com'è.
+ *
+ * Esponenti e angoli sono funzioni affini di t e stanno in una tabella, così
+ * due termini simili hanno gli stessi indici. Il posto 0 è la funzione nulla.
+ * Di un angolo e del suo opposto se ne tiene uno: \cos(-x) = \cos x, \sin(-x)
+ * = -\sin x.
+ */
+
+/* Ritorna il posto della funzione rate t + start. Se è un angolo (flip non è
+ * NULL) può essere quello dell'opposta, e allora *flip diventa 1. */
+static int ck_net_form(CkNet *q, CkNetK rate, CkNetK start, int *flip) {
+    for (int i = 0; i < q->forms && ck_net_fine(); i++) {
+        const CkNetForm *f = &q->form[i];
+        if (ck_net_same(q, f->rate, rate) && ck_net_same(q, f->start, start)) return i;
+        if (flip && !ck_net_plus(q, f->rate, rate, 0).num.count && !ck_net_plus(q, f->start, start, 0).num.count) { *flip = 1; return i; }
+    }
+    if (!ck_reserve((void **)&q->form, &q->form_room, (size_t)q->forms + 1, sizeof *q->form)) return 0;
+    q->form[q->forms] = (CkNetForm){ck_net_keep_k(q, rate), ck_net_keep_k(q, start)};
+    return q->forms++;
+}
+
+/* Aggiunge un termine a un valore in costruzione. */
+static void ck_net_append(CkNetValue *v, CkNetTerm t) {
+    if (t.c.num.count && ck_net_fine()) *(CkNetTerm *)ck_net_push(&v->term, &v->count, sizeof t) = t;
+}
+
+/* Aggiunge t per la funzione trig (CK_NET_COSINE o CK_NET_SINE) dell'angolo
+ * rate t + start. */
+static void ck_net_append_wave(CkNet *q, CkNetValue *v, CkNetTerm t, int trig, CkNetK rate, CkNetK start) {
+    int flip = 0;
+    t.angle = ck_net_form(q, rate, start, &flip);
+    t.trig = trig;
+    if (!t.angle) { /* \cos 0 = 1, \sin 0 = 0 */
+        if (trig == CK_NET_SINE) return;
+        t.trig = 0;
+    }
+    if (flip && trig == CK_NET_SINE) t.c = ck_net_times(q, t.c, ck_net_number(ck_num_int(-1)));
+    ck_net_append(v, t);
+}
+
+/* L'ordine dei termini: quelli simili sono vicini, e tra loro resta l'ordine
+ * in cui sono nati (place), perché il conto sia lo stesso su ogni macchina. */
+static int ck_net_term_cmp(const void *a, const void *b, int place) {
+    const CkNetTerm *x = a, *y = b;
+    int left[6] = {x->power, x->rate, x->angle, x->trig, x->count, 0}, right[6] = {y->power, y->rate, y->angle, y->trig, y->count, 0};
+    int i = 0;
+    while (i < 5 && left[i] == right[i]) i++;
+    if (i < 5) return left[i] < right[i] ? -1 : 1;
+    for (i = 0; i < x->count; i++) if (x->atom[i] != y->atom[i]) return x->atom[i] < y->atom[i] ? -1 : 1;
+    return place ? (x->place > y->place) - (x->place < y->place) : 0;
+}
+
+/* L'ordine per qsort(). */
+static int ck_net_term_order(const void *a, const void *b) { return ck_net_term_cmp(a, b, 1); }
+
+/* Somma i termini simili di v, nel suo stesso vettore, e toglie gli zeri. I
+ * simili, da i a j, si sommano a coppie, poi le somme a coppie: aggiungendone
+ * uno alla volta la memoria crescerebbe col quadrato del loro numero. */
+static CkNetValue ck_net_collect(CkNet *q, CkNetValue v) {
+    int kept = 0;
+    if (v.count < 2 || !ck_net_work(4 * (unsigned long long)v.count)) return v;
+    for (int i = 0; i < v.count; i++) v.term[i].place = i;
+    qsort(v.term, (size_t)v.count, sizeof *v.term, ck_net_term_order);
+    for (int i = 0, j; i < v.count; i = j) {
+        for (j = i + 1; j < v.count && !ck_net_term_cmp(&v.term[i], &v.term[j], 0); ) j++;
+        for (int step = 1; step < j - i; step *= 2)
+            for (int k = i; k + step < j; k += 2 * step) v.term[k].c = ck_net_plus(q, v.term[k].c, v.term[k + step].c, 0);
+        if (v.term[i].c.num.count) v.term[kept++] = v.term[i];
+    }
+    v.count = kept;
+    return v;
+}
+
+/* Il valore costante c. */
+static CkNetValue ck_net_constant(CkNetK c) {
+    CkNetValue v = {0, NULL};
+    ck_net_append(&v, (CkNetTerm){.c = c});
+    return v;
+}
+
+/* Il valore di un atomo, che è se stesso. */
+static CkNetValue ck_net_atom(int atom) {
+    CkNetValue v = {0, NULL};
+    int *own = ck_net_array(1, sizeof *own);
+    if (own) *own = atom;
+    ck_net_append(&v, (CkNetTerm){.c = ck_net_number(ck_num_int(1)), .count = 1, .atom = own});
+    return v;
+}
+
+/* Aggiunge a *sum il valore v per c. */
+static void ck_net_add(CkNet *q, CkNetValue *sum, CkNetValue v, CkNetK c) {
+    for (int i = 0; i < v.count && ck_net_fine(); i++) {
+        CkNetTerm t = v.term[i];
+        t.c = ck_net_times(q, t.c, c);
+        ck_net_append(sum, t);
+    }
+}
+
+/* Ritorna 1 se a e b sono formalmente lo stesso valore. */
+static int ck_net_equal(CkNet *q, CkNetValue a, CkNetValue b) {
+    CkNetValue sum = {0, NULL};
+    ck_net_add(q, &sum, a, ck_net_number(ck_num_int(1)));
+    ck_net_add(q, &sum, b, ck_net_number(ck_num_int(-1)));
+    return !ck_net_collect(q, sum).count && ck_net_fine();
+}
+
+/* Ritorna a b. */
+static CkNetValue ck_net_multiply(CkNet *q, CkNetValue a, CkNetValue b) {
+    CkNetValue out = {0, NULL};
+    for (int i = 0; i < a.count; i++)
+        for (int k = 0; k < b.count && ck_net_work(1); k++) {
+            const CkNetTerm *x = &a.term[i], *y = &b.term[k];
+            CkNetTerm t = {ck_net_times(q, x->c, y->c), x->power + y->power, x->rate ? x->rate : y->rate, 0, 0, x->count + y->count, 0, NULL};
+            if (t.power > CK_MAX_EXPONENT) ck_unsupported("a power of t is too high");
+            if (x->rate && y->rate)
+                t.rate = ck_net_form(q, ck_net_plus(q, q->form[x->rate].rate, q->form[y->rate].rate, 0),
+                                     ck_net_plus(q, q->form[x->rate].start, q->form[y->rate].start, 0), NULL);
+
+            /* Gli atomi dei due termini, in ordine. */
+            int *atom = ck_net_array((size_t)t.count, sizeof *atom);
+            if (!atom || !ck_net_work((unsigned long long)t.count)) return out;
+            for (int n = 0, l = 0, r = 0; n < t.count; n++)
+                atom[n] = r == y->count || (l < x->count && x->atom[l] <= y->atom[r]) ? x->atom[l++] : y->atom[r++];
+            t.atom = atom;
+
+            /* Due funzioni trigonometriche diventano una somma. */
+            if (!x->trig || !y->trig) {
+                t.trig = x->trig ? x->trig : y->trig;
+                t.angle = x->trig ? x->angle : y->angle;
+                ck_net_append(&out, t);
+                continue;
+            }
+            CkNetForm f = q->form[x->angle], g = q->form[y->angle];
+            CkNetTerm half = t;
+            int trig = x->trig == y->trig ? CK_NET_COSINE : CK_NET_SINE;
+            half.c = ck_net_times(q, t.c, ck_net_number(ck_num_make(1, 2)));
+            t.c = ck_net_times(q, t.c, ck_net_number(ck_num_make(trig == CK_NET_COSINE && x->trig == CK_NET_SINE ? -1 : 1, 2)));
+            ck_net_append_wave(q, &out, t, trig, ck_net_plus(q, f.rate, g.rate, 0), ck_net_plus(q, f.start, g.start, 0));
+            /* La differenza: sin x cos y vuole x - y, cos x sin y vuole y - x. */
+            if (x->trig == CK_NET_COSINE && y->trig == CK_NET_SINE) { CkNetForm swap = f; f = g; g = swap; }
+            ck_net_append_wave(q, &out, half, trig, ck_net_plus(q, f.rate, g.rate, 1), ck_net_plus(q, f.start, g.start, 1));
+        }
+    return ck_net_collect(q, out);
+}
+
+/* L'atomo di un ordine più alto. Gli ordini di un'incognita sono
+ * CK_NET_ORDER: dopo l'ultimo comincia l'incognita seguente, e senza questo
+ * controllo la sua derivata si leggerebbe come se fosse quella. */
+static int ck_net_higher(int atom) {
+    if (atom % CK_NET_ORDER < CK_NET_ORDER - 1) return atom + 1;
+    ck_unsupported("a derivative has too high an order");
+    return atom;
+}
+
+/* La derivata di v rispetto a t: di ogni termine, quella di t^n, quella
+ * dell'esponenziale, quella della funzione trigonometrica e quella di ogni
+ * atomo, che è l'atomo di un ordine più alto (850). */
+static CkNetValue ck_net_derivative(CkNet *q, CkNetValue v) {
+    CkNetValue out = {0, NULL};
+    for (int i = 0; i < v.count && ck_net_work(1); i++) {
+        CkNetTerm t = v.term[i], d = t;
+        if (t.power) {
+            d.power--;
+            d.c = ck_net_times(q, t.c, ck_net_number(ck_num_int(t.power)));
+            ck_net_append(&out, d);
+        }
+        d = t;
+        if (t.rate) {
+            d.c = ck_net_times(q, t.c, q->form[t.rate].rate);
+            ck_net_append(&out, d);
+        }
+        if (t.trig) {
+            d.c = ck_net_times(q, ck_net_times(q, t.c, q->form[t.angle].rate), ck_net_number(ck_num_int(t.trig == CK_NET_COSINE ? -1 : 1)));
+            d.trig = t.trig == CK_NET_COSINE ? CK_NET_SINE : CK_NET_COSINE;
+            ck_net_append(&out, d);
+        }
+        for (int k = 0; k < t.count; k++) {
+            int *atom = ck_net_array((size_t)t.count, sizeof *atom), place = k;
+            if (!atom || !ck_net_work((unsigned long long)t.count)) return out;
+            memcpy(atom, t.atom, (size_t)t.count * sizeof *atom);
+            atom[k] = ck_net_higher(atom[k]);
+            for (; place + 1 < t.count && atom[place] > atom[place + 1]; place++) {
+                int swap = atom[place];
+                atom[place] = atom[place + 1];
+                atom[place + 1] = swap;
+            }
+            d = t;
+            d.atom = atom;
+            ck_net_append(&out, d);
+        }
+    }
+    return ck_net_collect(q, out);
+}
+
+/* Il valore di v nell'istante at; gli atomi restano quelli che sono. */
+static CkNetValue ck_net_at_time(CkNet *q, CkNetValue v, CkNetK at) {
+    CkNetK none = ck_net_number(ck_num_int(0));
+    CkNetValue out = {0, NULL};
+    for (int i = 0; i < v.count && ck_net_work(1); i++) {
+        CkNetTerm t = v.term[i];
+        t.c = ck_net_times(q, t.c, ck_net_power(q, at, t.power));
+        t.power = 0;
+        if (t.rate) t.rate = ck_net_form(q, none, ck_net_plus(q, ck_net_times(q, q->form[t.rate].rate, at), q->form[t.rate].start, 0), NULL);
+        if (!t.trig) ck_net_append(&out, t);
+        else ck_net_append_wave(q, &out, t, t.trig, none, ck_net_plus(q, ck_net_times(q, q->form[t.angle].rate, at), q->form[t.angle].start, 0));
+    }
+    return ck_net_collect(q, out);
+}
+
+/* Il limite di v, che non contiene atomi, per t che va all'infinito. Un
+ * termine che non è costante deve avere e^{a t} con a negativo, e allora va a
+ * zero qualunque sia la potenza di t: se no il limite non c'è, o non si sa. */
+static CkNetValue ck_net_limit(CkNet *q, CkNetValue v) {
+    CkNetValue out = {0, NULL};
+    for (int i = 0; i < v.count && ck_net_work(1); i++) {
+        CkNetTerm t = v.term[i];
+        CkNetK rate = q->form[t.rate].rate;
+        if (!t.power && !rate.num.count && !q->form[t.angle].rate.num.count) ck_net_append(&out, t);
+        else if (!(ck_net_sign(q, rate) & CK_NET_NEGATIVE)) ck_reject("a quantity read at infinity has no limit");
+        else if (ck_net_sign(q, rate) != CK_NET_NEGATIVE) ck_unsupported("the rules of signs do not prove that a quantity has a limit");
+    }
+    return ck_net_collect(q, out);
+}
+
+/* Se v è un elemento di K lo mette in *k e ritorna 1. */
+static int ck_net_element(CkNetValue v, CkNetK *k) {
+    if (!v.count) *k = ck_net_number(ck_num_int(0));
+    else *k = v.term[0].c;
+    return !v.count || (v.count == 1 && !v.term[0].power && !v.term[0].rate && !v.term[0].trig && !v.term[0].count);
+}
+
+/* Se v è una funzione affine di t, rate t + start, la scompone e ritorna 1. */
+static int ck_net_affine(CkNet *q, CkNetValue v, CkNetK *rate, CkNetK *start) {
+    *rate = *start = ck_net_number(ck_num_int(0));
+    for (int i = 0; i < v.count; i++) {
+        const CkNetTerm *t = &v.term[i];
+        if (t->power > 1 || t->rate || t->trig || t->count) return 0;
+        CkNetK *to = t->power ? rate : start;
+        *to = ck_net_plus(q, *to, t->c, 0);
+    }
+    return ck_net_fine();
+}
+
+/* Dà il valore di un atomo, o ritorna 0 se l'atomo resta com'è. */
+typedef int (*CkNetRule)(CkNet *q, int atom, CkNetValue *value);
+
+/* Sostituisce in v gli atomi secondo una regola. */
+static CkNetValue ck_net_replace(CkNet *q, CkNetValue v, CkNetRule rule) {
+    CkNetValue out = {0, NULL};
+    for (int i = 0; i < v.count && ck_net_work(1); i++) {
+        CkNetTerm t = v.term[i];
+        CkNetValue product = {1, &t}, value;
+        const int *atom = t.atom;
+        int count = t.count;
+        t.count = 0;
+        t.atom = NULL;
+        for (int k = 0; k < count && ck_net_fine(); k++)
+            product = ck_net_multiply(q, product, rule(q, atom[k], &value) ? value : ck_net_atom(atom[k]));
+        for (int k = 0; k < product.count; k++) ck_net_append(&out, product.term[k]);
+    }
+    return ck_net_collect(q, out);
+}
+
+/* Copia v nella memoria che dura fino alla fine. */
+static CkNetValue ck_net_keep_value(CkNet *q, CkNetValue v) {
+    v.term = ck_net_keep(q, v.term, (size_t)v.count * sizeof *v.term);
+    for (int i = 0; i < v.count && ck_net_fine(); i++) {
+        v.term[i].c = ck_net_keep_k(q, v.term[i].c);
+        v.term[i].atom = ck_net_keep(q, v.term[i].atom, (size_t)v.term[i].count * sizeof *v.term[i].atom);
+    }
+    if (!ck_net_fine()) v.count = 0;
+    return v;
+}
+
+/* =============================================================================
+ * 850. SISTEMI FISICI: ISTANZE, PARAMETRI, VALORI
+ * ============================================================================
+ *
+ * Il sistema è un albero di istanze: la radice è il sistema stesso, i figli
+ * di un'istanza sono i suoi componenti. Un'incognita è una variabile di
+ * un'istanza, e si numera di seguito in tutto il sistema; un atomo è
+ * un'incognita con un ordine di derivazione, incognita * CK_NET_ORDER +
+ * ordine.
+ *
+ * Un parametro vale il suo argomento, letto nell'istanza che contiene il
+ * componente, o il valore di default, letto nella sua. Senza né l'uno né
+ * l'altro manca. I parametri del sistema sono lettere di K: la lettera 0 è
+ * \pi.
+ */
+
+/* Una lettera nuova di K, con un segno compreso in sign. */
+static int ck_net_new_letter(CkNet *q, int sign) {
+    if (q->letters == CK_MAX_VARS) { ck_unsupported("too many letters and square roots"); return 0; }
+    q->letter[q->letters] = sign;
+    return q->letters++;
+}
+
+/* Il parametro p del sistema diventa una lettera nuova. Le lettere finiscono
+ * prima dei posti di letter_of, perché una è \pi. */
+static void ck_net_free_parameter(CkNet *q, int p) { q->letter_of[p] = ck_net_new_letter(q, CK_NET_ANY); }
+
+/* Costruisce l'albero delle istanze e le numerazioni. I figli di un'istanza
+ * hanno posti consecutivi, e vengono dopo di lei. */
+static void ck_net_build(CkNet *q) {
+    q->instance = ck_net_array(CK_NET_INSTANCES, sizeof *q->instance);
+    if (!q->instance) return;
+    q->instance[q->instances++] = (CkNetInstance){.class = q->system, .parent = -1};
+    for (int i = 0; i < q->instances; i++) {
+        CkNetInstance *x = &q->instance[i];
+        const CkNetClass *c = x->class;
+        x->child = q->instances;
+        x->unknown = q->unknowns;
+        x->port = q->ports;
+        x->choice = q->phenomena;
+        x->binding = ck_net_array((size_t)c->parameters, sizeof *x->binding);
+        if (c->parts > CK_NET_INSTANCES - q->instances) ck_unsupported("the system has too many components");
+        if (c->slots > CK_NET_UNKNOWNS - q->unknowns) ck_unsupported("the system has too many unknowns");
+        if (!ck_net_work(1 + (unsigned long long)c->parts)) return;
+        q->unknowns += c->slots;
+        q->ports += c->ports;
+        q->phenomena += c->phenomena;
+        for (int k = 0; k < c->parts; k++) q->instance[q->instances++] = (CkNetInstance){.class = c->part[k].class, .parent = i, .part = k};
+    }
+    q->atoms = q->unknowns * CK_NET_ORDER;
+    ck_net_new_letter(q, CK_NET_POSITIVE);
+    for (int p = 0; p < q->system->parameters && ck_net_fine(); p++) ck_net_free_parameter(q, p);
+}
+
+/* L'istanza a cui porta un percorso letto nell'istanza i. */
+static int ck_net_reach(const CkNet *q, int i, const CkNetPath *path) {
+    for (int k = 0; k < path->parts; k++) i = q->instance[i].child + path->part[k];
+    return i;
+}
+
+/* L'atomo scritto come nei certificati, per i messaggi: vale fino alla
+ * chiamata dopo. */
+static const char *ck_net_spell_atom(const CkNet *q, int atom) {
+    static _Thread_local char text[256];
+    int unknown = atom / CK_NET_ORDER, order = atom % CK_NET_ORDER, i = q->instances - 1, name[2 * CK_NET_PATH], names = 0;
+    while (q->instance[i].unknown > unknown) i--;
+    const CkNetClass *c = q->instance[i].class;
+    const CkNetSlot *s = &c->slot[unknown - q->instance[i].unknown];
+    name[names++] = s->name;
+    if (s->port >= 0) name[names++] = c->port[s->port].name;
+    for (; i > 0 && names < 2 * CK_NET_PATH; i = q->instance[i].parent)
+        name[names++] = q->instance[q->instance[i].parent].class->part[q->instance[i].part].name;
+    size_t n = 0;
+    if (order > 2) n = (size_t)snprintf(text, sizeof text, "D^{%d}{", order);
+    else if (order) n = (size_t)snprintf(text, sizeof text, "%s{", order == 2 ? "\\ddot" : "\\dot");
+    while (names && n < sizeof text - 1) {
+        names--;
+        n += (size_t)snprintf(text + n, sizeof text - n, "%s%s", q->word[name[names]].text, names ? "." : order ? "}" : "");
+    }
+    return text;
+}
+
+static CkNetValue ck_net_value(CkNet *q, int i, const CkNetNode *node);
+
+/* Mette in *v il valore del parametro p dell'istanza i; ritorna 0 se manca. */
+static int ck_net_parameter(CkNet *q, int i, int p, CkNetValue *v) {
+    CkNetInstance *x = &q->instance[i];
+    if (!i) { *v = ck_net_constant(ck_net_letter(q, q->letter_of[p])); return 1; }
+    CkNetBinding *b = &x->binding[p];
+    if (b->progress == CK_NET_FRESH) {
+        const CkNetNode *argument = q->instance[x->parent].class->part[x->part].argument[p], *own = x->class->parameter[p].value;
+        b->progress = argument || own ? CK_NET_BUSY : CK_NET_MISSING;
+        if (argument || own) {
+            b->value = ck_net_value(q, argument ? x->parent : i, argument ? argument : own);
+            b->progress = q->waiting ? CK_NET_FRESH : CK_NET_READY; /* 848: un valore provvisorio non resta */
+        }
+    } else if (b->progress == CK_NET_BUSY) ck_net_reject(q, "the parameter %s is defined by itself", q->word[x->class->parameter[p].name].text);
+    *v = b->value;
+    return b->progress != CK_NET_MISSING;
+}
+
+/* Il posto dell'istante in cui una domanda legge un percorso: 0 per t, 1 per
+ * \infty, poi gli altri, ciascuno una volta sola. */
+static int ck_net_instant(CkNet *q, const CkNetPath *path) {
+    CkNetK at;
+    int i = 2;
+    if (path->forever) return 1;
+    if (!path->time || path->time->kind == CK_NET_TIME) return 0;
+    if (!ck_net_element(ck_net_value(q, 0, path->time), &at)) { ck_unsupported("a quantity is read at a time that depends on t"); return 0; }
+    int sign = ck_net_sign(q, at);
+    if (sign == CK_NET_NEGATIVE) ck_net_reject(q, "a quantity is read before the time 0");
+    else if (sign & CK_NET_NEGATIVE) ck_unsupported("the rules of signs do not prove that a time is not negative");
+    while (i < q->instants && !ck_net_same(q, q->instant[i], at)) i++;
+    if (i == CK_NET_INSTANTS) ck_unsupported("the questions read too many times");
+    if (i < q->instants || !ck_net_fine()) return i;
+    q->instant[i] = ck_net_keep_k(q, at);
+    return q->instants++;
+}
+
+/* Il valore di un nome letto nell'istanza i. */
+static CkNetValue ck_net_named(CkNet *q, int i, const CkNetNode *node) {
+    const CkNetPath *path = node->path;
+    CkNetValue v = {0, NULL};
+    i = ck_net_reach(q, i, path);
+    if (path->parameter) {
+        if (!ck_net_parameter(q, i, path->index, &v)) ck_net_reject(q, "the parameter %s has no value", ck_net_spell(q, path));
+        return v;
+    }
+    int atom = CK_NET_ORDER * (q->instance[i].unknown + path->index) + node->power;
+    if (q->mode == CK_NET_CLOSED || q->mode == CK_NET_STILL) ck_net_reject(q, "%s is an unknown", ck_net_spell_atom(q, atom));
+    else if (q->mode == CK_NET_VALUES && q->known[atom].standing != CK_NET_STATE) ck_net_reject(q, "%s is not a state", ck_net_spell_atom(q, atom));
+    else if (!q->active[atom / CK_NET_ORDER]) ck_net_reject(q, "%s is not in the model", ck_net_spell_atom(q, atom));
+    if (!ck_net_fine() || q->mode != CK_NET_QUESTIONS) return ck_net_atom(atom);
+
+    /* Ogni coppia (atomo, istante) è un simbolo. */
+    int instant = ck_net_instant(q, path);
+    if (instant == 1) *(int *)ck_net_push(&q->endless, &q->endlesses, sizeof *q->endless) = atom;
+    return ck_net_atom(atom + instant * q->atoms);
+}
+
+/* Il reciproco di un divisore, letto nell'istanza i. Un prodotto si divide
+ * fattore per fattore, com'è scritto: è la regola S3, e i denominatori restano
+ * fattorizzati. */
+static CkNetK ck_net_reciprocal(CkNet *q, int i, const CkNetNode *node) {
+    CkNetK out = ck_net_number(ck_num_int(1)), k;
+    if (node->kind == CK_NET_PRODUCT) {
+        for (const CkNetNode *c = node->child; c && ck_net_fine(); c = c->next) {
+            k = ck_net_reciprocal(q, i, c);
+            out = ck_net_times(q, out, c->flag ? ck_net_inverse(q, k) : k);
+        }
+        return out;
+    }
+    if (node->kind == CK_NET_POWER && node->power > 0) return ck_net_power(q, ck_net_reciprocal(q, i, node->child), node->power);
+    if (ck_net_element(ck_net_value(q, i, node), &k)) return ck_net_inverse(q, k);
+    ck_unsupported("a divisor depends on t or on an unknown");
+    return out;
+}
+
+/* Il valore di un'espressione, con i nomi letti nell'istanza i. */
+static CkNetValue ck_net_value(CkNet *q, int i, const CkNetNode *node) {
+    CkNetValue v = {0, NULL}, part;
+    CkNetTerm one = {.c = ck_net_number(ck_num_int(1))};
+    CkNetK k, start;
+    if (q->depth >= CK_NET_DEPTH) ck_unsupported("values are nested too deeply");
+    if (!ck_net_work(1)) return v;
+    q->depth++;
+    switch (node->kind) {
+    case CK_NET_NUMBER: v = ck_net_constant(ck_net_number(node->value.scale)); break;
+    case CK_NET_PI: v = ck_net_constant(ck_net_letter(q, 0)); break;
+    case CK_NET_TIME:
+        if (q->mode == CK_NET_STILL) ck_net_reject(q, "t is not allowed here");
+        one.power = 1;
+        ck_net_append(&v, one);
+        break;
+    case CK_NET_NAME: v = ck_net_named(q, i, node); break;
+    case CK_NET_SUM:
+        for (const CkNetNode *c = node->child; c && ck_net_fine(); c = c->next)
+            ck_net_add(q, &v, ck_net_value(q, i, c), ck_net_number(ck_num_int(c->flag ? -1 : 1)));
+        v = ck_net_collect(q, v);
+        break;
+    case CK_NET_PRODUCT:
+        /* Il segno di un fattore si cerca prima di moltiplicarlo (S3). */
+        ck_net_append(&v, one);
+        for (const CkNetNode *c = node->child; c && ck_net_fine(); c = c->next) {
+            part = c->flag ? ck_net_constant(ck_net_reciprocal(q, i, c)) : ck_net_value(q, i, c);
+            if (part.count && ck_net_element(part, &k)) {
+                k.sign = ck_net_sign(q, k);
+                part = ck_net_constant(k);
+            }
+            v = ck_net_multiply(q, v, part);
+        }
+        break;
+    case CK_NET_POWER:
+        /* x^0 e x^{-n} chiedono che x non sia zero. */
+        if (node->power <= 0) { v = ck_net_constant(ck_net_power(q, ck_net_reciprocal(q, i, node->child), -node->power)); break; }
+        part = v = ck_net_value(q, i, node->child);
+        if (ck_net_element(v, &k)) v = ck_net_constant(ck_net_power(q, k, node->power));
+        else for (int n = 1; n < node->power && ck_net_fine(); n++) v = ck_net_multiply(q, v, part);
+        break;
+    case CK_NET_ROOT:
+        if (ck_net_element(ck_net_value(q, i, node->child), &k)) v = ck_net_constant(ck_net_root(q, k));
+        else ck_unsupported("a square root depends on t or on an unknown");
+        break;
+    case CK_NET_EXP: case CK_NET_COS: case CK_NET_SIN:
+        if (!ck_net_affine(q, ck_net_value(q, i, node->child), &k, &start)) ck_unsupported("the argument of a function is not an affine function of t");
+        else if (node->kind != CK_NET_EXP) ck_net_append_wave(q, &v, one, node->kind == CK_NET_COS ? CK_NET_COSINE : CK_NET_SINE, k, start);
+        else {
+            one.rate = ck_net_form(q, k, start, NULL);
+            ck_net_append(&v, one);
+        }
+        break;
+    default: ck_unsupported("tangents and logarithms are outside version 1");
+    }
+    q->depth--;
+    return v;
+}
+
+/* Il primo lato di una legge o di una condizione meno il secondo. */
+static CkNetValue ck_net_row(CkNet *q, int i, const CkNetLaw *law) {
+    CkNetValue v = {0, NULL};
+    ck_net_add(q, &v, ck_net_value(q, i, law->left), ck_net_number(ck_num_int(1)));
+    ck_net_add(q, &v, ck_net_value(q, i, law->right), ck_net_number(ck_num_int(-1)));
+    return ck_net_collect(q, v);
+}
+
+/* =============================================================================
+ * 851. SISTEMI FISICI: COLLEGAMENTI, MODELLI, EQUAZIONI
+ * ============================================================================
+ *
+ * 851a. I collegamenti. I connect scritti nel corpo di una classe collegano
+ * le porte dei suoi componenti e le sue. Una porta ha quindi due capi: 2p,
+ * fuori, nello scopo dell'istanza che contiene la sua, e 2p + 1, dentro, nello
+ * scopo della sua. I capi uniti in uno scopo formano un anello (ring), e in
+ * un anello i potenziali sono uguali e la somma dei flussi è zero: i flussi
+ * entrano nei componenti (segno +) e nella porta dello scopo (segno -, perché
+ * ciò che entra da fuori per la porta esce da lei verso l'interno). Una porta
+ * mai collegata sta in un anello da sola: il suo flusso è zero.
+ *
+ * Un frammento può dichiarare una porta: allora si può usare solo se la porta
+ * è attaccata a qualcosa, attraverso quanti composti si vuole. Si uniscono
+ * tutte le porte che un connect di uno scopo qualsiasi mette insieme; una
+ * porta è interna se la nomina un connect della sua classe, che quindi la
+ * passa a un componente; una porta è attaccata se nel suo gruppo c'è un'altra
+ * porta non interna.
+ *
+ * 851b. Il modello di riferimento. Un frammento è applicabile se
+ *
+ *   (a) i parametri che usa hanno un valore;
+ *   (b) le porte che dichiara sono attaccate;
+ *   (c) le sue condizioni valgono;
+ *   (d) se \mathbf{model} nomina il fenomeno, è quello scelto lì;
+ *   (e) ogni fenomeno di cui ha bisogno ha un frammento applicabile: si
+ *       tolgono i frammenti che non lo rispettano finché nulla cambia.
+ *
+ * Il modello prende, di ogni fenomeno, il frammento applicabile che non ne
+ * approssima un altro applicabile. Se è più di uno la voce è ambigua, se non
+ * ce n'è il fenomeno deve essere facoltativo. Una condizione che le regole dei
+ * segni non decidono ferma il controllo.
+ *
+ * 851c. Un modello è più semplice se, in ogni fenomeno, ha lo stesso
+ * frammento, o uno applicabile che lo approssima, o nessuno dove il fenomeno
+ * è facoltativo, e se i fenomeni che i suoi frammenti vogliono ci sono.
+ *
+ * 851d. Le equazioni. path:k è la k-esima legge del corpo di un'istanza,
+ * path.fenomeno.frammento:k quella di un frammento; equal:scopo:P:Q:w dice
+ * P.w = Q.w e sum:scopo:P:w che la somma dei flussi w nell'anello di P è
+ * zero. Di ognuna si prende il primo lato meno il secondo.
+ */
+
+/* Unisce due anelli, scambiando i successori di a e di b, se non sono già
+ * nello stesso. */
+static void ck_net_link(int *ring, int a, int b) {
+    int k = a, next = ring[a];
+    do if (k == b || !ck_net_work(1)) return;
+    while ((k = ring[k]) != a);
+    ring[a] = ring[b];
+    ring[b] = next;
+}
+
+/* 851a. Costruisce gli anelli, e trova le porte attaccate. */
+static void ck_net_wire(CkNet *q) {
+    size_t ports = (size_t)q->ports;
+    int *touch = ck_net_array(ports, sizeof *touch);
+    q->owner_of = ck_net_array(ports, sizeof *q->owner_of);
+    q->ring = ck_net_array(2 * ports, sizeof *q->ring);
+    q->named = ck_net_array(2 * ports, 1);
+    q->attached = ck_net_array(ports, 1);
+    q->port_active = ck_net_array(ports, 1);
+    if (!ck_net_fine()) return;
+    for (int k = 0; k < 2 * q->ports; k++) q->ring[k] = k;
+    for (int p = 0; p < q->ports; p++) touch[p] = p;
+    for (int i = 0; i < q->instances; i++) {
+        const CkNetInstance *x = &q->instance[i];
+        for (int p = 0; p < x->class->ports; p++) q->owner_of[x->port + p] = i;
+        for (int j = 0; j < x->class->joints; j++) {
+            const CkNetJoint *joint = &x->class->joint[j];
+            for (int k = 0, first = 0; k < joint->count && ck_net_work(1); k++) {
+                int part = joint->end[k].part, node = 2 * (q->instance[part < 0 ? i : x->child + part].port + joint->end[k].port) + (part < 0);
+                q->named[node] = 1;
+                if (!k) first = node;
+                ck_net_link(q->ring, first, node);
+                ck_net_link(touch, first / 2, node / 2);
+            }
+        }
+    }
+
+    /* Di ogni gruppo si contano le porte non interne. In attached, 0 è una
+     * porta non ancora vista, 1 una non attaccata, 2 una attaccata. */
+    for (int p = 0; p < q->ports && ck_net_work(1); p++) {
+        int free = 0, k = p;
+        if (q->attached[p]) continue;
+        do free += !q->named[2 * k + 1]; while ((k = touch[k]) != p);
+        do q->attached[k] = free > !q->named[2 * k + 1] ? 2 : 1; while ((k = touch[k]) != p);
+    }
+}
+
+/* Ritorna 1 se ogni parametro nominato nell'espressione ha un valore. */
+static int ck_net_has_values(CkNet *q, int i, const CkNetNode *node) {
+    CkNetValue v;
+    if (node->kind == CK_NET_NAME && node->path->parameter && !ck_net_parameter(q, ck_net_reach(q, i, node->path), node->path->index, &v)) return 0;
+    for (const CkNetNode *c = node->child; c && ck_net_work(1); c = c->next) if (!ck_net_has_values(q, i, c)) return 0;
+    return 1;
+}
+
+/* Ritorna 1 se la condizione vale nell'istanza i, 0 se è falsa. */
+static int ck_net_holds(CkNet *q, int i, const CkNetLaw *condition) {
+    CkNetK k;
+    q->mode = CK_NET_CLOSED;
+    if (!ck_net_element(ck_net_row(q, i, condition), &k)) ck_unsupported("a condition of a class has t, an exponential, a sine or a cosine");
+    if (!ck_net_fine()) return 0;
+    int sign = ck_net_sign(q, k);
+    if (!(sign & condition->relation)) return 0;
+    if (sign & ~condition->relation) ck_unsupported("the rules of signs do not decide a condition of a class");
+    return 1;
+}
+
+/* Trova il fenomeno che un percorso nomina, componente dopo componente, e ne
+ * ritorna il posto nella numerazione di tutto il sistema; mette in *own il
+ * fenomeno e in *instance la sua istanza, se non sono NULL. */
+static int ck_net_find_choice(CkNet *q, const CkNetPath *path, const CkNetPhenomenon **own) {
+    int i = 0, part, k = 0;
+    while (k + 1 < path->names && (part = ck_net_find_part(q->instance[i].class, path->name[k])) >= 0) { i = q->instance[i].child + part; k++; }
+    int p = k + 1 == path->names ? ck_net_find_phenomenon(q->instance[i].class, path->name[k]) : -1;
+    if (p < 0) { ck_net_reject(q, "%s is not a phenomenon", ck_net_spell(q, path)); return 0; }
+    *own = &q->instance[i].class->phenomenon[p];
+    return q->instance[i].choice + p;
+}
+
+/* 851b. Trova i frammenti applicabili e il modello di riferimento. */
+static void ck_net_choose(CkNet *q) {
+    int *forced = ck_net_array((size_t)q->phenomena, sizeof *forced), again = 1;
+    const CkNetPhenomenon *own = NULL;
+    q->applicable = ck_net_array((size_t)q->phenomena, sizeof *q->applicable);
+    q->reference = ck_net_array((size_t)q->phenomena, sizeof *q->reference);
+    for (int k = 0; k < q->choices && ck_net_fine(); k++) {
+        /* forced conta da 2: 1 è \mathbf{none}, 0 una scelta libera. */
+        const CkNetChoice *c = &q->choice[k];
+        int g = ck_net_find_choice(q, c->path, &own), f = c->name < 0 ? -1 : ck_net_fine() ? ck_net_find_fragment(own, c->name) : 0;
+        if (c->name >= 0 && f < 0) ck_net_reject(q, "%s is not a fragment of %s", q->word[c->name].text, ck_net_spell(q, c->path));
+        if (ck_net_fine() && forced[g]) ck_net_reject(q, "\\mathbf{model} names %s twice", ck_net_spell(q, c->path));
+        if (ck_net_fine()) forced[g] = f + 2;
+    }
+
+    /* Le condizioni del corpo di ogni classe, che devono valere, e (a)-(d). */
+    for (int i = 0; i < q->instances && ck_net_fine(); i++) {
+        const CkNetInstance *x = &q->instance[i];
+        const CkNetClass *c = x->class;
+        for (int k = 0; k < c->conditions && ck_net_fine(); k++) {
+            if (c->condition[k].phenomenon >= 0 || (!i && !c->condition[k].valid)) continue;
+            if (c->condition[k].valid) ck_unsupported("a \\mathbf{valid} condition is outside version 1");
+            else if (!ck_net_holds(q, i, &c->condition[k])) ck_net_reject(q, "a condition of %s is false", q->word[c->name].text);
+        }
+        for (int p = 0; p < c->phenomena; p++)
+            for (int f = 0; f < c->phenomenon[p].fragments && ck_net_fine(); f++) {
+                int valued = 1, usable = !forced[x->choice + p] || forced[x->choice + p] == f + 2;
+                for (int k = 0; k < c->laws; k++)
+                    if (c->law[k].phenomenon == p && c->law[k].fragment == f)
+                        valued = valued && ck_net_has_values(q, i, c->law[k].left) && ck_net_has_values(q, i, c->law[k].right);
+                for (int k = 0; k < c->conditions; k++)
+                    if (c->condition[k].phenomenon == p && c->condition[k].fragment == f)
+                        valued = valued && ck_net_has_values(q, i, c->condition[k].left) && ck_net_has_values(q, i, c->condition[k].right);
+                for (int k = 0; k < c->ports; k++)
+                    if (c->port[k].owner.phenomenon == p && (c->port[k].owner.fragments >> f & 1) && q->attached[x->port + k] == 1) usable = 0;
+                for (int k = 0; valued && k < c->conditions && ck_net_fine(); k++)
+                    if (c->condition[k].phenomenon == p && c->condition[k].fragment == f && !c->condition[k].valid && !ck_net_holds(q, i, &c->condition[k])) usable = 0;
+                if (valued && usable) q->applicable[x->choice + p] |= 1u << f;
+            }
+    }
+
+    /* (e) */
+    while (again && ck_net_fine()) {
+        again = 0;
+        for (int i = 0; i < q->instances && ck_net_work(1); i++) {
+            const CkNetInstance *x = &q->instance[i];
+            for (int p = 0; p < x->class->phenomena; p++)
+                for (int f = 0; f < x->class->phenomenon[p].fragments; f++)
+                    for (int n = 0; n < x->class->phenomena; n++)
+                        if ((q->applicable[x->choice + p] >> f & 1) && (x->class->phenomenon[p].fragment[f].needs >> n & 1) && !q->applicable[x->choice + n]) {
+                            q->applicable[x->choice + p] &= ~(1u << f);
+                            again = 1;
+                        }
+        }
+    }
+    for (int i = 0; i < q->instances && ck_net_work(1); i++)
+        for (int p = 0; p < q->instance[i].class->phenomena; p++) {
+            const CkNetPhenomenon *a = &q->instance[i].class->phenomenon[p];
+            unsigned mask = q->applicable[q->instance[i].choice + p];
+            int best = -1;
+            for (int f = 0; f < a->fragments; f++) {
+                if (!(mask >> f & 1) || (a->fragment[f].above & mask)) continue;
+                if (best >= 0) ck_net_reject(q, "the reference model is not unique: %s has two fragments", q->word[a->name].text);
+                best = f;
+            }
+            /* Anche un fenomeno facoltativo deve avere il frammento che la voce impone. */
+            if (best < 0 && (!a->optional || forced[q->instance[i].choice + p] > 1))
+                ck_net_reject(q, "no fragment of %s is applicable", q->word[a->name].text);
+            q->reference[q->instance[i].choice + p] = best;
+        }
+}
+
+/* Il modello del blocco che comincia è quello scritto in q->chosen: controlla
+ * che sia quello di riferimento o, se simpler, che sia più semplice (851c), e
+ * segna le incognite e le porte che ci sono. */
+static void ck_net_set_model(CkNet *q, int simpler) {
+    for (int i = 0; i < q->instances && ck_net_work(1); i++) {
+        const CkNetInstance *x = &q->instance[i];
+        const CkNetClass *c = x->class;
+        for (int p = 0; p < c->phenomena && ck_net_fine(); p++) {
+            int g = x->choice + p, own = q->chosen[g], best = q->reference[g];
+            const char *name = q->word[c->phenomenon[p].name].text;
+            if (own == best) continue;
+            if (!simpler) ck_net_reject(q, "a fragment of %s is not that of the reference model", name);
+            else if (own < 0 ? !c->phenomenon[p].optional : best < 0 || !(c->phenomenon[p].fragment[own].above >> best & 1) || !(q->applicable[g] >> own & 1))
+                ck_net_reject(q, "a fragment of %s does not make the model simpler", name);
+        }
+        for (int p = 0; p < c->phenomena && ck_net_fine(); p++)
+            for (int n = 0; n < c->phenomena; n++)
+                if (q->chosen[x->choice + p] >= 0 && (c->phenomenon[p].fragment[q->chosen[x->choice + p]].needs >> n & 1) && q->chosen[x->choice + n] < 0)
+                    ck_net_reject(q, "a fragment of %s needs %s", q->word[c->phenomenon[p].name].text, q->word[c->phenomenon[n].name].text);
+        for (int k = 0; k < c->conditions; k++)
+            if (c->condition[k].valid && c->condition[k].phenomenon >= 0 && q->chosen[x->choice + c->condition[k].phenomenon] == c->condition[k].fragment)
+                ck_unsupported("a \\mathbf{valid} condition is outside version 1");
+        for (int k = 0; k < c->slots; k++) {
+            CkNetOwner o = c->slot[k].owner;
+            int own = o.phenomenon < 0 ? 0 : q->chosen[x->choice + o.phenomenon];
+            int active = q->active[x->unknown + k] = o.phenomenon < 0 || (own >= 0 && (o.fragments >> own & 1));
+            if (c->slot[k].port >= 0) q->port_active[x->port + c->slot[k].port] = (unsigned char)active;
+        }
+    }
+}
+
+/* L'atomo della variabile w della porta di un capo. */
+static CkNetValue ck_net_end_value(const CkNet *q, int node, int w) {
+    const CkNetInstance *x = &q->instance[q->owner_of[node / 2]];
+    return ck_net_atom(CK_NET_ORDER * (x->unknown + x->class->port[node / 2 - x->port].slot + w));
+}
+
+/* P.w = Q.w, per due capi dello stesso anello. */
+static CkNetValue ck_net_equal_row(CkNet *q, int a, int b, int w) {
+    CkNetValue v = {0, NULL};
+    ck_net_add(q, &v, ck_net_end_value(q, a, w), ck_net_number(ck_num_int(1)));
+    ck_net_add(q, &v, ck_net_end_value(q, b, w), ck_net_number(ck_num_int(-1)));
+    return v;
+}
+
+/* La somma dei flussi w dei capi presenti nell'anello di un capo. */
+static CkNetValue ck_net_sum_row(CkNet *q, int node, int w) {
+    CkNetValue v = {0, NULL};
+    int k = node;
+    do if (q->port_active[k / 2]) ck_net_add(q, &v, ck_net_end_value(q, k, w), ck_net_number(ck_num_int(k % 2 ? -1 : 1)));
+    while ((k = q->ring[k]) != node && ck_net_work(1));
+    return v;
+}
+
+/* =============================================================================
+ * 852. SISTEMI FISICI: IL CERTIFICATO
+ * ============================================================================
+ *
+ * 852a. Le righe. Una riga è una parola e i suoi campi, separati da spazi;
+ * l'ultimo campo può essere un'espressione. I nomi sono quelli del sistema,
+ * da cui comincia ogni percorso.
+ */
+
+/* Carica la riga seguente del certificato. */
+static void ck_net_line(CkNet *q) {
+    size_t n = strcspn(ck_cursor, "\n");
+    q->row = ck_cursor;
+    ck_cursor += n + (ck_cursor[n] == '\n');
+    if (n && q->row[n - 1] == '\r') n--;
+    q->row_end = q->row + n;
+    q->line++;
+    ck_net_work(1 + n / 16);
+}
+
+/* Se la riga corrente comincia con word supera la parola e ritorna 1. */
+static int ck_net_line_is(CkNet *q, const char *word) {
+    size_t n = strlen(word);
+    if (!ck_net_fine() || (size_t)(q->row_end - q->row) < n || memcmp(q->row, word, n) || (q->row + n < q->row_end && q->row[n] != ' ')) return 0;
+    q->row += n;
+    return 1;
+}
+
+/* Ritorna 1 se la riga corrente è fatta soltanto di text. */
+static int ck_net_line_ends(const CkNet *q, const char *text) {
+    size_t n = strlen(text);
+    return ck_net_fine() && (size_t)(q->row_end - q->row) == n && !memcmp(q->row, text, n);
+}
+
+/* Apre il lettore sul campo seguente della riga: fino al primo spazio o, se
+ * last, fino alla fine della riga. */
+static void ck_net_field(CkNet *q, int last) {
+    while (q->row < q->row_end && *q->row == ' ') q->row++;
+    const char *from = q->row;
+    while (q->row < q->row_end && (last || *q->row != ' ')) q->row++;
+    if (from == q->row) ck_net_reject(q, "a field is missing");
+    ck_net_open(q, NULL, from, from, q->row);
+}
+
+/* Legge un campo intero tra low e high; last come in ck_net_field(). */
+static int ck_net_integer(CkNet *q, int low, int high, int last) {
+    long long n = 0;
+    ck_net_field(q, last);
+    const char *s = q->now.from;
+    if (q->now.kind != CK_NET_T_NUMBER) ck_net_reject(q, "expected an integer");
+    for (; ck_net_fine() && s < q->now.to; s++) {
+        n = *s == '.' ? INT_MAX : 10 * n + (*s - '0');
+        if (n > high) ck_net_reject(q, "expected an integer between %d and %d", low, high);
+    }
+    if (n < low) ck_net_reject(q, "expected an integer between %d and %d", low, high);
+    ck_net_next(q);
+    ck_net_finished(q);
+    return ck_net_fine() ? (int)n : low;
+}
+
+/* Legge l'espressione che occupa il resto della riga, e ne ritorna il valore
+ * secondo mode. */
+static CkNetValue ck_net_expression(CkNet *q, CkNetMode mode) {
+    ck_net_field(q, 1);
+    const CkNetNode *node = ck_net_sum(q);
+    ck_net_finished(q);
+    q->mode = mode;
+    return ck_net_fine() ? ck_net_value(q, 0, node) : (CkNetValue){0, NULL};
+}
+
+/* Legge un elemento di K che occupa il resto della riga. */
+static CkNetK ck_net_coefficient(CkNet *q) {
+    CkNetK k;
+    if (!ck_net_element(ck_net_expression(q, CK_NET_STILL), &k)) ck_net_reject(q, "expected a value without t, exponentials, sines and cosines");
+    return k;
+}
+
+/* Legge un campo che è un atomo del modello; last come in ck_net_field(). */
+static int ck_net_read_atom(CkNet *q, int last) {
+    ck_net_field(q, last);
+    const CkNetNode *node = ck_net_base(q);
+    ck_net_finished(q);
+    if (node->kind != CK_NET_NAME || !node->path || node->path->parameter) ck_net_reject(q, "expected an unknown or a derivative");
+    if (!ck_net_fine()) return 0;
+    int unknown = q->instance[ck_net_reach(q, 0, node->path)].unknown + node->path->index, atom = CK_NET_ORDER * unknown + node->power;
+    if (!q->active[unknown]) ck_net_reject(q, "%s is not in the model", ck_net_spell_atom(q, atom));
+    return atom;
+}
+
+/* Legge un campo che è uno stato del blocco, e ne ritorna il posto. */
+static CkNetState *ck_net_read_state(CkNet *q) {
+    int atom = ck_net_read_atom(q, 0);
+    if (ck_net_fine() && q->known[atom].standing != CK_NET_STATE) ck_net_reject(q, "%s is not a state", ck_net_spell_atom(q, atom));
+    return ck_net_fine() ? &q->state[q->known[atom].state] : NULL;
+}
+
+/* Legge il capo di una porta, scritto nello scopo dell'istanza i, che deve
+ * stare in un insieme collegato e nel modello. */
+static int ck_net_read_end(CkNet *q, int i) {
+    const CkNetPath *path = ck_net_path(q);
+    if (!ck_net_fine()) return 0;
+    const CkNetInstance *x = &q->instance[i];
+    int part = path->names == 2 ? ck_net_find_part(x->class, path->name[0]) : -1;
+    const CkNetInstance *y = part < 0 ? x : &q->instance[x->child + part];
+    int port = path->names == 1 || part >= 0 ? ck_net_find_port(y->class, path->name[path->names - 1]) : -1;
+    int node = 2 * (y->port + port) + (part < 0);
+    if (port < 0) ck_net_reject(q, "%s is not a port of the scope", ck_net_spell(q, path));
+    else if (part < 0 && !q->named[node]) ck_net_reject(q, "%s is not connected in its own scope", ck_net_spell(q, path));
+    else if (!q->port_active[node / 2]) ck_net_reject(q, "%s is not in the model", ck_net_spell(q, path));
+    return node;
+}
+
+/* Legge il nome di un'equazione (851d) e ne ritorna la riga. */
+static CkNetValue ck_net_equation(CkNet *q) {
+    CkNetValue v = {0, NULL};
+    int i = 0, part;
+    ck_net_field(q, 0);
+    int equal = ck_net_at(q, q->text, "equal:"), sum = ck_net_at(q, q->text, "sum:");
+    q->mode = CK_NET_LAWS;
+    if (equal || sum) {
+        /* Lo scopo, che per il sistema è vuoto, poi le porte e la variabile. */
+        ck_net_open(q, NULL, q->text, q->text + (equal ? 6 : 4), q->end);
+        if (!ck_net_is(q, ":")) {
+            const CkNetPath *path = ck_net_path(q);
+            for (int k = 0; k < path->names && ck_net_fine(); k++) {
+                part = ck_net_find_part(q->instance[i].class, path->name[k]);
+                if (part < 0) ck_net_reject(q, "%s is not a component", ck_net_spell(q, path));
+                else i = q->instance[i].child + part;
+            }
+        }
+        ck_net_expect(q, ":");
+        int a = ck_net_read_end(q, i), b = a, w = 0;
+        if (equal) {
+            ck_net_expect(q, ":");
+            b = ck_net_read_end(q, i);
+        }
+        ck_net_expect(q, ":");
+        int name = ck_net_name(q);
+        ck_net_finished(q);
+        if (!ck_net_fine()) return v;
+        const CkNetInstance *x = &q->instance[q->owner_of[a / 2]];
+        const CkNetConnector *c = &q->connector[x->class->port[a / 2 - x->port].connector];
+        while (w < c->slots && c->slot[w].name != name) w++;
+        if (w == c->slots || c->slot[w].flow != sum) ck_net_reject(q, "%s is not a %s of the port", q->word[name].text, sum ? "flow" : "potential");
+        int k = q->ring[a];
+        while (k != a && k != b && ck_net_work(1)) k = q->ring[k];
+        if (equal && (a == b || k != b)) ck_net_reject(q, "the two ports are not connected");
+        if (ck_net_fine()) v = equal ? ck_net_equal_row(q, a, b, w) : ck_net_sum_row(q, a, w);
+        return v;
+    }
+
+    /* Una legge: componenti, poi forse un fenomeno e un frammento. */
+    static const CkNetPath root;
+    const CkNetPath *path = ck_net_is(q, ":") ? &root : ck_net_path(q);
+    int k = 0, phenomenon = -1, fragment = 0;
+    for (; k < path->names && (part = ck_net_find_part(q->instance[i].class, path->name[k])) >= 0; k++) i = q->instance[i].child + part;
+    const CkNetClass *c = q->instance[i].class;
+    if (path->names - k == 2 && (phenomenon = ck_net_find_phenomenon(c, path->name[k])) >= 0) {
+        fragment = ck_net_find_fragment(&c->phenomenon[phenomenon], path->name[k + 1]);
+        k += 2;
+    }
+    if (k != path->names || fragment < 0) ck_net_reject(q, "%s is not a component or a fragment", ck_net_spell(q, path));
+    ck_net_expect(q, ":");
+    const CkNetLaw *law = NULL;
+    for (int l = 0; l < c->laws && ck_net_fine() && q->now.kind == CK_NET_T_NUMBER; l++)
+        if (c->law[l].phenomenon == phenomenon && (phenomenon < 0 || c->law[l].fragment == fragment) &&
+            ck_num_same(q->now.value.scale, ck_num_int(c->law[l].number))) law = &c->law[l];
+    if (!law) ck_net_reject(q, "there is no law with this number");
+    ck_net_next(q);
+    ck_net_finished(q);
+    if (ck_net_fine() && phenomenon >= 0 && q->chosen[q->instance[i].choice + phenomenon] != fragment)
+        ck_net_reject(q, "the law belongs to a fragment that is not in the model");
+    return ck_net_fine() ? ck_net_row(q, i, law) : v;
+}
+
+/* -----------------------------------------------------------------------------
+ * 852b. Gli atomi noti
+ *
+ * Uno stato è noto, ed è se stesso. Un atomo con una riga derive vale il
+ * valore scritto lì. La derivata x^{(k+1)} di un atomo x^{(k)} che non è uno
+ * stato è nota se lo è x^{(k)}: si deriva il suo valore, e al posto della
+ * derivata di uno stato y si mette il valore noto di y'. Le soluzioni sono
+ * infinitamente derivabili, quindi vale per ogni soluzione.
+ *
+ * Con all anche le righe let danno un valore: serve all'esistenza, mai a una
+ * derivazione o a ciò che si chiede.
+ */
+static int ck_net_known(CkNet *q, int atom, int all, CkNetValue *value);
+
+/* Il valore provato di un atomo, che ci deve essere. L'atomo q->target, quello
+ * che si sta ricavando, resta com'è. */
+static int ck_net_proved(CkNet *q, int atom, CkNetValue *value) {
+    if (atom == q->target) return 0;
+    if (!ck_net_known(q, atom, 0, value)) ck_net_reject(q, "%s has no proved value here", ck_net_spell_atom(q, atom));
+    return ck_net_fine();
+}
+
+/* Il valore di un atomo, provato o scritto in una riga let, che ci deve essere. */
+static int ck_net_given(CkNet *q, int atom, CkNetValue *value) {
+    if (!ck_net_known(q, atom, 1, value)) ck_net_reject(q, "%s has no value", ck_net_spell_atom(q, atom));
+    return ck_net_fine();
+}
+
+/* Mette in *value il valore noto di un atomo; ritorna 0 se non ce n'è uno.
+ * La ricorsione scende di un ordine alla volta: la derivata di uno stato si
+ * chiede solo se ha una riga sua. */
+static int ck_net_known(CkNet *q, int atom, int all, CkNetValue *value) {
+    const CkNetKnown *k = &q->known[atom];
+    if (k->standing == CK_NET_STATE) *value = ck_net_atom(atom);
+    else if (k->standing == CK_NET_DERIVED || (all && k->standing == CK_NET_LET)) *value = k->value;
+    else if (atom % CK_NET_ORDER == 0 || k[-1].standing == CK_NET_STATE || !ck_net_known(q, atom - 1, all, value)) return 0;
+    else *value = ck_net_replace(q, ck_net_derivative(q, *value), all ? ck_net_given : ck_net_proved);
+    return 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 852c. Le ipotesi, le radici, la risposta
+ */
+
+/* Prende come ipotesi le condizioni del sistema che si sanno calcolare. Una
+ * condizione può nominare una radice, che una riga del certificato dichiara
+ * dopo, e un divisore che un'altra condizione prova non nullo: per questo si
+ * riprova finché qualcuna si aggiunge, e di nuovo a ogni riga. last dice che
+ * righe non ce ne sono più. */
+static void ck_net_hypotheses(CkNet *q, int last) {
+    const CkNetClass *c = q->system;
+    int again = 1;
+    q->mode = CK_NET_CLOSED;
+    while (again && ck_net_fine()) {
+        again = 0;
+        for (int k = 0; k < c->conditions && ck_net_fine(); k++) {
+            CkNetK own;
+            if (c->condition[k].valid || q->assumed[k]) continue;
+            q->quiet = 1;
+            q->waiting = 0;
+            if (!ck_net_element(ck_net_row(q, 0, &c->condition[k]), &own)) ck_unsupported("a condition of the system has an exponential, a sine or a cosine");
+            q->quiet = 0;
+            if (q->waiting || !ck_net_fine()) continue;
+            ck_net_assume(q, own, c->condition[k].relation);
+            q->assumed[k] = 1;
+            again = 1;
+        }
+    }
+    q->waiting = 0;
+    for (int k = 0; last && k < c->conditions; k++)
+        if (!c->condition[k].valid && !q->assumed[k]) ck_unsupported("a condition of the system has an undeclared root or a divisor that may be zero");
+}
+
+/* Legge la risposta: per ogni domanda il suo testo, " = " e un valore della
+ * stessa dimensione, scritto con numeri, unità, \pi, le lettere del sistema,
+ * t, radici, esponenziali, seni e coseni. */
+static void ck_net_read_answer(CkNet *q, const char *answer, CkNetNode **value) {
+    const char *at = answer, *end = answer + strlen(answer);
+    CkNetScope letters = {q->system, -1, 0, 0, 1};
+    for (int g = 0; g < q->goals && ck_net_fine(); g++) {
+        const CkNetGoal *goal = &q->goal[g];
+        size_t n = (size_t)(goal->to - goal->from);
+        int last = g + 1 == q->goals;
+        ck_net_open(q, "answer", answer, at, at);
+        if (strncmp(at, goal->from, n) || strncmp(at + n, " = ", 3)) { ck_net_reject(q, "expected question %d, word for word, and its value", g + 1); return; }
+        ck_net_open(q, "answer", answer, at + n + 3, end);
+        value[g] = ck_net_sum(q);
+        at = q->past;
+        if (last ? at != end : strncmp(at, ", ", 2) != 0) ck_net_reject(q, last ? "unexpected text" : "expected the value of another question");
+        at += 2 * !last;
+        ck_net_measure_as(q, &letters, value[g], goal->dim);
+    }
+}
+
+/* Legge le righe root, poi le radical, poi le letter. */
+static void ck_net_read_letters(CkNet *q) {
+    for (int before = 0; ck_net_fine(); ck_net_line(q), ck_net_hypotheses(q, 0)) {
+        int root = ck_net_line_is(q, "root"), kind = root ? 0 : ck_net_line_is(q, "radical") ? 1 : 2;
+        if (kind < before) { ck_net_reject(q, "root, radical and letter lines come in this order"); return; }
+        before = kind;
+        if (kind < 2) {
+            /* Il radicando finisce prima di \to. */
+            ck_net_field(q, 1);
+            q->mode = CK_NET_STILL;
+            const CkNetNode *square = ck_net_sum(q), *value = NULL;
+            CkNetRoot r = {.letter = -1};
+            if (!root) {
+                ck_net_expect(q, "\\to");
+                value = ck_net_sum(q);
+            }
+            ck_net_finished(q);
+            if (!ck_net_fine()) return;
+            if (!ck_net_element(ck_net_value(q, 0, square), &r.square) || (value && !ck_net_element(ck_net_value(q, 0, value), &r.value)))
+                ck_net_reject(q, "expected a radicand and a root without t, exponentials, sines and cosines");
+            if (!ck_net_fine()) return;
+            if (value) {
+                if (!ck_net_same(q, ck_net_times(q, r.value, r.value), r.square)) ck_net_reject(q, "the value of the square root does not have this square");
+                else if (ck_net_sign(q, r.value) == CK_NET_NEGATIVE) ck_net_reject(q, "the value of the square root is negative");
+                else if (ck_net_sign(q, r.value) & CK_NET_NEGATIVE) ck_unsupported("the rules of signs do not prove that the value of a square root is not negative");
+            } else {
+                if (!(ck_net_sign(q, r.square) & CK_NET_POSITIVE)) ck_net_reject(q, "a radicand is not positive");
+                else if (ck_net_sign(q, r.square) != CK_NET_POSITIVE) ck_unsupported("the rules of signs do not prove that a radicand is positive");
+                r.letter = ck_net_new_letter(q, CK_NET_POSITIVE);
+            }
+            *(CkNetRoot *)ck_net_push(&q->root, &q->roots, sizeof r) = r;
+        } else if (ck_net_line_is(q, "letter")) {
+            ck_net_field(q, 1);
+            int name = ck_net_name(q);
+            ck_net_finished(q);
+            if (!ck_net_fine()) return;
+            if (q->word[name].used) ck_net_reject(q, "%s is a name of the source", q->word[name].text);
+            ck_net_new_name(q, q->system, name);
+            ck_net_free_parameter(q, q->system->parameters);
+            CkNetParameter *p = ck_net_push(&q->system->parameter, &q->system->parameters, sizeof *p);
+            p->name = name;
+        } else return;
+    }
+}
+
+/* -----------------------------------------------------------------------------
+ * 852d. Il blocco di un modello
+ *
+ * Le righe si leggono e si controllano una alla volta; ciò che resta, e che
+ * riguarda il blocco intero, sta in 852e.
+ */
+
+/* Legge le righe fragment, una per ogni fenomeno di ogni istanza, e quelle
+ * dropped di un modello più semplice. */
+static void ck_net_read_choices(CkNet *q, int simpler) {
+    const CkNetPhenomenon *own = NULL;
+    for (int g = 0; g < q->phenomena; g++) q->chosen[g] = -2;
+    for (; ck_net_line_is(q, "fragment"); ck_net_line(q)) {
+        ck_net_field(q, 0);
+        const CkNetPath *path = ck_net_path(q);
+        ck_net_finished(q);
+        int g = ck_net_fine() ? ck_net_find_choice(q, path, &own) : 0, f = -1;
+        if (ck_net_fine() && q->chosen[g] != -2) ck_net_reject(q, "%s has two fragment lines", ck_net_spell(q, path));
+        ck_net_field(q, 1);
+        if (q->end - q->text != 4 || memcmp(q->text, "none", 4)) {
+            int name = ck_net_name(q);
+            ck_net_finished(q);
+            if (!ck_net_fine()) return;
+            f = ck_net_find_fragment(own, name);
+            if (f < 0) ck_net_reject(q, "%s is not a fragment of %s", q->word[name].text, ck_net_spell(q, path));
+        }
+        if (ck_net_fine()) q->chosen[g] = f;
+    }
+    for (int g = 0; g < q->phenomena; g++) if (q->chosen[g] == -2) ck_net_reject(q, "a phenomenon has no fragment line");
+    if (ck_net_fine()) ck_net_set_model(q, simpler);
+    for (; simpler && ck_net_line_is(q, "dropped"); ck_net_line(q)) {
+        int k = ck_net_integer(q, 1, q->starts, 1);
+        if (!ck_net_fine()) return;
+        if (q->dropped[k - 1]) ck_net_reject(q, "an initial condition is dropped twice");
+        q->dropped[k - 1] = 1;
+    }
+}
+
+/* Dà a un atomo il valore di una riga derive o let. */
+static void ck_net_settle(CkNet *q, int atom, CkNetStanding standing, CkNetValue value) {
+    if (q->known[atom].standing != CK_NET_UNKNOWN) ck_net_reject(q, "%s has two values", ck_net_spell_atom(q, atom));
+    if (ck_net_fine()) q->known[atom] = (CkNetKnown){standing, 0, ck_net_keep_value(q, value)};
+}
+
+/* Legge i blocchi di stati, le righe derive con le loro use, e le righe let. */
+static void ck_net_read_values(CkNet *q) {
+    while (ck_net_line_ends(q, "block")) {
+        int first = q->states;
+        q->blocks++;
+        for (ck_net_line(q); ck_net_line_is(q, "state"); ck_net_line(q)) {
+            int atom = ck_net_read_atom(q, 1);
+            if (ck_net_fine() && q->known[atom].standing != CK_NET_UNKNOWN) ck_net_reject(q, "%s is listed twice", ck_net_spell_atom(q, atom));
+            if (!ck_reserve((void **)&q->state, &q->state_room, (size_t)q->states + 1, sizeof *q->state)) return;
+            q->known[atom] = (CkNetKnown){CK_NET_STATE, q->states, {0, NULL}};
+            q->state[q->states++] = (CkNetState){.atom = atom, .block = q->blocks};
+        }
+        if (q->states == first) ck_net_reject(q, "a block has no states");
+    }
+
+    /* Ogni soluzione rende zero S = somma c_k D^o E_k. Se S, con gli atomi già
+     * noti al loro posto, è "atomo meno valore", l'atomo ha quel valore. */
+    for (;;) {
+        size_t mark = ck_used;
+        CkNetValue sum = {0, NULL}, one;
+        int used = 0;
+        for (; ck_net_line_is(q, "use"); ck_net_line(q), used = 1) {
+            int order = ck_net_integer(q, 0, CK_NET_ORDER - 1, 0);
+            CkNetValue row = ck_net_equation(q);
+            CkNetK c = ck_net_coefficient(q);
+            for (; order && ck_net_fine(); order--) row = ck_net_derivative(q, row);
+            ck_net_add(q, &sum, row, c);
+        }
+        if (!ck_net_line_is(q, "derive")) {
+            if (used) ck_net_reject(q, "expected the derive line of the use lines before");
+            break;
+        }
+        q->target = ck_net_read_atom(q, 0);
+        CkNetValue value = ck_net_expression(q, CK_NET_VALUES);
+        if (!ck_net_fine()) return;
+        one = ck_net_atom(q->target);
+        ck_net_add(q, &one, value, ck_net_number(ck_num_int(-1)));
+        if (!ck_net_equal(q, ck_net_replace(q, ck_net_collect(q, sum), ck_net_proved), one))
+            ck_net_reject(q, "the use lines do not give %s with this value", ck_net_spell_atom(q, q->target));
+        ck_net_settle(q, q->target, CK_NET_DERIVED, value);
+        q->target = -1;
+        ck_used = mark;
+        ck_net_line(q);
+    }
+    for (; ck_net_line_is(q, "let"); ck_net_line(q)) {
+        size_t mark = ck_used;
+        int atom = ck_net_read_atom(q, 0);
+        ck_net_settle(q, atom, CK_NET_LET, ck_net_expression(q, CK_NET_VALUES));
+        ck_used = mark;
+    }
+}
+
+/* Legge i valori iniziali e le soluzioni degli stati. */
+static void ck_net_read_solutions(CkNet *q) {
+    unsigned taken = 0;
+    for (;; ck_net_line(q)) {
+        /* Una combinazione delle condizioni iniziali, con gli atomi noti nel
+         * punto t = 0, deve essere "stato meno valore". */
+        size_t mark = ck_used;
+        CkNetValue sum = {0, NULL};
+        int given = 0;
+        for (; ck_net_line_is(q, "given"); ck_net_line(q), given = 1) {
+            int k = ck_net_integer(q, 1, q->starts, 0);
+            CkNetK c = ck_net_coefficient(q);
+            if (!ck_net_fine()) return;
+            if (q->dropped[k - 1]) ck_net_reject(q, "the initial condition %d is dropped", k);
+            q->mode = CK_NET_LAWS;
+            ck_net_add(q, &sum, ck_net_row(q, 0, &q->start[k - 1]), c);
+        }
+        int start = ck_net_line_is(q, "start");
+        if (!start && (given || !ck_net_line_is(q, "arbitrary"))) {
+            if (given) ck_net_reject(q, "expected the start line of the given lines before");
+            break;
+        }
+        CkNetState *s = ck_net_read_state(q);
+        if (!s) return;
+        if (s->started) ck_net_reject(q, "%s has two initial values", ck_net_spell_atom(q, s->atom));
+        s->started = 1;
+        CkNetK zero = ck_net_number(ck_num_int(0)), value;
+        if (start) {
+            value = ck_net_coefficient(q);
+            CkNetValue one = ck_net_atom(s->atom);
+            ck_net_add(q, &one, ck_net_constant(value), ck_net_number(ck_num_int(-1)));
+            if (!ck_net_equal(q, ck_net_at_time(q, ck_net_replace(q, ck_net_collect(q, sum), ck_net_proved), zero), one))
+                ck_net_reject(q, "the given lines do not give %s with this initial value", ck_net_spell_atom(q, s->atom));
+        } else {
+            /* Una lettera per un solo stato: due stati con la stessa lettera
+             * avrebbero lo stesso valore iniziale, che nessuno ha provato. */
+            ck_net_field(q, 1);
+            int name = ck_net_name(q), p = q->own;
+            ck_net_finished(q);
+            while (p < q->system->parameters && q->system->parameter[p].name != name) p++;
+            if (p == q->system->parameters) ck_net_reject(q, "expected the letter of a letter line");
+            if (!ck_net_fine()) return;
+            if (taken >> p & 1) ck_net_reject(q, "a letter is the initial value of two states");
+            taken |= 1u << p;
+            value = ck_net_letter(q, q->letter_of[p]);
+        }
+        s->start = ck_net_keep_value(q, ck_net_constant(value));
+        ck_used = mark;
+    }
+    for (; ck_net_line_is(q, "solution"); ck_net_line(q)) {
+        size_t mark = ck_used;
+        CkNetState *s = ck_net_read_state(q);
+        if (!s) return;
+        if (s->solved) ck_net_reject(q, "%s has two solutions", ck_net_spell_atom(q, s->atom));
+        s->solved = 1;
+        s->solution = ck_net_keep_value(q, ck_net_expression(q, CK_NET_CLOSED));
+        ck_used = mark;
+    }
+    for (int k = 0; k < q->states && ck_net_fine(); k++)
+        if (!q->state[k].started) ck_net_reject(q, "%s has no initial value", ck_net_spell_atom(q, q->state[k].atom));
+}
+
+/* -----------------------------------------------------------------------------
+ * 852e. Ciò che riguarda il modello intero
+ *
+ * Unicità. Gli stati da cui dipendono le quantità chieste, e quelli da cui
+ * dipendono le loro derivate, formano un sistema y' = f(y, t) che non nomina
+ * altro, con f provata dalle righe derive: la soluzione scritta che lo
+ * soddisfa, con i valori iniziali giusti, è l'unica. Una quantità si scrive
+ * negli stati, uno per ogni istante in cui si legge: quelli chiesti sono
+ * quelli che restano. In un circuito senza massa ogni potenziale da solo è
+ * libero, ma nella differenza di due potenziali la parte libera si cancella.
+ * A \infty invece non si cancella nulla: ogni limite deve esistere da solo.
+ *
+ * I valori sono valori di funzioni. Se x^{(k+1)} è uno stato o ha una riga,
+ * anche x^{(k)} deve avere un valore; e se x^{(k)} non è uno stato, il valore
+ * di x^{(k+1)} deve essere la derivata del suo. Se no le leggi x = 0 e
+ * \dot{x} = 1 passerebbero, ognuna con il valore che le fa comodo.
+ *
+ * Esistenza. Si guardano gli stati blocco per blocco: la derivata di uno
+ * stato è affine negli stati del suo blocco, con coefficienti che dipendono da
+ * t e dai blocchi prima. Un sistema lineare con coefficienti continui ha una
+ * soluzione su tutta la semiretta t >= 0, quindi li si risolve uno dopo
+ * l'altro. Le altre incognite hanno i loro valori, e con quelli ogni equazione
+ * e ogni condizione iniziale deve diventare un'identità.
+ */
+
+/* Controlla che i valori siano valori di funzioni. */
+static void ck_net_check_functions(CkNet *q) {
+    for (int atom = 0; atom < q->atoms && ck_net_fine(); atom++) {
+        size_t mark = ck_used;
+        CkNetValue below, own;
+        if (atom % CK_NET_ORDER == 0 || q->known[atom].standing == CK_NET_UNKNOWN || q->known[atom - 1].standing == CK_NET_STATE) continue;
+        if (!ck_net_given(q, atom - 1, &below) || !ck_net_given(q, atom, &own)) return;
+        if (!ck_net_equal(q, ck_net_replace(q, ck_net_derivative(q, below), ck_net_given), own))
+            ck_net_reject(q, "the value of %s is not the derivative of the value of the order below", ck_net_spell_atom(q, atom));
+        ck_used = mark;
+    }
+}
+
+/* Controlla che i blocchi di stati si possano risolvere uno dopo l'altro. */
+static void ck_net_check_blocks(CkNet *q) {
+    for (int k = 0; k < q->states && ck_net_fine(); k++) {
+        size_t mark = ck_used;
+        CkNetValue f;
+        if (!ck_net_given(q, ck_net_higher(q->state[k].atom), &f)) return;
+        for (int i = 0; i < f.count && ck_net_work(1 + (unsigned long long)f.term[i].count); i++) {
+            int own = 0;
+            for (int j = 0; j < f.term[i].count; j++) {
+                int block = q->state[q->known[f.term[i].atom[j]].state].block;
+                own += block == q->state[k].block;
+                if (block > q->state[k].block) ck_net_reject(q, "the derivative of %s depends on a later block", ck_net_spell_atom(q, q->state[k].atom));
+            }
+            if (own > 1) ck_net_reject(q, "the derivative of %s is not affine in the states of its block", ck_net_spell_atom(q, q->state[k].atom));
+        }
+        ck_used = mark;
+    }
+}
+
+/* Il valore iniziale di uno stato. */
+static int ck_net_initial(CkNet *q, int atom, CkNetValue *value) {
+    *value = q->state[q->known[atom].state].start;
+    return 1;
+}
+
+/* Un'equazione, con tutti i valori al loro posto, deve essere un'identità. */
+static void ck_net_check_identity(CkNet *q, CkNetValue row, const char *what, const char *where) {
+    size_t mark = ck_used;
+    if (ck_net_replace(q, row, ck_net_given).count) ck_net_reject(q, "%s of %s does not hold with the values given", what, where);
+    ck_used = mark;
+}
+
+/* Controlla tutte le equazioni del modello e le condizioni iniziali che non
+ * ha lasciato. */
+static void ck_net_check_equations(CkNet *q) {
+    size_t mark = ck_used;
+    q->mode = CK_NET_LAWS;
+    for (int i = 0; i < q->instances && ck_net_fine(); i++) {
+        const CkNetInstance *x = &q->instance[i];
+        const char *name = i ? q->word[q->instance[x->parent].class->part[x->part].name].text : "the system";
+        for (int k = 0; k < x->class->laws && ck_net_fine(); k++) {
+            const CkNetLaw *law = &x->class->law[k];
+            if (law->phenomenon < 0 || q->chosen[x->choice + law->phenomenon] == law->fragment) ck_net_check_identity(q, ck_net_row(q, i, law), "a law", name);
+            ck_used = mark;
+        }
+    }
+
+    /* Di ogni anello si prende il primo capo presente: gli altri hanno i suoi
+     * potenziali, e la somma dei flussi è zero. Il capo interno di una porta
+     * conta solo se un connect del suo scopo la nomina. */
+    for (int a = 0; a < 2 * q->ports && ck_net_work(1); a++) {
+        const CkNetInstance *x = &q->instance[q->owner_of[a / 2]];
+        const CkNetConnector *c = &q->connector[x->class->port[a / 2 - x->port].connector];
+        const char *name = q->word[x->class->port[a / 2 - x->port].name].text;
+        int first = q->port_active[a / 2] && (a % 2 == 0 || q->named[a]);
+        for (int b = q->ring[a]; first && b != a && ck_net_work(1); b = q->ring[b]) if (b < a && q->port_active[b / 2]) first = 0;
+        for (int w = 0; first && w < c->slots && ck_net_fine(); w++) {
+            if (c->slot[w].flow) ck_net_check_identity(q, ck_net_sum_row(q, a, w), "the sum of the flows at the port", name);
+            else for (int b = q->ring[a]; b != a && ck_net_fine(); b = q->ring[b])
+                if (q->port_active[b / 2]) ck_net_check_identity(q, ck_net_equal_row(q, a, b, w), "the equality of the potentials at the port", name);
+            ck_used = mark;
+        }
+    }
+    for (int k = 0; k < q->starts && ck_net_fine(); k++) {
+        if (q->dropped[k]) continue;
+        CkNetValue row = ck_net_at_time(q, ck_net_replace(q, ck_net_row(q, 0, &q->start[k]), ck_net_given), ck_net_number(ck_num_int(0)));
+        if (ck_net_replace(q, row, ck_net_initial).count) ck_net_reject(q, "the initial condition %d does not hold with the initial values", k + 1);
+        ck_used = mark;
+    }
+}
+
+/* La soluzione di uno stato, che è chiesto e quindi deve averla. */
+static int ck_net_solved(CkNet *q, int atom, CkNetValue *value) {
+    const CkNetState *s = &q->state[q->known[atom].state];
+    if (!s->solved) ck_net_reject(q, "%s has no solution line, and a question depends on it", ck_net_spell_atom(q, atom));
+    *value = s->solution;
+    return ck_net_fine();
+}
+
+/* Il valore di un simbolo di una domanda, atomo + istante * q->atoms, negli
+ * stati letti nello stesso istante; ciò che si legge a \infty resta com'è. */
+static int ck_net_read_at(CkNet *q, int symbol, CkNetValue *value) {
+    int instant = symbol / q->atoms, shift = instant * q->atoms;
+    if (instant == 1) return 0;
+    if (!ck_net_proved(q, symbol % q->atoms, value)) return 0;
+    if (instant) *value = ck_net_at_time(q, *value, q->instant[instant]);
+    CkNetValue out = {0, NULL};
+    for (int i = 0; i < value->count && ck_net_work(1); i++) {
+        CkNetTerm t = value->term[i];
+        int *atom = ck_net_array((size_t)t.count, sizeof *atom);
+        for (int k = 0; atom && k < t.count; k++) atom[k] = t.atom[k] + shift;
+        t.atom = atom;
+        ck_net_append(&out, t);
+    }
+    *value = out;
+    return ck_net_fine();
+}
+
+/* Il valore di uno stato letto in un istante, o di un atomo letto a \infty,
+ * dalle soluzioni. */
+static int ck_net_read_solved(CkNet *q, int symbol, CkNetValue *value) {
+    int instant = symbol / q->atoms, atom = symbol % q->atoms;
+    if (instant == 1) {
+        if (!ck_net_proved(q, atom, value)) return 0;
+        *value = ck_net_limit(q, ck_net_replace(q, *value, ck_net_solved));
+    } else if (!ck_net_solved(q, atom, value)) return 0;
+    else if (instant) *value = ck_net_at_time(q, *value, q->instant[instant]);
+    return ck_net_fine();
+}
+
+/* Segna come chiesti gli stati che compaiono in v; ciò che si legge a
+ * \infty non è uno stato e si salta. */
+static void ck_net_ask(CkNet *q, CkNetValue v) {
+    for (int i = 0; i < v.count && ck_net_work(1 + (unsigned long long)v.term[i].count); i++)
+        for (int k = 0; k < v.term[i].count; k++)
+            if (v.term[i].atom[k] / q->atoms != 1) q->state[q->known[v.term[i].atom[k] % q->atoms].state].asked = 1;
+}
+
+/* Controlla che ogni quantità chiesta abbia nel modello il valore della
+ * risposta. */
+static void ck_net_check_answers(CkNet *q) {
+    CkNetValue *asked = ck_net_array((size_t)q->goals, sizeof *asked);
+    q->endless = NULL;
+    q->endlesses = 0;
+    for (int g = 0; g < q->goals && ck_net_fine(); g++) {
+        q->mode = CK_NET_QUESTIONS;
+        asked[g] = ck_net_replace(q, ck_net_value(q, 0, q->goal[g].node), ck_net_read_at);
+        ck_net_ask(q, asked[g]);
+    }
+    for (int k = 0; k < q->endlesses && ck_net_fine(); k++) {
+        CkNetValue v;
+        if (ck_net_proved(q, q->endless[k], &v)) ck_net_ask(q, v);
+    }
+
+    /* Gli stati chiesti: anche uno che ha una soluzione senza essere chiesto
+     * si controlla. Ogni giro ne aggiunge almeno uno, o è l'ultimo. */
+    for (int k = 0; k < q->states; k++) q->state[k].asked |= q->state[k].solved;
+    for (int again = 1; again && ck_net_fine(); ) {
+        again = 0;
+        for (int k = 0; k < q->states && ck_net_fine(); k++) {
+            CkNetState *s = &q->state[k];
+            CkNetValue f, y;
+            if (s->asked != 1) continue;
+            s->asked = 2;
+            again = 1;
+            if (!ck_net_proved(q, ck_net_higher(s->atom), &f) || !ck_net_solved(q, s->atom, &y)) return;
+            for (int i = 0; i < f.count; i++)
+                for (int j = 0; j < f.term[i].count; j++) {
+                    CkNetState *other = &q->state[q->known[f.term[i].atom[j]].state];
+                    if (!other->asked) other->asked = 1;
+                }
+            if (!ck_net_equal(q, ck_net_derivative(q, y), ck_net_replace(q, f, ck_net_solved)))
+                ck_net_reject(q, "the solution of %s does not satisfy its equation", ck_net_spell_atom(q, s->atom));
+            if (!ck_net_equal(q, ck_net_at_time(q, y, ck_net_number(ck_num_int(0))), s->start))
+                ck_net_reject(q, "the solution of %s does not have its initial value", ck_net_spell_atom(q, s->atom));
+        }
+    }
+    for (int k = 0; k < q->endlesses && ck_net_fine(); k++) {
+        CkNetValue v;
+        ck_net_read_solved(q, q->endless[k] + q->atoms, &v);
+    }
+    for (int g = 0; g < q->goals && ck_net_fine(); g++)
+        if (!ck_net_equal(q, ck_net_replace(q, asked[g], ck_net_read_solved), q->answer[g]))
+            ck_net_reject(q, "the value of question %d is not that of the answer", g + 1);
+}
+
+/* Legge e controlla il blocco di un modello. */
+static void ck_net_read_model(CkNet *q, int simpler) {
+    size_t mark = ck_used;
+    q->states = q->blocks = 0;
+    q->target = -1;
+    q->chosen = ck_net_array((size_t)q->phenomena, sizeof *q->chosen);
+    q->dropped = ck_net_array((size_t)q->starts, 1);
+    q->active = ck_net_array((size_t)q->unknowns, 1);
+    q->known = ck_net_array((size_t)q->atoms, sizeof *q->known);
+    if (!ck_net_fine() || !ck_net_work((unsigned long long)q->atoms / 16)) return;
+    ck_net_line(q);
+    ck_net_read_choices(q, simpler);
+    ck_net_read_values(q);
+    ck_net_read_solutions(q);
+
+    /* Da qui le righe non c'entrano: i messaggi dicono solo quale modello. */
+    if (ck_net_fine() && !ck_net_line_ends(q, "end") && !ck_net_line_ends(q, "model simpler")) ck_net_reject(q, "a line is unknown or out of order");
+    ck_net_check_functions(q);
+    ck_net_check_blocks(q);
+    ck_net_check_equations(q);
+    ck_net_check_answers(q);
+    ck_used = mark;
+}
+
+/* 852f. Controlla un certificato. Dimostra il teorema di 843 per la voce e
+ * la risposta che il certificato riporta. */
+static CkAnswer ck_physical_system(const char **text, const char **why, long long steps, const CkExpected *expected) {
+    ck_begin(*text, steps);
+    CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
+    char *source = NULL, *answer = NULL;
+    CkNet *q = calloc(1, sizeof *q);
+    if (!q) ck_unsupported("checker memory exhausted");
+    if (!ck_word("certificate") || !ck_word("physical-system") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line())
+        ck_reject("expected certificate physical-system, version 1");
+    if (ck_net_fine()) source = ck_ls_named_text(&work, "source", 0);
+    if (ck_net_fine()) answer = ck_ls_named_text(&work, "answer", 0);
+    if (ck_net_fine()) {
+        ck_net_read_source(q, source);
+        q->own = q->system ? q->system->parameters : 0;
+        if (ck_net_fine()) ck_net_build(q);
+    }
+    CkNetNode **value = ck_net_fine() ? ck_net_array((size_t)q->goals, sizeof *value) : NULL;
+    if (ck_net_fine()) {
+        /* La forma nulla, l'istante t e \infty hanno un posto fisso. */
+        q->forms = 1;
+        q->instants = 2;
+        ck_reserve((void **)&q->form, &q->form_room, 1, sizeof *q->form);
+        if (ck_net_fine()) q->form[0].rate = q->form[0].start = ck_net_number(ck_num_int(0));
+        q->instant = ck_net_array(CK_NET_INSTANTS, sizeof *q->instant);
+        q->assumed = ck_net_array((size_t)q->system->conditions, 1);
+        q->answer = ck_net_array((size_t)q->goals, sizeof *q->answer);
+        ck_net_read_answer(q, answer, value);
+
+        /* Le righe contano da qui: le prime quattro sono già lette. */
+        q->place = NULL;
+        q->line = 4;
+        ck_net_line(q);
+        ck_net_hypotheses(q, 0);
+        ck_net_read_letters(q);
+        ck_net_hypotheses(q, 1);
+    }
+    if (ck_net_fine()) {
+        /* Ogni parametro si calcola una volta, prima dei modelli. */
+        CkNetValue v;
+        q->mode = CK_NET_CLOSED;
+        for (int i = 1; i < q->instances && ck_net_fine(); i++)
+            for (int p = 0; p < q->instance[i].class->parameters; p++) ck_net_parameter(q, i, p, &v);
+        for (int g = 0; g < q->goals && ck_net_fine(); g++) q->answer[g] = ck_net_value(q, 0, value[g]);
+        ck_net_wire(q);
+        if (ck_net_fine()) ck_net_choose(q);
+        if (!ck_net_line_ends(q, "model reference")) ck_net_reject(q, "expected model reference");
+        else ck_net_read_model(q, 0);
+        if (ck_net_line_ends(q, "model simpler")) ck_net_read_model(q, 1);
+        if (!ck_net_line_ends(q, "end")) ck_net_reject(q, "expected end");
+    }
+    ck_expect_theorem(expected, source, answer);
+    free(source);
+    free(answer);
+    if (q) {
+        for (CkNetBlock *b = q->memory, *next; b; b = next) { next = b->next; free(b); }
+        free(q->word);
+        free(q->divisor);
+        free(q->form);
+        free(q->state);
+        free(q);
+    }
+    *text = ck_cursor;
+    *why = ck_reason;
+    CkAnswer result = ck_status;
+    ck_finish();
+    return result;
+}
+
 /* Dà il certificato alla sua famiglia, che si riconosce dalla prima riga. */
 static CkAnswer ck_check_family(const char **text,const char **why,long long steps,const CkExpected *expected) {
     CkCertificate cert;
@@ -241996,6 +245799,9 @@ static CkAnswer ck_check_family(const char **text,const char **why,long long ste
     static const char physical[] = "certificate physical-quantity";
     if (!strncmp(start, physical, sizeof physical - 1) && isspace((unsigned char)start[sizeof physical - 1]))
         return ck_physical_quantity(text, why, steps, expected);
+    static const char physical_system[] = "certificate physical-system";
+    if (!strncmp(start, physical_system, sizeof physical_system - 1) && isspace((unsigned char)start[sizeof physical_system - 1]))
+        return ck_physical_system(text, why, steps, expected);
     static const char set_integral[] = "certificate set-integral";
     if (!strncmp(start, set_integral, sizeof set_integral - 1) && isspace((unsigned char)start[sizeof set_integral - 1]))
         return ck_set_integral(text, why, steps, expected);
