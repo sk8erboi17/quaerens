@@ -34559,6 +34559,131 @@ the verdict of each statement.
 \item $\displaystyle \forall a, b \in \mathbb{R}\ (a < b \implies b|b| - a|a| > 1)$
 \end{enumerate}
 
+% FILE: bare_scripts
+\subsection*{Exponents, subscripts and arguments without braces}
+Without braces an exponent, a subscript or an argument is one sign, as \TeX{}
+prints it: \verb|x^10| is $x^{1} \cdot 0$ and \verb|a_12| is $a_{1} \cdot 2$. The
+shared reader knew it, and the readers of many families took the whole number:
+$1000$ was proved to be the value of \verb|2^10| rounded to one digit, with an
+accepted certificate. Each statement stands beside the same one with its braces, or
+with its other value. A family with no place for the factor that follows refuses the
+text. The last items are decimals: \verb|4^1.5| would be cut in two, and is refused
+before any method; \verb|2^3 .5| and \verb|\sqrt 2.25| keep their reading. The test
+gives the verdict of each statement.
+\begin{enumerate}
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^10 = 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{10} = 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^ 12 = 2x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \ne 0 \implies x^02 = 2)$
+\item $\displaystyle 2^10 = 0$
+\item $\displaystyle 2^10 = 1024$
+\item $\displaystyle 2^{10} = 1024$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A^12 = 2A)$
+\item $\displaystyle \forall A \in \mathbb{R}^{2 \times 2}\ (A^{12} = 2A)$
+\item $\displaystyle \forall a_{1} \in \mathbb{R}\ (a_12 = 2a_{1})$
+\item $\displaystyle F_12 = 2$
+\item $\displaystyle F_{12} = 144$
+\item $\displaystyle \sum_{k=1}^10 k = 0$
+\item $\displaystyle \sum_{k=1}^{10} k = 55$
+\item $\displaystyle \int_{8}^17 x\,dx = -\frac{441}{2}$
+\item $\displaystyle \int_{8}^{17} x\,dx = \frac{225}{2}$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\sin^10 z = 0)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\sin^{10} z = 0)$
+\item $\displaystyle \log_10 3 > 0$
+\item $\displaystyle \log_{10} 3 > 0$
+\item $\displaystyle \forall x \in \mathbb{R}^10\ (x = x)$
+\item $\displaystyle \forall x \in \mathbb{R}^{10}\ (x = x)$
+\item $\displaystyle \operatorname{Sig}_{1}(2^10) = 1000$
+\item $\displaystyle \operatorname{Sig}_{1}(2^{10}) = 1000$
+\item $\displaystyle \operatorname{Sig}_{2}(3^21) = 9.0$
+\item $\displaystyle \operatorname{Sig}_{2}(3^{2} \cdot 1) = 9.0$
+\item $\displaystyle \operatorname{Sig}_12(\frac{1}{3}) = 0.333333333333$
+\item $\displaystyle \operatorname{Sig}_{12}(\frac{1}{3}) = 0.333333333333$
+\item $\displaystyle \operatorname{Sig}_{2}(2.45) = 2.4 + 2^10 - 1024$
+\item $\displaystyle \operatorname{Sig}_{2}(2.45) = 2.4 + 2^{10} - 1024$
+\item $\displaystyle \operatorname{NearestPowerOfTen}(10^23) = 10^{23}$
+\item $\displaystyle \operatorname{NearestPowerOfTen}(10^{23}) = 10^{23}$
+\item $\displaystyle \operatorname{NearestPowerOfTen}(\sqrt{1000}) = 10^21$
+\item $\displaystyle \operatorname{NearestPowerOfTen}(\sqrt{1000}) = 10^{2}$
+\item $\displaystyle \operatorname{Sig}_{4}(\int_{0}^12u^{2} e^{0}\,du) = 576$
+\item $\displaystyle \operatorname{Sig}_{4}(\int_{0}^{12}u^{2} e^{0}\,du) = 576$
+\item $\displaystyle \forall n \in \mathbb{N}\ ((5 \le n \land n < 7) \implies \cos(\pi/(2n))^10 > 0.60)$
+\item $\displaystyle \forall n \in \mathbb{N}\ ((5 \le n \land n < 7) \implies \cos(\pi/(2n))^{10} > 0.60)$
+\item $\displaystyle |\{h \in \mathbb{N}_0 \mid 0 \le h \le 4 \land h^21 > 4\}| = 3$
+\item $\displaystyle |\{h \in \mathbb{N}_0 \mid 0 \le h \le 4 \land h^21 > 4\}| = 2$
+\item $\displaystyle |\{h \in \mathbb{N}_0 \mid 0 \le h \le 4 \land h^{21} > 4\}| = 3$
+\item $\displaystyle \operatorname{NetLimit}(\mathbb{N}^2,\le_{\times},(u,v)\mapsto \frac{2^10}{v} + 2^10) = 1024$
+\item $\displaystyle \operatorname{NetLimit}(\mathbb{N}^2,\le_{\times},(u,v)\mapsto \frac{2^{10}}{v} + 2^{10}) = 1024$
+\item $\displaystyle \operatorname{NetLimit}(\mathbb{N}^2,\le_{\times},(u,v)\mapsto \frac{u^10}{v^{2}}) = 0$
+\item $\displaystyle \operatorname{NetLimit}(\mathbb{N}^2,\le_{\times},(u,v)\mapsto \frac{u^{10}}{v^{2}}) = 0$
+\item $\displaystyle |C(\mathbb{R}^31,\mathbb{C})| = |\mathbb{C}|$
+\item $\displaystyle |C(\mathbb{R}^{31},\mathbb{C})| = |\mathbb{C}|$
+\item $\displaystyle \operatorname{Metrizable}(\operatorname{LowerLimit}(\mathbb{R})^31)$
+\item $\displaystyle \neg \operatorname{Metrizable}(\operatorname{LowerLimit}(\mathbb{R})^31)$
+\item $\displaystyle \neg \operatorname{Metrizable}(\operatorname{LowerLimit}(\mathbb{R})^{31})$
+\item $\displaystyle \forall a \in (0,+\infty)\ (\int_01^{+\infty}|e^{ax}|^2\,dx = +\infty)$
+\item $\displaystyle \forall a \in (0,+\infty)\ (\int_{01}^{+\infty}|e^{ax}|^2\,dx = +\infty)$
+\item $\displaystyle \forall E,X \in \mathbf{Top}\ \forall p \in \operatorname{Coverings}(E,X)\ (\operatorname{Surjective}(p) \implies \forall f \in C(S^04,X)\ \exists g \in C(S^4,E)\ (p \circ g = f))$
+\item $\displaystyle \forall E,X \in \mathbf{Top}\ \forall p \in \operatorname{Coverings}(E,X)\ (\operatorname{Surjective}(p) \implies \forall f \in C(S^{04},X)\ \exists g \in C(S^4,E)\ (p \circ g = f))$
+\item $\displaystyle \bigwedge_{(x,y)\in\{(2,1),(4,2),(6,3)\}}(x = 2y + 2^10 - 1024)$
+\item $\displaystyle \bigwedge_{(x,y)\in\{(2,1),(4,2),(6,3)\}}(x = 2y + 2^{10} - 1024)$
+\item $\displaystyle \{(z,p)\in\mathbb{R}^2\mid p>0\land p^2=3p\land z=p^10\}=\{(59049,3)\}$
+\item $\displaystyle \{(z,p)\in\mathbb{R}^2\mid p>0\land p^2=3p\land z=p^{10}\}=\{(59049,3)\}$
+\item $\displaystyle \exists (X,d)\in\mathbf{Met}\ \exists x,y\in X\ B_d(x,1024)\subsetneq B_d(y,2^10)$
+\item $\displaystyle \exists (X,d)\in\mathbf{Met}\ \exists x,y\in X\ B_d(x,1024)\subsetneq B_d(y,2^{10})$
+\item $\displaystyle \forall m\in\mathbb{R}_{>0}\ (\lim_{s\to0^+}\frac{ms}{s} = m + 2^10 - 1024)$
+\item $\displaystyle \forall m\in\mathbb{R}_{>0}\ (\lim_{s\to0^+}\frac{ms}{s} = m + 2^{10} - 1024)$
+\item $\displaystyle \operatorname{LexMin}(\{(s,\sum_{i=1}^{2}x_i,-x_1,-x_2)\mid x\in\mathbb{N}_0^2,s\in\mathbb{N}_0,s=(5,3)\cdot x,s\ge 2^10\})=(1024,206,-203,-3)$
+\item $\displaystyle \operatorname{LexMin}(\{(s,\sum_{i=1}^{2}x_i,-x_1,-x_2)\mid x\in\mathbb{N}_0^2,s\in\mathbb{N}_0,s=(5,3)\cdot x,s\ge 2^{10}\})=(1024,206,-203,-3)$
+\item $\displaystyle \forall j\in\mathbb{N}\ (\binom{3j}{j}^03 = \frac{((3j)!)^3}{((2j)!)^3(j!)^3})$
+\item $\displaystyle \forall j\in\mathbb{N}\ (\binom{3j}{j}^{03} = \frac{((3j)!)^3}{((2j)!)^3(j!)^3})$
+\item $\displaystyle \forall n\in\mathbb{N}_00\ (\binom{n}{n} = 1)$
+\item $\displaystyle \forall n\in\mathbb{N}_{0}\ (\binom{n}{n} = 1)$
+\item $\displaystyle \forall a,b,z\in\mathbb{R}^03\ (a\times(b\times z) = (a\cdot z)b-(a\cdot b)z)$
+\item $\displaystyle \forall a,b,z\in\mathbb{R}^{03}\ (a\times(b\times z) = (a\cdot z)b-(a\cdot b)z)$
+\item $\displaystyle \forall c\in\operatorname{ClosedLoop}([0,1],\mathbb{R}^2)\ \int_0^11 c^\prime(s)\,ds = (0,0)$
+\item $\displaystyle \forall v,t\in\mathbb{R}\ (|ve^{it^21}|^2 = v^2)$
+\item $\displaystyle \forall v,t\in\mathbb{R}\ (|ve^{it^{21}}|^2 = v^2)$
+\item $\displaystyle \forall u\in\mathbb{R}_{>0}\ (\int_0^{+\infty}\frac{y^3}{(y^2+u^21)^{5/2}}\,dy = 2/(3u))$
+\item $\displaystyle \forall u\in\mathbb{R}_{>0}\ (\int_0^{+\infty}\frac{y^3}{(y^2+u^2)^{5/2}}\,dy = 2/(3u))$
+\item $\displaystyle \forall u\in\mathbb{R}_{>0}\ (\int_0^{+\infty}\frac{y^3}{(y^2+u^{21})^{5/2}}\,dy = 2/(3u))$
+\item $\displaystyle \operatorname{Sig}_13(\int_{0}^{1}e^{-s^2}\,ds) = 0.747$
+\item $\displaystyle \operatorname{Sig}_{13}(\int_{0}^{1}e^{-s^2}\,ds) = 0.747$
+\item $\displaystyle \operatorname{LexMin}(\{(s,\sum_{i=1}^02x_i)\mid x\in\mathbb{N}_0^2,s\in\mathbb{N}_0,s=(1,2)\cdot x,s\ge 0\}) = (0,0)$
+\item $\displaystyle \operatorname{LexMin}(\{(s,\sum_{i=1}^{02}x_i)\mid x\in\mathbb{N}_0^2,s\in\mathbb{N}_0,s=(1,2)\cdot x,s\ge 0\}) = (0,0)$
+\item $\displaystyle \operatorname{Homeomorphism}((w,t)\mapsto(-t,3+2w),\{(w,t)\in\mathbb{R}^02\mid w=0\},\mathbb{R}^1\times\{3\})$
+\item $\displaystyle \operatorname{Homeomorphism}((w,t)\mapsto(-t,3+2w),\{(w,t)\in\mathbb{R}^{02}\mid w=0\},\mathbb{R}^1\times\{3\})$
+\item $\displaystyle \operatorname{Homeo}(\mathbb{R}^21,\mathbb{R}^3) = \emptyset$
+\item $\displaystyle \operatorname{Homeo}(\mathbb{R}^{21},\mathbb{R}^3) = \emptyset$
+\item $\displaystyle \operatorname{Complete}(\ell^01(\mathbb{R}))$
+\item $\displaystyle \operatorname{Complete}(\ell^{01}(\mathbb{R}))$
+\item $\displaystyle \forall n\in\mathbb{N}\ \forall h\in C(\mathbb{R}^n,(0,+\infty))\ \operatorname{Homeomorphism}((s,x)\mapsto(s^02h(x),x),I\times\mathbb{R}^n,\{(s,x)\in \mathbb{R}\times\mathbb{R}^n\mid 0\le s\le h(x)\})$
+\item $\displaystyle \forall n\in\mathbb{N}\ \forall h\in C(\mathbb{R}^n,(0,+\infty))\ \operatorname{Homeomorphism}((s,x)\mapsto(s^{02}h(x),x),I\times\mathbb{R}^n,\{(s,x)\in \mathbb{R}\times\mathbb{R}^n\mid 0\le s\le h(x)\})$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^21 \mid x^{2} + y^{2} < 2y\}} 1 \, dx \, dy = \pi$
+\item $\displaystyle \int_{\{(x, y) \in \mathbb{R}^{2} \mid x^{2} + y^{2} < 2y\}} 1 \, dx \, dy = \pi$
+\item $\displaystyle \operatorname{galois}\left(\operatorname{sign}(z) = \begin{cases} - & z < 0 \\ 0 & z = 0 \\ + & z > 0 \end{cases}\right) \models \alpha_{\operatorname{sign}}(\{z_1 - z_2 \mid z_1, z_2 \in \mathbb{Z} \land z_1 = z_21\}) = \{0\}$
+\item $\displaystyle \operatorname{galois}\left(\operatorname{sign}(z) = \begin{cases} - & z < 0 \\ 0 & z = 0 \\ + & z > 0 \end{cases}\right) \models \alpha_{\operatorname{sign}}(\{z_1 - z_2 \mid z_1, z_2 \in \mathbb{Z} \land z_1 = z_{21}\}) = \{0\}$
+\item $\displaystyle \operatorname{galois}\left(\operatorname{sign}(z) = \begin{cases} - & z < 0 \\ 0 & z = 0 \\ + & z > 0 \end{cases}\right) \models \alpha_{\operatorname{sign}}(\{z_1 - z_2 \mid z_1, z_2 \in \mathbb{Z} \land z_1 = z_21\}) = \{+\}$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ \forall f \in C^21(\mathbb{R}^{2})\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land r > 0 \implies \nabla^{i} \nabla_{i} f(r, \theta))$
+\item $\displaystyle \forall r, \theta \in \mathbb{R}\ \forall f \in C^{21}(\mathbb{R}^{2})\ (ds^{2} = dr^{2} + r^{2} d\theta^{2} \land r > 0 \implies \nabla^{i} \nabla_{i} f(r, \theta))$
+\item $\displaystyle \forall X\colon\Omega\to\{-1,0,2\}\ (\mathbb{E}[X]^20=0)$
+\item $\displaystyle \forall X\colon\Omega\to\{-1,0,2\}\ (\mathbb{E}[X^20]=0)$
+\item $\displaystyle 2^3 .5 = 4$
+\item $\displaystyle \sqrt 2.25 = 1.5$
+\item $\displaystyle 4^{1.5} = 8$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \implies x^1.5 = \frac{x}{2})$
+\item $\displaystyle 4^1.5 = 8$
+\item $\displaystyle 4^1.5 = 2$
+\item $\displaystyle 4^.5 = 2$
+\item $\displaystyle \forall x_{1} \in \mathbb{R}\ (x_1.5 = \frac{x_{1}}{2})$
+\item $\displaystyle \int_{0}^1.5 x\,dx = \frac{9}{8}$
+\item $\displaystyle \int_{0}^{1.5} x\,dx = \frac{9}{8}$
+\item $\displaystyle \frac{1}2.5 = \frac{2}{5}$
+\item $\displaystyle \frac{1}{2.5} = \frac{2}{5}$
+\item $\displaystyle \frac12.5 = 0.25$
+\item $\displaystyle \operatorname{Sig}_{2}(2^1.5) = 2.8$
+\end{enumerate}
+
 % FILE: repeated_names
 \subsection*{A quantifier that declares a name again (49)}
 The innermost declaration of a name is the one that counts, so a reader that
@@ -1119326,7 +1119451,7 @@ defined
 end
 
 % FILE: notation_hints
-\subsection{Notation errors and their corrections, for Quaerens Math (30 pairs)}
+\subsection{Notation errors and their corrections, for Quaerens Math (31 pairs)}
 The items come in pairs: a statement written with a notation error, and the same statement written as the correction hint of the reader says (rule 21h of \texttt{main.c}). The errors: Unicode symbols instead of LaTeX commands (every row of the table of symbols appears in a wrong item, here or in \texttt{program\_notation\_hints}), \verb|\mathbb{e}| for Euler's number, a comma between two quantifiers, \verb|\to| as an implication, a Hoare triple sent without \verb|--cs|, and a character that is not LaTeX at all. The pair of the triple has the triple twice: its correction is to send the same text to Quaerens CS.
 
 The block stands after \verb|\end{document}| because its wrong items contain Unicode characters on purpose, which the document, written in LaTeX only, does not have.
@@ -1119396,10 +1119521,12 @@ The block stands after \verb|\end{document}| because its wrong items contain Uni
 \item $\displaystyle \forall H \le (\mathbb{Z}_{6}, +)\ \exists d \in \{1, \ldots, 6\}\ (d \mid 6 \land H = \{x \in (\mathbb{Z}_{6}, +) \mid x^{d} = \mathrm{id}\})$
 \item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} ≈ x^{2})$
 \item $\displaystyle \forall x \in \mathbb{R}\ (x^{2} = x^{2})$
+\item $\displaystyle \log_10 100 = 2$
+\item $\displaystyle \log_{10} 100 = 2$
 \end{enumerate}
 
 % FILE: program_notation_hints
-\subsection{Notation errors and their corrections, for Quaerens CS (15 pairs)}
+\subsection{Notation errors and their corrections, for Quaerens CS (16 pairs)}
 The items come in pairs: an item of Quaerens CS written with a notation error, and the same item written as the correction hint says (rule 21h and chapter C4.2 of \texttt{main.c}). The errors: the words of the language written without their command (every word of the table of chapter C4.2 appears in a wrong item), or inside \verb|\textbf|; a mathematical statement sent with \verb|--cs|, whose correction is the same text sent to Quaerens Math; a power with a letter exponent, written instead with a recursive function; a brace that is not closed, and one that closes nothing; Unicode symbols; a comma between two quantifiers.
 
 The block stands after \verb|\end{document}| because some wrong items contain Unicode characters on purpose.
@@ -1119439,6 +1119566,8 @@ The block stands after \verb|\end{document}| because some wrong items contain Un
 \item $\displaystyle \forall i, o \in \mathbb{Z}^{*}\ [o = \langle \rangle]\ \mathbf{skip}\ [\operatorname{len}(o) = 0]$
 \item $\displaystyle \forall x \in \mathbb{Z}, \forall n \in \mathbb{Z}\ [n \ge 0]\ x := n\ [x \ge 0]$
 \item $\displaystyle \forall x \in \mathbb{Z}\ \forall n \in \mathbb{Z}\ [n \ge 0]\ x := n\ [x \ge 0]$
+\item $\displaystyle \forall x \in \mathbb{Z}\ [\mathbf{true}]\ x := 2^10\ [x = 1024]$
+\item $\displaystyle \forall x \in \mathbb{Z}\ [\mathbf{true}]\ x := 2^{10}\ [x = 1024]$
 \end{enumerate}
 % FILE: kernel_cost_certificates
 certificate cost

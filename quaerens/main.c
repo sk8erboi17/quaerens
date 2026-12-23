@@ -7193,8 +7193,9 @@ typedef struct {
  *     errore di sintassi. Dentro una parentesi aperta dopo la sbarra si
  *     riparte da capo: `|\sin(2|x|)|`.
  *   - `\sin^{2}(x)` è il quadrato di sin(x).
- *   - Senza graffe un esponente o un pedice è un solo token: `x^12` vale
- *     x^1 seguito da 2, come in TeX.
+ *   - Senza graffe un esponente o un pedice è un solo segno: `x^12` vale
+ *     x^1 seguito da 2, come in TeX. Vale per tutti i lettori, che lo
+ *     chiedono a script_digits().
  *   - Un'operazione dichiarata dall'enunciato, come `a \ast b`, non ha una
  *     precedenza: `a + b \ast c` si può leggere in due modi, e i libri non
  *     sono d'accordo su quale. Qui non si sceglie: i due operandi devono
@@ -7301,6 +7302,28 @@ static int lex_differential(void) {
  * dell'operatore, senza riscrivere il sorgente. Il testo dei documenti
  * e il lettore dei certificati mantengono le proprie grammatiche. */
 static int compact_relation_input;
+
+/* 8a. GLI ESPONENTI E I PEDICI SENZA GRAFFE. Per TeX ogni cifra è un token, e
+ * senza graffe un argomento è un token solo: x^10 si stampa x^{1}0, cioè x per
+ * 0, e x_12 è x_{1} per 2. Un lettore che prendesse tutte le cifre leggerebbe
+ * un altro enunciato: x^10 = 1000 sarebbe vero o falso secondo il metodo che
+ * risponde. Perciò quante cifre prendere lo dice soltanto questa funzione:
+ * nel testo da at, tutte se l'argomento è tra graffe (braced), altrimenti una.
+ * Ciò che segue è il fattore successivo, e un lettore che lì non ammette un
+ * fattore rifiuta il testo.
+ *
+ * Fa eccezione la grafia da tastiera, che non è LaTeX e non ha le graffe:
+ * x^12 = 1 è l'equazione di grado 12. L'eccezione è per ^ e _: un comando
+ * scritto lì prende i suoi argomenti come in un documento, e \frac12x è un
+ * mezzo di x (parse_argument()).
+ *
+ * Warning: chi legge un numero dopo ^ o _ passa di qui: con script_open() o
+ * script_digit() sul token corrente, con tp_script() sul testo (313a). */
+static size_t script_digits(const char *at, int braced) {
+    size_t n = 0;
+    while (isdigit((unsigned char)at[n]) && (!n || braced || compact_relation_input)) n++;
+    return n;
+}
 
 static const char *compact_function(const char *text, size_t length) {
     static const char *const functions[] = {
@@ -7470,6 +7493,31 @@ static void expect_char(int c, const char *message) {
     if (is_char(c)) next_token(); else syntax(message);
 }
 
+/* Se il token corrente è un numero ne tiene la prima cifra, e il cursore torna
+ * subito dopo: il lettore di token le aveva raggruppate. */
+static void keep_one_digit(void) {
+    if (token.kind != T_NUM && token.kind != T_BIGNUM) return;
+    token.kind = T_NUM;
+    token.value = *token.start - '0';
+    token.digits = 1;
+    cursor = token.start + 1;
+}
+
+/* Il token corrente è un esponente o un pedice senza graffe: di un numero resta
+ * una cifra, salvo nella grafia da tastiera (8a). */
+static void script_digit(void) {
+    if (script_digits(token.start, 0) == 1) keep_one_digit();
+}
+
+/* Il token corrente comincia l'argomento di ^ o di _ (8a). Se è una graffa la
+ * supera e ritorna 1: chi chiama aspetta quella chiusa. Altrimenti ritorna 0,
+ * e di un numero resta una cifra. */
+static int script_open(void) {
+    if (is_char('{')) { next_token(); return 1; }
+    script_digit();
+    return 0;
+}
+
 /* Lo stato del lettore di token. Rimetterlo com'era fa riprendere la lettura
  * da un punto precedente: serve dove un solo token non basta a decidere quale
  * regola della grammatica applicare (17c e 17d, e in 17r). I nodi creati nel
@@ -7569,7 +7617,7 @@ static Node *parse_enclosed(void) {
     return inner;
 }
 
-/* group := '{' expr '}' | un solo token */
+/* group := '{' expr '}' | un solo token, dopo ^ o _: di un numero una cifra (8a). */
 static Node *parse_group(void) {
     if (is_char('{')) {
         next_token();
@@ -7577,17 +7625,15 @@ static Node *parse_group(void) {
         expect_char('}', "} is missing");
         return inner;
     }
-
-    /* Senza graffe TeX prende un token solo, e per TeX ogni cifra è un token:
-     * `\frac12` è un mezzo. Il nostro lettore ha già raggruppato le cifre,
-     * quindi ne teniamo una e riportiamo il cursore subito dopo. */
-    if (!compact_relation_input && (token.kind == T_NUM || token.kind == T_BIGNUM) && token.digits > 1) {
-        Node *digit = node_num(token.start[0] - '0');
-        cursor = token.start + 1;
-        next_token();
-        return digit;
-    }
+    script_digit();
     return parse_primary();
+}
+
+/* Un group che è l'argomento di un comando: `\frac12` è un mezzo, anche nella
+ * grafia da tastiera (8a). */
+static Node *parse_argument(void) {
+    if (!is_char('{')) keep_one_digit();
+    return parse_group();
 }
 
 /* 9e-1. LA SOMMA SULLE RADICI DI UN POLINOMIO
@@ -8413,7 +8459,7 @@ static Node *parse_isolated_root(void) {
     next_token();Node *low=parse_expr();expect_char(',',"isolated-root bounds need a comma");Node *high=parse_expr();
     if(token.kind!=T_CLOSE||token.ch!=')'){syntax("the isolated-root interval needs its closing parenthesis");return node_num(0);}
     next_token();expect_char('}',"the isolated-root interval needs its closing brace");
-    Node *polynomial=parse_group();if(failure||syntax_error)return polynomial;
+    Node *polynomial=parse_argument();if(failure||syntax_error)return polynomial;
     Node *root=node_new(N_ISOLATED_ROOT,polynomial,low);if(failure)return root;
     root->c=high;root->name='x';return root;
 }
@@ -8444,7 +8490,7 @@ static Node *parse_coefficient(const char *after) {
         syntax("a parenthesized series is required");
         return node_num(0);
     }
-    Node *body=parse_group();
+    Node *body=parse_argument();
     Node *atom=node_new(N_COEFFICIENT,body,NULL);
     atom->name=name;atom->value=degree;
     return atom;
@@ -8589,15 +8635,16 @@ static Node *parse_primary(void) {
     if (is_command("frac") || is_command("dfrac") || is_command("tfrac")) {
         if (starts_with_derivative(token.start)) return parse_derivative_sign();
         next_token();
-        Node *above = parse_group();
-        return node_new(N_DIV, above, parse_group());
+        Node *above = parse_argument();
+        return node_new(N_DIV, above, parse_argument());
     }
     if (is_command("binom")) {
         next_token();
-        Node *upper = parse_group();
-        return node_call(FN_BINOM, upper, parse_group());
+        Node *upper = parse_argument();
+        return node_call(FN_BINOM, upper, parse_argument());
     }
     if (is_command("sqrt")) {
+        int typed = *token.start != '\\';   /* sqrt 16: la parola da tastiera non è il comando (8) */
         next_token();
         Node *index = NULL;
         if (is_char('[')) {
@@ -8605,7 +8652,7 @@ static Node *parse_primary(void) {
             index = parse_expr();
             expect_char(']', "missing ] in the index of the root");
         }
-        Node *radicand = parse_group();
+        Node *radicand = typed ? parse_group() : parse_argument();
         return node_call(FN_ROOT, radicand, index ? index : node_num(2));
     }
 
@@ -10626,8 +10673,7 @@ static SetNode *parts_relation(void) {
                     if (!is_command("mathcal") || parts_of() != rule.base) syntax("the two components of a relation between subsets are subsets of the same set");
                 } else {
                     expect_char('^', "a relation between subsets is written G = \\{(X, Y) \\in \\mathcal{P}(S)^{2} \\mid ...\\}");
-                    int braces = is_char('{');
-                    if (braces) next_token();
+                    int braces = script_open();
                     if (token.kind != T_NUM || token.value != 2) syntax("of a set only the square, A^{2}, is recognized");
                     next_token();
                     if (braces) expect_char('}', "} is missing");
@@ -11363,8 +11409,7 @@ static NumberSet parse_numbers(void) {
     if ((is_char('_') || is_char('^')) && !square_follows()) {
         int subscript = is_char('_');
         next_token();
-        int braces = is_char('{');
-        if (braces) next_token();
+        int braces = script_open();
         if (subscript && token.kind == T_NUM && token.value == 0) zero = 1;
         else if (!subscript && is_char('+')) plus = 1;
         else syntax("after a numeric set only the subscript 0 and the superscript + are recognized");
@@ -12931,7 +12976,7 @@ static void unfolding_reset(const char *text) {
         ParserState look=parser_save();const char *kept=consumed;
         next_token();
         if (is_char('_')) {
-            next_token();if (is_char('{')) next_token();
+            next_token();script_open();
             if (token.kind==T_NUM && token.value>=0 && token.value<=INT_MAX)
                 fresh_reserve_name(letter,token.value?(int)token.value:ZERO_INDEX);
         }
@@ -13355,7 +13400,7 @@ static Formula *logic_unary(void) {
         Node *right = parse_expr(), *divisor = left;
         if (congruence) {
             if (is_command("pmod")) next_token(); else syntax("after a \\equiv b the modulus is needed, written \\pmod{m}");
-            divisor = parse_group();
+            divisor = parse_argument();
             right = node_new(N_SUB, left, right);
         }
         Formula *node = formula_node(F_DIVIDES, NULL, NULL, start);
@@ -18484,8 +18529,7 @@ static MatrixNode *matrix_exponent(MatrixNode *base) {
     const char *shape = "the exponent of a matrix is T, for the transpose, or an integer";
     char word[4];
     next_token();
-    int braces = is_char('{');
-    if (braces) next_token();
+    int braces = script_open();
 
     /* La trasposta: T, t, \top, e tra graffe anche \mathrm{T}. */
     int transpose = (token.kind == T_LETTER && (token.ch == 'T' || token.ch == 't') && transpose_sign(token.ch)) || is_command("top");
@@ -18495,15 +18539,10 @@ static MatrixNode *matrix_exponent(MatrixNode *base) {
     if (transpose) {
         next_token();
     } else {
-        /* Un intero. Senza graffe TeX prende una cifra sola (parse_group()). */
         int negative = braces && is_char('-');
         if (negative) next_token();
         if (token.kind != T_NUM) { syntax(shape); return node; }
         node->power = negative ? -token.value : token.value;
-        if (!braces && token.digits > 1) {
-            node->power = token.start[0] - '0';
-            cursor = token.start + 1;
-        }
         next_token();
     }
     if (braces) expect_char('}', shape);
@@ -18750,7 +18789,7 @@ static int matrix_comparison(const char *text, MatrixComparison *out) {
         if (!is_command("pmod")) { syntax("after a \\equiv b the modulus is needed, written \\pmod{m}"); return 0; }
         next_token();
         out->modulus[0] = token.start;
-        parse_group();
+        parse_argument();
         out->modulus[1] = consumed;
         if (syntax_error) return 0;
     }
@@ -19220,7 +19259,7 @@ static int greek_read(const char *text, int matrices, GreekRead *out) {
             strlen(domain) != 1 || !strchr(matrices ? "RQZ" : "RQZN", domain[0])) return declared ? -1 : 0;
         next_token();
         if (domain[0] == 'N' && is_char('_')) {
-            next_token(); int group = is_char('{'); if (group) next_token();
+            next_token(); int group = script_open();
             if (token.kind != T_NUM || token.value != 0) return declared ? -1 : 0;
             next_token(); if (group) { if (!is_char('}')) return -1; next_token(); }
         }
@@ -19513,9 +19552,9 @@ static int sm_affine(SmStatement *s, int *n, int *c, int braces) {
         }
         return 1;
     }
+    if (!braces) script_digit();
     if (token.kind != T_NUM || token.value > MAX_POWER) return 0;
     *c = (int)token.value;
-    if (!braces && token.digits > 1) { *c = token.start[0] - '0'; cursor = token.start + 1; }
     next_token(); return 1;
 }
 static int sm_sum(SmStatement *s);
@@ -20432,7 +20471,9 @@ static const char *read_item(const char *item, const char *end, Item *out) {
  *   h6. (programmi) una potenza con una lettera nell'esponente. Nel
  *       linguaggio dei programmi l'esponente è un numero (capitolo C4:
  *       fattore := atomo [^{cifre}]), e una potenza con esponente lettera
- *       si scrive come funzione ricorsiva dichiarata nella voce (5.12).
+ *       si scrive come funzione ricorsiva dichiarata nella voce (5.12);
+ *   h7. un esponente o un pedice di più cifre senza graffe: il lettore ne
+ *       prende una (8a), e x^10 è x^{1} seguito da 0.
  *
  * Che cosa non suggerisce. In un enunciato di Quaerens Math 2^{k} con k
  * intera è notazione lecita: se un metodo non lo decide (i quantificatori
@@ -20694,6 +20735,23 @@ static void hint_exponents(Hint *h, const char *from, const char *to) {
     }
 }
 
+/* h7. Il primo esponente o pedice di più cifre senza graffe. \^ e \_ sono altri
+ * segni. */
+static void hint_scripts(Hint *h, const char *from, const char *to) {
+    for (const char *p = from; p < to; p++) {
+        if (*p == '\\' && p + 1 < to) { p++; continue; }
+        if (*p != '^' && *p != '_') continue;
+        const char *at = p + 1;
+        while (at < to && isspace((unsigned char)*at)) at++;
+        int digits = 0;
+        while (at + digits < to && isdigit((unsigned char)at[digits])) digits++;
+        if (digits < 2) continue;
+        hint_add(h, "an exponent or a subscript without braces is one sign, as in LaTeX: for the number %.*s write %c{%.*s} (section 4.4)",
+                 digits, at, *p, digits, at);
+        return;
+    }
+}
+
 /* 21h. Mette in h i suggerimenti per il testo [from, to) di un enunciato
  * rifiutato: program è 1 per una voce di Quaerens CS, 0 per un enunciato
  * di Quaerens Math. Lascia h vuoto se nessun controllo riconosce un errore
@@ -20705,6 +20763,7 @@ static void notation_hints(Hint *h, const char *from, const char *to, int progra
     if (program) hint_braces(h, from, to);
     hint_connectives(h, from, to, program);
     if (program) hint_exponents(h, from, to);
+    hint_scripts(h, from, to);
 }
 
 /* =============================================================================
@@ -24358,8 +24417,7 @@ static int parse_conditioning(const char *text, ConditioningIdentity *id) {
     next_token();
     if (sampling_letter() != 'L') { syntax("the space L^1 is needed"); return 0; }
     expect_char('^', "the exponent of the space L^1 is missing");
-    int braces = is_char('{');
-    if (braces) next_token();
+    int braces = script_open();
     if (token.kind != T_NUM || token.value != 1) { syntax("integrability in L^1 is needed"); return 0; }
     next_token();
     if (braces) expect_char('}', "a brace after the exponent is missing");
@@ -24443,8 +24501,7 @@ static int parse_l2_claim(const char *text, L2Claim *q) {
     next_token();
     if (sampling_letter()!='L') return 0;
     expect_char('^',"the second-moment space is L^2");
-    int braces=is_char('{');
-    if (braces) next_token();
+    int braces=script_open();
     if (token.kind!=T_NUM || token.value!=2) return 0;
     next_token();
     if (braces) expect_char('}',"the space exponent needs a closing brace");
@@ -24564,7 +24621,7 @@ static int parse_l2_vectors(const char *text,L2Claim *q) {
     do {
         if (!sm_take_letter(p)) return 0;
         if (sm_take_char('^')) {
-            braces=sm_take_char('{');
+            braces=script_open();
             if (sm_take_letter('T') && transpose_sign('T')) symmetric=1;
             else if (token.kind==T_NUM && token.value==2) {idempotent=1;next_token();}
             else return 0;
@@ -26817,8 +26874,7 @@ static PermNode *pg_read_domain(void) {
     next_token();
     if (node->value == PG_N && is_char('_')) {
         next_token();
-        int braced = is_char('{');
-        if (braced) next_token();
+        int braced = script_open();
         if (token.kind != T_NUM || token.value != 0) { syntax("the only subscript of \\mathbb{N} is 0"); return node; }
         next_token();
         if (braced) expect_char('}', "the brace after \\mathbb{N}_{0} is missing");
@@ -29428,8 +29484,7 @@ static RgNode *rg_read_quantifier(void) {
             letter = RL_INTEGER;
             if (is_char('_')) {
                 next_token();
-                int braced = is_char('{');
-                if (braced) next_token();
+                int braced = script_open();
                 if (token.kind != T_NUM || token.value != 0) { syntax("the only subscript of \\mathbb{N} is 0"); return rg_node(RG_NUMBER, NULL, NULL); }
                 next_token();
                 if (braced) expect_char('}', "the brace after \\mathbb{N}_{0} is missing");
@@ -30483,8 +30538,7 @@ static int dt_read_set(int natural) {
     int zero = 0;
     if (is_char('_')) {
         next_token();
-        int braces = is_char('{');
-        if (braces) next_token();
+        int braces = script_open();
         zero = token.kind == T_NUM && token.value == 0;
         if (!zero) syntax("after \\mathbb{N} only the subscript 0 is read");
         next_token();
@@ -31216,8 +31270,7 @@ static int pw_number_set(void) {
     expect_char('}', "a brace is missing after \\mathbb");
     if (dom == PD_N && is_char('_')) {
         next_token();
-        int braced = is_char('{');
-        if (braced) next_token();
+        int braced = script_open();
         if (token.kind != T_NUM || token.value != 0) { syntax("the only subscript of \\mathbb{N} is 0"); return -1; }
         next_token();
         if (braced) expect_char('}', "a brace is missing after \\mathbb{N}_{0}");
@@ -31977,7 +32030,10 @@ static int lfp_lex(const char *text, const char *end) {
             t.length = 2;
             t.kind = 's';
         } else if (isdigit((unsigned char)*p)) {
-            while (p + t.length < end && isdigit((unsigned char)p[t.length])) t.length++;
+            /* Dopo ^ e _ senza graffe una cifra sola (8a). */
+            int script = lfp_tokens && strchr("^_", *lfp_token[lfp_tokens - 1].at);
+            size_t digits = script_digits(p, !script);
+            while ((size_t)t.length < digits && p + t.length < end) t.length++;
             t.kind = 'd';
         }
         if (lfp_tokens == lfp_token_room) {
@@ -36735,9 +36791,8 @@ static int geo_point_name(char *name) {
         if (braced) at++;
         if (!isdigit((unsigned char)*at)) { syntax("a subscript of a point is a number"); return 0; }
         name[n++] = '_'; name[n++] = '{';
-        while (isdigit((unsigned char)*at) && n < 9) name[n++] = *at++;
+        for (size_t digits = script_digits(at, braced); digits && n < 9; digits--) name[n++] = *at++;
         if (braced) { if (*at != '}') { syntax("} is missing after a subscript"); return 0; } at++; }
-        else if (isdigit((unsigned char)*at)) { syntax("a subscript with several digits is written between braces"); return 0; }
         name[n++] = '}';
     }
     name[n] = 0;
@@ -36875,10 +36930,9 @@ static GeoNode *geo_binary(GeoKind op, GeoNode *a, GeoNode *b) {
     return geo_close(n);
 }
 
-/* Legge un intero tra graffe dopo ^ (o una cifra sola). */
+/* Legge un intero tra graffe dopo ^, già superato (o una cifra sola, 8a). */
 static int geo_exponent(long long *value) {
-    int braced = token.kind == T_CHAR && token.ch == '{';
-    if (braced) next_token();
+    int braced = script_open();
     if (token.kind != T_NUM) { syntax("an exponent is a whole number"); return 0; }
     *value = token.value;
     next_token();
@@ -37758,8 +37812,7 @@ static int prob_factor_starts(int variables) {
 /* Legge un esponente: ^k o ^{k}, k da 1 a 8. */
 static int prob_exponent(void) {
     next_token();
-    int braced = is_char('{');
-    if (braced) next_token();
+    int braced = script_open();
     long long k = prob_integer();
     if (braced) expect_char('}', "the brace of an exponent is missing");
     if (!syntax_error && k < 1) syntax("an exponent from 1 to 8 is needed");
@@ -39564,7 +39617,7 @@ static const char *mt_name_tail(const char *p) {
     }
     if (*p != '_') return p;
     char sub[MT_NAME];
-    p++;
+    do p++; while (isspace((unsigned char)*p));
     if (*p == '{') {
         p = mt_group(p, sub, sizeof sub);
         if (!p) { mt_syntax("a subscript is not closed"); return ""; }
@@ -39591,8 +39644,10 @@ static void mt_tokenize(const char *p) {
     while (*p && !failure) {
         if (isspace((unsigned char)*p) || *p == '~') { p++; continue; }
         if (isdigit((unsigned char)*p)) {
+            /* Dopo ^ senza graffe una cifra sola (8a). */
+            int script = mt_ntok && mt_tok[mt_ntok - 1].kind == MT_T_OP && !strcmp(mt_tok[mt_ntok - 1].text, "^");
             long long v = 0;
-            while (isdigit((unsigned char)*p)) {
+            for (size_t digits = script_digits(p, !script); digits; digits--) {
                 if (v > 100000000000LL) { mt_syntax("a number too large" RESOURCE_LIMIT(RESOURCE_WIDTH)); return; }
                 v = 10 * v + (*p++ - '0');
             }
@@ -40814,11 +40869,12 @@ static void mt_write_node(int n, void (*put)(const char *, ...)) {
  * chiamato da questa lettura.
  *
  * Un enunciato che questa lettura non riconosce puo' averlo un capitolo con
- * un lettore suo, e i metodi si chiedono lo stesso. Due regole invece valgono
+ * un lettore suo, e i metodi si chiedono lo stesso. Tre regole invece valgono
  * in ogni grammatica, e il loro rifiuto e' la risposta su ogni strada (59a-1,
  * prima di prove_named()): due numeri accostati (9k) non sono un prodotto,
- * tranne i cicli, e barre semplici che si leggono in due modi non dicono quale
- * valore assoluto contiene l'altro (59a-2).
+ * tranne i cicli; un decimale vuole le graffe quando è un esponente, un pedice
+ * o un argomento di \frac (8a); barre semplici che si leggono in due modi non
+ * dicono quale valore assoluto contiene l'altro (59a-2).
  *
  * Le posizioni sono intervalli di byte nella stringa originale; il testo
  * dell'errore conta i caratteri UTF-8 da uno. Non si sottraggono puntatori
@@ -40898,6 +40954,9 @@ static int nf_layout(const char *p, size_t n) {
         if (strlen(names[i]) == n && !memcmp(p, names[i], n)) return 1;
     return 0;
 }
+/* Divide il testo in token. Un numero dopo ^ o _ senza graffe è una cifra sola
+ * (8a). Ritorna 0, con il motivo nella forma, se un comando o un delimitatore è
+ * incompleto o se manca la memoria. */
 static int nf_lex(NfReader *r) {
     for (size_t i = 0; i < r->length;) {
         unsigned char c = (unsigned char)r->text[i];
@@ -40950,8 +41009,10 @@ static int nf_lex(NfReader *r) {
                 }
             }
         } else if (isdigit(c)) {
+            int script = r->count && (nf_char(r, r->count - 1, '^') || nf_char(r, r->count - 1, '_'));
+            size_t n = script_digits(r->text + i, !script), left = r->length - i;   /* il testo può essere l'inizio di uno più lungo */
             t.kind = NF_NUMBER;
-            while (i < r->length && isdigit((unsigned char)r->text[i])) i++;
+            i += n < left ? n : left;
         } else if (isalpha(c) || c >= 128) {
             t.kind = NF_NAME; i++;
             if (c >= 128) while (i < r->length && ((unsigned char)r->text[i] & 0xc0) == 0x80) i++;
@@ -41496,6 +41557,24 @@ static int nf_number_alone(NfReader *r,size_t i) {
         "a fraction of numbers next to a number reads as a mixed number, 3\\frac{1}{2} = 3 + \\frac{1}{2}: write the product with \\cdot, or the sum with +");
     return 0;
 }
+/* La regola 8a sui decimali. Un esponente, un pedice o un argomento di \frac
+ * senza graffe è una cifra sola, e .5 è un numero: 2^1.5 sarebbe 2^{1} \cdot .5,
+ * mentre chi lo scrive intende 2^{1.5}. Due lettori possono scegliere due valori:
+ * il testo si rifiuta, e il motivo dice come si scrive. In 2^3 .5 lo spazio
+ * separa due fattori; \sqrt 2.25 è la radice del decimale, come dice il
+ * manuale; nella grafia da tastiera il decimale è l'esponente. Il token i è un
+ * punto. Ritorna 1 se la forma è buona. */
+static int nf_decimal_whole(NfReader *r,size_t i) {
+    if(!i||i+1==r->count||(r->token[i+1].kind!=NF_NUMBER&&!nf_word(r,i+1,"overline")))return 1;
+    size_t at=r->token[i-1].kind==NF_NUMBER?i-1:i;   /* dove comincia il decimale */
+    if(!nf_argument(r,at)||(at<i&&r->token[at].end<r->token[i].at))return 1;
+    const NfToken *before=&r->token[at-1];
+    if(nf_word(r,at-1,"sqrt")||(before->kind==NF_CLOSE&&before->ch==']'))return 1;
+    if(compact_relation_input&&(nf_char(r,at-1,'^')||nf_char(r,at-1,'_')))return 1;
+    nf_problem(r,NF_SHAPE_MALFORMED,before->at,r->token[i+1].end,(size_t)-1,"a decimal in braces",
+        "an exponent, a subscript or an argument of \\frac without braces is one digit, and a decimal would be cut in two: write it in braces, as in 2^{1.5} and \\frac{1}{2.5}");
+    return 0;
+}
 static int nf_expression(NfReader *r,size_t from,size_t to,int depth) {
     if(!stack_room()){nf_problem(r,NF_SHAPE_RESOURCE,from<to?r->token[from].at:r->length,from<to?r->token[from].end:r->length,(size_t)-1,"available working stack",STACK_EXHAUSTED);return 0;}
     /* La forma di sqrt{sqrt{...}}, sin(sin(...)) e P(P(...)) si legge
@@ -41939,12 +42018,13 @@ static char *nf_plain_text(const char *text) {
     return out;
 }
 
-/* Le regole che valgono in ogni grammatica: 9k sui numeri accostati, 59a-2
- * sulle barre semplici. Aprono la forma comune, e servono ai capitoli che
- * leggono un enunciato prima di lei e su ogni strada (59a-1). Guardano soltanto
- * i token: i delimitatori sono della grammatica di chi legge, e un intervallo
- * [0, \infty) fuori posto per la forma comune non deve nascondere un
- * 2\frac{1}{2}. Un testo che non si divide in token è rifiutato. */
+/* Le regole che valgono in ogni grammatica: 9k sui numeri accostati, 8a sui
+ * decimali senza graffe, 59a-2 sulle barre semplici. Aprono la forma comune, e
+ * servono ai capitoli che leggono un enunciato prima di lei e su ogni strada
+ * (59a-1). Guardano soltanto i token: i delimitatori sono della grammatica di
+ * chi legge, e un intervallo [0, \infty) fuori posto per la forma comune non
+ * deve nascondere un 2\frac{1}{2}. Un testo che non si divide in token è
+ * rifiutato. */
 static NormalShape normal_rules_check(const char *text) {
     NfReader r={.text=text,.length=strlen(text),.shape={.status=NF_SHAPE_VALID,.opening=(size_t)-1,.family="formal statement",.expected="a complete statement"}};
     int saved_guard=stack_guard;
@@ -41953,7 +42033,8 @@ static NormalShape normal_rules_check(const char *text) {
     stack_chain_levels=0;
     if(nf_lex(&r)&&nf_pair_bars(&r)) {
         nf_drop_plain_braces(&r);
-        for(size_t i=0,apart=1;i<r.count&&apart;i++)apart=r.token[i].kind!=NF_NUMBER||nf_argument(&r,i)||nf_number_alone(&r,i);
+        for(size_t i=0,good=1;i<r.count&&good;i++)
+            good=r.token[i].kind==NF_NUMBER?nf_argument(&r,i)||nf_number_alone(&r,i):!nf_char(&r,i,'.')||nf_decimal_whole(&r,i);
     }
     free(r.token);
     stack_guard=saved_guard;
@@ -139272,8 +139353,7 @@ static int count_primary(void) {
         next_token();
         if (is_char('_')) {
             next_token();
-            int braces = is_char('{');
-            if (braces) next_token();
+            int braces = script_open();
             if (token.kind != T_NUM || token.value < 1 || token.value > 9) { count_failure = "the subscript of a set is a digit"; return -1; }
             index = (int)token.value;
             next_token();
@@ -139479,7 +139559,7 @@ static int count_declaration(const char *start, const char *end, unsigned long l
     next_token();
     if (natural_set && is_char('_')) {
         next_token();
-        if (is_char('{')) next_token();
+        script_open();
         natural_set = token.kind == T_NUM && token.value == 0;
         next_token();
         if (is_char('}')) next_token();
@@ -139508,8 +139588,7 @@ static int count_finite(const char *start, const char *end, unsigned long long n
     next_token();
     if (is_char('_')) {
         next_token();
-        int braces = is_char('{');
-        if (braces) next_token();
+        int braces = script_open();
         if (token.kind != T_NUM || token.value < 1 || token.value > 9) return 0;
         index = (int)token.value;
         next_token();
@@ -140056,6 +140135,22 @@ typedef struct {
 } CardReader;
 static CardReader card_reader;
 static Token *card_token(CardReader *r) { return &r->tokens[r->pos<r->stop?r->pos:r->length-1]; }
+/* Mette in r, vuoto, i token di formula, T_END compreso. Senza graffe un
+ * esponente o un pedice e' una cifra (8a): si divide qui, perche' chi legge
+ * dalla scheda non torna al testo. Ritorna 0 se il testo non si legge o e'
+ * troppo lungo. */
+static int card_tokens(CardReader *r,const char *formula) {
+    cursor=formula; syntax_error=NULL;
+    do {
+        int script=r->length && (r->tokens[r->length-1].kind==T_CHAR) &&
+                   (r->tokens[r->length-1].ch=='^' || r->tokens[r->length-1].ch=='_');
+        next_token();
+        if (script) script_digit();
+        if (syntax_error || r->length==CARD_TOKENS) return 0;
+        r->tokens[r->length++]=token;
+    } while (token.kind!=T_END);
+    return 1;
+}
 /* 59g: i token puntano ancora all'ingresso di questo metodo. Il prossimo
  * lettore puo' riusare card_reader; la diagnosi ne possiede subito il pezzo. */
 static void nfd_card(const char *method,const char *phase,const char *expected,
@@ -140540,7 +140635,7 @@ static int card_certificate(CardReader *r,int goal,int choice){
 static int prove_cardinality(const char *formula,Verdict *verdict){
     if((!strstr(formula,"\\infty")&&!strstr(formula,"\\sim"))||strlen(formula)>=MAX_FORMULA)return 0;
     CardReader *r=&card_reader;memset(r,0,sizeof *r);r->finite_bound=r->subset_name=r->subset_term=r->partition_name=r->partition_bound=-1;
-    cursor=formula;syntax_error=NULL;for(;;){next_token();if(syntax_error||r->length==CARD_TOKENS)return 0;r->tokens[r->length++]=token;if(token.kind==T_END)break;}
+    if(!card_tokens(r,formula))return 0;
     int start=0,end=r->length-1;if(!card_strip(r,&start,&end))return 0;
     int cut=card_cut(r,start,end,"implies","Rightarrow"),goal;
     if(cut>=0){int h=card_hypothesis(r,start,cut,0);r->pos=cut+1;r->stop=end;int a=card_formula(r);goal=card_f(r,'I',h,a);}
@@ -140713,7 +140808,7 @@ static int prove_indexed_count(const char *formula,Verdict *verdict){
     if(!strstr(formula,"\\sum")||!strchr(formula,'|')||(!strstr(formula,"\\bigcup")&&!strstr(formula,"\\colon"))||strlen(formula)>=MAX_FORMULA)return 0;
     CardReader *r=&card_reader;IndexedCounting *c=&indexed_counting;memset(r,0,sizeof *r);memset(c,0,sizeof *c);
     r->finite_bound=r->subset_name=r->subset_term=r->partition_name=r->partition_bound=-1;
-    cursor=formula;syntax_error=NULL;for(;;){next_token();if(syntax_error||r->length==CARD_TOKENS)return 0;r->tokens[r->length++]=token;if(token.kind==T_END)break;}
+    if(!card_tokens(r,formula))return 0;
     int start=0,end=r->length-1;if(!card_strip(r,&start,&end))return 0;
     int cut=card_cut(r,start,end,"implies","Rightarrow");if(cut<0)return 0;
     int first[16],last[16],n=0;if(!card_partition_parts(r,start,cut,first,last,&n,0))return 0;
@@ -141023,7 +141118,7 @@ static int prove_relation_calculus(const char *formula,Verdict *verdict){
     if(!strstr(formula,"\\forall")||!strstr(formula,"\\implies")||(!strstr(formula,"\\subseteq")&&!strstr(formula,"\\mid"))||strlen(formula)>=MAX_FORMULA)return 0;
     CardReader *r=&card_reader;RelProof *p=&rel_proof;memset(r,0,sizeof *r);memset(p,0,sizeof *p);
     r->finite_bound=r->subset_name=r->subset_term=r->partition_name=r->partition_bound=-1;
-    cursor=formula;syntax_error=NULL;for(;;){next_token();if(syntax_error||r->length==CARD_TOKENS)return 0;r->tokens[r->length++]=token;if(token.kind==T_END)break;}
+    if(!card_tokens(r,formula))return 0;
     int start=0,end=r->length-1;if(!card_strip(r,&start,&end))return 0;
     int cut=card_cut(r,start,end,"implies","Rightarrow");if(cut<0)return 0;
     int first[16],last[16],used[16]={0},n=0;if(!card_partition_parts(r,start,cut,first,last,&n,0))return 0;
@@ -141219,7 +141314,7 @@ static int prove_number_maps(const char *formula,Verdict *verdict){
     if(!strstr(formula,"\\mathbb")||!strstr(formula,"\\forall")||!strstr(formula,"\\implies")||(!strstr(formula,"\\gcd")&&!strstr(formula,"\\mid")&&!strstr(formula,"\\colon"))||strlen(formula)>=MAX_FORMULA)return 0;
     CardReader *r=&card_reader;NumberMap m={0};memset(r,0,sizeof *r);
     r->finite_bound=r->subset_name=r->subset_term=r->partition_name=r->partition_bound=-1;
-    cursor=formula;syntax_error=NULL;for(;;){next_token();if(syntax_error||r->length==CARD_TOKENS)return 0;r->tokens[r->length++]=token;if(token.kind==T_END)break;}
+    if(!card_tokens(r,formula))return 0;
     int start=0,end=r->length-1;if(!card_strip(r,&start,&end))return 0;
     certificate_length=0;certificate_broken=0;cert_add("certificate number-maps\n");
     int invariant=nm_invariance(r,start,end,&m.a,&m.b);
@@ -141395,7 +141490,7 @@ static int prove_induced_order(const char *formula,Verdict *verdict){
     if(!strstr(formula,"\\mid")||!strstr(formula,"\\forall")||!strstr(formula,"\\implies")||!strstr(formula,"\\mathbb")||strlen(formula)>=MAX_FORMULA)return 0;
     CardReader *r=&card_reader;InducedOrder *p=&induced_order;memset(r,0,sizeof *r);memset(p,0,sizeof *p);p->least=p->greatest=-1;
     r->finite_bound=r->subset_name=r->subset_term=r->partition_name=r->partition_bound=-1;
-    cursor=formula;syntax_error=NULL;for(;;){next_token();if(syntax_error||r->length==CARD_TOKENS)return 0;r->tokens[r->length++]=token;if(token.kind==T_END)break;}
+    if(!card_tokens(r,formula))return 0;
     int start=0,end=r->length-1;if(!card_strip(r,&start,&end))return 0;
     int cut=card_cut(r,start,end,"implies","Rightarrow");int premise_end=cut;if(cut<0||!card_strip(r,&start,&premise_end))return 0;
     /* La dichiarazione e' l'intera premessa. */
@@ -141512,7 +141607,7 @@ static int prove_lexicographic(const char *formula,Verdict *verdict){
     if(!strstr(formula,"\\subseteq")||!strstr(formula,"\\times")||!strstr(formula,"\\exists")||!strstr(formula,"\\mid")||strlen(formula)>=MAX_FORMULA)return 0;
     CardReader *r=&card_reader;LexProof p={0};memset(r,0,sizeof *r);
     r->finite_bound=r->subset_name=r->subset_term=r->partition_name=r->partition_bound=-1;
-    cursor=formula;syntax_error=NULL;for(;;){next_token();if(syntax_error||r->length==CARD_TOKENS)return 0;r->tokens[r->length++]=token;if(token.kind==T_END)break;}
+    if(!card_tokens(r,formula))return 0;
     int start=0,end=r->length-1;if(!card_strip(r,&start,&end))return 0;
     int cut=card_cut(r,start,end,"implies","Rightarrow"),first[16],last[16],used[16]={0},n=0;
     if(cut<0||!card_partition_parts(r,start,cut,first,last,&n,0))return 0;
@@ -170171,7 +170266,7 @@ static int ls_domain_read(LaWork *work, LsQuery *query) {
     long long prime = 0;
     if (letter == 'F') {
         expect_char('_', "a finite field requires a prime characteristic");
-        int braces = is_char('{'); if (braces) next_token();
+        int braces = script_open();
         if (token.kind != T_NUM || token.value < 2) return la_error(work, "the finite-field characteristic must be a positive integer");
         prime = token.value; next_token();
         if (braces) expect_char('}', "the characteristic needs its closing brace");
@@ -170996,8 +171091,7 @@ static int ls_read_primary(LaWork *work, LsQuery *query) {
 static int ls_read_power(LaWork *work, LsQuery *query) {
     int left = ls_read_primary(work, query);
     while (left >= 0 && is_char('^') && !syntax_error && !work->error[0]) {
-        next_token(); int braced = is_char('{');
-        if (braced) next_token();
+        next_token(); int braced = script_open();
         LsKind kind; long long power = 0;
         if (token.kind == T_LETTER && token.ch == 'T' && transpose_sign('T')) { kind = LS_TRANSPOSE; next_token(); }
         else if (is_char('*')) { kind = LS_ADJOINT; next_token(); }
@@ -171007,9 +171101,7 @@ static int ls_read_power(LaWork *work, LsQuery *query) {
             int negative = is_char('-'); if (negative) next_token();
             if (token.kind != T_NUM) { la_error(work, "a matrix power requires an integer literal exponent"); return -1; }
             if (negative && !braced) { la_error(work, "a negative matrix exponent must be enclosed in braces"); return -1; }
-            if (!braced && token.digits > 1) {
-                power = *token.start - '0'; cursor = token.start + 1; next_token();
-            } else { power = token.value; next_token(); }
+            power = token.value; next_token();
             if (negative) power = -power;
             if (power < -1) { la_error(work, "negative matrix powers other than -1 are not represented in this certificate version"); return -1; }
             kind = power == -1 ? LS_INVERSE : LS_POWER;
@@ -171467,7 +171559,7 @@ static int lsc_read_power(LaWork *work, LsQuery *query, const LscContext *contex
     if (!lsc_read_primary(work, query, context, out)) return 0;
     while (is_char('^') && !syntax_error && !work->error[0]) {
         out->bare_number = out->numeric_fraction = 0;
-        next_token(); int braces = is_char('{'); if (braces) next_token();
+        next_token(); int braces = script_open();
         /* 151: ^{*} (o ^{\ast}) e' l'aggiunta: la trasposta con le voci
          * coniugate. Su C solo per un'espressione costante, perche' coniugare
          * una coordinata libera non e' un'operazione C-lineare. */
@@ -171481,9 +171573,8 @@ static int lsc_read_power(LaWork *work, LsQuery *query, const LscContext *contex
         if (token.kind != T_NUM || token.value < 0 || token.value > INT_MAX) {
             lsc_affine_clear(work, out); return la_error(work, "a polynomial exponent must be a representable nonnegative integer literal");
         }
-        long long exponent;
-        if (!braces && token.digits > 1) { exponent = *token.start - '0'; cursor = token.start + 1; next_token(); }
-        else { exponent = token.value; next_token(); }
+        long long exponent = token.value;
+        next_token();
         if (braces) expect_char('}', "the polynomial exponent needs its closing brace");
         if (exponent == 1) continue;
         if (!lsc_is_constant(work, out) && exponent != 0) {
@@ -174599,12 +174690,10 @@ fraction_done:
     return la_error(w,"a quadratic term must use declared coordinates and exact rational constants");
 }
 static int lq_read_exponent(LaWork *w,long long *out) {
-    int braced=is_char('{');if(braced)next_token();
-    int minus=is_char('-');if(minus||is_char('+'))next_token();
+    int braced=script_open(),minus=braced&&is_char('-');
+    if(minus||(braced&&is_char('+')))next_token();
     if(token.kind!=T_NUM)return la_error(w,"a quadratic power needs an exact integer literal exponent");
-    long long value;
-    if(!braced&&token.digits>1){value=*token.start-'0';cursor=token.start+1;next_token();}
-    else{value=token.value;next_token();}
+    long long value=token.value;next_token();
     if(braced)expect_char('}',"the quadratic exponent needs its closing brace");
     if(syntax_error)return la_error(w,syntax_error);
     *out=minus?-value:value;return 1;
@@ -184985,7 +185074,7 @@ static int lns_read_primary(LaWork *w,LnScalarQuery *q,int depth){
         if(matrix<0)return -1;
         if(scaled?token.kind!=T_NORM_CLOSE:!is_char(ESCAPED+'|')){la_error(w,"a matrix norm needs matching single or scaled double-bar delimiters");return -1;}
         next_token();expect_char('_',"a matrix norm needs its explicit subscript");
-        int brace=is_char('{');if(brace)next_token();int norm=0;
+        int brace=script_open(),norm=0;
         if(token.kind==T_NUM&&(token.value==1||token.value==2))norm=(int)token.value;
         else if(is_command("infty"))norm=3;
         else if(token.kind==T_LETTER&&token.ch=='F')norm=4;
@@ -259559,19 +259648,19 @@ static int de_constant_name(DeSpan t, char *name) {
     if (t.s == t.e) { snprintf(name, DE_NAME_BYTES, "%c", letter); return 1; }
     if (*t.s++ != '_') return 0;
     DeSpan sub = t;
-    if (t.s < t.e && *t.s == '{') {
+    int braced = t.s < t.e && *t.s == '{';
+    if (braced) {
         if (t.e[-1] != '}') return 0;
         sub = (DeSpan){t.s + 1, t.e - 1};
     }
-    if (sub.e <= sub.s || sub.e - sub.s > 4) return 0;
-    for (const char *p = sub.s; p < sub.e; p++)
-        if (!isdigit((unsigned char)*p)) return 0;
+    /* Il pedice è tutto un numero; senza graffe è di una cifra (8a). */
+    if (sub.e <= sub.s || sub.e - sub.s > 4 || script_digits(sub.s, braced) != (size_t)(sub.e - sub.s)) return 0;
     snprintf(name, DE_NAME_BYTES, "%c_{%.*s}", letter, (int)(sub.e - sub.s), sub.s);
     return 1;
 }
 
 /* Cerca in *p uno dei count nomi di names, scritti come li normalizza
- * de_constant_name(); c_{1} si scrive anche c_1. Se c'è ne ritorna l'indice,
+ * de_constant_name(); c_{1} si scrive anche c_1, c_{12} no (8a). Se c'è ne ritorna l'indice,
  * con la lunghezza com'è scritto in *length; altrimenti ritorna -1 e sposta
  * *p dopo il comando o il carattere che vi comincia, che chi riscrive copia. */
 static int de_name_at(const char **p, const char *end, const char names[][DE_NAME_BYTES], int count, size_t *length) {
@@ -259588,11 +259677,10 @@ static int de_name_at(const char **p, const char *end, const char names[][DE_NAM
             *length = n;
             return i;
         }
-        if (name[1] != '_') continue;
-        char plain[DE_NAME_BYTES];
-        n = (size_t)snprintf(plain, sizeof plain, "%c_%.*s", name[0], (int)n - 4, name + 3);
-        if ((size_t)(end - at) >= n && !strncmp(at, plain, n) && (at + n >= end || !isdigit((unsigned char)at[n]))) {
-            *length = n;
+        if (name[1] != '_' || name[4] != '}') continue;
+        char plain[4] = {name[0], '_', name[3], 0};
+        if (end - at >= 3 && !strncmp(at, plain, 3) && (at + 3 >= end || !isdigit((unsigned char)at[3]))) {
+            *length = 3;
             return i;
         }
     }
@@ -275809,18 +275897,31 @@ static int tp_take(TpInput *p,const char *word) {
     return 1;
 }
 
-/* Cardinali e nomi dei punti sono interi naturali espliciti. */
-static int tp_number(TpInput *p,int *out) {
+/* Un naturale scritto in cifre. Con braced 0 è l'argomento senza graffe di ^ o
+ * di _, e ne prende una (8a). Se non lo legge ritorna 0 e resta dov'è: dopo un
+ * numero troppo grande un lettore non deve trovare la lettera che lo segue. */
+static int tp_script_number(TpInput *p,int braced,int *out) {
     tp_skip(p);
-    if (!isdigit((unsigned char)*p->at)) return 0;
+    size_t digits=script_digits(p->at,braced);
     int v=0;
-    do {
-        int d=*p->at++-'0';
+    for (size_t i=0;i<digits;i++) {
+        int d=p->at[i]-'0';
         if (v>(INT_MAX-d)/10) return 0;
         v=10*v+d;
-    } while (isdigit((unsigned char)*p->at));
-    *out=v;
+    }
+    if (!digits) return 0;
+    p->at+=digits;*out=v;
     return 1;
+}
+
+/* Cardinali e nomi dei punti sono interi naturali espliciti. */
+static int tp_number(TpInput *p,int *out) { return tp_script_number(p,1,out); }
+
+/* L'argomento di ^ o di _, segno già letto, se è un naturale: {12}, oppure una
+ * cifra. */
+static int tp_script(TpInput *p,int *out) {
+    int braced=tp_take(p,"{");
+    return tp_script_number(p,braced,out) && (!braced || tp_take(p,"}"));
 }
 
 /* I punti hanno etichette distinte. La ripetizione di un'etichetta non
@@ -280241,10 +280342,6 @@ static int dg_decimal(DgTree *t) {
     Frac value;
     return dg_read_decimal(&t->input,&value)?dg_literal(t,value):0;
 }
-static int dg_subscript(TpInput *s,int *k) {
-    int braced=tp_take(s,"{");
-    return tp_number(s,k) && (!braced || tp_take(s,"}"));
-}
 static DgVector dg_read(DgTree *t,int precedence,int level);
 static int dg_group(DgTree *t,int level) {
     if (!tp_take(&t->input,"{")) return 0;
@@ -280370,7 +280467,7 @@ static DgVector dg_atom(DgTree *t,int level) {
     /* La base orientata dello spazio euclideo tridimensionale. */
     if (tp_take(s,"e_")) {
         int k;
-        if (!dg_subscript(s,&k) || k<1 || k>3) return invalid;
+        if (!tp_script(s,&k) || k<1 || k>3) return invalid;
         DgVector v={.n=3};
         for (int j=0;j<v.n;j++) v.v[j]=dg_int(t,k==j+1);
         return v;
@@ -280379,7 +280476,7 @@ static DgVector dg_atom(DgTree *t,int level) {
     if (tp_take(s,"\\pi")) {
         if (!tp_take(s,"_")) return dg_scalar(dg_term(t,DG_PI,0,0));
         int k;
-        if (!dg_subscript(s,&k) || k<1 || !tp_take(s,"(")) return invalid;
+        if (!tp_script(s,&k) || k<1 || !tp_take(s,"(")) return invalid;
         DgVector a=dg_read(t,1,level+1);
         return k<=a.n && a.n>1 && tp_take(s,")")?dg_scalar(a.v[k-1]):invalid;
     }
@@ -280440,14 +280537,7 @@ static DgVector dg_atom(DgTree *t,int level) {
     };
     for (size_t j=0;j<sizeof functions/sizeof *functions;j++) if (tp_take(s,functions[j].name)) {
         int power=0;
-        if (tp_take(s,"^")) {
-            int br=tp_take(s,"{");
-            tp_skip(s);
-            if (br) {
-                if (!tp_number(s,&power) || !tp_take(s,"}")) return invalid;
-            } else if (isdigit((unsigned char)*s->at)) power=*s->at++-'0';
-            if (!power || power>1024) return invalid;
-        }
+        if (tp_take(s,"^") && (!tp_script(s,&power) || !power || power>1024)) return invalid;
         if (!tp_take(s,"(")) return invalid;
         int a=dg_one(t,dg_read(t,1,level+1));
         if (!a || !tp_take(s,")")) return invalid;
@@ -280471,9 +280561,7 @@ static DgVector dg_read(DgTree *t,int precedence,int level) {
             int top=dg_term(t,'*',a.v[0],dg_term(t,DG_PI,0,0));
             a.v[0]=dg_term(t,'/',top,dg_int(t,180));
         } else {
-            int b;
-            if (isdigit((unsigned char)*s->at)) b=dg_decimal(t);
-            else b=dg_group(t,level);
+            int k,b=tp_script_number(s,0,&k)?dg_int(t,k):dg_group(t,level);
             if (!b) return (DgVector){0};
             a.v[0]=dg_term(t,'^',a.v[0],b);
         }
@@ -280718,7 +280806,7 @@ static int prove_significant(const char *source,Verdict *answer) {
     DgTree t={.input={.at=source}};
     TpInput *s=&t.input;
     int digits,truth=0;
-    if (!tp_take(s,"\\operatorname{Sig}") || !tp_take(s,"_") || !dg_subscript(s,&digits) ||
+    if (!tp_take(s,"\\operatorname{Sig}") || !tp_take(s,"_") || !tp_script(s,&digits) ||
         digits<1 || digits>16 || !tp_take(s,"(")) return 0;
     int x=dg_one(&t,dg_read(&t,1,0));
     if (!x || !tp_take(s,")") || !tp_take(s,"=")) return 0;
@@ -280868,9 +280956,6 @@ static int nu_declare(NuSystem *q,int letter,int kind) {
 static int nu_subscript(const NuSystem *q,TpInput *s,int *relative,int *value) {
     int braces=tp_take(s,"{"),k=0;
     *value=*relative=0;
-    /* x_12 si legge x_1 seguito da 2: senza graffe l'indice è una cifra. */
-    tp_skip(s);
-    if (!braces && isdigit((unsigned char)*s->at) && isdigit((unsigned char)s->at[1])) return 0;
     if (q->index && nu_letter(s)==q->index) {
         *relative=1;
         if (braces) {
@@ -280878,7 +280963,7 @@ static int nu_subscript(const NuSystem *q,TpInput *s,int *relative,int *value) {
             if ((minus || tp_take(s,"+")) && !tp_number(s,&k)) return 0;
             *value=minus?-k:k;
         }
-    } else if (!tp_number(s,value)) return 0;
+    } else if (!tp_script_number(s,braces,value)) return 0;
     return *value>=-NU_LAST && *value<=NU_LAST && (!braces || tp_take(s,"}"));
 }
 
@@ -280907,7 +280992,7 @@ static int nu_name(DgTree *t,int level) {
         return t->bad?0:nu_node(t,NU_ROUND,a,value);
     }
     if (tp_take(s,"\\operatorname{Sig}")) {
-        t->bad|=!tp_take(s,"_") || !dg_subscript(s,&value) || value<1 || value>NU_DIGITS || !tp_take(s,"(") ||
+        t->bad|=!tp_take(s,"_") || !tp_script(s,&value) || value<1 || value>NU_DIGITS || !tp_take(s,"(") ||
             !(a=dg_one(t,dg_read(t,1,level+1))) || !tp_take(s,")");
         return t->bad?0:nu_node(t,NU_SIG,a,value);
     }
@@ -280985,8 +281070,8 @@ static int nu_total(const NuSystem *q,const NuName *f,const char *from,const cha
         if (*p=='/' || !strncmp(p,"\\pi_",4)) return 0;
         if (*p=='^' && !(p>from && p[-1]=='e')) {
             TpInput s={.at=p+1};
-            int k=0,braces=tp_take(&s,"{");
-            if (!tp_number(&s,&k) || !k || *s.at=='.' || (braces && !tp_take(&s,"}"))) return 0;
+            int k;
+            if (!tp_script(&s,&k) || !k) return 0;
         }
         for (size_t i=0;i<sizeof limited/sizeof *limited;i++) {
             TpInput s={.at=p};
@@ -281143,11 +281228,9 @@ static int nu_goal(NuSystem *q,TpInput *s,int wrapped) {
     return !*t->input.at && !failure;
 }
 
-/* Scritture che un libro intende in un altro modo: x^23 è x^2 per 3, e
- * 2\frac{1}{2} può essere un numero misto. */
+/* 2\frac{1}{2} può essere un numero misto. */
 static int nu_ambiguous(const char *p) {
     for (;*p;p++) {
-        if (*p=='^' && isdigit((unsigned char)p[1]) && isdigit((unsigned char)p[2])) return 1;
         TpInput s={.at=p+1};
         int n;
         if (isdigit((unsigned char)*p) && tp_take(&s,"\\frac") && tp_take(&s,"{") && tp_number(&s,&n) && tp_take(&s,"}") &&
@@ -281638,7 +281721,7 @@ static int nu_ef_named(TpInput *s) {
     if (!code || *s->at!='_') return code;
     s->at++;
     int braces=tp_take(s,"{");
-    if (!tp_number(s,&k)) { k=nu_letter(s);k+=k?1000:-1; }
+    if (!tp_script_number(s,braces,&k)) { k=nu_letter(s);k+=k?1000:-1; }
     return k<0 || k>9999 || (braces && !tp_take(s,"}"))?0:code+1024*(k+1);
 }
 
@@ -281882,7 +281965,7 @@ static NuEfForm nu_ef_factor(NuEfError *q,int level) {
     }
     if (tp_take(s,"^")) {
         int braces=tp_take(s,"{"),minus=braces && tp_take(s,"-"),e=0;
-        if (!tp_number(s,&e) || e>MAX_QPOLY ||
+        if (!tp_script_number(s,braces,&e) || e>MAX_QPOLY ||
             (braces && !tp_take(s,"}")) || a.size || (minus && !nu_ef_divisor(q,a.rest))) return nu_ef_wrong(q);
         a.rest=nu_ef_raise(a.rest,minus?-e:e);
     }
@@ -281953,7 +282036,7 @@ static int nu_ef_quantifier(NuEfError *q) {
         for (int i=0;i<q->letters;i++) if (q->letter[i].code==code[0]) return 0;
         int braces=tp_take(s,"{");
         if (tp_take(s,"\\infty")) q->smooth=INT_MAX;
-        else if (!tp_number(s,&q->smooth)) return 0;
+        else if (!tp_script_number(s,braces,&q->smooth)) return 0;
         if ((braces && !tp_take(s,"}")) || !tp_take(s,"(") || !nu_ef_interval(q,&q->domain)) return 0;
         /* Su un intervallo aperto f può non avere valori agli estremi. */
         if (!q->domain.whole && !q->domain.closed) return 0;
@@ -283283,10 +283366,6 @@ static NuOrSeries nu_or_apply(NuOrder *q,int f,const int *from,const NuOrSeries 
 
 /* 453c. LE ESPRESSIONI. Leggere un'espressione è calcolarne lo sviluppo. */
 
-static int nu_or_integer(TpInput *s,int *n) {
-    int braces=tp_take(s,"{");
-    return tp_number(s,n) && (!braces || tp_take(s,"}"));
-}
 static int nu_or_find(const NuOrder *q,int code) {
     int i=q->scope?q->scope->limit:q->names;
     while (i-- && !(code && q->name[i].code==code)) continue;
@@ -283406,7 +283485,7 @@ static NuOrSeries nu_or_factor(NuOrder *q) {
         /* Le derivate parziali davanti a una funzione, o gli apici dopo. */
         int from[NU_OR_ARITY]={0},most=0,i;
         while (tp_take(s,"\\partial")) {
-            if (!tp_take(s,"_") || !nu_or_integer(s,&i) || i<1 || i>NU_OR_ARITY || from[i-1]>NU_OR_TERMS) return nu_or_wrong(q,NULL);
+            if (!tp_take(s,"_") || !tp_script(s,&i) || i<1 || i>NU_OR_ARITY || from[i-1]>NU_OR_TERMS) return nu_or_wrong(q,NULL);
             from[i-1]++;
             if (i>most) most=i;
         }
@@ -283426,7 +283505,7 @@ static NuOrSeries nu_or_factor(NuOrder *q) {
     }
     if (!nu_or_side(*s) && tp_take(s,"^")) {
         int braces=tp_take(s,"{"),minus=braces && tp_take(s,"-"),e;
-        if (!tp_number(s,&e) || e>40 || (braces && !tp_take(s,"}"))) return nu_or_wrong(q,NULL);
+        if (!tp_script_number(s,braces,&e) || e>40 || (braces && !tp_take(s,"}"))) return nu_or_wrong(q,NULL);
         a=nu_or_raise(a,e);
         if (minus) a=nu_or_over(q,nu_or_number(1),a,q->bound>start);
     }
@@ -283537,10 +283616,10 @@ static int nu_or_quantifier(NuOrder *q) {
         if (tp_take(s,"^")) {
             int braces=tp_take(s,"{");
             if (tp_take(s,"\\infty")) smooth=NU_OR_EXACT;
-            else if (!tp_number(s,&smooth) || smooth>=NU_OR_EXACT) return 0;
+            else if (!tp_script_number(s,braces,&smooth) || smooth>=NU_OR_EXACT) return 0;
             if (braces && !tp_take(s,"}")) return 0;
         }
-        if (!tp_take(s,"(") || !tp_take(s,"\\mathbb{R}") || (tp_take(s,"^") && (!nu_or_integer(s,&arity) || arity<1 || arity>NU_OR_ARITY)) || !tp_take(s,")")) return 0;
+        if (!tp_take(s,"(") || !tp_take(s,"\\mathbb{R}") || (tp_take(s,"^") && (!tp_script(s,&arity) || arity<1 || arity>NU_OR_ARITY)) || !tp_take(s,")")) return 0;
     }
     if (maps) {
         for (int i=0;i<n;i++) {
@@ -283697,7 +283776,7 @@ static int nu_or_constants(NuOrder *q) {
     int bars=tp_take(s,"|");
     if (nu_ef_named(s)!=h || (bars && !tp_take(s,"|"))) return 0;
     if (around && (!bars || q->reached)) { q->why="the expression has no value at zero, or the power of the step may be negative";return 0; }
-    if (tp_take(s,"^") && (!nu_or_integer(s,&e) || e<1)) return 0;
+    if (tp_take(s,"^") && (!tp_script(s,&e) || e<1)) return 0;
     return tp_take(s,")") && nu_or_store(q,a,e,1);
 }
 /* A = B + O(h^{q})\ (h \to p). Quale sia la lettera piccola si legge in fondo,
@@ -283815,7 +283894,7 @@ static int nu_or_read(NuOrder *q,const char *text,int terms,int wide) {
             if (nu_or_declare(q,code,'r',from,s->at)<0) return 0;
             n++;
         } while (tuple && tp_take(s,","));
-        if ((tuple && !tp_take(s,")")) || !tp_take(s,"\\in") || !tp_take(s,"\\mathbb{R}") || (tuple && !(tp_take(s,"^") && nu_or_integer(s,&count) && count==n)) || !tp_take(s,"\\mid")) return 0;
+        if ((tuple && !tp_take(s,")")) || !tp_take(s,"\\in") || !tp_take(s,"\\mathbb{R}") || (tuple && !(tp_take(s,"^") && tp_script(s,&count) && count==n)) || !tp_take(s,"\\mid")) return 0;
     }
     if (!(q->request?nu_or_inner(q):nu_or_formula(q)) || (q->request && (q->both || !tp_take(s,"\\}")))) return 0;
     tp_skip(s);
@@ -285888,19 +285967,18 @@ static int nu_rb_quantifier(NuRb *q,int hypothesis,int *letter,int *start) {
     if (!tp_take(s,"\\in")) return 0;
     if (tp_take(s,"\\mathbb{N}")) {
         /* Un indice: non è un nome, ma una lettera legata. */
-        int braces=0,zero=0;
+        int zero=0;
         if (q->names!=first+1) return 0;
         *letter=q->name[--q->names].code;*start=1;
         if (*letter=='e') return 0;
-        if (tp_take(s,"_")) { braces=tp_take(s,"{");if (!tp_number(s,&zero) || zero || (braces && !tp_take(s,"}"))) return 0;*start=0; }
+        if (tp_take(s,"_")) { if (!tp_script(s,&zero) || zero) return 0;*start=0; }
         return 1;
     }
     if (hypothesis) return 0;
     TpInput look=*s;
     if (tp_take(&look,"\\mathbb{R}") && tp_take(&look,"^") && tp_take(&look,"{")) {
-        int zero=1,braces;
-        if (!tp_take(&look,"\\mathbb{N}")) return 0;
-        if (tp_take(&look,"_")) { braces=tp_take(&look,"{");if (!tp_number(&look,&zero) || zero || (braces && !tp_take(&look,"}"))) return 0; }
+        int zero=1;
+        if (!tp_take(&look,"\\mathbb{N}") || (tp_take(&look,"_") && (!tp_script(&look,&zero) || zero))) return 0;
         if (!tp_take(&look,"}")) return 0;
         *s=look;
         for (int i=first;i<q->names;i++) { q->name[i].kind='s';q->name[i].start=zero; }
@@ -286901,7 +286979,7 @@ static NuStValue nu_st_factor(NuStable *q) {
     }
     if (tp_take(s,"^")) {
         int braces=tp_take(s,"{");
-        if (!tp_number(s,&n) || n>NU_ST_DEGREE/2 || (braces && !tp_take(s,"}")) || a.kind==2) return nu_st_wrong(q,"an exponent is not a small natural number");
+        if (!tp_script_number(s,braces,&n) || n>NU_ST_DEGREE/2 || (braces && !tp_take(s,"}")) || a.kind==2) return nu_st_wrong(q,"an exponent is not a small natural number");
         NuStValue r=nu_st_value(qp_constant(frac_int(1)));
         r.kind=a.kind;
         while (n-->0) r=nu_st_by(q,r,a);
@@ -287843,7 +287921,7 @@ static int te_expr(TeQuery *q,int depth,int level,Poly *out) {
         }
         if (tp_take(s,"^")) {
             int e;
-            if (!dg_subscript(s,&e) || e<1 || e>16) return 0;
+            if (!tp_script(s,&e) || e<1 || e>16) return 0;
             p=fm_sos_power(p,e);
         }
     }
@@ -287905,7 +287983,7 @@ static int te_vectors(TeQuery *q) {
     if (!letter || !tp_take(s,"\\in")) return 0;
     q->integral=tp_take(s,"\\mathbb{Z}");
     if ((!q->integral && !tp_take(s,"\\mathbb{R}")) || !tp_take(s,"^") ||
-        !dg_subscript(s,&q->n) || q->n<2 || q->n>TE_DIM || !tp_take(s,"\\mid")) return 0;
+        !tp_script(s,&q->n) || q->n<2 || q->n>TE_DIM || !tp_take(s,"\\mid")) return 0;
     for (int j=0;j<q->n;j++) {
         q->name[j]='a'+j; q->atom[j]=atom_var(q->name[j]);
     }
@@ -287941,7 +288019,7 @@ static int te_read(TeQuery *q) {
             q->nonnegative=!q->positive && tp_take(s,"\\ge");
             if ((!q->positive && !q->nonnegative) || !tp_take(s,"0") || !tp_take(s,"}")) return 0;
         }
-        if (!tp_take(s,"^") || !dg_subscript(s,&dimension) || dimension!=q->n || !tp_take(s,"\\mid")) return 0;
+        if (!tp_take(s,"^") || !tp_script(s,&dimension) || dimension!=q->n || !tp_take(s,"\\mid")) return 0;
         do {
             if (q->rows==TE_ROWS) return 0;
             TeRow *r=&q->row[q->rows++];
@@ -288707,7 +288785,7 @@ static int qig_factor(Qig *q,TpInput *s) {
 static int qig_read(Qig *q,const char *source) {
     TeQuery t={.scan={.at=source},.compact=1};
     TpInput *s=&t.scan;
-    if (!tp_take(s,"\\operatorname{Sig}") || !tp_take(s,"_") || !dg_subscript(s,&q->digits) ||
+    if (!tp_take(s,"\\operatorname{Sig}") || !tp_take(s,"_") || !tp_script(s,&q->digits) ||
         q->digits<1 || q->digits>16 || !tp_take(s,"(")) return 0;
     mb_set_ll(&q->scale,1);
     if (!tp_take(s,"\\int") && (!qig_factor(q,s) || !tp_take(s,"\\int"))) return 0;
@@ -289123,11 +289201,8 @@ static int mcx_bind(Mcx *q) {
     if (tp_take(s,"\\subseteq")) {
         q->mode=MCX_SUB;
         if (!tp_take(s,"\\mathbb{R}")) return 0;
-        if (tp_take(s,"^")) {
-            int v,br=tp_take(s,"{");
-            if (!tp_number(s,&v) || !v || (!br && v>9) || (br && !tp_take(s,"}"))) return 0;
-        }
-        return 1;
+        int v;
+        return !tp_take(s,"^") || (tp_script(s,&v) && v);
     }
     if (!tp_take(s,"\\in") || !tp_take(s,"\\mathbf{Set}")) return 0;
     q->mode=MCX_SET;
@@ -290207,7 +290282,7 @@ static int fi_bind(FiQuery *q,int identity) {
         return 1;
     }
     int dim=1;
-    if (tp_take(s,"^") && !dg_subscript(s,&dim)) return 0;
+    if (tp_take(s,"^") && !tp_script(s,&dim)) return 0;
     for (int i=g;i<q->groups;i++) if (q->block[i].last-q->block[i].first!=dim) return 0;
     q->groups=g;
     for (int i=before;i<t->n;i++) {
@@ -290375,7 +290450,7 @@ static int fi_decimal(FiQuery *q) {
     Poly p,d;
     Frac value;
     int n;
-    if (t->rows>TE_ROWS-2 || !tp_take(s,"_") || !dg_subscript(s,&n) || n<1 || n>16 ||
+    if (t->rows>TE_ROWS-2 || !tp_take(s,"_") || !tp_script(s,&n) || n<1 || n>16 ||
         !tp_take(s,"(") || !tp_take(s,"\\frac") || !tp_take(s,"{") || !te_expr(t,0,1,&p) ||
         !tp_take(s,"}") || !tp_take(s,"{") || !te_expr(t,0,1,&d) || !tp_take(s,"}") ||
         !tp_take(s,")") || !tp_take(s,"=")) return 0;
@@ -290857,7 +290932,7 @@ static int sp_factor(TpInput *s,int level,SpInfo *out) {
     else if (tp_take(s,"I")) { x.dimension=1; x.faces=2; x.compact=x.sequential=1; }
     else if (tp_take(s,"\\ell^")) {
         int p=0,inf=tp_take(s,"\\infty") || tp_take(s,"{\\infty}");
-        if (!inf && (!dg_subscript(s,&p) || p<1)) return 0;
+        if (!inf && (!tp_script(s,&p) || p<1)) return 0;
         if (!tp_take(s,"(") || (!tp_take(s,"\\mathbb{R}") && !tp_take(s,"\\mathbb{C}")) ||
             !tp_take(s,")")) return 0;
         x.separable=!inf;
@@ -290897,7 +290972,7 @@ static int sp_factor(TpInput *s,int level,SpInfo *out) {
     if (tp_take(s,"^")) {
         int n=0;
         const char *at=s->at;
-        if (dg_subscript(s,&n)) {
+        if (tp_script(s,&n)) {
             if (n<1) return 0;
             x=sp_power(x,SP_FINITE,n);
         } else {
@@ -292119,8 +292194,7 @@ static int lft_domain(Lft *q,LftDomain *d) {
         int n=1;
         if (!k || (k!='R' && q->assigned[k])) return 0;
         if (tp_take(s,"^")) {
-            int br=tp_take(s,"{");
-            if (!tp_number(s,&n) || n>1024 || (!br && n>=10) || (br && !tp_take(s,"}"))) return 0;
+            if (!tp_script(s,&n) || n>1024) return 0;
         } else if (k=='S' || k=='D') return 0;
         d->kind[d->n]=k;d->dim[d->n++]=n;
     } while (tp_take(s,"\\times"));
@@ -292745,12 +292819,7 @@ typedef struct {
     TpInput scan;
     int type,dim,size,names[256],odd[256],needs[256],family;
 } Aps;
-static int aps_int(TpInput *s,int *out) {
-    int b=tp_take(s,"{");
-    tp_skip(s);
-    if (!b && isdigit((unsigned char)s->at[0]) && isdigit((unsigned char)s->at[1])) return 0;
-    return tp_number(s,out) && *out<=1024 && (!b || tp_take(s,"}"));
-}
+static int aps_int(TpInput *s,int *out) { return tp_script(s,out) && *out<=1024; }
 static int aps_dimension(TpInput *s,int *n) {
     return tp_take(s,"S") && tp_take(s,"^") && aps_int(s,n);
 }
@@ -292850,9 +292919,7 @@ static int aps_closed(Aps *p) {
         !aps_dimension(s,&p->dim) || !p->dim || !tp_take(s,")") || !tp_take(s,"(")) return 0;
     for (int i=1;i<=p->size;i++) {
         int j;
-        if ((i>1 && !tp_take(s,"\\cup")) || tp_letter(s)!=p->family || !tp_take(s,"_")) return 0;
-        tp_skip(s);
-        if ((i>=10 && *s->at!='{') || !aps_int(s,&j) || j!=i) return 0;
+        if ((i>1 && !tp_take(s,"\\cup")) || tp_letter(s)!=p->family || !tp_take(s,"_") || !aps_int(s,&j) || j!=i) return 0;
     }
     if (!tp_take(s,"=") || !aps_sphere(p)) return 0;
     int closed=0,connected=0;
@@ -296185,7 +296252,7 @@ static int lxt_read(const char *source,Lxt *p) {
     if (!total || !tp_take(s,",") || !tp_take(s,"\\sum") || !tp_take(s,"_") || !tp_take(s,"{")) return 0;
     int index=tp_letter(s),one;
     if (!index || !tp_take(s,"=") || !tp_number(s,&one) || one!=1 || !tp_take(s,"}") ||
-        !tp_take(s,"^") || !dg_subscript(s,&p->n) || p->n<1 || p->n>LXT_DIM) return 0;
+        !tp_take(s,"^") || !tp_script(s,&p->n) || p->n<1 || p->n>LXT_DIM) return 0;
     int vector=tp_letter(s);
     if (!vector || vector==total || index==vector || index==total || !tp_take(s,"_")) return 0;
     int group=tp_take(s,"{");
@@ -296193,17 +296260,17 @@ static int lxt_read(const char *source,Lxt *p) {
     unsigned seen=0;
     while (tp_take(s,",")) {
         int sign=tp_take(s,"-")?-1:1, k;
-        if (tp_letter(s)!=vector || !tp_take(s,"_") || !dg_subscript(s,&k) ||
+        if (tp_letter(s)!=vector || !tp_take(s,"_") || !tp_script(s,&k) ||
             k<1 || k>p->n || (seen & (1u<<k))) return 0;
         seen|=1u<<k;
         p->priority[p->count++]=sign*k;
     }
     int dimension;
     if (!tp_take(s,")") || !tp_take(s,"\\mid") || tp_letter(s)!=vector || !tp_take(s,"\\in") ||
-        !tp_take(s,"\\mathbb{N}") || !tp_take(s,"_") || !dg_subscript(s,&dimension) || dimension ||
-        !tp_take(s,"^") || !dg_subscript(s,&dimension) || dimension!=p->n || !tp_take(s,",") ||
+        !tp_take(s,"\\mathbb{N}") || !tp_take(s,"_") || !tp_script(s,&dimension) || dimension ||
+        !tp_take(s,"^") || !tp_script(s,&dimension) || dimension!=p->n || !tp_take(s,",") ||
         tp_letter(s)!=total || !tp_take(s,"\\in") || !tp_take(s,"\\mathbb{N}") || !tp_take(s,"_") ||
-        !dg_subscript(s,&dimension) || dimension || !tp_take(s,",") || tp_letter(s)!=total ||
+        !tp_script(s,&dimension) || dimension || !tp_take(s,",") || tp_letter(s)!=total ||
         !tp_take(s,"=") || !tp_take(s,"(")) return 0;
     for (int j=0;j<p->n;j++) {
         if ((j && !tp_take(s,",")) || !tp_number(s,p->weight+j) || p->weight[j]<1 || p->weight[j]>LXT_MAX) return 0;
@@ -296332,10 +296399,10 @@ static int grc_read(const char *source,Grc *p) {
     int dimension;
     Poly left,right,level;
     if (!tp_take(s,")") || !tp_take(s,"\\in") || !tp_take(s,"\\mathbb{R}") || !tp_take(s,"^") ||
-        !dg_subscript(s,&dimension) || dimension!=q.n || !tp_take(s,"\\mid") ||
+        !tp_script(s,&dimension) || dimension!=q.n || !tp_take(s,"\\mid") ||
         !te_expr(&q,0,1,&left) || !tp_take(s,"=") || !te_expr(&q,0,1,&right) ||
         !tp_take(s,"\\}") || !tp_take(s,",") || !tp_take(s,"\\mathbb{R}") ||
-        !tp_take(s,"^") || !dg_subscript(s,&dimension) || dimension!=q.n-1 ||
+        !tp_take(s,"^") || !tp_script(s,&dimension) || dimension!=q.n-1 ||
         !tp_take(s,"\\times") || !tp_take(s,"\\{")) return 0;
     memset(s->names,0,sizeof s->names);
     if (!te_expr(&q,0,1,&level) || !poly_is_constant(level) || !tp_take(s,"\\}") || !tp_take(s,")")) return 0;
@@ -296621,9 +296688,7 @@ static int nhf_radius(Nhf *q,int *trend) {
         if (tp_take(s,"^")) {
             int b=tp_take(s,"{");
             int minus=b && tp_take(s,"-");
-            tp_skip(s);
-            if (!b && isdigit((unsigned char)*s->at) && isdigit((unsigned char)s->at[1])) return 0;
-            if (!tp_number(s,&power) || power>1024 || (b && !tp_take(s,"}"))) return 0;
+            if (!tp_script_number(s,b,&power) || power>1024 || (b && !tp_take(s,"}"))) return 0;
             if (minus) power=-power;
         }
     }
@@ -297105,10 +297170,7 @@ static int ifb_read_poly(Ifb *p,int t,int x,IfbPoly *v) {
                 degree=&b;
             } else break;
             int n=1;
-            if (tp_take(s,"^")) {
-                int br=tp_take(s,"{");
-                if (!tp_number(s,&n) || n<1 || n>5 || (br && !tp_take(s,"}"))) return 0;
-            }
+            if (tp_take(s,"^") && (!tp_script(s,&n) || n<1 || n>5)) return 0;
             if ((*degree+=n)>5) return 0;
             any=1;
         }
@@ -297260,9 +297322,8 @@ static int sph_dim(SphGraph *q,SphDim *out,int vector) {
     TpInput *s=&q->scan;
     if (!tp_take(s,vector?"\\mathbb{R}":"S") || !tp_take(s,"^")) return 0;
     int braces=tp_take(s,"{");
-    tp_skip(s);
-    int k=1,number=isdigit((unsigned char)*s->at);
-    if (number && ((!braces && isdigit((unsigned char)s->at[1])) || !tp_number(s,&k) || k>128)) return 0;
+    int k=1,number=tp_script_number(s,braces,&k);
+    if (k>128) return 0;
     tp_skip(s);
     if ((!number || braces) && q->n && *s->at==q->n) {
         s->at++;
@@ -298908,10 +298969,7 @@ static int srg_space(TpInput *s,SrgNames a) {
             if (c==a.product) base=a.dimension;
             else if (c!=a.line) return 0;
         } else if (!srg_line(s,a)) return 0;
-        if (tp_take(s,"^")) {
-            int brace=tp_take(s,"{");
-            if (!tp_number(s,&n) || n<1 || n>64 || (brace && !tp_take(s,"}"))) return 0;
-        }
+        if (tp_take(s,"^") && (!tp_script(s,&n) || n<1 || n>64)) return 0;
         dim+=n*base;
         if (dim>64) return 0;
     } while (tp_take(s,"\\times"));
@@ -299865,7 +299923,7 @@ static int pcl_endpoint(PclInput *q,int depth,Rat *x) {
 }
 static int pcl_exp(TpInput *s,int *n,int *half) {
     int brace=tp_take(s,"{"),minus=brace && tp_take(s,"-");
-    if (!tp_number(s,n) || *n>64) return 0;
+    if (!tp_script_number(s,brace,n) || *n>64) return 0;
     *half=brace && tp_take(s,"/2")?1:brace && tp_take(s,"/3")?2:0;
     if (minus) *n=-*n;
     return !brace || tp_take(s,"}");
@@ -300479,8 +300537,7 @@ static int vfo_header(Vfo *v) {
         }
         if (tp_take(s,"\\mathbb{R}")) {
             if (tp_take(s,"^")) {
-                int br=tp_take(s,"{");
-                if (!tp_number(s,&dim) || dim<2 || dim>PCL_DIM || (br && !tp_take(s,"}"))) return 0;
+                if (!tp_script(s,&dim) || dim<2 || dim>PCL_DIM) return 0;
                 v->has_vector=1;
             } else if (tp_take(s,"_{>0}")) sign=1;
             else if (tp_take(s,"\\setminus")) {
@@ -300565,8 +300622,8 @@ static int vfo_linear(Vfo *v,Poly field) {
 }
 static VfoValue vfo_expr(Vfo *v,int level,int depth);
 static int vfo_bound(TpInput *s,int a) {
-    int b,br=tp_take(s,"{");
-    return tp_number(s,&b) && b==a && (br?tp_take(s,"}"):b<10);
+    int b;
+    return tp_script(s,&b) && b==a;
 }
 static VfoValue vfo_integral(Vfo *v,int depth) {
     TpInput *s=&v->p.scan;
@@ -300632,9 +300689,8 @@ static VfoValue vfo_expr(Vfo *v,int level,int depth) {
         }
     }
     if (a.dim && tp_take(s,"^")) {
-        int n,br=tp_take(s,"{");
-        if (a.dim!=1 || a.integrated || !tp_number(s,&n) || n<1 || n>12 ||
-            (!br && n>=10) || (br && !tp_take(s,"}"))) return none;
+        int n;
+        if (a.dim!=1 || a.integrated || !tp_script(s,&n) || n<1 || n>12) return none;
         a.c[0]=rat_pow_int((Rat){a.c[0],poly_const(num_int(1))},n).num;
     }
     while (level<=2 && a.dim && !failure) {
@@ -300905,9 +300961,8 @@ static int opc_integral(Opc *o,PclInput *p,Rat edge[]) {
  * La divisione intera ripetuta verifica il confronto senza mai
  * formare la potenza. L'intervallo e' dimezzato ad ogni passo. */
 static int opc_power_floor(TpInput *s,Rat *value) {
-    int br=tp_take(s,"{"),d,n;
-    if (!tp_number(s,&d) || d<1 || d>64 || (!br && d>=10) || (br && !tp_take(s,"}")) ||
-        !tp_take(s,"\\ge") || !tp_number(s,&n)) return 0;
+    int d,n;
+    if (!tp_script(s,&d) || d<1 || d>64 || !tp_take(s,"\\ge") || !tp_number(s,&n)) return 0;
     int lower=1,upper=n>1?n:1;
     while (lower<upper) {
         int mid=lower+(upper-lower)/2;
@@ -301155,8 +301210,8 @@ static int fct_product(Fct *f,int sign,int depth) {
         int begin=f->used;
         if (!qa_work(1) || !fct_piece(f,sign,depth)) return 0;
         if (tp_take(s,"^")) {
-            int br=tp_take(s,"{"),h;
-            if (!tp_number(s,&h) || h<1 || h>16 || (!br && h>9) || (br && !tp_take(s,"}"))) return 0;
+            int h;
+            if (!tp_script(s,&h) || h<1 || h>16) return 0;
             for (int i=begin;i<f->used;i++) {
                 f->exponent[i]*=h;
                 if (abs(f->exponent[i])>512) return 0;
@@ -301521,7 +301576,7 @@ static int wtl_bound(PclInput *q) {
         if (k<=q->imag || q->nonreal[k]) return 0;
     } else {
         int n;
-        if (!tp_number(s,&n) || (!br && n>=10)) return 0;
+        if (!tp_script_number(s,br,&n)) return 0;
     }
     return !br || tp_take(s,"}");
 }
@@ -319293,8 +319348,8 @@ static int ht_word_expression(HtMachine *q,size_t *out);
 static int ht_register(unsigned long long *index) {
     long long value;
     if (!hardware_delimiter('_')) return 0;
-    int braced=hardware_delimiter('{');
-    if (!hardware_natural(&value) || value>=HT_REGISTERS || (!braced && value>9) || (braced && !hardware_delimiter('}'))) return 0;
+    int braced=script_open();
+    if (!hardware_natural(&value) || value>=HT_REGISTERS || (braced && !hardware_delimiter('}'))) return 0;
     *index=(unsigned long long)value;
     return 1;
 }
@@ -319323,7 +319378,7 @@ static int ht_factor(HtMachine *q,size_t *out) {
         next_token();
         if (hardware_delimiter('_')) {
             if (hardware_delimiter('{')) good=ht_word_expression(q,&a) && hardware_delimiter('}');
-            else good=hardware_natural(&value) && value<10 && ht_node(q,'#',0,0,(unsigned long long)value,&a);
+            else {script_digit();good=hardware_natural(&value) && ht_node(q,'#',0,0,(unsigned long long)value,&a);}
             good=good && ht_node(q,'M',a,0,0,out);
         }
     } else if (hardware_delimiter('('))
@@ -319429,7 +319484,7 @@ static int ht_state(HtMachine *q) {
             long long value;
             if (!hardware_delimiter('_')) return 0;
             if (hardware_delimiter('{')) {if (!ht_word_expression(q,&address) || !hardware_delimiter('}')) return 0;}
-            else if (!hardware_natural(&value) || value>9 || !ht_node(q,'#',0,0,(unsigned long long)value,&address)) return 0;
+            else {script_digit();if (!hardware_natural(&value) || !ht_node(q,'#',0,0,(unsigned long long)value,&address)) return 0;}
         }
         if (!hardware_delimiter('=') || !ht_word_expression(q,&node)) return 0;
         HtDatum value=ht_value(q,node);
@@ -320105,8 +320160,8 @@ static int ht_wanted(HtThreads *q) {
         w->place=token.ch;
         next_token();
         if (!hardware_delimiter('_')) return 0;
-        int braced=hardware_delimiter('{');
-        if (!hardware_natural(&thread) || (!braced && (thread>9 || w->place=='r'))) return 0;
+        int braced=script_open();
+        if (!hardware_natural(&thread) || (!braced && w->place=='r')) return 0;
         if (w->place=='m') {if ((w->where=ht_shared_place(q,(unsigned long long)thread&q->m.mask))==SIZE_MAX) return 0;}
         else {
             if (thread<1 || (size_t)thread>q->threads || !hardware_delimiter(',') || !hardware_natural(&index) || index>=HT_REGISTERS) return 0;
@@ -323174,7 +323229,7 @@ static int seq_name(CardReader *r, SeqName *name) {
     int saved=r->pos;
     if (card_take_char(r,'_')) {
         int group=card_take_char(r,'{'); t=card_token(r);
-        if (t->kind==T_NUM && t->value<=1000000 && (group || t->digits==1)) {
+        if (t->kind==T_NUM && t->value<=1000000) {
             long long sub=t->value; r->pos++;
             if (!group || card_take_char(r,'}')) {
                 size_t used=strlen(name->text);
@@ -323319,7 +323374,7 @@ static int seq_index_term(SeqLimits *p, int grouped, int *letter, int *mul, int 
     if (power && grouped && card_take_char(r,'^')) {
         int brace = card_take_char(r,'{');
         t = card_token(r);
-        if (t->kind != T_NUM || t->value < 1 || t->value > SEQ_INDEX_BOUND || (!brace && t->digits != 1)) return 0;
+        if (t->kind != T_NUM || t->value < 1 || t->value > SEQ_INDEX_BOUND) return 0;
         *power = (int)t->value;
         r->pos++;
         if (brace && !card_take_char(r,'}')) return 0;
@@ -323712,13 +323767,7 @@ static int seq_read_statement(const char *formula, SeqLimits *p) {
     CardReader *r=&card_reader;
     memset(p,0,sizeof *p); p->r=r;
     memset(r,0,sizeof *r);
-    cursor=formula; syntax_error=NULL;
-    for (;;) {
-        next_token();
-        if (syntax_error || r->length==CARD_TOKENS) return 0;
-        r->tokens[r->length++]=token;
-        if (token.kind==T_END) break;
-    }
+    if (!card_tokens(r,formula)) return 0;
     r->stop=r->length-1;
     if (!seq_strip(r)) return 0;
     int grouped=0;
@@ -323858,7 +323907,7 @@ static int sa_factor(SeqAlgebra *s,const SeqName *index,int depth) {
     if (a<0) return -1;
     if (card_take_char(r,'^')) {
         int group=card_take_char(r,'{'); Token *t=card_token(r);
-        if (t->kind!=T_NUM || t->value<1 || t->value>8 || (!group && t->digits!=1)) return -1;
+        if (t->kind!=T_NUM || t->value<1 || t->value>8) return -1;
         int power=(int)t->value; r->pos++;
         if (group && !card_take_char(r,'}')) return -1;
         if (power>1) a=sa_new(s,'p',a,power,seq_empty());
@@ -324117,11 +324166,8 @@ static int sa_read(const char *formula,SeqAlgebra *s) {
     SeqLimits *p=&s->p; CardReader *r=&card_reader; p->r=r;
     if ((!strstr(formula,"\\lim") && !strstr(formula,"\\exists")) ||
         !strstr(formula,"\\forall") || strlen(formula)>=MAX_FORMULA) return 0;
-    memset(r,0,sizeof *r); cursor=formula; syntax_error=NULL;
-    for (;;) {
-        next_token(); if (syntax_error || r->length==CARD_TOKENS) return 0;
-        r->tokens[r->length++]=token; if (token.kind==T_END) break;
-    }
+    memset(r,0,sizeof *r);
+    if (!card_tokens(r,formula)) return 0;
     r->stop=r->length-1;
     if (!seq_strip(r)) return 0;
     int grouped=0;
@@ -324678,8 +324724,7 @@ static int ex_clause(ExSequence *e,int start,int end,int goal) {
 static int ex_read(const char *formula,ExSequence *e) {
     memset(e,0,sizeof *e);SeqLimits *p=&e->s.p;CardReader *r=p->r=&card_reader;
     if(!strstr(formula,"\\lim")||!strstr(formula,"\\forall")||strlen(formula)>=MAX_FORMULA) return 0;
-    memset(r,0,sizeof *r);cursor=formula;syntax_error=NULL;
-    for(;;) { next_token();if(syntax_error||r->length==CARD_TOKENS) return 0;r->tokens[r->length++]=token;if(token.kind==T_END) break; }
+    memset(r,0,sizeof *r);if(!card_tokens(r,formula)) return 0;
     r->stop=r->length-1;if(!seq_strip(r)) return 0;
     int grouped=0;
     while(!p->bad&&seq_declaration(p)) { int pos=r->pos,stop=r->stop;if(!seq_strip(r)) return 0;grouped=pos!=r->pos||stop!=r->stop; }
@@ -325943,12 +325988,8 @@ static int fg_read(const char *formula,FunctionGerms *g) {
     memset(g,0,sizeof *g); g->p.r=&card_reader; g->work=200000; g->domain=fg_real_domain();
     if (!strstr(formula,"\\lim") && !strstr(formula,"\\exists")) return 0;
     if (strlen(formula)>=MAX_FORMULA) return 0;
-    CardReader *r=g->p.r; memset(r,0,sizeof *r); cursor=formula; syntax_error=NULL;
-    for (;;) {
-        next_token();
-        if (syntax_error || r->length==CARD_TOKENS) return 0;
-        r->tokens[r->length++]=token; if (token.kind==T_END) break;
-    }
+    CardReader *r=g->p.r; memset(r,0,sizeof *r);
+    if (!card_tokens(r,formula)) return 0;
     r->stop=r->length-1;
     if (!seq_strip(r)) return 0;
     int grouped=0;
@@ -327253,11 +327294,8 @@ static int nfr_interval_tokens(const char *text,CardReader *r) {
 static int nfr_read_source(NfrSource *s) {
     const char *text=s->owner->source;
     if(!text||strlen(text)>=MAX_FORMULA||!strstr(text,"\\forall"))return 0;
-    CardReader *r=&card_reader;memset(r,0,sizeof *r);cursor=text;syntax_error=NULL;
-    for(;;) {
-        next_token();if(syntax_error||r->length==CARD_TOKENS)return 0;
-        r->tokens[r->length++]=token;if(token.kind==T_END)break;
-    }
+    CardReader *r=&card_reader;memset(r,0,sizeof *r);
+    if(!card_tokens(r,text))return 0;
     if(!nfr_interval_tokens(text,r))return 0;
     r->stop=r->length-1;
     NfrReader p={.source=s,.r=r,.work=200000};
@@ -334236,8 +334274,8 @@ static int fc_read(const char *formula,FunctionCases *s) {
     memset(s,0,sizeof *s);
     if (!strstr(formula,"\\exists") || !strstr(formula,"\\forall") || strlen(formula)>=MAX_FORMULA) return 0;
     FunctionGerms prefix; memset(&prefix,0,sizeof prefix); prefix.p.r=&card_reader; prefix.work=200000;
-    CardReader *r=&card_reader; memset(r,0,sizeof *r); cursor=formula; syntax_error=NULL;
-    for (;;) { next_token(); if (syntax_error || r->length==CARD_TOKENS) return 0; r->tokens[r->length++]=token; if (token.kind==T_END) break; }
+    CardReader *r=&card_reader; memset(r,0,sizeof *r);
+    if (!card_tokens(r,formula)) return 0;
     r->stop=r->length-1; if (!seq_strip(r)) return 0;
     int grouped=0;
     for (;;) {
@@ -350024,8 +350062,7 @@ static int wp_domain(void) {
     next_token();
     if ((kind == 'N' && is_char('_')) || (kind == 'R' && is_char('^'))) {
         next_token();
-        int brace = is_char('{');
-        if (brace) next_token();
+        int brace = script_open();
         if (kind == 'N' ? token.kind != T_NUM || token.value : !is_char('+')) return 0;
         next_token();
         if (brace) { if (!is_char('}')) return 0; next_token(); }
@@ -357344,8 +357381,7 @@ static int mw_read_domain(int *power) {
     if (braces) expect_char('}', "the closing brace of a set of numbers is missing");
     if (is_char('^')) {
         next_token();
-        braces = is_char('{');
-        if (braces) next_token();
+        braces = script_open();
         if (token.kind != T_NUM || token.value < 1 || token.value > MW_LETTERS) { syntax("the dimension of a set of vectors is a positive number"); return 0; }
         *power = (int)token.value;
         next_token();
@@ -359542,10 +359578,9 @@ static const char *const lt_function_name[LT_FUNCTIONS] = {"sin", "cos", "tan", 
 static const LtExpr *lt_exponent(void) {
     next_token();
     if (is_char('{')) return lt_plain(lt_group("an exponent is written between braces"), "an exponent has no free indices");
+    script_digit();
     if (token.kind == T_NUM) {
-        /* ^23 è il quadrato seguito da 3: una cifra sola. */
-        const LtExpr *e = lt_number_node(frac_int(*token.start - '0'));
-        cursor = token.start + 1;
+        const LtExpr *e = lt_number_node(frac_int(token.value));
         next_token();
         return e;
     }
@@ -359683,9 +359718,9 @@ static const LtExpr *lt_fraction(void) {
     const LtExpr *part[2];
     next_token();
     for (int i = 0; i < 2; i++) {
+        script_digit();
         if (token.kind == T_NUM) {
-            part[i] = lt_number_node(frac_int(*token.start - '0'));
-            cursor = token.start + 1;
+            part[i] = lt_number_node(frac_int(token.value));
             next_token();
             continue;
         }
@@ -360421,8 +360456,7 @@ static void lt_quantifiers(void) {
         if (map) {
             next_token();
             expect_char('^', "the functions are quantified over C^{\\infty}(\\mathbb{R}) or C^{k}(\\mathbb{R}^{m})");
-            int brace = is_char('{');
-            if (brace) next_token();
+            int brace = script_open();
             if (token.kind == T_NUM) smooth = (int)(token.value > 100 ? 100 : token.value);
             else if (!is_command("infty")) { syntax("the functions are quantified over C^{\\infty}(\\mathbb{R}) or C^{k}(\\mathbb{R}^{m})"); return; }
             next_token();
@@ -378984,12 +379018,14 @@ static LrNode *lr_node(LrKind kind, LrNode *a, LrNode *b, const char *from) {
     return n;
 }
 
-/* Legge un intero in cifre, al più 9999; -1 se non c'è. */
-static int lr_digits(void) {
+/* Legge un intero in cifre, al più 9999; -1 se non c'è. Con braced 0 è
+ * l'argomento senza graffe di ^ o di _ (8a). */
+static int lr_digits(int braced) {
     int v = 0;
     li_space();
-    if (!isdigit((unsigned char)*li.at)) return -1;
-    while (isdigit((unsigned char)*li.at)) {
+    size_t digits = script_digits(li.at, braced);
+    if (!digits) return -1;
+    while (digits--) {
         v = 10 * v + (*li.at++ - '0');
         if (v > 9999) { li_error("a number is too large" RESOURCE_LIMIT(RESOURCE_WIDTH)); return -1; }
     }
@@ -379009,8 +379045,7 @@ static int lr_name(char *out, int size) {
     if (!n) { li.at = start; return 0; }
     start = li.at;
     if (li_take("_")) {
-        int braces = li_take("{"), index = -1;
-        if (isdigit((unsigned char)*li.at)) index = braces ? lr_digits() : *li.at++ - '0';
+        int braces = li_take("{"), index = lr_digits(braces);
         if (index < 0 || (braces && !li_take("}"))) li.at = start;
         else snprintf(out + n, (size_t)(size - n), "_%d", index);
     }
@@ -379039,7 +379074,7 @@ static int lr_algebra(LrType *t, int group) {
         size_t k = 0;
         while (k < sizeof names / sizeof *names - !group && !li_take(names[k].name)) k++;
         if (k == sizeof names / sizeof *names - !group || t->parts == LI_PARTS) { li.at = start; return 0; }
-        int n = li_expect("(") ? lr_digits() : -1;
+        int n = li_expect("(") ? lr_digits(1) : -1;
         if (li.why || !li_expect(",") || !li_expect("\\mathbb{C}") || !li_expect(")")) return 0;
         int rank = names[k].shift + n, letter = k == 1 ? 'C' : 'A';
         if (k == 2) { letter = n % 2 ? 'B' : 'D'; rank = n / 2; }
@@ -379060,7 +379095,7 @@ static int lr_type(LrType *t) {
     int letter = *li.at;
     if (letter && strchr("ABCDEFG", letter)) {
         li.at++;
-        int inner = li_take("_") ? li_take("{") : -1, rank = inner < 0 ? -1 : lr_digits();
+        int inner = li_take("_") ? li_take("{") : -1, rank = inner < 0 ? -1 : lr_digits(inner);
         if (rank > 0 && (!inner || li_take("}")) && (!braces || li_take("}"))) { *t = (LrType){.parts = 1, .binder = -1, .letter = {letter}, .size = {rank}}; return 1; }
     }
     li.at = start;
@@ -379074,7 +379109,7 @@ static LrNode *lr_primary(void) {
     const char *from = li.at;
     LrNode *n, *m;
     if (isdigit((unsigned char)*li.at)) {
-        int v = lr_digits();
+        int v = lr_digits(1);
         if ((n = lr_node(LR_NUMBER, NULL, NULL, from))) n->value = v;
         return n;
     }
@@ -379131,7 +379166,7 @@ static LrNode *lr_primary(void) {
 static LrNode *lr_factor(void) {
     LrNode *n = lr_primary();
     if (li.why || !li_take("^")) return n;
-    int braces = li_take("{"), k = lr_digits();
+    int braces = li_take("{"), k = lr_digits(braces);
     if (k < 0 || k > 8 || (braces && !li_expect("}"))) return lr_error("an exponent is not a small number");
     LrNode *power = lr_node(LR_POWER, n, NULL, n->from);
     if (power) power->value = k;
@@ -379218,7 +379253,7 @@ static LrNode *lr_module_primary(void) {
     LrNode *n = NULL;
     int symmetric = li_take("\\operatorname{Sym}");
     if (symmetric || li_take("\\Lambda")) {
-        int braces = li_expect("^") && li_take("{"), k = lr_digits();
+        int braces = li_expect("^") && li_take("{"), k = lr_digits(braces);
         if (k < 0 || k > 8 || (braces && !li_expect("}")) || !li_expect("(")) return lr_error("a symmetric or exterior power needs a small degree");
         n = lr_module();
         if (!li_expect(")") || !(n = lr_node(symmetric ? LR_SYMMETRIC : LR_EXTERIOR, n, NULL, from))) return NULL;
@@ -379255,7 +379290,7 @@ static LrNode *lr_module_primary(void) {
         if (!li_take("^")) break;
         if (li_take("{**}")) { n = lr_node(LR_DUAL, n, NULL, from); n = lr_node(LR_DUAL, n, NULL, from); }
         else if (li_take("{*}") || li_take("*")) n = lr_node(LR_DUAL, n, NULL, from);
-        else if (li_take("{\\oplus") && (k = lr_digits()) > 0 && k <= 100 && li_take("}")) { if ((n = lr_node(LR_COPIES, n, NULL, from))) n->value = k; }
+        else if (li_take("{\\oplus") && (k = lr_digits(1)) > 0 && k <= 100 && li_take("}")) { if ((n = lr_node(LR_COPIES, n, NULL, from))) n->value = k; }
         else { li.at = start; return lr_error("an exponent of a representation that is not a dual or a number of copies"); }
     }
     return li.why ? NULL : n;
@@ -379467,7 +379502,7 @@ static void lr_prefix(void) {
             if (b.low) li.at = after;
             if (!b.low && li_take("^")) {
                 b.kind = LR_WEIGHT;
-                b.count = li_take("{") ? lr_digits() : *li.at ? *li.at++ - '0' : -1;
+                b.count = lr_digits(li_take("{"));
                 li_take("}");
                 if (b.count < 1 || b.count > LI_LETTERS) { li_error("a weight with a wrong number of coordinates"); return; }
             }
@@ -405795,7 +405830,7 @@ static CxNode *cx_read_primary(CxText *t) {
         CxNode *power = NULL;
         if (cx_take(q, "^")) {
             cx_blank(q);
-            power = *q->at == '{' ? cx_read_group(t) : cx_read_number(t);
+            power = *q->at == '{' ? cx_read_group(t) : cx_read_mark(t);
             if (!power || power->kind != CXN_NUMBER || !frac_is_int(power->number)) { cx_halt(q, CX_LEAVE, "the power of a function is not a positive integer"); return NULL; }
         }
         CxNode *n = cx_node(q, cx_functions[i].kind, cx_read_argument(t), NULL);
@@ -425796,8 +425831,9 @@ static int bound_matrix_original(const char *source, const BoundNames *names, Ve
 }
 
 /* 59a-1. LE REGOLE DI OGNI GRAMMATICA, SU OGNI STRADA. Il rifiuto dei numeri
- * accostati (9k) e delle barre che si leggono in due modi (59a-2) è la risposta
- * all'enunciato, e si dà prima di scegliere chi lo legge.
+ * accostati (9k), di un decimale senza le graffe che gli servono (8a) e delle
+ * barre che si leggono in due modi (59a-2) è la risposta all'enunciato, e si dà
+ * prima di scegliere chi lo legge.
  * prove_with_context_raw() lo dava, ma il suo NON TRATTATO lascia provare i
  * metodi seguenti: quelli chiesti per ultimi in prove_with_context(), le
  * richieste (277, 278) e la ricerca composizionale (207) rileggevano il testo
@@ -425877,8 +425913,11 @@ static Verdict prove(const char *formula, int variable, int has_base, long long 
  * del budget. La scelta dei metodi e i certificati sono quelli di 18p. */
 Verdict solve_real_relation(const char *source) {
     Verdict refused;
-    if (written_form_refused(source, &refused)) return refused;
-    const char *twice = nf_twice_refusal(source);
+    compact_relation_input = 1;   /* anche per i due rifiuti x^12 è una potenza sola (8a) */
+    int malformed = written_form_refused(source, &refused);
+    const char *twice = malformed ? NULL : nf_twice_refusal(source);
+    compact_relation_input = 0;
+    if (malformed) return refused;
     if (twice) return (Verdict){.outcome = UNSUPPORTED, .reason = twice};
     qa_budget_enter();
     tr_partial_clear();
@@ -453286,7 +453325,7 @@ static int cs_pa_read_label(CsReader *r, const char *mark) {
         cs_read_fail(r, "a label is a positive integer: found %s");
         return 0;
     }
-    while (r->p < r->end && isdigit((unsigned char)*r->p) && label < 1000000) label = 10 * label + (*r->p++ - '0');
+    for (size_t digits = script_digits(r->p, braced); digits && r->p < r->end && label < 1000000; digits--) label = 10 * label + (*r->p++ - '0');
     if (braced) cs_read_expect(r, "}", "a label is closed by }: found %s");
     if (!label) cs_read_fail(r, "a label is a positive integer: found %s");
     return label;

@@ -194,6 +194,7 @@
  *       7.33ws test_adjacent_numbers
  *       7.33ws-1 test_adjacent_numbers_paths
  *       7.33ws-2 test_nested_bars
+ *       7.33ws-3 test_bare_scripts
  *       7.33a3 test_repeated_names
  *       7.33a4 test_operator_reach
  *       7.33a5 test_claim_frames
@@ -15074,14 +15075,19 @@ static int test_normal_form_diagnostics(void) {
 
 /* Gli enunciati del blocco block, uno per carattere di outcomes: P
  * dimostrato, F falso, S risolto con la risposta che contiene il frammento,
- * N senza verdetto, A rifiutato perché accosta due numeri, B perché le sue
- * barre si leggono in due modi, R perché un quantificatore dichiara un nome
- * già dichiarato. T è un enunciato vero e U uno falso che possono anche restare
- * senza verdetto, o avere un certificato che checker.c non accetta. Minuscolo se
- * l'enunciato lega una lettera che altrove è una costante, o la dichiara due
- * volte: allora la nota deve dire il nome nuovo, altrimenti non deve parlarne.
- * Un certificato, se c'è, deve essere accettato da solo. */
+ * N senza verdetto, e una lettera di refused se è rifiutato con quel motivo.
+ * T è un enunciato vero e U uno falso che possono anche restare senza verdetto,
+ * o avere un certificato che checker.c non accetta. Minuscolo se l'enunciato
+ * lega una lettera che altrove è una costante, o la dichiara due volte: allora
+ * la nota deve dire il nome nuovo, altrimenti non deve parlarne. Un
+ * certificato, se c'è, deve essere accettato da solo. */
 static int test_bound_names_block(const char *block, const char *outcomes, const char *const *fragments) {
+    static const struct { char code; const char *reason; } refused[] = {
+        {'A', "next to each other"}, {'A', "next to a number"},   /* due numeri accostati */
+        {'B', "plain bars"},                                      /* barre semplici con due letture */
+        {'D', "a decimal would be cut in two"},                   /* un decimale senza graffe */
+        {'R', "same letter has two meanings"},                    /* un nome dichiarato due volte */
+    };
     engine_init();
     char *data = read_domain_file(block);
     if (!data) return 1;
@@ -15091,14 +15097,17 @@ static int test_bound_names_block(const char *block, const char *outcomes, const
         int discarded = unjustified_steps;
         Verdict v = prove_item(item, end);
         int renamed = islower(outcomes[i]) != 0, code = toupper(outcomes[i]);
+        int refusal = 0, right = 0;   /* il codice è di un rifiuto, e il motivo è il suo */
         const char *at = v.certificate, *why = NULL;
+        for (size_t k = 0; k < sizeof refused / sizeof *refused; k++) if (refused[k].code == code) {
+            refusal = 1;
+            right |= v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, refused[k].reason);
+        }
         if (code == 'T' || code == 'U') {
             unjustified_steps = discarded;
             code = v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED ? 'N' : code == 'T' ? 'P' : 'F';
         }
-        int ok = code == 'A' ? v.outcome == UNSUPPORTED && v.reason && (strstr(v.reason, "next to each other") || strstr(v.reason, "next to a number"))
-                 : code == 'B' ? v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, "plain bars")
-                 : code == 'R' ? v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, "same letter has two meanings")
+        int ok = refusal       ? right
                  : code == 'N' ? (v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED) && !v.certificate
                                : v.outcome == (code == 'P' ? PROVED : code == 'F' ? REFUTED : SOLVED) &&
                                  (v.note && strstr(v.note, "bound letters renamed") ? 1 : 0) == renamed &&
@@ -15248,6 +15257,42 @@ static int test_nested_bars(void) {
     };
     test_bound_names_block("nested_bars", "PFPPBBPPSBPFPFPFBPFPFBPPFBPFPBPFPPPBPPPFFBPPPTFUTPFFPFBPPPPPF", parts);
     check_entries(cases, sizeof cases / sizeof *cases, "plain bars", "plain bars");
+    return failures != 0;
+}
+
+/* 7.33ws-3. Senza graffe un esponente, un pedice o un argomento è un segno
+ * solo (8a), per il lettore comune e per quelli delle famiglie, che una volta
+ * prendevano tutto il numero: dicevano dimostrato
+ * \operatorname{Sig}_{1}(2^10) = 1000, con un certificato accettato. Accanto a
+ * ogni enunciato c'è lo stesso con le graffe, o con l'altro valore. Un decimale
+ * senza graffe è rifiutato (D). Nella grafia da tastiera ^ e _ prendono tutto
+ * il numero, e i comandi di LaTeX tengono la loro regola: \frac12x = 3 dava
+ * x = 4, come se fosse 12 diviso x. */
+static int test_bare_scripts(void) {
+    static const char decimal[] = "a decimal would be cut in two";
+    static const char *const parts[] = {"\\partial_{r} \\partial_{r} f(r, \\theta)"};
+    static const EntryCase cases[] = {
+        {ALONE, "signs", "$\\displaystyle \\forall x \\in \\mathbb{R}\\ (x^10 = 0)$", PROVED},
+        {ALONE, "signs", "$\\displaystyle \\forall x \\in \\mathbb{R}\\ (x^1.5 = 0)$", UNSUPPORTED},
+        {DIRECT, NULL, "2^10 = 0", PROVED},
+        {DIRECT, NULL, "4^1.5 = 8", UNSUPPORTED},
+        {PHYSICS, NULL, "\\{x\\in\\mathbb{R}\\mid x\\mathrm{km}=2\\cdot 10^{10}\\mathrm{m}\\}", SOLVED},
+        {PHYSICS, NULL, "\\{x\\in\\mathbb{R}\\mid x\\mathrm{km}=2\\cdot 10^10\\mathrm{m}\\}", UNSUPPORTED},
+        {PHYSICS, NULL, "\\{x\\in\\mathbb{R}\\mid x\\mathrm{km}=2\\cdot 10^1.5\\mathrm{m}\\}", UNSUPPORTED},
+        {RELATION, NULL, "\\frac{1}2.5 = x", UNSUPPORTED},
+    };
+    static const struct { const char *text, *answer; } typed[] = {
+        {"x^12 = 1", "x = -1 \\lor x = 1"}, {"x^1.5 = 8", "x = 4"}, {"log_10 100 = x", "x = 2"}, {"sqrt 16 = x", "x = 4"},
+        {"\\frac12x = 3", "x = 6"}, {"\\frac34 x = 3", "x = 4"}, {"\\sqrt 16 = x", "x = 6"}, {"\\sqrt 2.25 = x", "x = \\frac{3}{2}"},
+    };
+    test_bound_names_block("bare_scripts", "PFPPPFPPFPPPPPPPPFAPNPNPNPNPNPNPNPFPFPNNPNPNFNPNNPNPNPNPNPNPNPNPFPNPNPPNPNPFNFNPNPNPNPNPNPPNFNSPPPPPDDDDDDPDPDD", parts);
+    check_entries(cases, sizeof cases / sizeof *cases, decimal, "an integer power is required");
+    for (size_t i = 0; i < sizeof typed / sizeof *typed; i++) {
+        Verdict v = solve_real_relation(typed[i].text);
+        int ok = v.outcome == SOLVED && v.certificate && v.detail && !strcmp(v.detail, typed[i].answer);
+        if (!ok) { printf("  %s: ", typed[i].text); verdict_print(stdout, &v); putchar('\n'); }
+        check(ok, "a relation typed in the chat keeps whole exponents and subscripts, and one digit for the argument of a LaTeX command");
+    }
     return failures != 0;
 }
 
@@ -15686,6 +15731,7 @@ static int test_notation_hints(void) {
         {"write \\circ for ∘", PROVED, 0},
         {"write \\ldots for …", PROVED, 0},
         {"the character ≈ is not read: the notation is LaTeX (section 4)", PROVED, 0},
+        {"an exponent or a subscript without braces is one sign, as in LaTeX: for the number 10 write _{10} (section 4.4)", PROVED, 0},
     };
     static const char *const in_programs[] = {"≔", "⟨", "⟩"};  /* le righe provate dal test 24a.67 */
     static const char *const kept = "PPPUUU";  /* notation_hints_none: P dimostrato, U non deciso */
@@ -61002,6 +61048,7 @@ static int test_program_notation_hints(void) {
         {"write \\forall for ∀, \\in for ∈, \\mathbb{Z} for ℤ, \\ge for ≥ and := for ≔", 0},
         {"write \\langle for ⟨ and \\rangle for ⟩", 0},
         {"write the quantifiers one after the other, without a comma: \\forall x \\in A\\ \\forall y \\in B (section 4.2)", 0},
+        {"an exponent or a subscript without braces is one sign, as in LaTeX: for the number 10 write ^{10} (section 4.4)", 0},
     };
     const int count = (int)(sizeof pairs / sizeof *pairs);
     engine_init();
@@ -298901,6 +298948,7 @@ static const Test tests[] = {
     {"engine/test_adjacent_numbers", WITH_ENGINE, IN_ENGINE(test_adjacent_numbers)},
     {"engine/test_adjacent_numbers_paths", WITH_ENGINE, IN_ENGINE(test_adjacent_numbers_paths)},
     {"engine/test_nested_bars", WITH_ENGINE, IN_ENGINE(test_nested_bars)},
+    {"engine/test_bare_scripts", WITH_ENGINE, IN_ENGINE(test_bare_scripts)},
     {"engine/test_repeated_names", WITH_ENGINE, IN_ENGINE(test_repeated_names)},
     {"engine/test_operator_reach", WITH_ENGINE, IN_ENGINE(test_operator_reach)},
     {"engine/test_claim_frames", WITH_ENGINE, IN_ENGINE(test_claim_frames)},

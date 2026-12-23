@@ -410,6 +410,19 @@ The reader accepts:
   can be paired in another way, the statement is refused, in every domain and
   before any method (59a-2): for `|2|x| - 5|` write `\left|` and `\right|`, or
   `|(2|x| - 5)|`;
+- an exponent, a subscript or an argument of `\frac` and `\binom` without
+  braces is one sign, as TeX prints it, and what follows it is the next
+  factor, with or without a blank. In every domain `x^10` is `x^{1} \cdot 0`,
+  `A^12` is `A^{1} \cdot 2`, `a_12` is `a_{1} \cdot 2` and `\frac12x` is
+  `\frac{1}{2} \cdot x`: for the tenth power write `x^{10}`. Where no factor
+  can follow, as in `\log_10 3`, `\mathbb{R}^10` or `\int_01^{2}`, the
+  statement is refused. A decimal needs its braces: `2^1.5`, `x^.5` and
+  `\frac{1}2.5` are refused, in every domain and before any method (8a); write
+  `2^{1.5}` and `\frac{1}{2.5}`. In `2^3 .5` the blank separates two factors,
+  and the value is 4. The chat passes a single relation in one unknown to the
+  program as it was typed: `x^12 > 2` there is the notation of a keyboard, not
+  LaTeX, and the exponent is 12. A LaTeX command typed there keeps its rule, and
+  `\frac12x` is half of `x`;
 - factorials `n!`, binomials `\binom{n}{k}`, Fibonacci numbers `F_{n}` and
   harmonic numbers `H_{n}`;
 - the greatest common divisor `\gcd(a, b)` and the least common multiple
@@ -3642,9 +3655,8 @@ and `\right`, or as `\lVert`, `\rVert`, `\lvert`, `\rvert`; bars of the same
 kind may not be nested. A scalar may have a letter as exponent, as in
 `c^{n}` and `(-1)^{n}`. Write the argument of an operator in parentheses;
 without them it is a single factor, and where that could mislead, as in
-`\det AB` or `\det A(c+1)`, the statement is refused. An exponent without
-braces is one sign, as in LaTeX: `A^12` is `2A`. Two numbers in a row and
-a number before a fraction of numbers are not products (section 4.4):
+`\det AB` or `\det A(c+1)`, the statement is refused. Two numbers in a row
+and a number before a fraction of numbers are not products (section 4.4):
 `2\frac{1}{2} A` is refused, `2 \cdot \frac{1}{2} A` is `A`. The identity is
 a matrix, never a number: `A^{I}` is refused. A letter that the statement
 binds has no other meaning: where `T` or `I` is bound, an exponent `T` is not
@@ -15880,6 +15892,7 @@ quantifier: `\forall x \in \mathbb{R}\ (x^{2} + 1 \neq 0)`.
   | with `--cs`: a statement of Quaerens Math | `this is a mathematical statement, not a program triple: send it without --cs` |
   | with `--cs`: `2^{k}`, a power with a letter exponent | the recursive `\mathbf{function}` that computes it (section 5.12) |
   | with `--cs`: a brace `{` not closed, or a `}` that closes nothing | its place, `the brace { at character 175 is not closed by a } (near '{od\ [x = n]')` |
+  | an exponent or a subscript of several digits without braces, `\log_10 3` | `an exponent or a subscript without braces is one sign, as in LaTeX: for the number 10 write _{10} (section 4.4)` |
 
   A word of the program language is suggested only when one of the written
   words has a letter that the `\forall` does not declare: with `d` and `o`
