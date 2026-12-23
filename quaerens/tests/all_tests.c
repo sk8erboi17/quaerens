@@ -1405,6 +1405,7 @@
  *       25.125 test_composed_certificates
  *       25.126 test_composed_case_certificates
  *       25.127 test_solving_rule_certificates
+ *       25.127a test_substitution_scope_certificates
  *       25.128 test_radical_rule_certificates
  *       25.129 test_witness_rule_certificates
  *       25.129a test_budget_integer_witness_certificates
@@ -165164,6 +165165,110 @@ static int test_solving_rule_certificates(void) {
     return passed ? 0 : 1;
 }
 
+/* 25.127a test_substitution_scope_certificates. La lettera che la regola
+ * subst (169 di checker.c) lega nella conclusione non deve essere libera in
+ * J1, il problema risolto nell'incognita nuova. Prima di dicembre 2026
+ * mancava il controllo: dentro una scatola che fissa x, J1 può parlare di
+ * quella x e valere solo per un'ipotesi su di lei, e la conclusione, che
+ * lega x di nuovo, la portava a ogni x. Due prove false passavano, e sono
+ * qui con la loro gemella: SCOPE_ABSURD dimostra 4 = 0 senza nessun figlio,
+ * con x libera a sinistra di J1, e poi a destra; SCOPE_SUM ha un figlio vero
+ * (la somma dei primi x interi) e porta ai reali un'uguaglianza che vale per
+ * gli interi da 1. Si respingono per quel motivo e non per un altro, e così
+ * J1 con x libera senza ipotesi: lì la conclusione sarebbe vera, ma la
+ * regola non può saperlo. Restano accettate le sostituzioni oneste: fuori da
+ * ogni scatola; dentro scatole che fissano a e x, con a libera in J1 e x no;
+ * con J1 che lega la stessa lettera della conclusione. */
+#define SCOPE_HEAD(goal) "certificate composed\nversion 1\ngoal " goal "\n"
+#define SCOPE_SAME(a, b, c, s) \
+    "line " a " assume " s "\nline " b " close-assume " a " (implies " s " " s ")\nline " c " iff-intro " b " " b " (iff " s " " s ")\n"
+#define SCOPE_ALL(letter, s) "(forall " letter " reals (iff " s " " s "))"
+#define SCOPE_ABSURD(p, q, back, s, at_five, side) \
+    SCOPE_HEAD("(= (+ (neg 1) 5) 0)") \
+    "line 1 fix x reals\n" SCOPE_SAME("2", "3", "4", back) "line 5 close-fix 4 " SCOPE_ALL("x", back) "\n" \
+    "line 6 fix x reals\nline 7 assume (= x 1)\n" \
+    "line 8 fix y reals\n" SCOPE_SAME("9", "10", "11", "(= (+ y 1) 0)") \
+    "line 12 rewrite 7 11 rl (iff " p " " q ")\nline 13 close-fix 12 (forall y reals (iff " p " " q "))\n" \
+    "line 14 subst 13 5 (neg 1) " s "\n" \
+    "line 15 close-assume 14 (implies (= x 1) " s ")\nline 16 close-fix 15 (forall x reals (implies (= x 1) " s "))\n" \
+    "line 17 inst 16 1 (implies (= 1 1) " s ")\nline 18 eval (= 1 1)\nline 19 mp 17 18 " s "\n" \
+    "line 20 inst 19 5 " at_five "\nline 21 eval (= (+ (neg 1) 1) 0)\nline 22 " side " 20 21 (= (+ (neg 1) 5) 0)\nqed 22\nend\n"
+#define SCOPE_CLOSED "(/ (* x (+ x 1)) 2)"
+#define SCOPE_BACK "(= (+ (neg " SCOPE_CLOSED ") " SCOPE_CLOSED ") 0)"
+#define SCOPE_SOLVED "(iff (= (+ y (sum k 1 x k)) 0) (= (+ y " SCOPE_CLOSED ") 0))"
+#define SCOPE_REALS "(forall x reals (iff (= (+ (neg " SCOPE_CLOSED ") (sum k 1 x k)) 0) " SCOPE_BACK "))"
+#define SCOPE_SUM \
+    SCOPE_HEAD(SCOPE_REALS) \
+    "lemma 1 (forall n (from 1) (= (sum k 1 n k) (/ (* n (+ n 1)) 2)))\nchild-bytes 109\n" \
+    "certificate induction\nvariable n\nbase 1\nstatement (= (sum k 1 n k) (/ (* n (+ n 1)) 2))\nfactor 1\ndefined\nend\n" \
+    "line 1 lemma 1\nline 2 fix x reals\n" SCOPE_SAME("3", "4", "5", SCOPE_BACK) "line 6 close-fix 5 " SCOPE_ALL("x", SCOPE_BACK) "\n" \
+    "line 7 fix x (from 1)\nline 8 fix y reals\n" SCOPE_SAME("9", "10", "11", "(= (+ y " SCOPE_CLOSED ") 0)") \
+    "line 12 rewrite 1 11 rl " SCOPE_SOLVED "\nline 13 close-fix 12 (forall y reals " SCOPE_SOLVED ")\n" \
+    "line 14 subst 13 6 (neg " SCOPE_CLOSED ") " SCOPE_REALS "\n" \
+    "line 15 close-fix 14 (forall x (from 1) " SCOPE_REALS ")\nline 16 inst 15 1 " SCOPE_REALS "\nqed 16\nend\n"
+#define SCOPE_DOUBLE "(= (+ (* 2 x) 1) 0)"
+#define SCOPE_LETTER "(= (+ (* 2 x) a) 0)"
+#define SCOPE_FREE "(= (+ (* 2 x) x) 0)"
+
+static int test_substitution_scope_certificates(void) {
+    static const struct { const char *text; CkAnswer wanted; const char *what; } cases[] = {
+        {SCOPE_ABSURD("(= (+ y x) 0)", "(= (+ y 1) 0)", "(= (+ (neg 1) 1) 0)",
+                      "(forall x reals (iff (= (+ (neg 1) x) 0) (= (+ (neg 1) 1) 0)))",
+                      "(iff (= (+ (neg 1) 5) 0) (= (+ (neg 1) 1) 0))", "iff-right"),
+         CK_REJECTED, "4 = 0, with the letter free on the left of the solved problem"},
+        {SCOPE_ABSURD("(= (+ y 1) 0)", "(= (+ y x) 0)", "(= (+ (neg 1) x) 0)",
+                      "(forall x reals (iff (= (+ (neg 1) 1) 0) (= (+ (neg 1) x) 0)))",
+                      "(iff (= (+ (neg 1) 1) 0) (= (+ (neg 1) 5) 0))", "iff-left"),
+         CK_REJECTED, "4 = 0, with the letter free on the right of the solved problem"},
+        {SCOPE_SUM, CK_REJECTED, "a sum over the integers carried to the reals"},
+        {SCOPE_HEAD("(forall x reals " SCOPE_ALL("x", SCOPE_FREE) ")")
+         "line 1 fix x reals\n" SCOPE_SAME("2", "3", "4", SCOPE_FREE) "line 5 close-fix 4 " SCOPE_ALL("x", SCOPE_FREE) "\n"
+         "line 6 fix x reals\nline 7 fix t reals\n" SCOPE_SAME("8", "9", "10", "(= (+ t x) 0)") "line 11 close-fix 10 " SCOPE_ALL("t", "(= (+ t x) 0)") "\n"
+         "line 12 subst 11 5 (* 2 x) " SCOPE_ALL("x", SCOPE_FREE) "\nline 13 close-fix 12 (forall x reals " SCOPE_ALL("x", SCOPE_FREE) ")\nqed 13\nend\n",
+         CK_REJECTED, "the letter free in the solved problem without a hypothesis on it"},
+        {SCOPE_HEAD(SCOPE_ALL("x", SCOPE_DOUBLE))
+         "line 1 fix t reals\n" SCOPE_SAME("2", "3", "4", "(= (+ t 1) 0)") "line 5 close-fix 4 " SCOPE_ALL("t", "(= (+ t 1) 0)") "\n"
+         "line 6 fix x reals\n" SCOPE_SAME("7", "8", "9", SCOPE_DOUBLE) "line 10 close-fix 9 " SCOPE_ALL("x", SCOPE_DOUBLE) "\n"
+         "line 11 subst 5 10 (* 2 x) " SCOPE_ALL("x", SCOPE_DOUBLE) "\nqed 11\nend\n",
+         CK_ACCEPTED, "an honest substitution outside every box"},
+        {SCOPE_HEAD("(forall a reals (forall x reals " SCOPE_ALL("x", SCOPE_LETTER) "))")
+         "line 1 fix a reals\nline 2 fix t reals\n" SCOPE_SAME("3", "4", "5", "(= (+ t a) 0)") "line 6 close-fix 5 " SCOPE_ALL("t", "(= (+ t a) 0)") "\n"
+         "line 7 fix x reals\n" SCOPE_SAME("8", "9", "10", SCOPE_LETTER) "line 11 close-fix 10 " SCOPE_ALL("x", SCOPE_LETTER) "\n"
+         "line 12 fix x reals\nline 13 subst 6 11 (* 2 x) " SCOPE_ALL("x", SCOPE_LETTER) "\n"
+         "line 14 close-fix 13 (forall x reals " SCOPE_ALL("x", SCOPE_LETTER) ")\n"
+         "line 15 close-fix 14 (forall a reals (forall x reals " SCOPE_ALL("x", SCOPE_LETTER) "))\nqed 15\nend\n",
+         CK_ACCEPTED, "an honest substitution inside boxes whose letters the solved problem does not misuse"},
+        {SCOPE_HEAD(SCOPE_ALL("x", SCOPE_DOUBLE))
+         "line 1 fix x reals\n" SCOPE_SAME("2", "3", "4", "(= (+ x 1) 0)") "line 5 close-fix 4 " SCOPE_ALL("x", "(= (+ x 1) 0)") "\n"
+         "line 6 fix x reals\n" SCOPE_SAME("7", "8", "9", SCOPE_DOUBLE) "line 10 close-fix 9 " SCOPE_ALL("x", SCOPE_DOUBLE) "\n"
+         "line 11 subst 5 10 (* 2 x) " SCOPE_ALL("x", SCOPE_DOUBLE) "\nqed 11\nend\n",
+         CK_ACCEPTED, "a solved problem that binds the letter of the conclusion"},
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const char *cursor = cases[i].text, *why = "";
+        CkAnswer answer = ck_check(&cursor, &why, 1000000);
+        if (answer != cases[i].wanted || (answer == CK_REJECTED && !strstr(why, "the letter of the substitution is free"))) {
+            printf("  %s: answer %d (%s)\n", cases[i].what, (int)answer, why);
+            passed = 0;
+        }
+    }
+    if (passed) printf("PASS: three honest substitutions accepted, and the four that capture a letter rejected\n");
+    return passed ? 0 : 1;
+}
+#undef SCOPE_HEAD
+#undef SCOPE_SAME
+#undef SCOPE_ALL
+#undef SCOPE_ABSURD
+#undef SCOPE_CLOSED
+#undef SCOPE_BACK
+#undef SCOPE_SOLVED
+#undef SCOPE_REALS
+#undef SCOPE_SUM
+#undef SCOPE_DOUBLE
+#undef SCOPE_LETTER
+#undef SCOPE_FREE
+
 #undef COMPOSED_INTEGRAL
 #undef COMPOSED_VALUE
 #undef COMPOSED_GOAL
@@ -296366,6 +296471,7 @@ static const Test tests[] = {
     {"checker/test_composed_certificates", CHECKER_ONLY, IN_CHECKER(test_composed_certificates)},
     {"checker/test_composed_case_certificates", CHECKER_ONLY, IN_CHECKER(test_composed_case_certificates)},
     {"checker/test_solving_rule_certificates", CHECKER_ONLY, IN_CHECKER(test_solving_rule_certificates)},
+    {"checker/test_substitution_scope_certificates", CHECKER_ONLY, IN_CHECKER(test_substitution_scope_certificates)},
     {"checker/test_radical_rule_certificates", CHECKER_ONLY, IN_CHECKER(test_radical_rule_certificates)},
     {"checker/test_quadratic_radical_induction_certificates", CHECKER_ONLY, IN_CHECKER(test_quadratic_radical_induction_certificates)},
     {"checker/test_witness_rule_certificates", CHECKER_ONLY, IN_CHECKER(test_witness_rule_certificates)},

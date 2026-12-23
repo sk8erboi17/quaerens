@@ -104887,7 +104887,8 @@ static int ck_cp_number_in(long long value, CkCpSet set, long long from) {
  *
  *   line K subst J1 J2 T S          la sostituzione, con il ritorno
  *       J1 = (forall t reals (iff P Q))     il problema nell'incognita
- *                                           nuova t, risolto
+ *                                           nuova t, risolto; x non è
+ *                                           libera in J1
  *       J2 = (forall x D (iff Q' V))        il ritorno: Q' = Q[t := T],
  *                                           risolto per x
  *       T  un termine con la sola lettera libera x
@@ -104908,6 +104909,16 @@ static int ck_cp_number_in(long long value, CkCpSet set, long long from) {
  *     questo la positività serve: con un not, o con t solo in un corpo
  *     (una somma vuota ha valore anche se il suo corpo non ne ha), il caso
  *     senza valore non sarebbe deciso.
+ *     Perché x non è libera in J1. "J1 in u dà P' se e solo se Q'" è detto
+ *     per la x fissata qui, che S lega, e J1 deve valere per ognuna.
+ *     Dentro una scatola che fissa x (167) una riga può parlare di quella
+ *     x, e valere solo sotto un'ipotesi su di lei: da (= x 1) segue (forall
+ *     t reals (iff (= (+ t x) 0) (= (+ t 1) 0))), che per T = (neg 1)
+ *     darebbe a ogni x reale x = 1. In P' la x della scatola e quella di T
+ *     sarebbero la stessa lettera, catturata dal forall di S. Se invece è
+ *     J1 a legare x (t = x), quella è un'altra variabile, e la regola
+ *     vale. cond-equiv, cases-union e filter citano solo righe che legano
+ *     x in testa: lì nessuna x resta libera.
  *
  *   line K cases-union J0 J1 J2 S   l'unione dei casi
  *       J0 = (forall x D (or H1 H2))               i casi coprono D
@@ -105033,6 +105044,9 @@ static int ck_cp_solving_rule(const char *rule, CkCpLine *lines, int count, CkCp
         const CkCpNode *t = ck_cp_read(0), *s = ck_cp_read(0);
         if (!a || !b || ck_status != CK_ACCEPTED) return 1;
         const CkCpNode *P = a->statement, *S = ck_cp_body_of(s, NULL), *V = ck_cp_body_of(b->statement, s);
+
+        /* La x di S non è libera in J1: S la legherebbe (169). */
+        if (S && (ck_cp_free(P) & ck_cp_bit(s->letter))) { ck_reject("composed certificate: the letter of the substitution is free in the solved problem"); return 1; }
         if (S && V && !strcmp(P->word, "forall") && P->set == CK_CP_REALS && ck_cp_is(P->arg[0], "iff", NULL, NULL) && ck_cp_kinds(t, 0) &&
             !(ck_cp_free(t) & ~ck_cp_bit(s->letter)) && ck_cp_is(S, "iff", NULL, NULL) && ck_cp_is(V, "iff", NULL, S->arg[1])) {
             char y = P->letter;
