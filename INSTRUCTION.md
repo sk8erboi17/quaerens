@@ -4237,7 +4237,12 @@ system only.
 parameters, also of arbitrary functions, as in `\ln f(x, y)`; `a'(t)`,
 `a''(t)`, `\partial_{x} f(x, y)` and
 `\frac{\partial^{2} f(x, y)}{\partial x^{2}}` for arbitrary functions. Sines and
-cosines of the multiples of $\pi/12$ have their exact values.
+cosines of the multiples of $\pi/12$ have their exact values. An argument
+without parentheses ends as in section 4.4: `\ln y^{2}` is `\ln(y^{2})` and
+`\sin 2\pi x` is `\sin(2\pi x)`. Where the eye may end it elsewhere, parentheses
+are needed: a letter after a letter or after `\pi` (`\sin x y`, `\sin \pi x`), a
+name after the power of a number (`\sin 2^{2} x`), and `e` or a tensor after a
+number (`\sin 2e^{x}`).
 
 **Every dimension.** The dimension may be a letter: the statement opens with
 `\forall n \in \mathbb{N}` and the coordinates are written

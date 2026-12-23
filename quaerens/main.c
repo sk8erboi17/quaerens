@@ -360521,6 +360521,13 @@ static const LtExpr *lt_power(const LtExpr *base) {
     return e;
 }
 
+/* Ritorna e, che ha il suo esponente se ne ha uno. Un altro esponente, come in
+ * x^{2}^{3} e \sin^{2}(x)^{3}, non ha una lettura sola. */
+static const LtExpr *lt_no_more_powers(const LtExpr *e) {
+    if (is_char('^')) syntax("a power of a power needs parentheses");
+    return e;
+}
+
 /* L'ordine di una derivata dopo ^, da 1 a 4. */
 static int lt_order(void) {
     const LtExpr *n = lt_exponent();
@@ -360716,34 +360723,51 @@ static const LtExpr *lt_call(int symbol) {
     return e;
 }
 
-/* L'argomento di una funzione elementare: tra parentesi, oppure un numero
- * facoltativo e una lettera o una funzione applicata. */
+/* La specie del nome che comincia con il token corrente, che non si consuma, o
+ * -1 se non ne comincia uno. \pi conta come una lettera reale. In ds^{2} = ...
+ * il differenziale non è un nome. */
+static int lt_kind_ahead(void) {
+    char text[20];
+    if (is_command("pi")) return LT_REAL;
+    if (!lt_name_ahead() || (lt.reading_line && token.kind == T_LETTER && token.ch == 'd')) return -1;
+    Token here = token;
+    const char *at = cursor;
+    lt_read_name(text, 0);
+    int symbol = lt_find(text);
+    token = here;
+    cursor = at;
+    return symbol < 0 ? LT_FREE : (int)lt.symbol[symbol].kind;
+}
+
+/* L'argomento di una funzione elementare. Fra parentesi è ciò che sta dentro, e
+ * una potenza scritta dopo è della funzione: \ln(y)^{2} = (\ln y)^{2}. Senza
+ * parentesi è un fattore con la sua potenza, e un numero prende le lettere, i
+ * \pi e le funzioni applicate che lo seguono (INSTRUCTION.md 4.4):
+ *
+ *     \ln y^{2} = \ln(y^{2}),   \sin 2x^{2} = \sin(2x^{2}),   \sin 2\pi x = \sin(2\pi x).
+ *
+ * La potenza si legge quindi qui. Lasciata a chi chiama andrebbe sul valore
+ * della funzione: \ln y^{2} era (\ln y)^{2}, e si dimostravano enunciati falsi.
+ *
+ * Dove chi guarda la pagina può fermarsi altrove si chiedono le parentesi: una
+ * lettera dopo una lettera o dopo \pi, come in \sin x y, un nome qualsiasi dopo
+ * la potenza di un numero, e dopo un numero un nome che non è una lettera
+ * reale, come in \sin 2e^{x}. Un tensore dopo una lettera è un altro fattore.
+ * Warning: ck_lt_argument() di checker.c ferma l'argomento negli stessi posti;
+ * un testo che lui rifiuta non avrebbe un certificato. */
 static const LtExpr *lt_argument(void) {
     if (token.kind == T_OPEN) return lt_parenthesis();
-    const LtExpr *scale = NULL, *value;
-    if (token.kind == T_NUM) { scale = lt_number_node(frac_int(token.value)); next_token(); }
-    if (is_command("pi")) { value = lt_node(LT_PI, NULL, NULL); next_token(); }
-    else if (lt_name_ahead()) {
-        char text[20];
-        lt_read_name(text, 0);
-        int symbol = lt_symbol(text);
-        if (lt.symbol[symbol].kind == LT_MAP) { value = lt_call(symbol); return scale ? lt_product(scale, value) : value; }
-        LtExpr *e = lt_node(LT_LETTER, NULL, NULL);
-        e->symbol = symbol;
-        if (lt.symbol[symbol].kind != LT_REAL) syntax("the argument of a function needs parentheses");
-        value = e;
-        /* \sin ab non dice se b sta nell'argomento. */
-        if (lt_name_ahead() && !(lt.reading_line && token.kind == T_LETTER && token.ch == 'd')) {
-            const char *p = token.start;
-            int greek = token.kind == T_COMMAND;
-            char next[20];
-            if (greek) snprintf(next, sizeof next, "\\%s", token.name); else snprintf(next, sizeof next, "%c", *p);
-            int at = lt_find(next);
-            if (at >= 0 && lt.symbol[at].kind == LT_REAL) syntax("the argument of a function needs parentheses");
-        }
-    } else if (scale) return scale;
-    else { syntax("the argument of a function needs parentheses"); return lt_number_node(frac_int(0)); }
-    return scale ? lt_product(scale, value) : value;
+    int number = token.kind == T_NUM, first = lt_kind_ahead();
+    if (!number && first != LT_REAL && first != LT_MAP) { syntax("the argument of a function needs parentheses"); return lt_number_node(frac_int(0)); }
+    const LtExpr *e = lt_factor();
+    if (!number && first == LT_MAP) return e;
+    int powered = e->kind == LT_POWER, next = lt_kind_ahead();
+    while (number && !powered && (next == LT_REAL || next == LT_MAP) && !syntax_error) {
+        e = lt_product(e, lt_factor());
+        next = lt_kind_ahead();
+    }
+    if (number ? next >= 0 : next == LT_REAL) syntax("the argument of a function needs parentheses");
+    return e;
 }
 
 /* \partial_{i} a, \nabla^{i} a: gli indici si applicano dall'ultimo. */
@@ -360835,7 +360859,7 @@ static const LtExpr *lt_primary(void) {
                 e = lt_node(LT_QUOTIENT, e, ten);
             }
             if (power && !(power->kind == LT_NUMBER && frac_is_int(power->number) && frac_sign(power->number) > 0)) syntax("the exponent of a function is a positive integer");
-            return power ? lt_node(LT_POWER, e, power) : e;
+            return power ? lt_no_more_powers(lt_node(LT_POWER, e, power)) : e;
         }
     }
     if (!lt_name_ahead()) return NULL;
@@ -360881,7 +360905,7 @@ static const LtExpr *lt_primary(void) {
     } else if (!strcmp(text, "e") && is_char('^')) {
         LtExpr *e = lt_node(LT_FUNCTION, lt_exponent(), NULL);
         e->symbol = LT_EXP;
-        return e;
+        return lt_no_more_powers(e);
     }
     LtSlots s;
     lt_read_slots(&s);
@@ -360902,8 +360926,7 @@ static const LtExpr *lt_factor(void) {
     const LtExpr *e = lt_primary();
     if (!e) { if (!syntax_error) syntax("a term is expected"); return lt_number_node(frac_int(0)); }
     if (is_char('^') && !syntax_error) e = lt_power(e);
-    if (is_char('^')) syntax("a power of a power needs parentheses");
-    return e;
+    return lt_no_more_powers(e);
 }
 
 /* Un prodotto di fattori accostati, o con \cdot o \times. */
@@ -360919,7 +360942,7 @@ static const LtExpr *lt_term(void) {
             b = lt_primary();
             if (!b) break;
             if (is_char('^')) b = lt_power(b);
-            if (is_char('^')) syntax("a power of a power needs parentheses");
+            lt_no_more_powers(b);
         }
         e = lt_product(e, b);
     }

@@ -51610,7 +51610,8 @@ static int test_coordinate_tensors_lt(void) {
         "add the condition 1 - \\cos^{2} t \\ne 0", "add the condition \\cos\\theta \\ne 0",
         "sign of a factor under a root", "sign of a factor under a root", "sign of a factor under a root", "sign of a factor under a root", "sign of a factor under a root",
         "not symmetric", "needs a metric", "defined through itself", "defined through itself",
-        "no point that refutes", "no point that refutes", "more times than its declaration", "more times than its declaration"
+        "no point that refutes", "no point that refutes", "more times than its declaration", "more times than its declaration",
+        "no point that refutes"
     };
     static const LtRequestCase requests[] = {
         {9, {"\\Gamma^{r}{}_{\\theta \\theta} = -r", "\\Gamma^{r}{}_{\\varphi \\varphi} = -r \\sin^{2}\\theta", "\\Gamma^{\\theta}{}_{\\varphi \\varphi} = -\\cos\\theta \\sin\\theta", "\\Gamma^{\\varphi}{}_{\\theta \\varphi} = \\frac{\\cos\\theta}{\\sin\\theta}"}},
@@ -51631,10 +51632,10 @@ static int test_coordinate_tensors_lt(void) {
         {12, {"R_{xyxy} = \\frac{f'(y)^{2} - f(y)f''(y)}{2f(y)}", "R_{xzxz} = -\\frac{f'(y)^{2}}{4f(y)}", "R_{yzyz} = \\frac{f'(y)^{2} - f(y)f''(y)}{2f(y)}"}}
     };
     engine_init();
-    int passed = lt_check_decided("tests/tensor_calculus/coordinate_tensors.tex", PROVED, 89);
-    passed = lt_check_decided("tests/tensor_calculus/false_coordinate_tensors.tex", REFUTED, 38) && passed;
+    int passed = lt_check_decided("tests/tensor_calculus/coordinate_tensors.tex", PROVED, 100);
+    passed = lt_check_decided("tests/tensor_calculus/false_coordinate_tensors.tex", REFUTED, 43) && passed;
     passed = lt_check_requests("tests/tensor_calculus/coordinate_tensor_requests.tex", requests, (int)(sizeof requests / sizeof *requests)) && passed;
-    passed = check_all_unsupported("tests/tensor_calculus/coordinate_tensors_beyond.tex", 12) && passed;
+    passed = check_all_unsupported("tests/tensor_calculus/coordinate_tensors_beyond.tex", 18) && passed;
     passed = lt_check_open("tests/tensor_calculus/coordinate_tensors_open.tex", open, (int)(sizeof open / sizeof *open)) && passed;
     passed = check_result(unjustified_steps == 0, "no certificate was rejected on the way") && passed;
     return passed ? 0 : 1;
@@ -51688,7 +51689,8 @@ static int test_coordinate_curves_lt(void) {
  * antiregressione. */
 static int test_coordinate_changes_lt(void) {
     static const char *const open[] = {
-        "add the condition r \\ne 0", "identically zero", "identically zero", "v(x, y) \\ne 0", "defined through itself", "needs a metric"
+        "add the condition r \\ne 0", "identically zero", "identically zero", "v(x, y) \\ne 0", "defined through itself", "needs a metric",
+        "no point that refutes"
     };
     static const LtRequestCase requests[] = {
         {3, {"\\frac{\\partial x^{x}}{\\partial \\bar{x}^{1}} = \\frac{1}{y}", "\\frac{\\partial x^{x}}{\\partial \\bar{x}^{2}} = -\\frac{x}{2y^{2}}", "\\frac{\\partial x^{y}}{\\partial \\bar{x}^{2}} = \\frac{1}{2y}"}},
@@ -51712,7 +51714,7 @@ static int test_coordinate_changes_lt(void) {
     };
     engine_init();
     int passed = lt_check_decided("tests/tensor_calculus/coordinate_changes.tex", PROVED, 78);
-    passed = lt_check_decided("tests/tensor_calculus/false_coordinate_changes.tex", REFUTED, 30) && passed;
+    passed = lt_check_decided("tests/tensor_calculus/false_coordinate_changes.tex", REFUTED, 32) && passed;
     passed = lt_check_requests("tests/tensor_calculus/coordinate_change_requests.tex", requests, (int)(sizeof requests / sizeof *requests)) && passed;
     passed = check_all_unsupported("tests/tensor_calculus/coordinate_changes_beyond.tex", 22) && passed;
     passed = lt_check_open("tests/tensor_calculus/coordinate_changes_open.tex", open, (int)(sizeof open / sizeof *open)) && passed;
