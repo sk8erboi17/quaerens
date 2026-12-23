@@ -193,6 +193,7 @@
  *       7.32ws test_bound_constants
  *       7.33ws test_adjacent_numbers
  *       7.33ws-1 test_adjacent_numbers_paths
+ *       7.33ws-2 test_nested_bars
  *       7.33a3 test_repeated_names
  *       7.33a4 test_operator_reach
  *       7.33 test_normal_form_text
@@ -15057,8 +15058,10 @@ static int test_normal_form_diagnostics(void) {
 
 /* Gli enunciati del blocco block, uno per carattere di outcomes: P
  * dimostrato, F falso, S risolto con la risposta che contiene il frammento,
- * N senza verdetto, A rifiutato perché accosta due numeri, R rifiutato perché
- * un quantificatore dichiara un nome già dichiarato. Minuscolo se
+ * N senza verdetto, A rifiutato perché accosta due numeri, B perché le sue
+ * barre si leggono in due modi, R perché un quantificatore dichiara un nome
+ * già dichiarato. T è un enunciato vero e U uno falso che possono anche restare
+ * senza verdetto, perché checker.c rifiuta il loro certificato. Minuscolo se
  * l'enunciato lega una lettera che altrove è una costante, o la dichiara due
  * volte: allora la nota deve dire il nome nuovo, altrimenti non deve parlarne.
  * Un certificato, se c'è, deve essere accettato da solo. */
@@ -15069,10 +15072,16 @@ static int test_bound_names_block(const char *block, const char *outcomes, const
     const char *position = data, *item, *end;
     size_t i = 0, solved = 0;
     for (; next_item(&position, &item, &end) && outcomes[i]; i++) {
+        int discarded = unjustified_steps;
         Verdict v = prove_item(item, end);
         int renamed = islower(outcomes[i]) != 0, code = toupper(outcomes[i]);
         const char *at = v.certificate, *why = NULL;
+        if (code == 'T' || code == 'U') {
+            unjustified_steps = discarded;
+            code = v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED ? 'N' : code == 'T' ? 'P' : 'F';
+        }
         int ok = code == 'A' ? v.outcome == UNSUPPORTED && v.reason && (strstr(v.reason, "next to each other") || strstr(v.reason, "next to a number"))
+                 : code == 'B' ? v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, "plain bars")
                  : code == 'R' ? v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, "same letter has two meanings")
                  : code == 'N' ? (v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED) && !v.certificate
                                : v.outcome == (code == 'P' ? PROVED : code == 'F' ? REFUTED : SOLVED) &&
@@ -15107,42 +15116,122 @@ static int test_adjacent_numbers(void) {
     return test_bound_names_block("mspectral_adjacent", "PAAPAASASAAAAAAAAPAPPAAP", parts);
 }
 
-/* 7.33ws-1. Il rifiuto dei numeri accostati è la risposta (59a-1): nessuna
- * strada porta l'enunciato a un metodo. Il blocco mette la scrittura dove un
- * metodo chiesto dopo il primo rifiuto ne deciderebbe il prodotto; qui stanno
- * gli altri ingressi del motore: un metodo da solo (--method), il testo dato
- * a prove(), le quantità fisiche (--physics), la relazione in un'incognita.
- * Accanto a ogni rifiuto c'è lo stesso enunciato con il prodotto scritto, che
- * tiene la sua risposta: senza, un ingresso chiuso per sbaglio passerebbe il
- * test. */
-static int test_adjacent_numbers_paths(void) {
-    static const char *const parts[] = {"3", "t \\mapsto 1"};
-    enum { ALONE, DIRECT, PHYSICS, RELATION };
-    static const struct { int entry; const char *text; Outcome outcome; } cases[] = {
-        {ALONE, "$\\displaystyle \\exists (X, d) \\in \\mathbf{Met}\\ \\exists x, y \\in X\\ (d(x, y) = 1\\,2)$", UNSUPPORTED},
-        {ALONE, "$\\displaystyle \\exists (X, d) \\in \\mathbf{Met}\\ \\exists x, y \\in X\\ (d(x, y) = 2\\frac{1}{2})$", UNSUPPORTED},
-        {ALONE, "$\\displaystyle \\exists (X, d) \\in \\mathbf{Met}\\ \\exists x, y \\in X\\ (d(x, y) = 1 \\cdot 2)$", PROVED},
-        {DIRECT, "\\lim_{x \\to 0} \\left(x + 2\\frac{1}{2}\\right) = 1", UNSUPPORTED},
-        {DIRECT, "\\lim_{x \\to 0} \\left(x + 2 \\cdot \\frac{1}{2}\\right) = 1", PROVED},
-        {PHYSICS, "\\{x\\in\\mathbb{R}\\mid x\\mathrm{km}=2\\frac{1}{2}\\cdot 10^{3}\\mathrm{m}\\}", UNSUPPORTED},
-        {PHYSICS, "\\{x\\in\\mathbb{R}\\mid x\\mathrm{km}=2\\cdot\\frac{1}{2}\\cdot 10^{3}\\mathrm{m}\\}", SOLVED},
-        {PHYSICS, "\\forall x \\in \\mathbb{R}\\ (2\\frac{1}{2} x = x)", UNSUPPORTED},
-        {PHYSICS, "\\forall x \\in \\mathbb{R}\\ (2 \\cdot \\frac{1}{2} x = x)", PROVED},
-        {RELATION, "2\\frac{1}{2} x = 1", UNSUPPORTED},
-        {RELATION, "2 \\cdot \\frac{1}{2} x = 1", SOLVED},
-    };
-    test_bound_names_block("adjacent_numbers_paths", "AAAPAAAPAAAPAAAPAPAAAPAPAAASASANPAPAPNPPPPPAAPAP", parts);
-    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+/* Un enunciato dato a un ingresso del motore che non è un documento: un
+ * metodo da solo (--method, il nome in method), le quantità fisiche
+ * (--physics), la relazione in un'incognita, il testo dato a prove(). */
+typedef struct {
+    enum { ALONE, DIRECT, PHYSICS, RELATION } entry;
+    const char *method, *text;
+    Outcome outcome;   /* UNSUPPORTED se la forma scritta è rifiutata. */
+} EntryCase;
+
+/* Ogni enunciato di cases ha la risposta attesa: un verdetto con il suo
+ * certificato, o un rifiuto il cui motivo contiene refusal o other. */
+static void check_entries(const EntryCase *cases, size_t count, const char *refusal, const char *other) {
+    for (size_t i = 0; i < count; i++) {
         const char *text = cases[i].text;
-        cp_method_name = cases[i].entry == ALONE ? "metric" : NULL;
+        cp_method_name = cases[i].method;
         Verdict v = cases[i].entry == ALONE ? prove_item(text, text + strlen(text)) : cases[i].entry == DIRECT ? prove(text, 'n', 0, 0)
                     : cases[i].entry == PHYSICS ? phy_decide(text) : solve_real_relation(text);
         cp_method_name = NULL;
-        int refused = v.reason && (strstr(v.reason, "next to each other") || strstr(v.reason, "next to a number"));
+        int refused = v.reason && (strstr(v.reason, refusal) || strstr(v.reason, other));
         int ok = v.outcome == cases[i].outcome && (v.outcome == UNSUPPORTED ? refused : v.certificate != NULL);
         if (!ok) { printf("  %s: ", text); verdict_print(stdout, &v); putchar('\n'); }
-        check(ok, "every entry of the engine refuses two numbers next to each other, and keeps the written product");
+        check(ok, "every entry of the engine applies the rules of the written form, and keeps the verdicts of its neighbours");
     }
+}
+
+/* 7.33ws-1. Il rifiuto dei numeri accostati è la risposta (59a-1): nessuna
+ * strada porta l'enunciato a un metodo. Il blocco mette la scrittura dove un
+ * metodo chiesto dopo il primo rifiuto ne deciderebbe il prodotto; qui stanno
+ * gli altri ingressi del motore. Accanto a ogni rifiuto c'è lo stesso
+ * enunciato con il prodotto scritto, che tiene la sua risposta: senza, un
+ * ingresso chiuso per sbaglio passerebbe il test. */
+static int test_adjacent_numbers_paths(void) {
+    static const char *const parts[] = {"3", "t \\mapsto 1"};
+    static const EntryCase cases[] = {
+        {ALONE, "metric", "$\\displaystyle \\exists (X, d) \\in \\mathbf{Met}\\ \\exists x, y \\in X\\ (d(x, y) = 1\\,2)$", UNSUPPORTED},
+        {ALONE, "metric", "$\\displaystyle \\exists (X, d) \\in \\mathbf{Met}\\ \\exists x, y \\in X\\ (d(x, y) = 2\\frac{1}{2})$", UNSUPPORTED},
+        {ALONE, "metric", "$\\displaystyle \\exists (X, d) \\in \\mathbf{Met}\\ \\exists x, y \\in X\\ (d(x, y) = 1 \\cdot 2)$", PROVED},
+        {DIRECT, NULL, "\\lim_{x \\to 0} \\left(x + 2\\frac{1}{2}\\right) = 1", UNSUPPORTED},
+        {DIRECT, NULL, "\\lim_{x \\to 0} \\left(x + 2 \\cdot \\frac{1}{2}\\right) = 1", PROVED},
+        {PHYSICS, NULL, "\\{x\\in\\mathbb{R}\\mid x\\mathrm{km}=2\\frac{1}{2}\\cdot 10^{3}\\mathrm{m}\\}", UNSUPPORTED},
+        {PHYSICS, NULL, "\\{x\\in\\mathbb{R}\\mid x\\mathrm{km}=2\\cdot\\frac{1}{2}\\cdot 10^{3}\\mathrm{m}\\}", SOLVED},
+        {PHYSICS, NULL, "\\forall x \\in \\mathbb{R}\\ (2\\frac{1}{2} x = x)", UNSUPPORTED},
+        {PHYSICS, NULL, "\\forall x \\in \\mathbb{R}\\ (2 \\cdot \\frac{1}{2} x = x)", PROVED},
+        {RELATION, NULL, "2\\frac{1}{2} x = 1", UNSUPPORTED},
+        {RELATION, NULL, "2 \\cdot \\frac{1}{2} x = 1", SOLVED},
+    };
+    test_bound_names_block("adjacent_numbers_paths", "AAAPAAAPAAAPAAAPAPAAAPAPAAASASANPAPAPNPPPPPAAPAP", parts);
+    check_entries(cases, sizeof cases / sizeof *cases, "next to each other", "next to a number");
+    return failures != 0;
+}
+
+/* 7.33ws-2. Le barre annidate (59a-2). Prima il testo che riceve chi le
+ * riconosce dalla posizione, NULL se la scrittura è rifiutata, e la chiave
+ * degli obiettivi (208), che due formule con le barre appaiate in modo
+ * diverso non condividono. Poi il blocco: chi toglieva \left e \right leggeva
+ * \left|2\left|z\right| - 5\right| come |2| z |-5|. T e U segnano le famiglie
+ * in cui anche checker.c deve appaiare le barre come sono scritte: finché non
+ * lo fa restano senza verdetto. Infine gli altri ingressi. */
+static int test_nested_bars(void) {
+    static const struct { const char *text, *plain; } readings[] = {
+        /* scritte con \left| e \right|, dentro, fuori o in tutti e due i posti */
+        {"\\left|2\\left|x\\right| - 5\\right| = 1", "|2(|x|) - 5| = 1"},
+        {"\\left|2|x| - 5\\right| = 1", "|2(|x|) - 5| = 1"},
+        {"|2\\left|x\\right| - 5| = 1", "|2(|x|) - 5| = 1"},
+        {"\\lvert 2\\lvert x\\rvert - 5\\rvert = 1", "\\lvert 2(\\lvert x\\rvert) - 5\\rvert = 1"},
+        {"\\left|x\\left|2\\left|y\\right| - 1\\right|\\right| = 1", "|x(|2(|y|) - 1|)| = 1"},
+        {"\\left|2||x| - 1|\\right| = 1", "|2(||x| - 1|)| = 1"},
+        {"\\left|\\left|x\\right|\\left|y\\right|\\right| = 1", "||x|(|y|)| = 1"},
+        {"\\left|x^{\\left|y\\right|}\\left|z\\right|\\right| = 1", "|x^{|y|}(|z|)| = 1"},
+        {"\\left\\|2\\left\\|x\\right\\|y\\right\\| = 1", "\\|2(\\|x\\|)y\\| = 1"},
+        /* la posizione basta: nessuna parentesi */
+        {"\\left|\\left|x\\right| - 1\\right| = 1", "||x| - 1| = 1"},
+        {"\\left|2\\left(\\left|x\\right| - 5\\right)\\right| = 1", "|2(|x| - 5)| = 1"},
+        {"\\left|\\ln\\left|x\\right|\\right| = 1", "|\\ln|x|| = 1"},
+        {"\\left|\\sum_{k=1}^{n} \\left|a_{k}\\right|\\right| < 1", "|\\sum_{k=1}^{n} |a_{k}|| < 1"},
+        {"2\\left|x\\right|\\left|y\\right| = 1", "2|x||y| = 1"},
+        {"\\left(x \\leftarrow y\\right)", "(x \\leftarrow y)"},
+        /* barre semplici con una lettura sola */
+        {"||x| - |y|| \\le |x - y|", "||x| - |y|| \\le |x - y|"},
+        {"|a||b||c| - |a| b |c| = 0", "|a||b||c| - |a| b |c| = 0"},
+        {"|2 \\cdot |x| - 5| = |\\sin(2|x|)|", "|2 \\cdot |x| - 5| = |\\sin(2|x|)|"},
+        {"b|b| - a|a| > 2||x| - 1|", "b|b| - a|a| > 2||x| - 1|"},
+        {"\\{x \\in \\mathbb{R} | |x| - 1 < |2x|\\}", "\\{x \\in \\mathbb{R} | |x| - 1 < |2x|\\}"},
+        {"P(A | B) = P(B | A) \\cdot |G : H|", "P(A | B) = P(B | A) \\cdot |G : H|"},
+        /* barre semplici con due letture */
+        {"|2|x| - 5| = 1", NULL}, {"||x| - 3|y|| = 1", NULL}, {"|3|x||y| - 1| = 1", NULL}, {"|x|y|| = 1", NULL},
+        {"3|x|-|3|x|-1| = 1", NULL}, {"\\frac{|2|x| - 5|}{2} = 1", NULL}, {"\\left||2|x| - 5|\\right| = 1", NULL},
+    };
+    for (size_t i = 0; i < sizeof readings / sizeof *readings; i++) {
+        char *plain = nf_plain_text(readings[i].text);
+        NormalShape shape = normal_rules_check(readings[i].text);
+        int ok = readings[i].plain ? plain && !strcmp(plain, readings[i].plain) && shape.status == NF_SHAPE_VALID
+                                   : !plain && shape.status == NF_SHAPE_MALFORMED && strstr(shape.reason, "plain bars") != NULL;
+        if (!ok) printf("  %s: %s\n", readings[i].text, plain ? plain : shape.reason);
+        check(ok, "an absolute value inside another gets parentheses where its position would close the outer one, and plain bars with two readings are refused");
+        free(plain);
+    }
+    char *nested = cp_key("\\left|2\\left|x\\right| - 5\\right|"), *apart = cp_key("\\left|2\\right|x\\left|-5\\right|"), *same = cp_key("|\\,2(|x|)-5\\,|");
+    check(nested && apart && same && strcmp(nested, apart) && !strcmp(nested, same), "the key of a goal keeps how its bars are paired");
+    free(nested), free(apart), free(same);
+
+    static const char *const parts[] = {"x = -4 \\lor x = -1 \\lor x = 1 \\lor x = 4"};
+    static const EntryCase cases[] = {
+        {ALONE, "signs", "$\\displaystyle \\forall x \\in \\mathbb{R}\\ (x = 1 \\implies |2|x| - 5| = 10)$", UNSUPPORTED},
+        {ALONE, "signs", "$\\displaystyle \\forall x \\in \\mathbb{R}\\ (x = 1 \\implies \\left|2\\left|x\\right| - 5\\right| = 3)$", PROVED},
+        {ALONE, "metric", "$\\displaystyle \\forall (X, d) \\in \\mathbf{Met}\\ \\forall x, y \\in X\\ (d(x, y) = 1 \\implies |2|d(x, y)| - 5| = 10)$", UNSUPPORTED},
+        {ALONE, "metric", "$\\displaystyle \\forall (X, d) \\in \\mathbf{Met}\\ \\forall x, y \\in X\\ (d(x, y) = 1 \\implies \\left|2\\left|d(x, y)\\right| - 5\\right| = 3)$", PROVED},
+        {DIRECT, NULL, "\\forall z \\in \\mathbb{C}\\ (z = 1 \\implies |2|z| - 5| = 10)", UNSUPPORTED},
+        {DIRECT, NULL, "\\lim_{x \\to 0} \\left|2\\left|x\\right| - 5\\right| = 5", PROVED},
+        {PHYSICS, NULL, "|2|1| - 5| = 10", UNSUPPORTED},
+        {PHYSICS, NULL, "\\left|2\\left|1\\right| - 5\\right| = 3", PROVED},
+        {RELATION, NULL, "|2|x| - 5| = 10", UNSUPPORTED},
+        {RELATION, NULL, "\\left|2\\left|x\\right| - 5\\right| = 3", SOLVED},
+    };
+    test_bound_names_block("nested_bars", "PFPPBBPPSBPFTUPFBPFPFBPPFBPFPBPFPTPBTTTUUBPPTTUUTTUUPFBPPPPPF", parts);
+    check_entries(cases, sizeof cases / sizeof *cases, "plain bars", "plain bars");
     return failures != 0;
 }
 
@@ -15237,6 +15326,9 @@ static int test_normal_form_text(void) {
         {"\\lnot \\exists x \\in \\mathbb{N}\\ (2 + 2 \\neq 4)", "\\forall x \\in \\mathbb{N}\\ (2 + 2 = 4)"},
         {"\\forall x \\in \\mathbb{Q}\\ \\forall y \\in \\mathbb{Q}\\ (2 x + 1 = 2 y + 1 \\implies x = y)",
          "\\forall x, y \\in \\mathbb{Q}\\ (2 x + 1 = 2 y + 1 \\implies x = y)"},
+        /* senza \cdot la seconda barra chiuderebbe la prima (59a-2) */
+        {"\\lnot \\exists x \\in \\mathbb{N}\\ (\\left|2\\left|x^{2} - 3\\right| - 5\\right| < 0)",
+         "\\forall x \\in \\mathbb{N}\\ (\\lnot (\\left|2 \\cdot \\left|x^{2} - 3\\right| - 5\\right| < 0))"},
     };
     /* forme in cui togliere una parentesi cambierebbe l'albero */
     static const char *const grouped[] = {
@@ -297289,6 +297381,7 @@ static const Test tests[] = {
     {"engine/test_bound_constants", WITH_ENGINE, IN_ENGINE(test_bound_constants)},
     {"engine/test_adjacent_numbers", WITH_ENGINE, IN_ENGINE(test_adjacent_numbers)},
     {"engine/test_adjacent_numbers_paths", WITH_ENGINE, IN_ENGINE(test_adjacent_numbers_paths)},
+    {"engine/test_nested_bars", WITH_ENGINE, IN_ENGINE(test_nested_bars)},
     {"engine/test_repeated_names", WITH_ENGINE, IN_ENGINE(test_repeated_names)},
     {"engine/test_operator_reach", WITH_ENGINE, IN_ENGINE(test_operator_reach)},
     {"engine/test_several_angles", WITH_ENGINE, IN_ENGINE(test_several_angles)},

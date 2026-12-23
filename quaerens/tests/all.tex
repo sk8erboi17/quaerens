@@ -33547,6 +33547,83 @@ written, and the neighbouring notations that are products, keep their answers.
 \item $\displaystyle \forall n \in \mathbb{N}\ (n \ge 1 \cdot \frac{1}{1})$
 \end{enumerate}
 
+% FILE: nested_bars
+\subsection*{An absolute value inside another}
+A plain bar does not say whether it opens or closes. With \verb|\left| and
+\verb|\right| the pairs are written, but some readers drop the two words and go
+back to the position of the bar: for them the absolute value of
+$2\left|z\right| - 5$ was the product of $\left|2\right|$, $z$ and
+$\left|-5\right|$, which is $10$ at $z = 1$ and not $3$. The statements ask one
+question of each reader of bars, true and false: the sign table, a request, the
+integers, exact roots, limits, integrals, metric and normed spaces, convexity,
+complex numbers, sequences, stability and expectations. The written pairs decide,
+also when one of the two is plain; plain bars alone are refused when they have
+two readings; the statements with one reading keep their answers. The test gives
+the verdict of each statement.
+\begin{enumerate}
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 1 \implies \left|2\left|x\right| - 5\right| = 3)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 1 \implies \left|2\left|x\right| - 5\right| = 10)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 1 \implies \left|2|x| - 5\right| = 3)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 1 \implies |2\left|x\right| - 5| = 3)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 1 \implies |2|x| - 5| = 10)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 1 \implies |2|x| - 5| = 3)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 1 \implies |(2|x| - 5)| = 3)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x = 1 \implies |2 \cdot |x| - 5| = 3)$
+\item $\displaystyle \{x \in \mathbb{R} \mid \left|2\left|x\right| - 5\right| = 3\}$
+\item $\displaystyle \{x \in \mathbb{R} \mid |2|x| - 5| = 10\}$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n = 1 \implies \left|2\left|n\right| - 5\right| = 3)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n = 1 \implies \left|2\left|n\right| - 5\right| = 10)$
+\item $\displaystyle \left|2\left|\sqrt{2}\right| - 5\right| = 5 - 2\sqrt{2}$
+\item $\displaystyle \left|2\left|\sqrt{2}\right| - 5\right| = 10\sqrt{2}$
+\item $\displaystyle \lim_{x \to 0} \left|2\left|x\right| - 5\right| = 5$
+\item $\displaystyle \lim_{x \to 0} \left|2\left|x\right| - 5\right| = 0$
+\item $\displaystyle \lim_{x \to 0} |2|x| - 5| = 0$
+\item $\displaystyle \lim_{n \to \infty} \left|2\left|\frac{1}{n}\right| - 5\right| = 5$
+\item $\displaystyle \lim_{n \to \infty} \left|2\left|\frac{1}{n}\right| - 5\right| = 0$
+\item $\displaystyle \int_{0}^{1} \left|2\left|x\right| - 5\right|\,dx = 4$
+\item $\displaystyle \int_{0}^{1} \left|2\left|x\right| - 5\right|\,dx = 5$
+\item $\displaystyle \int_{0}^{1} |2|x| - 5|\,dx = 5$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 0 \implies \int_{0}^{1} \left|3 - 2\left|x\right| - 1\right| e^{ax}\,dx = \int_{0}^{1} (2 - 2x) e^{ax}\,dx)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 0 \implies \int_{0}^{1} \left|3 - 2|x| - 1\right| e^{ax}\,dx = \int_{0}^{1} (2 - 2x) e^{ax}\,dx)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 0 \implies \int_{0}^{1} \left|3 - 2\left|x\right| - 1\right| e^{ax}\,dx = \int_{0}^{1} x e^{ax}\,dx)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 0 \implies \int_{0}^{1} |3-2|x|-1| e^{ax}\,dx = \int_{0}^{1} x e^{ax}\,dx)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y \in X\ (d(x, y) = 1 \implies \left|2\left|d(x, y)\right| - 5\right| = 3)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y \in X\ (d(x, y) = 1 \implies \left|2\left|d(x, y)\right| - 5\right| = 10)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y \in X\ (d(x, y) = 1 \implies \left|2|d(x, y)| - 5\right| = 3)$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y \in X\ (d(x, y) = 1 \implies |2|d(x, y)| - 5| = 10)$
+\item $\displaystyle \forall (V, \left\|\cdot\right\|) \in \mathbf{Nrm}\ \forall x, y \in V\ (\left\|x\right\| = 1 \implies \left|2\left\|x\right\| - 5\right| = 3)$
+\item $\displaystyle (x \mapsto \left|2\left|x\right| - 5\right|) \in \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle (x \mapsto \left|2\left|x\right| - 5\right|) \notin \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle (x \mapsto \left|2|x| - 5\right|) \notin \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle (x \mapsto \left|2\left|x\right| + 5\right|) \in \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle (x \mapsto |2|x| - 5|) \in \operatorname{Convex}(\mathbb{R})$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = 1 \implies \left|2\left|z\right| - 5\right| = 3)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = 1 \implies \left|2|z| - 5\right| = 3)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = 1 \implies |2\left|z\right| - 5| = 3)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = 1 \implies \left|2\left|z\right| - 5\right| = 10)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = 1 \implies \left|2|z| - 5\right| = 10)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = 1 \implies |2|z| - 5| = 10)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (z = 1 \implies |(2|z| - 5)| = 3)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\left|\left|z\right| - 1\right| \le \left|z\right| + 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\left|2\left|z\right| + 5\right| = 2\left|z\right| + 5)$
+\item $\displaystyle \forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ ((\forall k \in \mathbb{N}_{0}\ (x_{k+1} = 2x_{k})) \implies \forall n \in \mathbb{N}_{0}\ (\left|3 - 2\left|x_{n}\right| - 1\right| \le 2 + 2 \cdot 2^{n} \left|x_{0}\right|))$
+\item $\displaystyle \forall x \in \mathbb{R}^{\mathbb{N}_{0}}\ ((\forall k \in \mathbb{N}_{0}\ (x_{k+1} = 2x_{k})) \implies \forall n \in \mathbb{N}_{0}\ (\left|3 - 2\left|x_{n}\right| - 1\right| = 2^{n} x_{0}))$
+\item $\displaystyle \forall h \in \mathbb{R}_{>0}\ \forall \lambda \in \mathbb{C}\ (\operatorname{Re}(\lambda) < 0 \implies \left|3 - 2\left|\frac{1}{1-h\lambda}\right| - 1\right| < 1)$
+\item $\displaystyle \forall h \in \mathbb{R}_{>0}\ \forall \lambda \in \mathbb{C}\ (\operatorname{Re}(\lambda) < 0 \implies \left|3 - 2\left|\frac{1}{1-h\lambda}\right| - 1\right| < 2)$
+\item $\displaystyle \forall X \in L^{2}\ (\mathbb{E}[\left|2 - 2\left|X\right|\right|] \le 2 + 2\mathbb{E}[|X|])$
+\item $\displaystyle \forall X \in L^{2}\ (\mathbb{E}[\left|3 - 2\left|X\right| - 1\right|] = \mathbb{E}[X])$
+\item $\displaystyle \forall X \in L^{2}\ (\Pr(\left|3 - 2\left|X\right| - 1\right| \ge 2) \le \Pr(X \ge 2))$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (\left|a\left|b\right|a\right| = a^{2} \left|b\right|)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (\left|a\left|b\right|a\right| = a^{2} b)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (|a|b|| = |a||b|)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (\left| \left|x\right| - \left|y\right| \right| \le \left|x-y\right|)$
+\item $\displaystyle \forall x, y \in \mathbb{R}\ (|x||y| - 1 = |xy| - 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (2||x| - 1| \ge 2|x| - 2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x \ne 0 \implies \left|\ln\left|x\right|\right| \ge 0)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (a < b \implies b|b| - a|a| > 0)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (a < b \implies b|b| - a|a| > 1)$
+\end{enumerate}
+
 % FILE: repeated_names
 \subsection*{A quantifier that declares a name again (49)}
 The innermost declaration of a name is the one that counts, so a reader that

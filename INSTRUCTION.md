@@ -395,7 +395,16 @@ The reader accepts:
   refused too. After a power a number is a factor again: `2^{3} 3^{2}` is 72;
 - powers `a^{b}`, roots `\sqrt{x}` and `\sqrt[n]{x}`, and absolute value
   `|x|` or `\left|x\right|`; a bar inside new parentheses or braces never
-  closes one opened outside them, so `|\sin(2|x|)|` is read as written;
+  closes one opened outside them, so `|\sin(2|x|)|` is read as written.
+  `\left|` and `\right|` pair as they are written, and
+  `\left|2\left|x\right| - 5\right|` is the absolute value of
+  `2\left|x\right| - 5`. A plain bar closes the last plain bar open in the same
+  parentheses if a complete term stands before it, and opens otherwise:
+  `|a||b|`, `||x| - 1|` and `b|b| - a|a|` have one reading. If this opens a bar
+  between a term and a sign or another bar, or leaves one open, and the bars
+  can be paired in another way, the statement is refused, in every domain and
+  before any method (59a-2): for `|2|x| - 5|` write `\left|` and `\right|`, or
+  `|(2|x| - 5)|`;
 - factorials `n!`, binomials `\binom{n}{k}`, Fibonacci numbers `F_{n}` and
   harmonic numbers `H_{n}`;
 - the greatest common divisor `\gcd(a, b)` and the least common multiple

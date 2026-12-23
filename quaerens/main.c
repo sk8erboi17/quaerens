@@ -1364,7 +1364,8 @@
  *       250b. Code di Cauchy per serie di successioni totali (59h).
  *       59a. Token, delimitatori tipati, domini, campo dei quantificatori,
  *            richieste complete e diagnosi sulla posizione originale
- *            59a-1. I numeri accostati, rifiutati su ogni strada
+ *            59a-1. Le regole di ogni grammatica, su ogni strada
+ *            59a-2. Le barre annidate, per chi toglie \left e \right
  *       59b. Alberi logici posseduti, passi, rilettura e confronti esatti
  *       59c. Ingresso dei metodi e certificato originale/canonico
  *       59d. Intervalli comuni e casi affini del valore assoluto
@@ -39317,14 +39318,15 @@ static int mt_subst(int node, int var, int term) { return mt_subst_many(node, 1,
  * simboli seguono il nome tra MT_T_SUB_OPEN e MT_T_SUB_CLOSE: il lettore
  * decide poi se il pedice fa parte del nome (d_{X}, x_{0} dichiarati così)
  * o è un argomento (x_{n}, f_{t}). Gli spazi, \left, \right e
- * \displaystyle non sono simboli.
+ * \displaystyle non sono simboli; una barra ricorda però se era scritta con
+ * \left o con \right (59a-2).
  * -------------------------------------------------------------------------- */
 
 typedef enum { MT_T_END, MT_T_NAME, MT_T_NUM, MT_T_OP, MT_T_SUB_OPEN, MT_T_SUB_CLOSE } MtTokKind;
 
 /* Un simbolo letto: text è il nome o l'operatore ("(", "\\forall",
  * "\\mathbb{R}"), sub il pedice di un nome come è scritto, value il valore
- * di un numero. */
+ * di un numero, o il verso di una barra: 1 con \left, -1 con \right, 0 da sola. */
 typedef struct {
     MtTokKind kind;
     char text[MT_NAME];
@@ -39458,7 +39460,11 @@ static void mt_tokenize(const char *p) {
             memcpy(word, p, l);
             word[l] = 0;
             p += l;
-            if (!strcmp(word, "\\left") || !strcmp(word, "\\right") || !strcmp(word, "\\displaystyle") || !strcmp(word, "\\quad") ||
+            int side = !strcmp(word, "\\left") ? 1 : !strcmp(word, "\\right") ? -1 : 0;
+            while (side && isspace((unsigned char)*p)) p++;
+            if (side && *p == '|') { mt_push_tok(MT_T_OP, "|", side); p++; continue; }
+            if (side && !strncmp(p, "\\|", 2)) { mt_push_tok(MT_T_OP, "\\|", side); p += 2; continue; }
+            if (side || !strcmp(word, "\\displaystyle") || !strcmp(word, "\\quad") ||
                 !strcmp(word, "\\qquad") || !strcmp(word, "\\big") || !strcmp(word, "\\Big") || !strcmp(word, "\\bigl") ||
                 !strcmp(word, "\\bigr") || !strcmp(word, "\\Bigl") || !strcmp(word, "\\Bigr")) {
                 if (*p == '.') p++;
@@ -39804,8 +39810,35 @@ static int mt_map_type(void) {
     return mt_map_sort(count, arg, result);
 }
 
-/* Le profondità di |...| e di \|...\| aperti: dentro, la barra chiude. */
-static int mt_abs_depth, mt_norm_depth;
+/* 1 se l'ultima parentesi o barra aperta è un |...| o una \|...\| semplice:
+ * allora una barra semplice dopo un termine chiude, altrimenti apre. */
+static int mt_in_abs, mt_in_norm;
+
+/* Il termine dopo una parentesi aperta: una barra scritta qui dentro non ne
+ * chiude una aperta fuori (manuale, 4.4). */
+static int mt_enclosed(void) {
+    int in_abs = mt_in_abs, in_norm = mt_in_norm;
+    mt_in_abs = mt_in_norm = 0;
+    int x = mt_term();
+    mt_in_abs = in_abs;
+    mt_in_norm = in_norm;
+    return x;
+}
+
+/* Il termine fra la barra bar appena passata e quella che la chiude, che ha il
+ * verso opposto: \right per una scritta con \left, nessuno per una semplice.
+ * inside è mt_in_abs o mt_in_norm. */
+static int mt_between(const char *bar, int *inside) {
+    int outside = *inside;
+    long long side = mt_tok[mt_pos - 1].value;
+    *inside = !side;
+    int x = mt_term();
+    *inside = outside;
+    if (!mt_expect(bar)) return -1;
+    if (mt_tok[mt_pos - 1].value == -side) return x;
+    mt_syntax("a bar opened with \\left is closed with \\right");
+    return -1;
+}
 
 /* Porta il termine t al genere sort, se è un numero (165c): un intero tra
  * gli indici, un numero tra i reali, lo zero tra i vettori. Altrimenti lo
@@ -39932,19 +39965,14 @@ static int mt_factor(void) {
     const MtTok *t = mt_peek();
     int x;
     if (t->kind == MT_T_NUM) { mt_pos++; x = mt_int(t->value, MT_REAL); }
-    else if (mt_accept("(")) { x = mt_term(); if (!mt_expect(")")) return -1; }
+    else if (mt_accept("(")) { x = mt_enclosed(); if (!mt_expect(")")) return -1; }
     else if (mt_accept("|")) {
-        mt_abs_depth++;
-        x = mt_coerce(mt_term(), MT_REAL);
-        mt_abs_depth--;
-        if (!mt_expect("|")) return -1;
+        x = mt_coerce(mt_between("|", &mt_in_abs), MT_REAL);
         if (x < 0 || mt_node[x].sort != MT_REAL) { mt_syntax("an absolute value of something that is not a real number"); return -1; }
         x = mt_one(MT_ABS, MT_REAL, x);
     } else if (mt_accept("\\|")) {
-        mt_norm_depth++;
-        int v = mt_term();
-        mt_norm_depth--;
-        if (!mt_expect("\\|")) return -1;
+        int v = mt_between("\\|", &mt_in_norm);
+        if (v < 0) return -1;
         const MtScope *n = mt_lookup("\\|");
         if (!n) { mt_syntax("a norm without a normed space"); return -1; }
         x = mt_apply_written(mt_varn(n->id), 1, &v);
@@ -40005,8 +40033,8 @@ static int mt_factor_starts(void) {
     if (t->kind == MT_T_NAME) { const MtScope *s = mt_lookup(t->text); return !s || !s->is_sort; }
     if (t->kind != MT_T_OP) return 0;
     if (!strcmp(t->text, "(") || !strcmp(t->text, "\\frac") || !strcmp(t->text, "\\min") || !strcmp(t->text, "\\max")) return 1;
-    if (!strcmp(t->text, "|")) return mt_abs_depth == 0;
-    if (!strcmp(t->text, "\\|")) return mt_norm_depth == 0;
+    if (!strcmp(t->text, "|")) return t->value > 0 || (!t->value && !mt_in_abs);
+    if (!strcmp(t->text, "\\|")) return t->value > 0 || (!t->value && !mt_in_norm);
     return 0;
 }
 
@@ -40431,7 +40459,7 @@ static int mt_sequence_domains(const char *text) {
  * non si legge. */
 static int mt_read(const char *text, MtStatement *st) {
     mt_reset();
-    mt_ntok = mt_pos = mt_scope_count = mt_abs_depth = mt_norm_depth = mt_far_pos = 0;
+    mt_ntok = mt_pos = mt_scope_count = mt_in_abs = mt_in_norm = mt_far_pos = 0;
     failure = NULL;
     mt_tokenize(text);
     mt_push_tok(MT_T_END, "", 0);
@@ -40629,9 +40657,11 @@ static void mt_write_node(int n, void (*put)(const char *, ...)) {
  * chiamato da questa lettura.
  *
  * Un enunciato che questa lettura non riconosce puo' averlo un capitolo con
- * un lettore suo, e i metodi si chiedono lo stesso. Due numeri accostati (9k)
- * invece non hanno un significato in nessuna grammatica, tranne i cicli: il
- * loro rifiuto e' la risposta, su ogni strada (59a-1, prima di prove_named()).
+ * un lettore suo, e i metodi si chiedono lo stesso. Due regole invece valgono
+ * in ogni grammatica, e il loro rifiuto e' la risposta su ogni strada (59a-1,
+ * prima di prove_named()): due numeri accostati (9k) non sono un prodotto,
+ * tranne i cicli, e barre semplici che si leggono in due modi non dicono quale
+ * valore assoluto contiene l'altro (59a-2).
  *
  * Le posizioni sono intervalli di byte nella stringa originale; il testo
  * dell'errore conta i caratteri UTF-8 da uno. Non si sottraggono puntatori
@@ -40649,6 +40679,7 @@ typedef enum { NF_NAME, NF_NUMBER, NF_COMMAND, NF_MARK, NF_OPEN, NF_CLOSE, NF_LA
 typedef struct {
     NfTokenKind kind;
     int ch, interval, comma;
+    int inner;      /* Di una barra: 1 se apre, -1 se chiude un valore assoluto che va fra parentesi (59a-2). */
     size_t at, end, mate;
 } NfToken;
 typedef struct {
@@ -41586,19 +41617,184 @@ typedef struct {
 } NfTrace;
 static NfTrace nf_last_trace;
 
-/* La sola regola 9k, che vale in ogni grammatica: apre la forma comune, e
- * serve ai capitoli che leggono un enunciato prima di lei e su ogni strada
- * (59a-1). Guarda soltanto i token: i delimitatori sono della grammatica di
- * chi legge, e un intervallo [0, \infty) fuori posto per la forma comune non
- * deve nascondere un 2\frac{1}{2}. Un testo che non si divide in token è
- * rifiutato. */
-static NormalShape normal_numbers_check(const char *text) {
+/* 59a-2. LE BARRE ANNIDATE. Una barra semplice non dice se apre o chiude un
+ * valore assoluto. I lettori lo capiscono dalla posizione: se prima c'è un
+ * termine completo e nella stessa parentesi una barra è aperta la chiude,
+ * altrimenti apre. Con \left| e \right| la coppia è scritta, ma molti metodi
+ * tolgono le due parole e tornano alla posizione: leggevano
+ * \left|2\left|z\right| - 5\right| come |2| z |-5|, che in z = 1 vale 10 e
+ * non 3, e lo dimostravano.
+ *
+ * Le due letture sono la stessa finché nessun valore assoluto si apre dopo un
+ * termine di un altro nella stessa parentesi. Si vede una barra alla volta:
+ * davanti a \right| c'è un termine, e la posizione chiude; davanti a \left|
+ * non c'è, o fuori non è aperto niente, e la posizione apre. Dove invece un
+ * termine c'è, la posizione chiude la barra di fuori. Lì nf_plain_text() mette
+ * quello interno fra parentesi, |2(|z|) - 5|: una barra dentro parentesi
+ * nuove non ne chiude una aperta fuori (manuale, 4.4).
+ *
+ * Con le sole barre semplici |2|x| - 5| ha due letture, e quella per posizione,
+ * |2| x |-5|, non è quella di chi scrive: apre una barra fra un termine e un
+ * segno, dove si vede una differenza e non un prodotto. Lo stesso difetto è una
+ * barra aperta fra un termine e un'altra barra, come la terza di
+ * |3|x||y| - 1|. Un testo si rifiuta se la sua lettura ha un difetto, o non
+ * appaia le barre, e ne esiste un'altra che non ne ha. b|b| - a|a| e
+ * 2||x| - 1| hanno una lettura sola.
+ *
+ * Le altre letture non si elencano. In un tratto fra due relazioni si tiene
+ * l'insieme dei numeri di barre che possono essere aperte: il bit d di closed
+ * dice che una scelta senza difetti arriva fin qui con d barre aperte e un
+ * termine completo prima, il bit d di opened con un operatore o niente. Una
+ * barra porta i primi in d - 1 se chiude, e gli uni e gli altri in d + 1 se
+ * apre; alla fine del tratto una lettura c'è se closed ha il bit 0. Il costo
+ * è lineare. Oltre 63 barre aperte le altre letture non si vedono, e resta
+ * quella per posizione. */
+
+/* Un gruppo aperto mentre si leggono le barre: una parentesi, una graffa, una
+ * barra o il testo intero. Le barre semplici stanno nella pila sopra il gruppo
+ * che le contiene; doubt, opened e closed sono di quel gruppo. */
+typedef struct {
+    size_t open;    /* Il token che lo apre; quello dopo l'ultimo per il testo intero. */
+    size_t base;    /* Il posto nella pila del gruppo che contiene la barra; di un gruppo, il suo. */
+    size_t doubt;   /* L'ultima barra semplice aperta con un difetto, o r->count. */
+    int plain;      /* 1 se lo apre una barra semplice. */
+    int inner;      /* 1 se è un valore assoluto aperto dopo un termine di un altro. */
+    int value;      /* 1 se prima del punto raggiunto c'è un termine completo. */
+    int script;     /* 1 se il prossimo pezzo è un indice o un esponente. */
+    unsigned long long opened, closed;  /* Le letture senza difetti del tratto. */
+} NfBars;
+
+/* 1 se il token è una barra semplice o una di \left| e \right|. */
+static int nf_bar(const NfToken *t) { return t->ch==512+'|'||(t->kind==NF_MARK&&t->ch=='|'); }
+
+/* 1 se il token i separa due tratti: un valore assoluto non lo contiene. */
+static int nf_bars_apart(const NfReader *r,size_t i) {
+    return i>=r->count||r->token[i].kind==NF_CLOSE||nf_relation(r,i)||nf_joint(r,i)||nf_quantifier(r,i)||nf_word(r,i,"mid")||
+        nf_char(r,i,',')||nf_char(r,i,';')||nf_char(r,i,'&')||nf_char(r,i,256+'\\');
+}
+
+/* 1 se il token i comincia un termine, che non sia un valore assoluto. */
+static int nf_bars_term(const NfReader *r,size_t i) {
+    return !nf_bars_apart(r,i)&&!nf_binary(r,i)&&!nf_bar(&r->token[i])&&
+        !nf_char(r,i,'^')&&!nf_char(r,i,'_')&&!nf_char(r,i,'!')&&!nf_char(r,i,'\'');
+}
+
+/* Appaia le barre dei token di nf_lex() e segna in inner quelle dei valori
+ * assoluti da mettere fra parentesi. Ritorna 0 se il testo ha due letture o
+ * manca la memoria, con il motivo nella forma. */
+static int nf_pair_bars(NfReader *r) {
+    NfBars *stack=NULL;
+    size_t room=0,top=0,bars=0;
+    for(size_t i=0;i<r->count;i++)bars+=nf_bar(&r->token[i]);
+    if(bars<4)return 1;   /* un valore assoluto dentro un altro ne ha quattro */
+    if(!work_reserve((void **)&stack,&room,r->count+1,sizeof *stack)) {
+        nf_problem(r,NF_SHAPE_RESOURCE,0,0,(size_t)-1,"available memory",OUT_OF_MEMORY);return 0;
+    }
+    stack[0]=(NfBars){.open=r->count,.doubt=r->count,.opened=1};
+    for(size_t i=0;i<=r->count;i++) {
+        size_t base=stack[top].base;
+        NfBars *group=&stack[base],*now=&stack[top];
+
+        /* La fine di un tratto: le barre semplici ancora aperte sono
+         * separatori, come in \{x | x > 0\}, o un difetto. */
+        if(nf_bars_apart(r,i)&&!now->script) {
+            size_t wrong=top>base?now->open:group->doubt;
+            if(wrong<r->count&&(group->closed&1)) {
+                nf_problem(r,NF_SHAPE_MALFORMED,r->token[wrong].at,r->token[wrong].end,(size_t)-1,"absolute values written with \\left| and \\right|",
+                    "plain bars do not say which one closes an absolute value that contains another, as in |2|x| - 5|: write \\left| and \\right|");
+                free(stack);return 0;
+            }
+            top=base;
+            group->doubt=r->count;group->opened=1;group->closed=0;group->value=0;
+            if(i==r->count)break;
+            if(r->token[i].kind!=NF_CLOSE||!top)continue;
+
+            /* Una parentesi chiusa: il gruppo è un termine di quello fuori. */
+            if(group->inner&&nf_bar(&r->token[i])) { r->token[group->open].inner=1;r->token[i].inner=-1; }
+            now=&stack[--top];
+        } else if(i==r->count)break;
+        else if(!now->script&&nf_bar(&r->token[i])) {
+            int inner=now->value&&now->open<r->count&&nf_bar(&r->token[now->open]);
+            if(r->token[i].kind==NF_OPEN) {
+                top++;
+                stack[top]=(NfBars){.open=i,.base=top,.doubt=r->count,.inner=inner,.opened=1};
+                continue;
+            }
+            int term=nf_bars_term(r,i+1);   /* se non lo è, può aprire solo dove deve, prima di un segno o di una barra */
+            int first=term||nf_char(r,i+1,'+')||nf_char(r,i+1,'-')||(i+1<r->count&&nf_bar(&r->token[i+1]));
+            unsigned long long reached=(first?group->opened:0)|(term?group->closed:0);
+            group->closed>>=1;group->opened=reached<<1;
+            if(!now->plain||!now->value) {
+                if(now->value&&!term)group->doubt=i;
+                stack[++top]=(NfBars){.open=i,.base=base,.plain=1,.inner=inner};
+                continue;
+            }
+            if(now->inner) { r->token[now->open].inner=1;r->token[i].inner=-1; }
+            stack[--top].value=1;
+            continue;
+        } else if(r->token[i].kind==NF_OPEN) {
+            top++;
+            stack[top]=(NfBars){.open=i,.base=top,.doubt=r->count,.opened=1};
+            continue;
+        } else if(!now->script) {
+            if(nf_char(r,i,'^')||nf_char(r,i,'_')) { now->script=1;continue; }
+            if(nf_char(r,i,'!')||nf_char(r,i,'\'')||nf_char(r,i,'.'))continue;
+            if(nf_binary(r,i)||nf_prefix(r,i)) { now->value=0;group->opened|=group->closed;group->closed=0;continue; }
+        }
+
+        /* Un pezzo completo: un indice o un esponente non cambia che cosa
+         * c'è prima, il resto è un termine. */
+        if(now->script) { now->script=0;continue; }
+        group=&stack[now->base];
+        now->value=1;group->closed|=group->opened;group->opened=0;
+    }
+    free(stack);
+    return 1;
+}
+
+/* Il testo senza \left e \right, per i lettori che riconoscono una barra dalla
+ * sua posizione: con le parentesi di 59a-2 leggono quello che è scritto. Un
+ * certificato cita sempre il testo originale. Lo libera chi chiama; NULL se
+ * manca la memoria, se il testo non si divide in token o se le sue barre hanno
+ * due letture.
+ * Warning: checker.c rilegge l'enunciato scritto con un lettore suo, che deve
+ * appaiare le barre allo stesso modo: altrimenti rifiuta il certificato. */
+static char *nf_plain_text(const char *text) {
+    NfReader r={.text=text,.length=strlen(text),.shape={.status=NF_SHAPE_VALID}};
+    char *out=NULL;
+    size_t room=0,from=0,used=0;
+    if(nf_lex(&r)&&nf_pair_bars(&r)&&work_reserve((void **)&out,&room,r.length+r.count+1,1)) {
+        for(size_t i=0;i<r.count;i++) {
+            const NfToken *t=&r.token[i];
+            const char *at=text+t->at;
+            size_t word=!strncmp(at,"\\left",5)?5:!strncmp(at,"\\right",6)?6:0;
+            if(isalpha((unsigned char)at[word]))word=0;   /* \leftarrow */
+            if(!word&&!t->inner)continue;
+            memcpy(out+used,text+from,t->at-from);used+=t->at-from;
+            if(t->inner>0)out[used++]='(';
+            memcpy(out+used,at+word,t->end-t->at-word);used+=t->end-t->at-word;
+            if(t->inner<0)out[used++]=')';
+            from=t->end;
+        }
+        memcpy(out+used,text+from,r.length-from+1);
+    }
+    free(r.token);
+    return out;
+}
+
+/* Le regole che valgono in ogni grammatica: 9k sui numeri accostati, 59a-2
+ * sulle barre semplici. Aprono la forma comune, e servono ai capitoli che
+ * leggono un enunciato prima di lei e su ogni strada (59a-1). Guardano soltanto
+ * i token: i delimitatori sono della grammatica di chi legge, e un intervallo
+ * [0, \infty) fuori posto per la forma comune non deve nascondere un
+ * 2\frac{1}{2}. Un testo che non si divide in token è rifiutato. */
+static NormalShape normal_rules_check(const char *text) {
     NfReader r={.text=text,.length=strlen(text),.shape={.status=NF_SHAPE_VALID,.opening=(size_t)-1,.family="formal statement",.expected="a complete statement"}};
     int saved_guard=stack_guard;
     size_t saved_chains=stack_chain_levels;
     stack_guard=r.length>=MAX_FORMULA;   /* un ciclo lo legge un lettore ricorsivo */
     stack_chain_levels=0;
-    if(nf_lex(&r)) {
+    if(nf_lex(&r)&&nf_pair_bars(&r)) {
         nf_drop_plain_braces(&r);
         for(size_t i=0,apart=1;i<r.count&&apart;i++)apart=r.token[i].kind!=NF_NUMBER||nf_argument(&r,i)||nf_number_alone(&r,i);
     }
@@ -41662,8 +41858,8 @@ static NormalShape normal_shape_read(const char *text,NfReader *retained) {
     size_t saved_chains=stack_chain_levels;
     stack_guard=r.length>=MAX_FORMULA;
     stack_chain_levels=0;
-    /* La regola dei numeri vale in ogni grammatica, e si chiede una volta sola. */
-    r.shape=normal_numbers_check(r.text);
+    /* Le regole che valgono in ogni grammatica si chiedono una volta sola. */
+    r.shape=normal_rules_check(r.text);
     /* La grammatica degli intervalli abbina anche parentesi diverse
      * per un estremo escluso e uno incluso. Controlla l'intero testo. */
     int scanned=r.shape.status==NF_SHAPE_VALID&&nf_lex(&r);
@@ -277927,19 +278123,6 @@ static void nu_put_terms(NuSystem *q,LaWork *w,TrText *out) {
     if (shown>SHOWN) tr_text_add(out,"and %d more terms; ",shown-SHOWN);
 }
 
-/* Il testo senza \left e \right, che non cambiano il significato. */
-static char *nu_plain_text(const char *source) {
-    char *copy=malloc(strlen(source)+1),*to=copy;
-    if (!copy) return NULL;
-    for (const char *p=source;*p;) {
-        int skip=!strncmp(p,"\\left",5)?5:!strncmp(p,"\\right",6)?6:0;
-        if (skip && !isalpha((unsigned char)p[skip])) p+=skip;
-        else *to++=*p++;
-    }
-    *to=0;
-    return copy;
-}
-
 static void nu_release(NuSystem *q,char *text,DgBound *v,TrText *out) {
     for (int i=0;i<q->names;i++) free(q->name[i].place);
     for (int i=0;i<q->rules;i++) free(q->rule[i].tree);
@@ -277952,7 +278135,7 @@ static int prove_step_sequences(const char *source,Verdict *verdict) {
     static char answer[4096];
     if (!strstr(source,"\\implies") && !strstr(source,"\\operatorname{Dom}")) return 0;
     NuSystem *q=calloc(1,sizeof *q);
-    char *text=nu_plain_text(source);
+    char *text=nf_plain_text(source);
     TrText out={0};
     DgBound *v=NULL;
     TpInput s={.at=text};
@@ -279344,7 +279527,7 @@ static int prove_error_functional(const char *source,Verdict *verdict) {
     size_t mark=arena_used;
     int atoms_before=atom_count;
     NuEfError *q=calloc(1,sizeof *q);
-    char *text=nu_plain_text(source);
+    char *text=nf_plain_text(source);
     Frac value[NU_EF_LETTERS],point[NU_EF_LETTERS],c=frac_int(0),constant=c;
     NuEfBalance *b=calloc(1,sizeof *b);
     NuEfNumeric e={0};
@@ -280837,7 +281020,7 @@ static int prove_method_order(const char *source,Verdict *verdict) {
     long long work_before=qp_work,limit_before=qp_work_limit;
     NuOrder *q=calloc(1,sizeof *q);
     NuOrProof *proof=calloc(1,sizeof *proof);
-    char *text=nu_plain_text(source);
+    char *text=nf_plain_text(source);
     TrText out={0};
     NuOrPoint x={{0},{0}};
     const char *route="proof",*reason=NULL;
@@ -282828,7 +283011,7 @@ static int prove_recursive_bound(const char *source,int whole,Verdict *verdict) 
     long long work_before=qp_work,limit_before=qp_work_limit;
     NuRb *q=calloc(1,sizeof *q);
     NuRbNumbers *x=calloc(1,sizeof *x);
-    char *text=nu_plain_text(source);
+    char *text=nf_plain_text(source);
     TrText falls={0},proof={0};
     int mine=0,truth=-1,goal=0,index=0,recursion=0;
     if (!q || !x || !text || nu_ambiguous(text)) goto done;
@@ -284079,7 +284262,7 @@ static int prove_linear_stability(const char *source,int whole,Verdict *verdict)
     size_t mark=arena_used;
     long long work_before=qp_work,limit_before=qp_work_limit;
     NuStable *q=calloc(1,sizeof *q);
-    char *text=nu_plain_text(source);
+    char *text=nf_plain_text(source);
     int mine=0,truth=-1;
     if (!q || !text || nu_ambiguous(text)) goto done;
     qp_order_reset();
@@ -387507,24 +387690,27 @@ static void cvx_explain_problem(Cvx *s, int largest) {
     proof_add("$ there: the point is the only one. ");
 }
 
-/* L'enunciato senza i comandi che riguardano solo la stampa: gli spazi, \left e
- * \right, lo stile. NULL se è troppo lungo. */
+/* L'enunciato senza i comandi che riguardano solo la stampa: \left e \right
+ * (59a-2), gli spazi, lo stile. NULL se è troppo lungo o manca la memoria. */
 static char *cvx_plain_text(const char *formula) {
     static char text[4 * MAX_FORMULA];
-    static const char *const silent[] = {"\\left", "\\right", "\\displaystyle", "\\textstyle", "\\limits", "\\quad", "\\qquad", "\\ ", "\\,", "\\;", "\\:", "\\!"};
+    static const char *const silent[] = {"\\displaystyle", "\\textstyle", "\\limits", "\\quad", "\\qquad", "\\ ", "\\,", "\\;", "\\:", "\\!"};
+    char *plain = nf_plain_text(formula);
+    const char *at = plain;
     size_t length = 0;
-    while (*formula) {
+    while (at && *at && length + 1 < sizeof text) {
         size_t skip = 0;
         for (size_t k = 0; k < sizeof silent / sizeof *silent && !skip; k++) {
             size_t n = strlen(silent[k]);
-            if (!strncmp(formula, silent[k], n) && !(isalpha((unsigned char)silent[k][1]) && isalpha((unsigned char)formula[n]))) skip = n;
+            if (!strncmp(at, silent[k], n) && !(isalpha((unsigned char)silent[k][1]) && isalpha((unsigned char)at[n]))) skip = n;
         }
-        if (length + 1 == sizeof text) return NULL;
-        text[length++] = skip ? ' ' : *formula;
-        formula += skip ? skip : 1;
+        text[length++] = skip ? ' ' : *at;
+        at += skip ? skip : 1;
     }
+    int whole = at && !*at;
+    free(plain);
     text[length] = 0;
-    return text;
+    return whole ? text : NULL;
 }
 
 /* Prepara s per l'enunciato text e lo legge. attempt < 0 lascia i parametri
@@ -388656,7 +388842,10 @@ static unsigned mi_family(const char *s, size_t n) {
 /* Legge l'enunciato: i quantificatori, le ipotesi, la tesi. NULL, o il motivo. */
 static const char *mi_read(const char *formula) {
     static const char unread[] = "the statement on expectations is not of the form \\forall a \\in \\mathbb{R}\\ \\forall X \\in L^{p}\\ (hypotheses \\implies comparison)";
-    const char *s = mi_format("%s", formula);
+    char *plain = nf_plain_text(formula);
+    if (!plain) return unread;
+    const char *s = mi_format("%s", plain);
+    free(plain);
     while (mi_take(&s, "\\forall")) {
         char name[MI_PARAMETERS];
         int count = 0;
@@ -405301,8 +405490,9 @@ static int cx_declare_complex(Cx *q, int name) {
         q->atom[q->atoms] = (CxAtom){.kind = CX_COMPLEX, .name = turned ? 0 : name, .mate = q->atoms + (turned ? -1 : 1), .turned = turned, .place = q->letters, .sample = frac_int(1), .imaginary = frac_int(0)};
     return 1;
 }
-/* Un tentativo nuovo con radici dell'unità di ordine N: l'atomo 0 è \pi, 1 la
- * variabile legata, 2 la sua coniugata. */
+/* Un tentativo nuovo di leggere text, che viene da nf_plain_text(), con radici
+ * dell'unità di ordine N: l'atomo 0 è \pi, 1 la variabile legata, 2 la sua
+ * coniugata. */
 static int cx_begin(Cx *q, const char *text, int order, int real_constants) {
     long long phi[CX_ORDER + 1];
     unsigned long long work = q->work;
@@ -406489,8 +406679,9 @@ static void cx_explain_predicate(Cx *q, const CxRequest *r, int truth) {
  * Quando il conto si ferma perché dipende dal segno di una lettera, si ripete nei
  * suoi tre casi: \frac{1-r^{2}}{1-2r\cos t+r^{2}} ha un denominatore di secondo grado
  * in e^{it} solo se r \ne 0, e |a| è a o -a. Basta un caso falso perché l'enunciato
- * sia falso, e allora il certificato ricomincia con quel caso soltanto. */
-static int cx_decide(Cx *q, const char *formula, int *order, CxRequest *request, char *detail, size_t size) {
+ * sia falso, e allora il certificato ricomincia con quel caso soltanto. Si legge
+ * text, che è formula per i lettori (59a-2); il certificato cita formula. */
+static int cx_decide(Cx *q, const char *formula, const char *text, int *order, CxRequest *request, char *detail, size_t size) {
     CxSides s;
     int truth = -1, relation = 0;
     size_t base = arena_used;
@@ -406500,7 +406691,7 @@ static int cx_decide(Cx *q, const char *formula, int *order, CxRequest *request,
         arena_used = base;
         memset(request, 0, sizeof *request);
         truth = -1; detail[0] = 0;
-        if (cx_begin(q, formula, *order, cx_input_domain(formula)==2) && cx_read_request(q, request)) {
+        if (cx_begin(q, text, *order, cx_input_domain(formula)==2) && cx_read_request(q, request)) {
             relation = request->part[0].relation;
             truth = cx_judge(q, request, &s);
             if (q->stop == CX_DOUBT && relation && cx_refute(q, request, &s)) truth = 0;
@@ -406518,7 +406709,7 @@ static int cx_decide(Cx *q, const char *formula, int *order, CxRequest *request,
             cx_cases.at[cx_cases.count].letter = letter.place;
             cx_cases.at[cx_cases.count++].sign = sign;
             proof_add("\\textbf{Case $%s%s$.} ", cx_letter_text(letter.name, room), sides[sign + 1]);
-            truth = cx_decide(q, formula, order, request, detail, size);
+            truth = cx_decide(q, formula, text, order, request, detail, size);
             if (truth != 1) return truth;
             cx_cases.count--;
         }
@@ -406558,6 +406749,8 @@ static void cx_write_samples(Cx *q, char *out, size_t size) {
 static Verdict prove_complex_values(const char *formula) {
     if (!cx_input_domain(formula)) return (Verdict){.outcome=UNSUPPORTED,
         .reason="the source does not establish a complex interpretation"};
+    char *text = nf_plain_text(formula);
+    if (!text) return (Verdict){.outcome=UNSUPPORTED, .reason="the absolute values of the formula cannot be told apart"};
     static char detail[2 * CX_TEXT], note[2 * CX_TEXT + 32];
     static Cx q;
     CxRequest request;
@@ -406567,7 +406760,7 @@ static Verdict prove_complex_values(const char *formula) {
     cx_cases.count = cx_cases.way = 0;
     proof_reset();
     /* La risposta "vero" del certificato: \lnot in testa la rovescia (504a). */
-    q.at = formula;
+    q.at = text;
     cx_blank(&q);   /* il testo può cominciare con \displaystyle */
     int denied = !strncmp(q.at, "\\lnot", 5) || !strncmp(q.at, "\\neg", 4);
     cx_heading(formula, denied ? "false" : "true");
@@ -406577,8 +406770,9 @@ static Verdict prove_complex_values(const char *formula) {
     for (int way = ways > 0; way <= ways && truth > 0; way++) {
         cx_cases.way = way; cx_cases.count = 0;
         if (way) proof_add("\\textbf{%s.} ", way == 1 ? "From left to right" : "From right to left");
-        truth = cx_decide(&q, formula, &order, &request, detail, sizeof detail);
+        truth = cx_decide(&q, formula, text, &order, &request, detail, sizeof detail);
     }
+    free(text);
     int relation = request.part[0].relation, holds = truth > 0 ? !denied : denied;
     const char *why = truth < 0 ? q.why : cx_certify(formula, !relation ? detail : holds ? "true" : "false");
     proof_add("$\\Box$");
@@ -406805,11 +406999,16 @@ static int fr_stop(Fr *q, const char *why) { if (!q->why) q->why = why; return 0
  * o un errore. */
 static int fr_halted(const Fr *q) { return q->why || q->need || failure; }
 
-/* Salta gli spazi di LaTeX e i comandi che cambiano solo l'aspetto. */
+/* Salta gli spazi di LaTeX e i comandi che cambiano solo l'aspetto. Davanti a
+ * una barra \left e \right dicono se apre o chiude, e restano: il testo non
+ * passa da nf_plain_text(), perché la risposta a una richiesta si inserisce in
+ * un punto della sorgente (request_end). */
 static void fr_space(Fr *q) {
     for (const char *next;;) {
         q->p = fou_skip(q->p);
-        if (!(next = fou_word(q->p, "\\left")) && !(next = fou_word(q->p, "\\right")) && !(next = fou_word(q->p, "\\displaystyle"))) return;
+        if ((next = fou_word(q->p, "\\left")) || (next = fou_word(q->p, "\\right"))) {
+            if (fou_word(next, "|") || fou_word(next, "\\lvert") || fou_word(next, "\\rvert")) return;
+        } else if (!(next = fou_word(q->p, "\\displaystyle"))) return;
         q->p = next;
     }
 }
@@ -406819,6 +407018,15 @@ static int fr_take(Fr *q, const char *word) {
     const char *next = fou_word(q->p, word);
     if (next) q->p = next;
     return next != NULL;
+}
+/* Legge una barra che dice il suo verso: | o named (\lvert, \rvert) dopo side
+ * (\left, \right), o named da sola. Ritorna 1 se c'è. */
+static int fr_sided_bar(Fr *q, const char *side, const char *named) {
+    fr_space(q);
+    const char *next = fou_word(q->p, side), *bar = next ? fou_word(next, "|") : NULL;
+    if (!bar) bar = fou_word(next ? next : q->p, named);
+    if (bar) q->p = bar;
+    return bar != NULL;
 }
 /* 1 se il testo comincia con word; non avanza. */
 static int fr_ahead(Fr *q, const char *word) { fr_space(q); return fou_word(q->p, word) != NULL; }
@@ -406892,7 +407100,7 @@ static FrNode *fr_bound(Fr *q, const char *sign) {
 /* 1 se qui comincia un altro fattore di un prodotto. */
 static int fr_starts(Fr *q) {
     static const char *const stop[] = {"\\cdot", "\\times", "\\le", "\\leq", "\\ge", "\\geq", "\\ne", "\\neq", "\\in", "\\notin", "\\mid", "\\nmid",
-        "\\equiv", "\\pmod", "\\not", "\\land", "\\lor", "\\implies", "\\end", "\\setminus", "\\infty"};
+        "\\equiv", "\\pmod", "\\not", "\\land", "\\lor", "\\implies", "\\end", "\\setminus", "\\infty", "\\right", "\\rvert"};
     fr_space(q);
     if (isalnum((unsigned char)*q->p)) return !fr_differential(q);
     if (*q->p == '(' || *q->p == '{') return 1;
@@ -406966,13 +407174,14 @@ static FrNode *fr_primary(Fr *q) {
     }
     if (fr_take(q, "\\sqrt")) return fr_ahead(q, "[") ? fr_syntax(q, "only square roots are read here") : fr_node(FR_ROOT, 0, fr_group(q), NULL);
     if (fr_take(q, "\\overline")) return fr_node(FR_BAR, 0, fr_group(q), NULL);
-    int named = fr_take(q, "\\lvert");
-    if (named || fr_take(q, "|")) {
+    int left = fr_sided_bar(q, "\\left", "\\lvert");
+    if (left || fr_take(q, "|")) {
         int bars = q->bars;
-        q->bars = !named;
+        q->bars = !left;
         FrNode *n = fr_sum(q);
         q->bars = bars;
-        return fr_take(q, named ? "\\rvert" : "|") ? fr_node(FR_ABS, 0, n, NULL) : fr_syntax(q, "an absolute value is not closed");
+        int closed = left ? fr_sided_bar(q, "\\right", "\\rvert") : fr_take(q, "|");
+        return closed ? fr_node(FR_ABS, 0, n, NULL) : fr_syntax(q, "an absolute value is not closed");
     }
     if (fr_take(q, "\\int")) {
         FrNode *n = fr_node(FR_INT, 0, NULL, NULL);
@@ -410010,14 +410219,14 @@ static Verdict prove_with_context_raw(const Item *item) {
     int staged = !space && dq_staged_ours(item->formula);
     int own = space || transform || staged || li_ours(item->formula) == 1 || lr_ours(item->formula) || cx_ours(item->formula) || de_ours(item->formula) || prob_ours(item->formula) || curvature;
     int problem = !own && !item->conditional && cvx_problem(item->formula);
-    if (nf_shape_refused(own ? normal_numbers_check(item->formula) : normal_shape_check(item->formula), &verdict)) {
+    if (nf_shape_refused(own ? normal_rules_check(item->formula) : normal_shape_check(item->formula), &verdict)) {
         solution_plots_clear(); circles_clear(); explanation.steps = explanation.turns = 0;
         display_root_count = display_endpoint_count = 0; display_trig_basis = -1;
         stack_guard = 0;
 
         /* 566. In un problema di minimo l'insieme sta sotto \\min, dove la forma
          * comune non ammette una coppia di lettere. */
-        return problem && normal_numbers_check(item->formula).status == NF_SHAPE_VALID ? cvx_minimum(item->formula, verdict) : verdict;
+        return problem && normal_rules_check(item->formula).status == NF_SHAPE_VALID ? cvx_minimum(item->formula, verdict) : verdict;
     }
 
     if (space) {
@@ -414099,20 +414308,19 @@ static CpFact *cp_fact_slot(void) {
     return &cp.fact[cp.facts];
 }
 
-/* La chiave canonica di un testo: senza spazi, senza \displaystyle, \left,
- * \right e senza gli spazi di LaTeX (\, \ \;), che non cambiano il
- * significato. Due scritture dello stesso enunciato che differiscono solo
- * in questo sono lo stesso obiettivo. */
+/* La chiave canonica di un testo: senza \left e \right (59a-2), senza spazi,
+ * senza \displaystyle e senza gli spazi di LaTeX (\, \ \;), che non cambiano
+ * il significato. Due scritture dello stesso enunciato che differiscono solo
+ * in questo sono lo stesso obiettivo. NULL se manca la memoria o se le barre
+ * hanno due letture. */
 static char *cp_key(const char *text) {
-    static const char *const silent[] = {"\\displaystyle", "\\left", "\\right", "\\,", "\\;", "\\ "};
-    char *key = malloc(strlen(text) + 1), *w = key;
+    static const char *const silent[] = {"\\displaystyle", "\\,", "\\;", "\\ "};
+    char *key = nf_plain_text(text), *w = key;
     if (!key) return NULL;
-    for (const char *p = text; *p;) {
+    for (const char *p = key; *p;) {
         int skipped = 0;
         for (size_t i = 0; i < sizeof silent / sizeof *silent && !skipped; i++) {
             size_t length = strlen(silent[i]);
-            /* \left e \right solo se non sono l'inizio di un comando più
-             * lungo (\leftarrow). */
             if (!strncmp(p, silent[i], length) && (length < 3 || !isalpha((unsigned char)p[length]))) p += length, skipped = 1;
         }
         if (skipped) continue;
@@ -418081,7 +418289,7 @@ static int cp_try_integral_bound(const char *text, int depth, int limit) {
     if (!strstr(text, "\\int")) return -1;
     CpCut *cuts = NULL;
     int count = cp_cuts(text, &cuts), found = -1, g = cp_goal(text);
-    for (int c = 0; c < count && found < 0 && !cp_exhausted() && !cp.goal[g].refuted; c++)
+    for (int c = 0; g >= 0 && c < count && found < 0 && !cp_exhausted() && !cp.goal[g].refuted; c++)
         if (cp_alternative(CP_EDGE_BOUND, c, 2)) found = cp_integral_compare(text, &cuts[c], depth, limit);
     cp_cuts_free(cuts, count);
     return found;
@@ -422371,8 +422579,9 @@ static int bound_matrix_original(const char *source, const BoundNames *names, Ve
     return checked;
 }
 
-/* 59a-1. I NUMERI ACCOSTATI, SU OGNI STRADA. Il rifiuto della regola 9k è la
- * risposta all'enunciato, e si dà prima di scegliere chi lo legge.
+/* 59a-1. LE REGOLE DI OGNI GRAMMATICA, SU OGNI STRADA. Il rifiuto dei numeri
+ * accostati (9k) e delle barre che si leggono in due modi (59a-2) è la risposta
+ * all'enunciato, e si dà prima di scegliere chi lo legge.
  * prove_with_context_raw() lo dava, ma il suo NON TRATTATO lascia provare i
  * metodi seguenti: quelli chiesti per ultimi in prove_with_context(), le
  * richieste (277, 278) e la ricerca composizionale (207) rileggevano il testo
@@ -422385,9 +422594,9 @@ static int bound_matrix_original(const char *source, const BoundNames *names, Ve
  * esterno; quello delle domande interne lo scrive il motore. Ritorna 1 con il
  * rifiuto in *verdict, senza lasciare figure o spiegazioni dell'enunciato di
  * prima; altrimenti 0. */
-static int written_numbers_refused(const char *text, Verdict *verdict) {
+static int written_form_refused(const char *text, Verdict *verdict) {
     work_allocation_failed = stack_exhausted = 0;
-    if (!nf_shape_refused(normal_numbers_check(text), verdict)) return 0;
+    if (!nf_shape_refused(normal_rules_check(text), verdict)) return 0;
     cx_clear_display();
     return 1;
 }
@@ -422437,7 +422646,7 @@ static Verdict prove_named(const char *formula, int variable, int has_base, long
 /* Dimostra una formula senza ulteriori condizioni sui parametri. */
 static Verdict prove(const char *formula, int variable, int has_base, long long base) {
     Verdict refused;
-    if (!qa_depth && written_numbers_refused(formula, &refused)) return refused;
+    if (!qa_depth && written_form_refused(formula, &refused)) return refused;
     BoundNames names;
     int renamed = bound_names(formula, variable, &names);
     if (renamed < 0) return bound_names_refused(&names);
@@ -422452,7 +422661,7 @@ static Verdict prove(const char *formula, int variable, int has_base, long long 
  * del budget. La scelta dei metodi e i certificati sono quelli di 18p. */
 Verdict solve_real_relation(const char *source) {
     Verdict refused;
-    if (written_numbers_refused(source, &refused)) return refused;
+    if (written_form_refused(source, &refused)) return refused;
     const char *twice = nf_twice_refusal(source);
     if (twice) return (Verdict){.outcome = UNSUPPORTED, .reason = twice};
     qa_budget_enter();
@@ -422738,7 +422947,7 @@ static Verdict qa_prove_item_body(const char *item, const char *end) {
     Verdict refused;
     const char *problem = read_item(item, end, &statement);
     /* Prima di ogni strada, anche di un metodo chiesto da solo (212a). */
-    if (!problem && written_numbers_refused(statement.formula, &refused))
+    if (!problem && written_form_refused(statement.formula, &refused))
         return hint_verdict(refused, statement.formula, statement.formula + strlen(statement.formula));
     int renamed = problem ? 0 : bound_names(statement.formula, statement.variable, &names);
     if (problem || renamed < 0) {
@@ -467879,7 +468088,7 @@ static int phy_scalar_statement(const char *source,Verdict *answer) {
 static Verdict phy_decide(const char *source) {
     static char answer[ANSWER_BYTES];
     Verdict refused;
-    if (written_numbers_refused(source, &refused)) return refused;
+    if (written_form_refused(source, &refused)) return refused;
     failure = NULL;
     arena_used = arena_keep;
     big_restart();
