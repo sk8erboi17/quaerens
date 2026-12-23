@@ -42114,6 +42114,9 @@ typedef struct {
     int transfers;          /* Vero se il testo è un programma di trasferimenti fra registri (806). */
     int mixed;              /* Vero se [ si può chiudere con ) dovunque, come in C^{2}([0, \infty)): per chi cerca le portate e non giudica la forma (59j). */
     int cycles;             /* Vero se i suoi numeri accostati sono i punti di cicli (nf_cycle_points()). */
+    size_t chain;           /* Il token in cui comincia la fila di quantificatori letta per ultima da nf_binder() (59j), 0 se non ce n'è una. */
+    size_t chain_end;       /* Il token in cui finisce la portata di tutti loro. */
+    int chain_closed;       /* Il campo closed di tutti loro. */
 } NfReader;
 
 static size_t nf_character(const char *text, size_t at) {
@@ -45318,7 +45321,7 @@ typedef struct {
     size_t domain;      /* il primo token dopo il segno che li segue, \in di solito */
     size_t body, end;   /* la portata: [body, end) */
     int closed;         /* 1 se il corpo è una formula tra parentesi, o la condizione di un insieme */
-    size_t other;       /* il nome già dichiarato con cui uno dei suoi si confonde (nf_name_again()) */
+    size_t other;       /* il nome già dichiarato con cui uno dei suoi si confonde (nf_name_twice()) */
 } NfBinder;
 
 /* Il primo token dopo p che non fa parte del suo argomento letterale:
@@ -45364,8 +45367,22 @@ static size_t nf_binder_names(NfReader *r, size_t p, size_t limit, size_t *from,
     return nf_relation(r, q) ? q + 1 : q;
 }
 
+/* Vero se il quantificatore nel token p sta nella fila che r ricorda: tra
+ * l'inizio della fila e lui ci sono solo negazioni. */
+static int nf_chained(const NfReader *r, size_t p) {
+    size_t q = r->chain;
+    while (q && q < p && nf_negation(r, q)) q++;
+    return q && q == p;
+}
+
 /* Riempie *s con la dichiarazione che comincia nel token p. Ritorna 0 se lì
- * non ne comincia una. */
+ * non ne comincia una.
+ *
+ * In \forall x_{1} \in S\ \forall x_{2} \in S\ ... (P) le portate finiscono
+ * tutte nello stesso punto: dal secondo quantificatore in poi si rifà la strada
+ * del primo. La fine resta quindi in r, e per ognuno dei seguenti si cerca solo
+ * dove comincia il suo corpo: una fila di centomila si legge in tempo lineare.
+ * La strada è la stessa solo se prima del corpo non c'è un confronto (loose). */
 static int nf_binder(NfReader *r, size_t p, NfBinder *s) {
     int set = r->token[p].kind == NF_OPEN && r->token[p].ch == 256 + '{';
     if (!set && !nf_quantifier(r, p) && !nf_word(r, p, "nexists")) return 0;
@@ -45385,9 +45402,19 @@ static int nf_binder(NfReader *r, size_t p, NfBinder *s) {
      * confronto fuori dalle parentesi (loose) la portata arriva alla fine del
      * gruppo, qualunque cosa segua. */
     size_t domain = i < limit && r->token[i].kind == NF_OPEN ? r->token[i].mate + 1 : i;
+    int chained = nf_chained(r, p), chain = 0;
     for (int loose = 0; i < limit && r->token[i].kind != NF_CLOSE && !nf_char(r, i, '&') && !nf_char(r, i, 256 + '\\') && !nf_word(r, i, "end"); i++) {
         int quantifier = nf_quantifier(r, i) || nf_word(r, i, "nexists");
-        if ((quantifier || nf_negation(r, i)) && !s->body) s->body = i;
+        if ((quantifier || nf_negation(r, i)) && !s->body) {
+            s->body = i;
+            chain = !loose;
+            if (chain && chained) {
+                r->chain = i;
+                s->end = r->chain_end;
+                s->closed = r->chain_closed;
+                return 1;
+            }
+        }
         if (quantifier) {
             size_t from, to, after = nf_binder_names(r, i, limit, &from, &to);
             if (after) i = after - 1;
@@ -45406,6 +45433,7 @@ static int nf_binder(NfReader *r, size_t p, NfBinder *s) {
     }
     if (!s->body) s->body = domain;
     s->end = i;
+    if (chain) { r->chain = s->body; r->chain_end = s->end; r->chain_closed = s->closed; }
     return 1;
 }
 
@@ -45453,18 +45481,6 @@ static int nf_same_name(NfReader *r, size_t a, const NfBinder *a_in, size_t b, c
     return q == q_end && *p == '_' && b_in && nf_family(r, b_in);
 }
 
-/* Il token del primo nome di here che ha già un significato dove si vede
- * before, che può essere here stessa (\forall x, x \in S); 0 se non ce n'è. In
- * here->other va il nome di before con cui si confonde. */
-static size_t nf_name_again(NfReader *r, NfBinder *here, const NfBinder *before) {
-    for (size_t a = here->from, a_end; a < here->to && (a_end = nf_binder_name(r, a, here->to)) > a; a = a_end + 1)
-        for (size_t b = before->from, b_end; b < before->to && b < a && (b_end = nf_binder_name(r, b, before->to)) > b; b = b_end + 1) {
-            here->other = b;
-            if (nf_same_name(r, a, here, b, before)) return a;
-        }
-    return 0;
-}
-
 /* Vero se here dichiara il nome nel token use, dichiarato lì da use_in (NULL se
  * non lo è). */
 static int nf_declares(NfReader *r, const NfBinder *here, size_t use, const NfBinder *use_in) {
@@ -45480,42 +45496,135 @@ static unsigned char nf_initial(const NfReader *r, size_t q) {
     return (unsigned char)(r->text[r->token[q].at + command] | (command ? 128 : 0));
 }
 
+/* Un nome letto da sinistra, senza graffe e spazi, un pezzo alla volta: di
+ * x_{i_{1}} prima x, poi x_i, poi x_i_1, che è il nome intero. */
+typedef struct {
+    const char *at, *end;      /* il testo ancora da leggere */
+    unsigned long long hash;   /* l'impronta FNV-1a di ciò che è già letto */
+} NfStem;
+
+/* Aggiunge a *s il pezzo che arriva al prossimo pedice. Ritorna 1 se il nome
+ * continua, 2 se è finito, 0 se era già finito prima. */
+static int nf_stem_next(NfStem *s) {
+    if (s->at == s->end) return 0;
+    do {
+        if (!strchr("{} ", *s->at)) s->hash = (s->hash ^ (unsigned char)*s->at) * 1099511628211ULL;
+        s->at++;
+    } while (s->at < s->end && *s->at != '_');
+    return s->at < s->end ? 1 : 2;
+}
+
+/* Un nome dichiarato, nell'indice dei nomi in vista. Con x_{1} entrano due voci,
+ * una per il nome intero e una per x: serve alla successione x che venga
+ * dichiarata dopo (nf_same_name()). */
+typedef struct {
+    unsigned long long key;    /* l'impronta del nome, o il suo complemento a uno se è un inizio */
+    size_t name;               /* il token del nome */
+    size_t binder;             /* la sua dichiarazione, in NfSymbols.open */
+    size_t before;             /* la voce di prima nella stessa casella, più uno; 0 se non c'è */
+} NfSymbol;
+
+/* Le dichiarazioni in corso in un punto del testo, con un indice dei loro nomi.
+ * È la tabella dei simboli di un compilatore: si entra in una portata
+ * aggiungendo voci in fondo, e se ne esce togliendole. Un quantificatore può
+ * elencare centomila lettere: confrontarle a coppie chiedeva minuti. */
+typedef struct {
+    NfBinder *open;            /* le dichiarazioni, dalla più esterna */
+    NfSymbol *entry;           /* le voci, nell'ordine in cui sono entrate */
+    size_t *slot;              /* per ogni casella la sua ultima voce, più uno; 0 se è vuota */
+    size_t count, entries;     /* quante dichiarazioni e quante voci */
+    size_t opens, room, slots; /* i posti di open, entry e slot; slots è una potenza di due */
+} NfSymbols;
+
+/* Mette nell'indice il nome nel token name dell'ultima dichiarazione di s.
+ * Ritorna 0 se manca la memoria. */
+static int nf_symbol_add(NfReader *r, NfSymbols *s, size_t name) {
+    const NfBinder *in = &s->open[s->count - 1];
+    NfStem stem = {r->text + r->token[name].at, r->text + r->token[nf_binder_name(r, name, in->to) - 1].end, 14695981039346656037ULL};
+    for (int part; (part = nf_stem_next(&stem)) != 0;) {
+        if (!work_reserve((void **)&s->entry, &s->room, s->entries + 1, sizeof *s->entry)) return 0;
+        unsigned long long key = part == 2 ? stem.hash : ~stem.hash;
+        size_t *slot = &s->slot[key & (s->slots - 1)];
+        s->entry[s->entries++] = (NfSymbol){key, name, s->count - 1, *slot};
+        *slot = s->entries;
+    }
+    return 1;
+}
+
+/* Toglie da s le dichiarazioni la cui portata finisce prima del token p. Le voci
+ * escono dall'ultima, quindi ognuna è ancora in testa alla sua casella. */
+static void nf_symbols_leave(NfSymbols *s, size_t p) {
+    while (s->count && s->open[s->count - 1].end <= p) s->count--;
+    while (s->entries && s->entry[s->entries - 1].binder >= s->count) {
+        const NfSymbol *last = &s->entry[--s->entries];
+        s->slot[last->key & (s->slots - 1)] = last->before;
+    }
+}
+
+/* Cerca la dichiarazione più interna che nel token p si vede e dà già un
+ * significato al nome nel token name, dichiarato da in (NULL se p lo usa e
+ * basta). Ritorna il suo posto in s->open più uno, e in *other il primo dei suoi
+ * nomi con cui si confonde; 0 se non ce n'è. Il dominio di una dichiarazione è
+ * fuori dalla sua portata, e in un elenco ogni nome vede quelli prima di lui. */
+static size_t nf_symbol_find(NfReader *r, const NfSymbols *s, size_t name, const NfBinder *in, size_t p, size_t *other) {
+    size_t found = 0;
+    NfStem stem = {r->text + r->token[name].at, r->text + r->token[nf_binder_name(r, name, in ? in->to : r->count) - 1].end, 14695981039346656037ULL};
+    for (int part; (part = nf_stem_next(&stem)) != 0;)
+        /* I nomi uguali a questo pezzo; e se il nome è finito ed è una
+         * successione, anche quelli di cui è l'inizio. */
+        for (int longer = 0; longer <= (part == 2 && in && nf_family(r, in)); longer++) {
+            unsigned long long key = longer ? ~stem.hash : stem.hash;
+            for (size_t e = s->slot[key & (s->slots - 1)]; e && s->entry[e - 1].binder + 1 >= found; e = s->entry[e - 1].before) {
+                const NfSymbol *d = &s->entry[e - 1];
+                const NfBinder *of = &s->open[d->binder];
+                if (d->key != key || (of != in && p < of->body && (in || p >= of->to))) continue;
+                if ((d->binder + 1 > found || d->name < *other) && nf_same_name(r, name, in, d->name, of)) { found = d->binder + 1; *other = d->name; }
+            }
+        }
+    return found;
+}
+
 /* Cerca in r il primo quantificatore che dichiara un nome con un significato
  * già dato nel punto in cui sta. Ritorna il token del nome, e in *here la
  * dichiarazione, con closed acceso solo nel caso j1; 0 se non ce n'è,
  * (size_t)-1 se manca la memoria. In outside segna le iniziali dei nomi usati
  * fuori da ogni dichiarazione, che servono al caso j3. */
 static size_t nf_name_twice(NfReader *r, NfBinder *here, unsigned char outside[256]) {
-    NfBinder *open = NULL;    /* le dichiarazioni in corso, dalla più esterna */
-    size_t capacity = 0, count = 0, name = 0;
-    for (size_t p = 0; p < r->count; p = nf_literal_next(r, p)) {
-        while (count && open[count - 1].end <= p) count--;
+    NfSymbols s = {0};
+    size_t name = 0, other = 0;
+    int room = work_reserve((void **)&s.slot, &s.slots, r->count, sizeof *s.slot);
+    for (size_t p = 0; room && !name && p < r->count; p = nf_literal_next(r, p)) {
+        nf_symbols_leave(&s, p);
         if (!nf_binder(r, p, here)) {
-            size_t k = count;
-            if (nf_binder_name(r, p, r->count) == p) continue;
-            /* Il dominio di una dichiarazione è fuori dalla sua portata. */
-            while (k && ((p >= open[k - 1].to && p < open[k - 1].body) || !nf_declares(r, &open[k - 1], p, NULL))) k--;
-            if (!k) outside[nf_initial(r, p)] = 1;
+            if (nf_binder_name(r, p, r->count) > p && !nf_symbol_find(r, &s, p, NULL, p, &other)) outside[nf_initial(r, p)] = 1;
             continue;
         }
-        if (r->token[p].kind != NF_OPEN) {
-            int separated = 0;
-            name = nf_name_again(r, here, here);
-            for (size_t k = count; !name && k-- > 0;) {
-                if (p < open[k].body || !(name = nf_name_again(r, here, &open[k]))) continue;
-                for (size_t i = open[k].body; i < p; i++) {
-                    if (r->token[i].kind != NF_OPEN) continue;
-                    if (r->token[i].mate > p) separated = 1;
-                    else i = r->token[i].mate;
-                }
-            }
-            if (name) { here->closed &= separated; break; }
+        room = work_reserve((void **)&s.open, &s.opens, s.count + 1, sizeof *s.open);
+        if (room) s.open[s.count++] = *here;
+
+        /* Tra i nomi già dati conta il più interno, e poi il primo dell'elenco.
+         * Un insieme può dare un nome nuovo a una lettera che c'è già. */
+        size_t inner = 0;
+        for (size_t a = here->from, a_end; room && a < here->to && (a_end = nf_binder_name(r, a, here->to)) > a; a = a_end + 1) {
+            size_t found = r->token[p].kind == NF_OPEN ? 0 : nf_symbol_find(r, &s, a, &s.open[s.count - 1], p, &other);
+            if (found > inner) { inner = found; name = a; here->other = other; }
+            room = nf_symbol_add(r, &s, a);
         }
-        if (!work_reserve((void **)&open, &capacity, count + 1, sizeof *open)) { name = (size_t)-1; break; }
-        open[count++] = *here;
+        if (!name) continue;
+
+        /* Una parentesi aperta dopo la prima dichiarazione le separa. */
+        int separated = 0;
+        for (size_t i = s.open[inner - 1].body; inner < s.count && i < p; i++) {
+            if (r->token[i].kind != NF_OPEN) continue;
+            if (r->token[i].mate > p) separated = 1;
+            else i = r->token[i].mate;
+        }
+        here->closed &= separated;
     }
-    free(open);
-    return name;
+    free(s.open);
+    free(s.entry);
+    free(s.slot);
+    return room ? name : (size_t)-1;
 }
 
 /* Se il testo comincia con definizioni di matrici, A = ..., B = ... \implies,
