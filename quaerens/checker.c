@@ -1655,13 +1655,15 @@
  *     angoli e ricostruisce le righe prima di controllarne le combinazioni.
  *   - "certificate probability" (capitolo 85): per ogni spazio di
  *     probabilità (o per almeno uno, con exists), con eventi e variabili
- *     aleatorie a valori negli insiemi finiti dichiarati, dove ogni divisore
- *     scritto non è zero, la formula su probabilità, attese, varianze,
+ *     aleatorie a valori negli insiemi finiti dichiarati, la formula su
+ *     probabilità, attese, varianze,
  *     covarianze e indipendenze vale (holds), o non vale in una legge
  *     finita data (fails). Questo programma ricostruisce da sé le celle
  *     della legge congiunta e l'enunciato sulle loro masse, e controlla su
  *     quello le voci di un certificato numbers. Il teorema esatto è in
- *     testa al capitolo 85. La versione 2 (85e) prova invece, con
+ *     testa al capitolo 85. Un divisore nullo rende falso il confronto
+ *     che lo usa (versione 3 o premesse esplicite della versione 1).
+ *     La versione 2 (85e) prova invece, con
  *     forall e holds, uguaglianze o congiunzioni di uguaglianze fra
  *     combinazioni lineari razionali di attese non condizionate di
  *     polinomi e di quozienti con divisori polinomiali univariati coprimi
@@ -68933,7 +68935,7 @@ static CkAnswer ck_geometry(const char **text, const char **why, long long steps
  * =============================================================================
  *
  *     certificate probability
- *     version 1
+ *     version 3                     oppure 1 con i limiti di 85d
  *     event A                       una lettera di evento
  *     variable X 3 0 1 (div 1 2)    una variabile con i suoi valori distinti
  *     quantifier forall             oppure exists
@@ -68965,11 +68967,11 @@ static CkAnswer ck_geometry(const char **text, const char **why, long long steps
  * TEOREMA. Sia S l'enunciato: per ogni (con forall) o per almeno uno (con
  * exists) spazio di probabilità (\Omega, \mathcal{F}, \Pr) e scelta degli
  * eventi A \in \mathcal{F} e delle variabili aleatorie X con valori
- * nell'insieme dichiarato, tali che ogni divisore scritto sia diverso da
- * zero (ogni \Pr(F) di una condizione, ogni divisore non numerico), F è
- * vera. Il certificato accettato con holds prova S; con fails e forall
- * prova che S è falso, cioè che esiste uno spazio finito, con ogni divisore
- * diverso da zero, in cui F è falsa. Le inclusioni e le uguaglianze di
+ * nell'insieme dichiarato, F è vera. Un confronto è falso se una sua
+ * operazione non è definita, compresa la condizione su un evento di
+ * probabilità nulla. Il certificato accettato con holds prova S; con
+ * fails e forall prova che S è falso, cioè che esiste uno spazio finito
+ * in cui F è falsa. Le inclusioni e le uguaglianze di
  * eventi compaiono solo come ipotesi (polarità negativa sotto forall,
  * positiva sotto exists); altrimenti il certificato è respinto.
  *
@@ -68984,7 +68986,7 @@ static CkAnswer ck_geometry(const char **text, const char **why, long long steps
  *        sulle sue celle (additività). Una variabile G è costante su ogni
  *        cella, e \mathbb{E}[G] = sum G(c) x_c. Var(G) = E[G^2] - E[G]^2,
  *        Cov(G,H) = E[GH] - E[G]E[H]. Un quoziente con divisore D non
- *        numerico vale numeratore per w, con w D = 1: dove D non è zero, w
+ *        numerico vale numeratore per w, dove D non è zero e quindi w
  *        è 1/D. \Pr(E | F) è \Pr(E \cap F) w e \mathbb{E}[G | F] è
  *        \mathbb{E}[G 1_F] w, con w \Pr(F) = 1. I divisori si visitano in
  *        ordine posticipato (le parti prima del nodo, a prima di b), e due
@@ -68997,16 +68999,22 @@ static CkAnswer ck_geometry(const char **text, const char **why, long long steps
  *        (subset E F) è \Pr(E \setminus F) = 0, (same E F) è \Pr della
  *        differenza simmetrica uguale a 0. I connettivi e i confronti
  *        restano: greater e greatereq diventano less e lesseq con i membri
- *        scambiati.
+ *        scambiati. Nella versione 3 ogni confronto richiede inoltre
+ *        D_j diverso da zero per ogni divisione nel suo albero originale.
+ *        La prima divisione senza valore rende falso l'atomo anche dopo
+ *        cancellazione; le altre w non ne cambiano il valore di verità.
  *   85d. L'enunciato sui numeri. Con forall: per ogni x_c e w reali,
- *        (x_c >= 0 per ogni c, la somma delle x_c uguale a 1, w_j D_j = 1
+ *        (x_c >= 0 per ogni c, la somma delle x_c uguale a 1, D_j=0 o w_j D_j=1
  *        per ogni j e, se D_j è una somma di masse con coefficienti >= 0,
- *        anche 0 < w_j) implica F tradotta. Il vincolo 0 < w_j non toglie
- *        punti: D_j >= 0 e w_j D_j = 1 lo danno già. Con exists: esistono x e w con i
+ *        anche 0 < w_j) implica F tradotta. Si può scegliere w_j=1 per
+ *        D_j=0, in ordine posticipato; altrimenti w_j è l'inverso.
+ *        Con exists: esistono x e w con i
  *        vincoli e F tradotta. Le lettere sono quelle di CK_PB_MASS, le
- *        celle e poi le w.
+ *        celle e poi le w. La versione 1 impone direttamente w_j D_j=1.
+ *        Con divisori è ammessa solo per un'implicazione universale che
+ *        li esclude tutti come nulli nelle premesse (ck_pb_guarded).
  *
- * In uno spazio, le x_c della sua legge e w = 1/D rendono veri i vincoli,
+ * In uno spazio, le x_c della sua legge e le w così scelte soddisfano i vincoli,
  * e F tradotta ha in quel punto il valore di F nello spazio (85b, 85c: per
  * un'inclusione E \subseteq F vale \Pr(E \setminus F) = 0). Viceversa un
  * punto dei vincoli è la legge dello spazio finito delle celle di massa
@@ -69031,7 +69039,7 @@ static CkAnswer ck_geometry(const char **text, const char **why, long long steps
  *      e non usa la traduzione del capitolo 20. Si ammettono uguaglianze,
  *      congiunzioni di esse e premesse di sola indipendenza fra variabili.
  *
- * Non si tratta (risposta "non so controllarlo"): nella versione 1 più di
+ * Non si tratta (risposta "non so controllarlo"): nelle versioni 1 e 3 più di
  * CK_PB_CELLS tra masse e w, numeri troppo grandi da scrivere.
  */
 #define CK_PB_LETTERS 8
@@ -69070,7 +69078,7 @@ typedef struct CkPbNode {
  * in corso. values[k] è 0 per un evento. at[c][k] è l'indice del valore
  * della lettera k nella cella c. */
 static _Thread_local struct {
-    int exists, count, cells, denominators;
+    int exists, count, cells, denominators, local_guards;
     int letter[CK_PB_LETTERS], values[CK_PB_LETTERS];
     CkNum value[CK_PB_LETTERS][CK_PB_VALUES];
     unsigned char at[CK_PB_CELLS][CK_PB_LETTERS];
@@ -69231,8 +69239,8 @@ static const CkPbNode *ck_pb_read(int level) {
     return n;
 }
 
-/* Rileva divisori aleatori: la versione 1 usa il metodo sulle celle e non
- * contiene l'inversione modulo il supporto introdotta dalla versione 2. */
+/* Rileva divisori aleatori: il metodo sulle celle non contiene
+ * l'inversione modulo il supporto introdotta dalla versione 2. */
 static int ck_pb_has_variable_divisor_in(const CkPbNode *n, int variable_context) {
     if (!n) return 0;
     if (variable_context && n->kind == CK_PB_DIV && !ck_pb_constant(n->b)) return 1;
@@ -69573,6 +69581,27 @@ static void ck_pb_independence(CkPbText *out, const CkPbNode *n) {
     }
 }
 
+/* 85c. Ogni occorrenza originale obbliga a controllare il suo divisore
+ * nell'atomo che la contiene, anche sotto una negazione. */
+static int ck_pb_requires(const CkPbNode *n, int j) {
+    return n && (n->w == j || ck_pb_requires(n->a, j) || ck_pb_requires(n->b, j));
+}
+
+/* 85d. Compatibilità con le prove della versione 1. Se le ipotesi
+ * includono D>0, D<0 o D diverso da zero per ogni divisore, la legge
+ * esclusa dalla vecchia traduzione rende già vera l'implicazione.
+ * Il confronto usato come ipotesi deve essere definito senza le w. */
+static int ck_pb_guarded(const CkPbNode *n, CkPoly d) {
+    if (n->kind == CK_PB_AND) return ck_pb_guarded(n->a, d) || ck_pb_guarded(n->b, d);
+    if (n->kind != CK_PB_COMPARE ||
+        (n->relation != CK_PB_NE && n->relation != CK_PB_GT && n->relation != CK_PB_LT)) return 0;
+    for (int j = 0; j < ck_pb.denominators; j++) if (ck_pb_requires(n, j)) return 0;
+    CkPoly a = ck_pb_poly(n->a), b = ck_pb_poly(n->b);
+    return (!a.count && ck_poly_equal(b, d)) || (!b.count && ck_poly_equal(a, d));
+}
+
+static void ck_pb_poly_text(CkPbText *out, CkPoly p);
+
 /* Scrive la formula n tradotta (85c). */
 static void ck_pb_formula_text(CkPbText *out, const CkPbNode *n) {
     static const char *const word[] = {[CK_PB_AND] = "and", [CK_PB_OR] = "or", [CK_PB_IMPLIES] = "implies", [CK_PB_IFF] = "iff"};
@@ -69598,11 +69627,20 @@ static void ck_pb_formula_text(CkPbText *out, const CkPbNode *n) {
     }
     case CK_PB_COMPARE: {
         int swap = n->relation == CK_PB_GT || n->relation == CK_PB_GE;
+        int guards = 0;
+        if (ck_pb.local_guards) for (int j = 0; j < ck_pb.denominators; j++) {
+            if (!ck_pb_requires(n, j)) continue;
+            ck_pb_put(out, "(and (neq ");
+            ck_pb_poly_text(out, ck_pb.den[j]);
+            ck_pb_put(out, " 0) ");
+            guards++;
+        }
         ck_pb_put(out, "(%s ", relation[n->relation]);
         ck_pb_term_text(out, swap ? n->b : n->a);
         ck_pb_put(out, " ");
         ck_pb_term_text(out, swap ? n->a : n->b);
         ck_pb_put(out, ")");
+        while (guards-- > 0) ck_pb_put(out, ")");
         return;
     }
     default: ck_reject("probability certificate: a formula was expected"); return;
@@ -70086,13 +70124,13 @@ static CkAnswer ck_probability(const char **text, const char **why, long long st
     if (!ck_word("certificate") || !ck_word("probability")) ck_reject("missing probability header");
     ck_next_line();
     long long version = 0;
-    if (!ck_word("version") || !ck_read_integer(&version) || (version != 1 && version != 2))
-        ck_reject("probability certificate: version 1 or 2 is needed");
-    if (version == 2 && !ck_tr_line()) ck_reject("probability linearity: malformed version line");
+    if (!ck_word("version") || !ck_read_integer(&version) || version < 1 || version > 3 || !ck_tr_line())
+        ck_reject("probability certificate: version 1, 2 or 3 is needed");
     ck_next_line();
 
     /* Le lettere, le celle (85a), il quantificatore e l'enunciato. */
     memset(&ck_pb, 0, sizeof ck_pb);
+    ck_pb.local_guards = version == 3;
     for (;;) {
         int event = ck_word("event");
         if (!event && !ck_word("variable")) break;
@@ -70113,11 +70151,11 @@ static CkAnswer ck_probability(const char **text, const char **why, long long st
                 for (int j = 0; j < i; j++) if (ck_num_same(ck_pb.value[k][j], ck_pb.value[k][i])) ck_reject("probability certificate: a value repeated");
             }
         }
-        if (version == 2 && !ck_tr_line()) ck_reject("probability linearity: malformed declaration");
+        if (!ck_tr_line()) ck_reject("probability certificate: malformed declaration");
         ck_next_line();
     }
     if (ck_status == CK_ACCEPTED && !ck_pb.count) ck_reject("probability certificate: no letter is declared");
-    if (version == 1) {
+    if (version != 2) {
         long long cells = 1;
         for (int k = 0; k < ck_pb.count && ck_status == CK_ACCEPTED; k++) {
             cells *= ck_pb.values[k] ? ck_pb.values[k] : 2;
@@ -70137,14 +70175,14 @@ static CkAnswer ck_probability(const char **text, const char **why, long long st
         if (ck_word("exists")) ck_pb.exists = 1;
         else if (!ck_word("forall")) ck_reject("probability certificate: the quantifier is forall or exists");
     } else ck_reject("probability certificate: the quantifier is missing");
-    if (version == 2 && !ck_tr_line()) ck_reject("probability linearity: malformed quantifier line");
+    if (!ck_tr_line()) ck_reject("probability certificate: malformed quantifier line");
     ck_next_line();
     CkPbNode *body = NULL;
     if (!ck_word("statement")) ck_reject("probability certificate: the statement is missing");
     else body = (CkPbNode *)ck_pb_read(CK_PB_FORMULA);
+    if (!ck_tr_line()) ck_reject("probability certificate: malformed statement line");
     if (version == 2) {
         if (ck_pb.exists) ck_reject("probability linearity: forall is required");
-        if (!ck_tr_line()) ck_reject("probability linearity: malformed statement line");
         while (ck_status == CK_ACCEPTED && body->kind == CK_PB_IMPLIES) {
             if (!ck_pb_linearity_independent(body->a))
                 ck_reject("probability linearity: only variable independence hypotheses are supported");
@@ -70168,10 +70206,13 @@ static CkAnswer ck_probability(const char **text, const char **why, long long st
         ck_finish();
         return ck_status;
     }
-    if (version == 1 && ck_status == CK_ACCEPTED && ck_pb_has_variable_divisor(body))
-        ck_reject("probability certificate version 1: a variable divisor is unsupported");
+    if (ck_status == CK_ACCEPTED && ck_pb_has_variable_divisor(body))
+        ck_reject("probability certificate: a variable divisor is unsupported in a cell proof");
     if (ck_status == CK_ACCEPTED) ck_pb_polarity(body, 1);
     if (ck_status == CK_ACCEPTED) ck_pb_denominators(body);
+    if (version == 1) for (int j = 0; j < ck_pb.denominators && ck_status == CK_ACCEPTED; j++)
+        if (ck_pb.exists || body->kind != CK_PB_IMPLIES || !ck_pb_guarded(body->a, ck_pb.den[j]))
+            ck_reject("probability certificate version 1: missing an explicit nonzero divisor hypothesis");
     ck_next_line();
 
     /* Le voci numbers vanno dalla riga holds o fails alla riga end. */
@@ -70201,9 +70242,15 @@ static CkAnswer ck_probability(const char **text, const char **why, long long st
         for (int c = 0; c < ck_pb.cells; c++) ck_pb_put(&statement, c ? " (var %d))" : "(var %d)", CK_PB_MASS[c]);
         ck_pb_put(&statement, " 1))");
         for (int j = 0; j < ck_pb.denominators; j++) {
+            if (ck_pb.local_guards) {
+                ck_pb_put(&statement, " (or (= ");
+                ck_pb_poly_text(&statement, ck_pb.den[j]);
+                ck_pb_put(&statement, " 0)");
+            }
             ck_pb_put(&statement, " (= (mul (var %d) ", CK_PB_MASS[ck_pb.cells + j]);
             ck_pb_poly_text(&statement, ck_pb.den[j]);
             ck_pb_put(&statement, ") 1))");
+            if (ck_pb.local_guards) ck_pb_put(&statement, ")");
             if (ck_pb_positive(j)) ck_pb_put(&statement, " (less 0 (var %d)))", CK_PB_MASS[ck_pb.cells + j]);
         }
         ck_pb_put(&statement, " ");

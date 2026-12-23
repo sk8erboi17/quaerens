@@ -42630,8 +42630,8 @@ static int probability_verdict(const char *formula, Outcome outcome, int negate,
 
 static int test_probability_independence(void) {
     engine_init();
-    int passed = check_statistical_statements("tests/mathematical_statistics/probability_independence.tex", PROVED, 16);
-    passed = check_statistical_statements("tests/mathematical_statistics/false_probability_independence.tex", REFUTED, 10) && passed;
+    int passed = check_statistical_statements("tests/mathematical_statistics/probability_independence.tex", PROVED, 22);
+    passed = check_statistical_statements("tests/mathematical_statistics/false_probability_independence.tex", REFUTED, 20) && passed;
 
     /* Un'inclusione nella tesi: \Pr(A \setminus B) = 0 non la dà. */
     passed = probability_verdict("\\forall A,B\\in\\mathcal{F}\\ (\\Pr(A\\setminus B)=0\\implies A\\subseteq B)", UNSUPPORTED, 0,
@@ -148063,6 +148063,29 @@ static int test_probability_certificates(void) {
         "certificate probability\nversion 1\nevent A\nevent B\nquantifier forall\n"
         "statement (implies (compare greater (pr (event B)) 0) (compare lesseq (prc (event A) (event B)) 1))\nholds\n"
         "case\nproduct 6 7 1\npositive-product 2 8\ncombine 10 1 11 1 12 1\nend\n";
+    /* P0-51. La vecchia riduzione eliminava le leggi con divisore nullo.
+     * I due certificati accettati allora devono ora essere respinti. */
+    static const char *const vacuous =
+        "certificate probability\nversion 1\nevent A\nquantifier forall\n"
+        "statement (compare = (prc (event A) (empty)) 2)\nholds\n"
+        "case\nproduct 2 3 1\nproduct 4 5 (add (mul 1 (var 98)) (neg 2))\ncombine 0 1 7 1 8 1\n"
+        "case\nproduct 2 3 1\nproduct 4 5 (add (mul 1 (var 98)) (neg 2))\ncombine 0 1 7 1 8 1\nend\n";
+    static const char *const missing =
+        "certificate probability\nversion 1\nevent A\nevent B\nquantifier forall\n"
+        "statement (compare lesseq (prc (event A) (event B)) 1)\nholds\n"
+        "case\nproduct 6 7 1\npositive-product 2 8\ncombine 9 1 10 1 11 1\nend\n";
+    static const char *const boundary =
+        "certificate probability\nversion 3\nevent A\nevent B\nquantifier forall\n"
+        "statement (compare lesseq (prc (event A) (event B)) 1)\nfails\n"
+        "witness 0 0\nwitness 1 1\nwitness 2 0\nwitness 3 0\nwitness 4 1\nend\n";
+    static const char *const partial =
+        "certificate probability\nversion 3\nevent A\nquantifier exists\n"
+        "statement (and (compare = (pr (event A)) 0) (not (compare = (prc (event A) (event A)) 1)))\n"
+        "holds\nwitness 0 0\nwitness 1 1\nwitness 2 1\nend\n";
+    static const char *const nested =
+        "certificate probability\nversion 3\nevent A\nquantifier forall\n"
+        "statement (compare = (div 1 (div 1 (pr (event A)))) (pr (event A)))\n"
+        "fails\nwitness 0 0\nwitness 1 1\nwitness 2 1\nwitness 3 1\nend\n";
     int passed = 1;
     char text[4096];
 #define PROBABILITY_CASE(expected, from, old, new) (passed = probability_certificate_mutant(text, sizeof text, from, old, new) && \
@@ -148072,6 +148095,22 @@ static int test_probability_certificates(void) {
     passed = probability_certificate_check(counterexample, CK_ACCEPTED) && passed;
     passed = probability_certificate_check(variance, CK_ACCEPTED) && passed;
     passed = probability_certificate_check(conditional, CK_ACCEPTED) && passed;
+    passed = probability_certificate_check(vacuous, CK_REJECTED) && passed;
+    passed = probability_certificate_check(missing, CK_REJECTED) && passed;
+    passed = probability_certificate_check(boundary, CK_ACCEPTED) && passed;
+    passed = probability_certificate_check(partial, CK_ACCEPTED) && passed;
+    passed = probability_certificate_check(nested, CK_ACCEPTED) && passed;
+    PROBABILITY_CASE(CK_REJECTED, missing, "version 1", "version 3");
+    PROBABILITY_CASE(CK_REJECTED, vacuous, "version 1", "version 3");
+    PROBABILITY_CASE(CK_REJECTED, conditional, "(compare greater (pr (event B))", "(compare greatereq (pr (event B))");
+    PROBABILITY_CASE(CK_REJECTED, conditional, "(compare greater (pr (event B))", "(compare greater (pr (event A))");
+    PROBABILITY_CASE(CK_REJECTED, boundary, "(event B)) 1)", "(event A)) 1)");
+    PROBABILITY_CASE(CK_REJECTED, boundary, "witness 0 0\nwitness 1 1", "witness 0 1\nwitness 1 0");
+    PROBABILITY_CASE(CK_REJECTED, boundary, "version 3", "version 1");
+    PROBABILITY_CASE(CK_REJECTED, boundary, "version 3", "version 3 forged");
+    PROBABILITY_CASE(CK_REJECTED, partial, "(not (compare = (prc (event A) (event A)) 1))", "(compare neq (prc (event A) (event A)) 1)");
+    PROBABILITY_CASE(CK_REJECTED, nested, "witness 3 1", "witness 3 2");
+    PROBABILITY_CASE(CK_REJECTED, nested, "witness 0 0\nwitness 1 1", "witness 0 1\nwitness 1 0");
     /* La tesi cambiata: A indipendente da B, non dal complementare. */
     PROBABILITY_CASE(CK_REJECTED, independence, "(indep (event A) (comp (event B))))", "(indep (event A) (event B)))");
     /* Una conclusione più forte: A^{c} al posto di A. */

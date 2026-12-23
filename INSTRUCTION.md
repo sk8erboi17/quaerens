@@ -5582,12 +5582,13 @@ its quantifier; all the quantifiers are `\forall`, or all `\exists`:
 What the statement means:
 
 - `\Pr(E\mid F)` is `\Pr(E\cap F)/\Pr(F)` and `\mathbb{E}[g\mid F]` is
-  `\mathbb{E}[g\mathbf{1}_{F}]/\Pr(F)`. A statement with quotients is read
-  **where every divisor is not zero**: under `\forall`, for the spaces where
-  every conditioning event has positive probability and every divisor is
-  not zero (`\Pr(A\mid\emptyset)` makes the statement vacuously true); under
-  `\exists`, the example has every divisor not zero. Write the hypotheses
-  `\Pr(B)>0` when they are part of the exercise.
+  `\mathbb{E}[g\mathbf{1}_{F}]/\Pr(F)`. At any law where a divisor is zero,
+  **each comparison using that quotient is false**, including `\ne`.
+  This applies before simplification, even after cancellation or multiplication
+  by zero. The connectives then act on the resulting truth values. For example,
+  if `\Pr(B)=0`, both `\Pr(A\mid B)=1` and `\Pr(A\mid B)\ne 1` are false, while
+  `\lnot(\Pr(A\mid B)=1)` is true. Use `\Pr(B)>0\implies\Pr(A\mid B)\le 1`
+  for the conditional bound. A written numerical zero divisor is refused.
 - `A\perp B` is `\Pr(A\cap B)=\Pr(A)\Pr(B)`; `\operatorname{Indep}` of events
   is that equality for every subfamily of at least two; for random
   variables (or a mix) it is the factorization of the joint probabilities
@@ -5645,7 +5646,8 @@ event and of a value for every variable; every quantity in the statement is
 a polynomial in the masses of the cells, and every nonnegative choice of
 masses with sum 1 is the law of a finite probability space. The statement
 is therefore equivalent to one about real numbers, the masses (and a letter
-`w` with `w\cdot D=1` for each divisor `D`). The answer is `PROVED`, with the
+`w` with `D=0\lor w\cdot D=1` for each nonnumeric divisor `D`). Each comparison
+requires every divisor in its terms to be nonzero. The answer is `PROVED`, with the
 proof on the masses, or `FALSE`, with the finite law of a counterexample:
 
 - **linear** statements (no products of probabilities, no quotients) are

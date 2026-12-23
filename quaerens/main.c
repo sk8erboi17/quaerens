@@ -259255,8 +259255,10 @@ static int prove_matrix_system(const char *source, Verdict *verdict) {
  *         - Var(g) = E[g^2] - E[g]^2 e Cov(g,h) = E[gh] - E[g]E[h];
  *         - \Pr(E | F) = \Pr(E \cap F) / \Pr(F) e \mathbb{E}[g | F] =
  *           \mathbb{E}[g 1_F] / \Pr(F), dove \Pr(F) > 0: il quoziente si
- *           scrive con una lettera nuova w e il vincolo w \Pr(F) = 1;
- *           così ogni quoziente con un divisore che non è un numero;
+ *           scrive con una lettera nuova w e il vincolo D=0 o wD=1,
+ *           per D=\Pr(F) e per ogni altro divisore non numerico. Ogni
+ *           confronto richiede inoltre D diverso da zero per tutti i
+ *           suoi quozienti, anche annidati o cancellati dal calcolo;
  *         - A \perp B è \Pr(A \cap B) = \Pr(A)\Pr(B); \operatorname{Indep}
  *           di eventi è la stessa uguaglianza per ogni sottofamiglia di
  *           almeno due; per variabili (o per lettere miste) è la
@@ -259264,7 +259266,7 @@ static int prove_matrix_system(const char *source, Verdict *verdict) {
  *           per ogni scelta dei valori: le definizioni dei libri;
  *         - E \subseteq F diventa \Pr(E \setminus F) = 0, E = F diventa
  *           \Pr(E \triangle F) = 0 (sotto, perché basta).
- *       Ogni quantità è dunque un polinomio nelle x_c e nelle w, e
+ *       Dove è definita, ogni quantità è un polinomio nelle x_c e nelle w, e
  *       l'enunciato è vero nello spazio se e solo se l'enunciato tradotto è
  *       vero nel punto (x, w). Viceversa ogni punto del simplesso è la legge
  *       di uno spazio finito: i punti sono le celle di massa positiva, con
@@ -259275,9 +259277,9 @@ static int prove_matrix_system(const char *source, Verdict *verdict) {
  *       un'ipotesi (dentro un \forall, con polarità negativa; dentro un
  *       \exists, positiva): lì la traduzione è fedele in tutti e due i
  *       versi. Conclusione: l'enunciato con \forall vale per ogni spazio
- *       (dove ogni divisore scritto è diverso da zero) se e solo se
+ *       se e solo se
  *
- *           per ogni x, w reali: (x_c >= 0, sum x_c = 1, w_j D_j = 1)
+ *           per ogni x,w: (x_c >= 0, sum x_c = 1, D_j=0 o w_j D_j=1)
  *                                 implica il corpo tradotto,
  *
  *       e con \exists esiste uno spazio se e solo se esiste un punto con i
@@ -259727,6 +259729,17 @@ static ProbTr *prob_independence(const ProbNode *n) {
     return all;
 }
 
+/* 126b. Le condizioni di esistenza appartengono al confronto, prima
+ * delle semplificazioni. In un quoziente annidato, il primo divisore
+ * nullo rende falso il confronto qualunque valore si dia alla sua w.
+ * La visita posticipata consente sempre di estendere una legge alle w,
+ * scegliendo ad esempio 1 nel caso nullo. */
+static unsigned prob_divisor_mask(const ProbNode *n) {
+    if (!n) return 0;
+    int j = pm.den_of[n - prob_pool];
+    return (j < 0 ? 0u : 1u << j) | prob_divisor_mask(n->a) | prob_divisor_mask(n->b);
+}
+
 /* Il corpo tradotto. */
 static ProbTr *prob_tr_body(const ProbNode *n) {
     static const ProbTrKind connective[] = {[PB_AND] = PT_AND, [PB_OR] = PT_OR, [PB_IMPLIES] = PT_IMPLIES, [PB_IFF] = PT_IFF};
@@ -259746,22 +259759,23 @@ static ProbTr *prob_tr_body(const ProbNode *n) {
     }
     default: {
         QpPoly a = prob_poly(n->a), b = prob_poly(n->b);
-        switch (n->relation) {
-        case PR_EQ: return prob_compare(PT_EQ, a, b);
-        case PR_NE: return prob_compare(PT_NEQ, a, b);
-        case PR_LT: return prob_compare(PT_LESS, a, b);
-        case PR_LE: return prob_compare(PT_LESSEQ, a, b);
-        case PR_GT: return prob_compare(PT_LESS, b, a);
-        default: return prob_compare(PT_LESSEQ, b, a);
-        }
+        static const ProbTrKind relation[] = {[PR_EQ] = PT_EQ, [PR_NE] = PT_NEQ, [PR_LT] = PT_LESS,
+                                               [PR_LE] = PT_LESSEQ, [PR_GT] = PT_LESS, [PR_GE] = PT_LESSEQ};
+        int swap = n->relation == PR_GT || n->relation == PR_GE;
+        ProbTr *atom = prob_compare(relation[n->relation], swap ? b : a, swap ? a : b);
+        unsigned required = prob_divisor_mask(n);
+        for (int j = pm.denominators - 1; j >= 0; j--)
+            if (required & (1u << j))
+                atom = prob_tr(PT_AND, prob_compare(PT_NEQ, pm.den_poly[j], qp_zero()), atom);
+        return atom;
     }
     }
 }
 
 /* 1 se il divisore D_j è una somma di masse con coefficienti >= 0 (come
  * \Pr(F)): allora D_j >= 0, e da w_j D_j = 1 viene w_j > 0. Il vincolo 0 <
- * w_j che si aggiunge non cambia l'insieme dei punti dei vincoli, e serve a
- * 126d-1 per il segno dei prodotti con w_j. */
+ * w_j è possibile anche per D_j=0, scegliendo w_j=1. Non cambia l'insieme
+ * delle leggi e serve a 126d-1 per il segno dei prodotti con w_j. */
 static int prob_positive_divisor(int j) {
     QpPoly d = pm.den_poly[j];
     for (int i = 0; i < d.count; i++) {
@@ -259776,7 +259790,7 @@ static int prob_positive_divisor(int j) {
 }
 
 /* L'enunciato tradotto: i vincoli (x_c >= 0 per ogni c, la somma uguale a
- * 1, w_j D_j = 1 per ogni j, e 0 < w_j se D_j è una somma di masse), poi il
+ * 1, D_j=0 o w_j D_j=1 per ogni j, e 0 < w_j se D_j è una somma di masse), poi il
  * corpo, con \implies o con \land. */
 static ProbTr *prob_tr_statement(void) {
     ProbTr *constraints = NULL;
@@ -259787,7 +259801,9 @@ static ProbTr *prob_tr_statement(void) {
     }
     prob_and(&constraints, prob_compare(PT_EQ, total, qp_constant(frac_int(1))));
     for (int j = 0; j < pm.denominators; j++) {
-        prob_and(&constraints, prob_compare(PT_EQ, qp_mul(qp_variable(pm.cells + j), pm.den_poly[j]), qp_constant(frac_int(1))));
+        ProbTr *zero = prob_compare(PT_EQ, pm.den_poly[j], qp_zero());
+        ProbTr *inverse = prob_compare(PT_EQ, qp_mul(qp_variable(pm.cells + j), pm.den_poly[j]), qp_constant(frac_int(1)));
+        prob_and(&constraints, prob_tr(PT_OR, zero, inverse));
         if (prob_positive_divisor(j)) prob_and(&constraints, prob_compare(PT_LESS, qp_zero(), qp_variable(pm.cells + j)));
     }
     return prob_tr(pm.s.exists ? PT_AND : PT_IMPLIES, constraints, prob_tr_body(pm.s.body));
@@ -260424,14 +260440,11 @@ static int prob_grid(const ProbTr *t, int wanted, Frac *point) {
         for (;;) {
             if (++work > PROB_GRID_WORK) return 0;
             for (int c = 0; c < m; c++) point[c] = frac_make(k[c], N);
-            int defined = 1;
-            for (int j = 0; j < pm.denominators && defined; j++) {
+            for (int j = 0; j < pm.denominators && !failure; j++) {
                 Frac d = qp_eval(pm.den_poly[j], point);
-                defined = !frac_is_zero(d);
-                if (defined) point[m + j] = frac_div(frac_int(1), d);
+                point[m + j] = frac_is_zero(d) ? frac_int(1) : frac_div(frac_int(1), d);
             }
-            if (failure) { failure = NULL; defined = 0; }
-            if (defined && prob_tr_holds(t, point) == wanted && !failure) return 1;
+            if (!failure && prob_tr_holds(t, point) == wanted && !failure) return 1;
             failure = NULL;
             /* La composizione successiva: si toglie uno dall'ultima parte
              * non nulla prima della coda e lo si mette, con la coda, subito dopo. */
@@ -260613,6 +260626,16 @@ static void prob_sides_latex(const ProbNode *n, const Frac *point, char *out, si
         return;
     }
     if (n->kind != PB_COMPARE) return;
+    unsigned required = prob_divisor_mask(n);
+    for (int j = 0; j < pm.denominators; j++) {
+        if (!(required & (1u << j))) continue;
+        Frac d = qp_eval(pm.den_poly[j], point);
+        if (failure) return;
+        if (frac_is_zero(d)) {
+            text_add(out, size, "%sundefined (the comparison is false)", (*shown)++ ? ", " : "");
+            return;
+        }
+    }
     Frac a = qp_eval(prob_poly(n->a), point), b = qp_eval(prob_poly(n->b), point);
     if (failure) { failure = NULL; return; }
     text_add(out, size, "%s$", (*shown)++ ? ", " : "");
@@ -261273,7 +261296,7 @@ static Verdict prove_probability(const char *formula) {
     if (!inner) return (Verdict){.outcome = NOT_PROVED, .reason = OUT_OF_MEMORY};
 
     /* Il certificato, controllato prima di ogni verdetto. */
-    prob_certificate(1, inner);
+    prob_certificate(pm.denominators ? 3 : 1, inner);
     free(inner);
     const char *certificate = certificate_text, *refusal = NULL;
     if (certificate_broken || ck_check(&certificate, &refusal, checker_steps()) != CK_ACCEPTED) {
@@ -261297,8 +261320,8 @@ static Verdict prove_probability(const char *formula) {
               "masses of cells, every expectation a sum of values times masses, a variance or a covariance a polynomial in them%s. "
               "Conversely, any nonnegative masses with sum $1$ are the law of a finite probability space whose points are the cells. "
               "So the statement holds %s if and only if the statement on the masses holds %s.\n\n",
-              pm.s.count, pm.cells, pm.denominators ? "; each quotient, such as a conditional probability, is a polynomial times a new "
-              "letter $w$ with $w\\cdot D=1$ for its divisor $D$, so the statement is read where every divisor is not zero" : "",
+              pm.s.count, pm.cells, pm.denominators ? ". Each divisor $D$ has an auxiliary letter $w$ with $D=0$ or $wD=1$. "
+              "A comparison is false if any of its divisors is zero. Otherwise each quotient uses the reciprocal $w$" : "",
               pm.s.exists ? "for some probability space" : "for every probability space", pm.s.exists ? "at some point" : "at every point");
     if (refuted && !have_point) {
         snprintf(cells, sizeof cells, "of the counterexample in the certificate");
@@ -261306,7 +261329,6 @@ static Verdict prove_probability(const char *formula) {
     } else if (refuted || (pm.s.exists && have_point)) {
         proof_add("\\textbf{%s.} Take the cells with the masses %s. %s\n", refuted ? "The statement is false" : "An example", cells,
                   refuted ? "The hypotheses hold and the conclusion fails" : "The statement holds there");
-        if (pm.denominators) proof_add(", with every divisor not zero");
         char sides[4096] = "";
         int shown = 0;
         prob_sides_latex(pm.s.body, point, sides, sizeof sides, &shown);
@@ -261319,11 +261341,11 @@ static Verdict prove_probability(const char *formula) {
         int shown = 0;
         prob_terms_latex(pm.s.body, terms, sizeof terms, &shown);
         failure = NULL;
-        if (shown) proof_add(" In the masses%s: %s.", pm.denominators ? ", with the letters $w$ of the divisors" : "", terms);
+        if (shown) proof_add(" In the masses%s: %s.", pm.denominators ? ", wherever each term is defined" : "", terms);
         for (int j = 0; j < pm.denominators && !failure; j++) {
             char divisor[1024] = "";
             prob_poly_latex(pm.den_poly[j], divisor, sizeof divisor);
-            proof_add(" The letter $%c$ satisfies $%c\\cdot(%s)=1$.", PROB_MASS_LETTERS[pm.cells + j], PROB_MASS_LETTERS[pm.cells + j], divisor);
+            proof_add(" If $%s\\ne 0$, then $%c\\cdot(%s)=1$.", divisor, PROB_MASS_LETTERS[pm.cells + j], divisor);
         }
         failure = NULL;
         proof_add("\n\n");

@@ -59244,10 +59244,10 @@ laws: complements of independent events, the events independent of
 themselves, Bayes' formula, total probability, the chain rule, pairwise
 but not mutual independence (an example, item 7), uncorrelated binary
 variables are independent, the variance of a sum, the distribution of
-$X+Y$ under a given joint law, and a quotient whose divisor is the
-probability of the empty set (item 16: the statement is read where every
-divisor is not zero, so it holds vacuously). Every item must be proved with
-a certificate.
+$X+Y$ under a given joint law and comparisons with partial terms under
+negation, disjunction, implication and equivalence. A zero denominator
+makes the atom false at that law. Every item must be proved with a
+certificate.
 \begin{enumerate}
 \item $\displaystyle \forall A,B\in\mathcal{F}\ (A\perp B\implies A\perp B^{c}\land A^{c}\perp B^{c})$
 \item $\displaystyle \forall A\in\mathcal{F}\ (A\perp A\implies\Pr(A)=0\lor\Pr(A)=1)$
@@ -59264,7 +59264,13 @@ a certificate.
 \item $\displaystyle \forall A,B,C\in\mathcal{F}\ (\operatorname{Indep}(A,B,C)\implies A\perp B\cup C)$
 \item $\displaystyle \forall A,B\in\mathcal{F}\ ((\Pr(B)>0\land A\perp B)\implies\Pr(A\mid B)=\Pr(A))$
 \item $\displaystyle \exists X,Y\colon\Omega\to\{-1,0,1\}\ (\operatorname{Cov}(X,Y)=0\land\lnot X\perp Y)$
-\item $\displaystyle \forall A,B\in\mathcal{F}\ (\Pr(A\mid\emptyset)=\Pr(B))$
+\item $\displaystyle \forall A \in \mathcal{F}\ (\lnot(\Pr(A\mid\emptyset)=2))$
+\item $\displaystyle \forall A \in \mathcal{F}\ (\Pr(A)=0\lor\Pr(A\mid A)=1)$
+\item $\displaystyle \exists A \in \mathcal{F}\ (\Pr(A)=0\land\lnot(\Pr(A\mid A)=1))$
+\item $\displaystyle \forall X\colon\Omega\to\{0,1\}\ (\Pr(X=1)>0\implies\mathbb{E}[X\mid X=1]=1)$
+\item $\displaystyle \forall A \in \mathcal{F}\ (\Pr(A\mid A)=1\iff\Pr(A)>0)$
+\item $\displaystyle \forall A \in \mathcal{F}\ (\Pr(A\mid A)=1\implies\Pr(A)>0)$
+\item $\displaystyle \forall A \in \mathcal{F}\ (0\cdot\Pr(A\mid\emptyset)=0\implies\Pr(A)=0)$
 \end{enumerate}
 
 
@@ -59276,8 +59282,10 @@ $\Pr(B\mid A)$, independence of $A$ from $B$ and from $C$ does not give
 independence from $B\cup C$, disjoint events are not independent, a given
 joint law that does not factor, conditioning need not increase a
 probability, the variance of a Bernoulli variable reaches $\frac14$, and an
-event independent of itself can have probability $0$. Every item must be
-refuted by a counterexample with a certificate.
+event independent of itself can have probability $0$. The final ten items
+exercise zero denominators on a boundary of the simplex, including
+cancellation and nested quotients. Every item must be refuted by a
+counterexample with a certificate.
 \begin{enumerate}
 \item $\displaystyle \forall A,B,C\in\mathcal{F}\ ((A\perp B\land A\perp C\land B\perp C)\implies\operatorname{Indep}(A,B,C))$
 \item $\displaystyle \forall X,Y\colon\Omega\to\{-1,0,1\}\ (\operatorname{Cov}(X,Y)=0\implies X\perp Y)$
@@ -59289,6 +59297,16 @@ refuted by a counterexample with a certificate.
 \item $\displaystyle \forall A,B\in\mathcal{F}\ (\Pr(B)>0\implies\Pr(A\mid B)\ge\Pr(A))$
 \item $\displaystyle \forall X\colon\Omega\to\{0,1\}\ (\operatorname{Var}(X)<\frac{1}{4})$
 \item $\displaystyle \forall A\in\mathcal{F}\ (A\perp A\implies\Pr(A)=1)$
+\item $\displaystyle \forall A,B\in\mathcal{F}\ (\Pr(A\mid\emptyset)=\Pr(B))$
+\item $\displaystyle \forall A \in \mathcal{F}\ (\Pr(A \mid \emptyset) = 2)$
+\item $\displaystyle \forall A, B \in \mathcal{F}\ (\Pr(A \mid B) \le 1)$
+\item $\displaystyle \forall A \in \mathcal{F}\ (0\cdot\Pr(A\mid A)=0)$
+\item $\displaystyle \forall A \in \mathcal{F}\ (\frac{\Pr(A)}{\Pr(A)}=1)$
+\item $\displaystyle \forall A \in \mathcal{F}\ (\frac{1}{\frac{1}{\Pr(A)}}=\Pr(A))$
+\item $\displaystyle \forall X\colon\Omega\to\{0,1\}\ (\mathbb{E}[X\mid X=1]=1)$
+\item $\displaystyle \forall A \in \mathcal{F}\ (\Pr(A\mid\emptyset)\neq 2)$
+\item $\displaystyle \forall A \in \mathcal{F}\ ((\Pr(A\mid A)=1\lor \Pr(A)=0)\land \Pr(A\mid A^{c})=0)$
+\item $\displaystyle \forall A \in \mathcal{F}\ (\Pr(A\mid A)\ne 1\iff\lnot(\Pr(A\mid A)=1))$
 \end{enumerate}
 
 
