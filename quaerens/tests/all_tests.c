@@ -13563,13 +13563,21 @@ static int short_deep_statements(void) {
     return check_result(v.reason != STACK_EXHAUSTED, "200 half-open intervals in a row are not nested brackets") && passed;
 }
 
+/* L'indirizzo dell'ultimo blocco di pila occupato da asked_from_below(). */
+static char *volatile stack_block;
+
 /* Fa la domanda text con altri blocks blocchi da 64 KB di pila già in uso, come
- * chi la fa in fondo a una dimostrazione. */
-static Verdict asked_from_below(const char *text, int blocks) {
-    volatile char used[1 << 16];
-    used[0] = 0;
-    Verdict v = blocks ? asked_from_below(text, blocks - 1) : prove(text, 'n', 0, 0);
-    used[1] = used[0];   /* il blocco serve fino al ritorno: la chiamata non è in coda */
+ * chi la fa in fondo a una dimostrazione, e mette in *used i byte in uso.
+ *
+ * L'indirizzo di ogni blocco esce dalla funzione, prima e dopo la chiamata: di
+ * un blocco usato solo qui un compilatore che ottimizza teneva i due byte
+ * scritti, e con -O2 la domanda si faceva con la pila vuota. */
+static Verdict asked_from_below(const char *text, int blocks, size_t *used) {
+    char block[1 << 16];
+    stack_block = block;
+    if (!blocks) *used = stack_used();
+    Verdict v = blocks ? asked_from_below(text, blocks - 1, used) : prove(text, 'n', 0, 0);
+    stack_block = block;   /* il blocco serve fino al ritorno: la chiamata non è in coda */
     return v;
 }
 
@@ -13581,13 +13589,14 @@ static int deep_questions(void) {
     char *endless = repeated("", "\\lnot ", NULL, 50000, "(\\forall x \\in S\\ (x = x))");
     engine_init();
     qa_budget_enter();
-    Verdict v = asked_from_below(deep, 48);
-    int passed = check_result(v.outcome == PROVED && !stack_exhausted, "a deep question asked with 3 MB of stack in use is proved");
-    v = asked_from_below(deep, 72);
-    passed = check_result(v.outcome == NOT_PROVED && v.reason == STACK_EXHAUSTED && !stack_exhausted,
+    size_t used = 0;
+    Verdict v = asked_from_below(deep, 48, &used);
+    int passed = check_result(used > 48u << 16 && v.outcome == PROVED && !stack_exhausted, "a deep question asked with 3 MB of stack in use is proved");
+    v = asked_from_below(deep, 72, &used);
+    passed = check_result(used > 72u << 16 && v.outcome == NOT_PROVED && v.reason == STACK_EXHAUSTED && !stack_exhausted,
                           "with 4.5 MB in use it has no answer, and the statement that asks goes on") && passed;
-    v = asked_from_below(endless, 60);
-    passed = check_result(v.outcome == NOT_PROVED && v.reason == STACK_EXHAUSTED && !stack_exhausted,
+    v = asked_from_below(endless, 60, &used);
+    passed = check_result(used > 60u << 16 && v.outcome == NOT_PROVED && v.reason == STACK_EXHAUSTED && !stack_exhausted,
                           "an endless question asked with 3.8 MB in use stops before the end of the real stack") && passed;
     qa_budget_leave();
     free(endless);
