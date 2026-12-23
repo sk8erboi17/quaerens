@@ -22386,9 +22386,13 @@ source, the answer `true` or `false` and only the reference model.
 The checker reconstructs both sides of each claim from that model.
 An identity follows by exact cancellation. An order can follow by a
 uniform sign bound on the difference for all nonnegative times.
-A refutation requires an unconditional violation at outer time zero.
-Every explicitly sampled observation retains its own time. Missing a
-bound gives no counterexample. Claims across switching phases, tolerances
+A refutation requires an unconditional violation at a rational time.
+The optional line `witness N D` immediately before `model reference`
+specifies `N/D` seconds with positive integer fields. Its absence means
+time zero. For polynomial differences the engine also tries rational
+linear and quadratic roots and a finite grid of positive times. Each
+explicitly sampled observation retains its own time. The checker
+substitutes independently. Missing a bound gives no counterexample. Claims across switching phases, tolerances
 and claims requiring unsupported forms of the exact solution remain open.
 
 ### Evolution from a specified state

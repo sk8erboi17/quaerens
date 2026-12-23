@@ -486078,6 +486078,7 @@ static int phy_events_find(const char *source, const char **answer, const char *
 static struct {
     int built, flow, kind, equilibrium, reachable;
     PhySolution *solved[2];
+    int sample_top, sample_bottom;   /* P13: eventuale istante positivo della smentita in secondi */
     const char *proof;    /* P15: soli passi accettati, nell'arena della voce */
 } phy_found;
 
@@ -486092,6 +486093,68 @@ static int phy_answer_values(const PhySolution *s, PhyText *all) {
     return !failure;
 }
 
+/* Zeri razionali fra le durate candidate. Ogni confronto ne fornisce
+ * al più due. Si eliminano i doppioni e i valori non positivi. */
+static void phy_time_add(Frac *list, int *count, Frac t) {
+    if (frac_sign(t) <= 0) return;
+    for (int i = 0; i < *count; i++) if (frac_same(list[i], t)) return;
+    list[(*count)++] = t;
+}
+
+/* Propone le intersezioni esatte con una frontiera di grado al più
+ * due. L'assenza di radici razionali non autorizza alcuna conclusione.
+ * Servono due posti liberi in list. */
+static void phy_time_roots(Frac *list, int *count, Frac a, Frac b, Frac c) {
+    if (frac_is_zero(a)) {
+        if (!frac_is_zero(b)) phy_time_add(list, count, frac_neg(frac_div(c, b)));
+        return;
+    }
+    Frac root, disc = frac_add(frac_mul(b, b), frac_mul(frac_int(-4), frac_mul(a, c)));
+    if (!qp_rational_root(disc, &root)) return;
+    Frac den = frac_mul(frac_int(2), a);
+    phy_time_add(list, count, frac_div(frac_add(frac_neg(b), frac_neg(root)), den));
+    phy_time_add(list, count, frac_div(frac_add(frac_neg(b), root), den));
+}
+
+/* Le potenze di due attorno all'unità si aggiungono dopo le radici.
+ * Una griglia è una ricerca di testimoni, mai una prova universale. */
+enum { PHY_TIME_SAMPLES = 17 };
+static void phy_time_grid(Frac *list, int *count) {
+    for (int i = 0; i < PHY_TIME_SAMPLES && !failure; i++)
+        phy_time_add(list, count, frac_integer_power(frac_int(2), frac_int(i % 2 ? -(i + 1) / 2 : i / 2)));
+}
+
+/* Per le differenze polinomiali basta un istante esatto con segno
+ * escluso dalla relazione. Nei coefficienti restano ammesse le radici
+ * del campo K. Il certificato conserva il tempo, non i tentativi. */
+static int phy_claim_witness(PhyWave d, PhySign signs) {
+    Frac coefficient[3] = {frac_int(0), frac_int(0), frac_int(0)};
+    int simple = 1, degree = 0;
+    for (int i = 0; i < d.count; i++) {
+        const PhyWaveTerm *t = &d.term[i];
+        if (!phy_c_is_zero(t->rate) || !phy_c_is_zero(t->turn)) return 0;
+        if (t->power > degree) degree = t->power;
+        if (t->power > 2 || t->c.letters) simple = 0;
+        else coefficient[t->power] = t->c.number;
+    }
+    if (!degree) return 0;
+    Frac list[2+PHY_TIME_SAMPLES];
+    int count = 0;
+    if (simple) phy_time_roots(list, &count, coefficient[2], coefficient[1], coefficient[0]);
+    phy_time_grid(list, &count);
+    for (int i = 0; i < count && !failure && qa_work(1); i++) {
+        Frac when = list[i];
+        if (!when.den64 || when.num64 > INT_MAX || when.den64 > INT_MAX) continue;
+        PhyCoef value;
+        if (phy_w_is_constant(phy_w_value(d, phy_c_frac(when)), &value) && !(phy_c_sign(value) & signs)) {
+            phy_found.sample_top = (int)when.num64;
+            phy_found.sample_bottom = (int)when.den64;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* P13-2. Una congiunzione di affermazioni sul modello di riferimento.
  * Si sostituiscono le soluzioni verificate nei due membri di ogni tesi.
  * Per l'identità basta la cancellazione formale. Per un ordine si orienta
@@ -486099,11 +486162,12 @@ static int phy_answer_values(const PhySolution *s, PhyText *all) {
  * copre i tempi di esistenza del modello, non quelli di un'approssimazione.
  *
  * Il fallimento del limite inferiore non dà un controesempio: per smentire
- * serve un segno incompatibile nell'istante 0, senza parametri liberi.
+ * serve un segno incompatibile a un tempo preciso, senza parametri liberi.
  * Non si confonde il tempo fittizio di un esponenziale valutato in un
  * istante (P9g) col tempo dell'evoluzione. */
 static const char *phy_claims_result(const PhySolution *s) {
     int proved = 1, refuted = 0;
+    int unconditional = !phy.system.parameters && !phy.system.requires && !phy.system.valids;
     for (int i = 0; i < phy.claims && !failure; i++) {
         const PhyAnswer *a = &s->answer[2*i], *b = a + 1;
         if (a->instant || b->instant) return NULL;
@@ -486114,14 +486178,15 @@ static const char *phy_claims_result(const PhySolution *s) {
             continue;
         }
         if (!phy_w_is_plain(d)) return NULL;
-        if (!phy.system.parameters && !(phy_c_sign(phy_w_start(d)) & signs)) refuted = 1;
+        if (unconditional && !(phy_c_sign(phy_w_start(d)) & signs)) return failure ? NULL : "false";
         int strict = !(signs & PHY_ZERO);
         if ((signs & PHY_PLUS) && phy_valid_rule(d, 0, phy_c_int(0), strict)) continue;
         if ((signs & PHY_MINUS) && phy_valid_rule(phy_w_scale(d, phy_c_int(-1)), 0, phy_c_int(0), strict)) continue;
         proved = 0;
+        if (unconditional && !refuted && phy_claim_witness(d, signs)) return failure ? NULL : "false";
     }
     if (failure) return NULL;
-    if (refuted && !phy.system.parameters && !phy.system.requires && !phy.system.valids) return "false";
+    if (refuted && unconditional) return "false";
     return proved ? "true" : NULL;
 }
 
@@ -486153,14 +486218,16 @@ static int phy_answer_find(const char *source, const char **answer, const char *
     if (!phy_choose_reference() || (phy.tolerance && !phy_tolerance_question())) return 0;
     PhySolution *reference = phy_solve(NULL);
     if (!reference) return 0;
-    phy_certify_model(&models, &reference->motion, "reference", NULL);
     if (phy.claims) {
         *answer = phy_claims_result(reference);
         if (!*answer) return phy_error("the exact solutions do not settle every claim");
+        if (phy_found.sample_top) phy_put(&models, "witness %d %d\n", phy_found.sample_top, phy_found.sample_bottom);
+        phy_certify_model(&models, &reference->motion, "reference", NULL);
         phy_found.solved[0] = reference;
         *certificate = phy_certificate(source, *answer, models.text);
         return !failure;
     }
+    phy_certify_model(&models, &reference->motion, "reference", NULL);
     if (!phy_answer_values(reference, &all)) return 0;
     PhySolution *simplest = phy.tolerance ? phy_tolerance_simplify(reference) : phy_simplify(reference);
     if (simplest != reference) phy_certify_model(&models, &simplest->motion, "simpler", NULL);
@@ -487727,14 +487794,6 @@ static int phy_dl_jump(const PhyFlow *f, const PhyDl *m, Frac *point) {
     return changed && !failure;
 }
 
-/* Zeri razionali fra le durate candidate. Ogni confronto ne fornisce
- * al più due. Si eliminano i doppioni e i valori non positivi. */
-static void phy_dl_duration(Frac *list, int *count, Frac t) {
-    if (frac_sign(t) <= 0) return;
-    for (int i = 0; i < *count; i++) if (frac_same(list[i], t)) return;
-    list[(*count)++] = t;
-}
-
 /* Intersezioni affini e quadratiche di un tratto con le frontiere delle
  * guardie e degli obiettivi. Se la radice non è disponibile esattamente
  * si rinuncia a quella proposta. Restano i campioni diadici. */
@@ -487746,18 +487805,9 @@ static int phy_dl_durations(const PhyFlow *f, const PhyDl *m, const QpPoly *curv
         int d = qp_degree_in(z, 0);
         if (d != 1 && d != 2) continue;
         Frac c = phy_dl_coef(z, 0), b = phy_dl_coef(z, 1);
-        if (d == 1) phy_dl_duration(list, &count, frac_neg(frac_div(c, b)));
-        else {
-            Frac a = phy_dl_coef(z, 2), root;
-            Frac disc = frac_add(frac_mul(b, b), frac_mul(frac_int(-4), frac_mul(a, c)));
-            if (!qp_rational_root(disc, &root)) continue;
-            Frac den = frac_mul(frac_int(2), a);
-            phy_dl_duration(list, &count, frac_div(frac_add(frac_neg(b), frac_neg(root)), den));
-            phy_dl_duration(list, &count, frac_div(frac_add(frac_neg(b), root), den));
-        }
+        phy_time_roots(list, &count, d == 2 ? phy_dl_coef(z, 2) : frac_int(0), b, c);
     }
-    for (int i = 0; i < 17 && !failure; i++)
-        phy_dl_duration(list, &count, frac_integer_power(frac_int(2), frac_int(i % 2 ? -(i + 1) / 2 : i / 2)));
+    phy_time_grid(list, &count);
     return count;
 }
 
@@ -487782,7 +487832,7 @@ static int phy_dl_path(const PhyFlow *f, const PhyDl *m, const Frac *start,
         PhyDlRegion spans[PHY_CONDITIONS];
         for (int i = 0; i < f->domains; i++)
             spans[i] = (PhyDlRegion){phy_dl_image(m->domain[i].p, leg->axis, m->n), m->domain[i].signs};
-        Frac duration[2 * PHY_CONDITIONS + 17];
+        Frac duration[2 * PHY_CONDITIONS + PHY_TIME_SAMPLES];
         int count = phy_dl_durations(f, m, leg->axis, duration);
         for (int k = 0; k < count && *left && !failure && !qp_exhausted && qa_work(1); k++) {
             (*left)--;
@@ -487895,8 +487945,11 @@ static Verdict phy_system(const char *source) {
         return (Verdict){.outcome = NOT_PROVED, .reason = why && *why ? why : "the check of the physical system failed"};
     if (phy.claims) {
         int holds = !strcmp(answer, "true");
+        int n = phy_found.sample_top, d = phy_found.sample_bottom;
+        const char *when = holds ? NULL : d > 1 ? phy_say("at t = %d/%d s in the reference model", n, d)
+                                                 : phy_say("at t = %d s in the reference model", n);
         return (Verdict){.outcome = holds ? PROVED : REFUTED, .method = "by substitution in the reference model",
-                         .detail = holds ? NULL : "at t = 0 in the reference model", .certificate = certificate};
+                         .detail = when, .certificate = certificate};
     }
     return (Verdict){.outcome = SOLVED, .method = "from the laws of the components", .detail = answer,
                      .note = phy_model_text(), .certificate = certificate};
@@ -488551,7 +488604,7 @@ static void phy_doc_flow(PhyText *t) {
             break;
         } else if (sscanf(line, "newton %d %d", &i, &j) == 2)
             phy_put(t, "Endpoint signs bracket a root. The derivative is %s throughout the search interval "
-                       "as verified on %d subintervals. Interval Newton contracts the bracket. ", i > 0 ? "positive" : "negative", j);
+                       "as verified on %d subintervals. Interval Newton searches for a narrower bracket. ", i > 0 ? "positive" : "negative", j);
         else if (!strncmp(line, "trace\n", 6)) phy_put(t, "Start at the prescribed point. ");
         else if (!strncmp(line, "jump\n", 5)) phy_put(t, "Check the guard and apply the simultaneous reset. ");
         else if (sscanf(line, "move %d", &i) == 1) {
@@ -488595,7 +488648,7 @@ static void phy_doc_guarantee(PhyText *t, const Verdict *v) {
     } else if (phy.claims && v->certificate)
         phy_put(t, "The independent checker reconstructed the reference model and substituted its solutions into the claims. "
                    "An equality requires identical values. An order requires a bound valid for the entire evolution. "
-                   "A refutation evaluates the claim at time zero with explicit sample times unchanged.");
+                   "A refutation evaluates the claim at the stated time with explicit sample times unchanged.");
     else if (v->outcome == SOLVED && phy.tolerance && phy_found.solved[1])
         phy_put(t, "Level 4 of 6, a value with a verified bound: for every value of the letters that satisfies the conditions, the reference "
                    "model and the answer differ by at most $\\varepsilon$ on the horizon. \\texttt{checker.c}, with its own reader and its own "

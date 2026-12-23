@@ -34,7 +34,7 @@
  * un'approssimazione sia piccolo non è dimostrato, né che una condizione
  * valid valga dopo H. Nella versione 3 si certifica per il riferimento
  * la congiunzione delle tesi per ogni t >= 0, oppure una violazione
- * a t = 0 conservando gli istanti espliciti delle osservazioni.
+ * a un t razionale non negativo conservando gli istanti espliciti delle osservazioni.
  *
  * Per physical-flow (870) si assumono le leggi scritte e le coordinate
  * reali in unità coerenti. La tangente certifica la compatibilità locale
@@ -243724,6 +243724,7 @@ typedef int (*CkNetRule)(CkNet *q, int atom, CkNetValue *value);
 struct CkNet {
     int version;                    /* 1 o 2 per i valori, 3 per le tesi (843) */
     int claims, refute;             /* confronti in congiunzione, negazione richiesta */
+    CkNum witness_time;             /* versione 3: secondi razionali, zero se manca witness */
     CkNetLaw *claim;                /* i due membri sono le domande 2i e 2i+1 */
 
     /* La lettura: il testo, il punto a cui si è arrivati, il gettone corrente,
@@ -248330,7 +248331,9 @@ static int ck_net_here(const CkNet *q, int g) {
  * soluzioni. Zero formale per l'identità; per ciascun verso ammesso
  * la regola V deve provare il segno su tutta la semiretta. L'orizzonte
  * delle condizioni di validità non accorcia quello della tesi.
- * Una smentita esibisce un confronto violato nell'istante 0, senza
+ * Una smentita esibisce un confronto violato in un istante fissato
+ * dalla riga facoltativa witness N D prima di model reference (N/D
+ * secondi positivi, in assenza della riga si usa l'istante zero), senza
  * lettere libere, dopo gli stessi controlli di esistenza del modello. */
 static void ck_net_check_claims(CkNet *q, const CkNetValue *value) {
     int horizon = q->horizon, refuted = 0;
@@ -248343,8 +248346,8 @@ static void ck_net_check_claims(CkNet *q, const CkNetValue *value) {
         d = ck_net_collect(q, d);
         if (q->refute) {
             CkNetK k;
-            CkNetValue initial = ck_net_at_time(q, d, ck_net_number(ck_num_int(0)));
-            if (ck_net_element(initial, &k) && !(ck_net_sign(q, k) & signs)) refuted = 1;
+            CkNetValue sample = ck_net_at_time(q, d, ck_net_number(q->witness_time));
+            if (ck_net_element(sample, &k) && !(ck_net_sign(q, k) & signs)) refuted = 1;
             continue;
         }
         if (!d.count && !strict) continue;
@@ -248358,7 +248361,7 @@ static void ck_net_check_claims(CkNet *q, const CkNetValue *value) {
     }
     q->horizon = horizon;
     if (q->refute && (!refuted || q->own || q->system->conditions))
-        ck_net_reject(q, "no unconditional counterexample at the initial time");
+        ck_net_reject(q, "no unconditional counterexample at the specified time");
 }
 
 /* Controlla che ogni quantità chiesta abbia nel modello il valore della
@@ -249471,6 +249474,15 @@ static CkAnswer ck_physical_system(const char **text, const char **why, long lon
         ck_net_hypotheses(q, 0);
         ck_net_read_letters(q);
         ck_net_hypotheses(q, 1);
+        q->witness_time = ck_num_int(0);
+        if (q->refute && ck_net_line_is(q, "witness")) {
+            int n = ck_net_integer(q, 1, INT_MAX, 0);
+            int d = ck_net_integer(q, 1, INT_MAX, 1);
+            q->witness_time = ck_num_mul(ck_num_int(n), ck_num_inv(ck_num_int(d)));
+            if (q->horizon == 2 && (ck_net_sign(q, ck_net_plus(q, q->far, ck_net_number(q->witness_time), 1)) & CK_NET_NEGATIVE))
+                ck_net_reject(q, "the witness is outside the verified horizon");
+            if (ck_net_fine()) ck_net_line(q);
+        }
     }
     if (ck_net_fine()) {
         /* Gli eventi vengono dai pezzi della voce, prima di ogni valore

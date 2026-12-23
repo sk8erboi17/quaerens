@@ -284762,8 +284762,9 @@ static int test_flow_contracts(void) {
  * contano. Nessuna risposta aperta può avere un certificato di verità. */
 static int test_physical_claims(void) {
     engine_init();
-    const Outcome expected[] = {PROVED, REFUTED, PROVED, REFUTED, NOT_PROVED, REFUTED, PROVED,
-                                UNSUPPORTED, PROVED, REFUTED, NOT_PROVED, UNSUPPORTED};
+    const Outcome expected[] = {PROVED, REFUTED, PROVED, REFUTED, REFUTED, REFUTED, PROVED,
+                                UNSUPPORTED, PROVED, REFUTED, NOT_PROVED, UNSUPPORTED,
+                                REFUTED, REFUTED, NOT_PROVED, REFUTED};
     char *data = read_domain_file("physical_claims");
     if (!data) return 1;
     const char *position = data, *start, *end;
@@ -284775,6 +284776,9 @@ static int test_physical_claims(void) {
         Verdict v = phy_decide(item.formula);
         if (v.outcome != expected[i]) { printf("claim %zu: ", i + 1); verdict_print(stdout, &v); puts(""); }
         check(v.outcome == expected[i], "physical claim has its expected status");
+        if (i == 12 || i == 13)
+            check(v.certificate && strstr(v.certificate, i == 12 ? "\nwitness 1 3\n" : "\nwitness 2 3\n"),
+                  "a rational time witnesses the failure of a disequality");
         if (v.outcome == PROVED || v.outcome == REFUTED) {
             const char *cursor = v.certificate, *why = NULL;
             CkExpected bound = {item.formula, v.outcome == PROVED ? "true" : "false"};
@@ -302401,7 +302405,7 @@ static int test_physical_system_certificates(void) {
         free(answer);
     }
     free(data);
-    check(cases == 539 && counted[0] == 104 && counted[1] == 371 && counted[2] == 64, "every hand-written physical-system certificate was read");
+    check(cases == 547 && counted[0] == 105 && counted[1] == 378 && counted[2] == 64, "every hand-written physical-system certificate was read");
     return failures != before;
 }
 #endif
