@@ -234689,17 +234689,29 @@ static const CkLtNode *ck_lt_digit(CkLt *q) {
     return ck_lt_number(ck_num_int(*q->s.at++ - '0'));
 }
 
-/* 1 se dopo gli spazi comincia un nome di lettera reale. */
-static int ck_lt_real_ahead(CkLt *q) {
+/* Che cosa comincia dopo gli spazi: una lettera reale o \pi, una funzione
+ * dichiarata, un altro nome (e, un tensore, un indice), o niente di tutto
+ * questo. In ds^{2} = ... il differenziale d\theta non è un nome. */
+typedef enum { CK_LT_NEXT_NONE, CK_LT_NEXT_REAL, CK_LT_NEXT_MAP, CK_LT_NEXT_NAME } CkLtNext;
+static CkLtNext ck_lt_next(CkLt *q) {
     const char *back = q->s.at;
     char text[20];
-    int real = 0;
-    if (ck_lt_read_name(q, text, 0)) { int at = ck_lt_find(q, text); real = at >= 0 && q->name[at].kind == 1; }
+    CkLtNext next = ck_la_take(&q->s, "\\pi") ? CK_LT_NEXT_REAL : CK_LT_NEXT_NONE;
+    if (!next && !(q->line_reading && ck_lt_at(q, 'd')) && ck_lt_read_name(q, text, 0)) {
+        int at = ck_lt_find(q, text), kind = at < 0 ? 0 : q->name[at].kind;
+        next = kind == 1 ? CK_LT_NEXT_REAL : kind == 2 ? CK_LT_NEXT_MAP : CK_LT_NEXT_NAME;
+    }
     q->s.at = back;
-    return real;
+    return next;
 }
 
 static const CkLtNode *ck_lt_power(const CkLtNode *a, const CkLtNode *b) { CkLtNode *n = ck_lt_node(CK_LT_RAISE, ck_lt_bare(a), ck_lt_bare(b)); n->risky = 1; return n; }
+/* n, che ha già il suo esponente: un altro senza parentesi, come in x^{2}^{3},
+ * e^{x}^{2} o \sin^{2}(x)^{3}, non ha una lettura. */
+static const CkLtNode *ck_lt_raised(CkLt *q, const CkLtNode *n) {
+    if (ck_lt_at(q, '^')) ck_lt_stop("a power of a power needs parentheses");
+    return n;
+}
 
 /* L'ordine di una derivata: da 1 a 4 dopo ^, 1 senza, 0 se non si legge. */
 static int ck_lt_order(CkLt *q) {
@@ -234839,9 +234851,11 @@ static const CkLtNode *ck_lt_total_quotient(CkLt *q) {
     return a;
 }
 
-/* I nomi delle funzioni; quelle iperboliche vengono dopo CK_LT_SINH. */
-enum { CK_LT_SIN, CK_LT_COS, CK_LT_TAN, CK_LT_COT, CK_LT_SEC, CK_LT_CSC, CK_LT_SINH, CK_LT_COSH, CK_LT_TANH, CK_LT_COTH, CK_LT_LN, CK_LT_LOG, CK_LT_EXP, CK_LT_SQRT, CK_LT_FUNCTIONS };
-static const char *const ck_lt_function[] = {"\\sin", "\\cos", "\\tan", "\\cot", "\\sec", "\\csc", "\\sinh", "\\cosh", "\\tanh", "\\coth", "\\ln", "\\log", "\\exp", "\\sqrt"};
+/* I nomi delle funzioni; quelle iperboliche vengono dopo CK_LT_SINH. Manca
+ * \log: è il logaritmo in base 10 (INSTRUCTION.md, 4.4), che nella notazione
+ * dei tensori non c'è, e non un altro nome di \ln. */
+enum { CK_LT_SIN, CK_LT_COS, CK_LT_TAN, CK_LT_COT, CK_LT_SEC, CK_LT_CSC, CK_LT_SINH, CK_LT_COSH, CK_LT_TANH, CK_LT_COTH, CK_LT_LN, CK_LT_EXP, CK_LT_SQRT, CK_LT_FUNCTIONS };
+static const char *const ck_lt_function[] = {"\\sin", "\\cos", "\\tan", "\\cot", "\\sec", "\\csc", "\\sinh", "\\cosh", "\\tanh", "\\coth", "\\ln", "\\exp", "\\sqrt"};
 static const CkLtNode *ck_lt_apply(int id, const CkLtNode *a) { CkLtNode *n = ck_lt_node(CK_LT_ELEMENTARY, ck_lt_bare(a), NULL); n->id = id; n->risky = 1; return n; }
 
 /* f(x, y), f'(x). */
@@ -234873,25 +234887,33 @@ static const CkLtNode *ck_lt_map(CkLt *q, int id) {
     return n;
 }
 
-/* L'argomento di una funzione: tra parentesi, oppure un numero facoltativo e
- * una lettera o una funzione applicata. */
+/* L'argomento di una funzione. Tra parentesi è quello che c'è dentro, e una
+ * potenza dopo la parentesi è della funzione: \ln(y)^{2} = (\ln y)^{2}. Senza
+ * parentesi è un fattore con la sua potenza, e un numero prende le lettere e i
+ * \pi che lo seguono (INSTRUCTION.md, 4.4):
+ *
+ *     \ln y^{2} = \ln(y^{2}),   \sin 2x^{2} = \sin(2x^{2}),   \sin 2\pi x = \sin(2\pi x).
+ *
+ * Perciò il fattore si legge qui con il suo esponente: lasciato a chi chiama,
+ * l'esponente andrebbe sul valore della funzione. Non si legge un testo in cui
+ * chi scrive e la regola possono intendere due cose diverse: una lettera dopo
+ * una lettera o dopo \pi (\sin x y, \sin \pi x), una qualsiasi dopo la potenza di
+ * un numero, e dopo un numero un nome che non è una lettera reale. */
 static const CkLtNode *ck_lt_argument(CkLt *q) {
-    char text[20];
     if (ck_la_take(&q->s, "(")) { const CkLtNode *n = ck_lt_sum(q); ck_lt_need(q, ")"); return ck_lt_bare(n); }
-    const CkLtNode *scale = NULL, *value = NULL;
     ck_la_space(&q->s);
-    if (isdigit((unsigned char)*q->s.at)) { long long v; ck_la_bound_integer(&q->s, &v, 0, 0); scale = ck_lt_number(ck_num_int(v)); }
-    if (ck_la_take(&q->s, "\\pi")) value = ck_lt_node(CK_LT_PI, NULL, NULL);
-    else if (ck_lt_read_name(q, text, 0)) {
-        int id = ck_lt_name(q, text), map = q->name[id].kind == 2;
-        CkLtNode *n = ck_lt_node(CK_LT_LETTER, NULL, NULL);
-        n->id = id;
-        if (!map && q->name[id].kind != 1) ck_lt_stop("the argument of a function is not readable");
-        if (!map && !(q->line_reading && ck_lt_at(q, 'd')) && ck_lt_real_ahead(q)) ck_lt_stop("the argument of a function needs parentheses");
-        value = map ? ck_lt_map(q, id) : n;
+    int number = isdigit((unsigned char)*q->s.at) != 0;
+    CkLtNext next = ck_lt_next(q);
+    if (!number && next != CK_LT_NEXT_REAL && next != CK_LT_NEXT_MAP) { ck_lt_stop("the argument of a function is not readable"); return ck_lt_number(ck_num_int(0)); }
+    const CkLtNode *n = ck_lt_bare(ck_lt_factor(q));
+    if (next == CK_LT_NEXT_MAP) return n;    /* \ln f(x) y = \ln(f(x)) y */
+    next = ck_lt_next(q);
+    while (number && n->op != CK_LT_RAISE && (next == CK_LT_NEXT_REAL || next == CK_LT_NEXT_MAP) && ck_lt_fine()) {
+        n = ck_lt_times_nodes(n, ck_lt_bare(ck_lt_factor(q)));
+        next = ck_lt_next(q);
     }
-    if (!value && !scale) { ck_lt_stop("the argument of a function is not readable"); return ck_lt_number(ck_num_int(0)); }
-    return !scale ? value : !value ? scale : ck_lt_times_nodes(scale, value);
+    if (number ? next != CK_LT_NEXT_NONE : next == CK_LT_NEXT_REAL) ck_lt_stop("the argument of a function needs parentheses");
+    return n;
 }
 
 /* Un fattore senza esponente, o NULL se non ne comincia uno. */
@@ -234966,7 +234988,7 @@ static const CkLtNode *ck_lt_atom(CkLt *q) {
         if (i == CK_LT_SQRT) return ck_lt_apply(i, ck_lt_braces(q));
         const CkLtNode *power = ck_la_take(s, "^") ? ck_lt_digit(q) : NULL, *n = ck_lt_apply(i, ck_lt_argument(q));
         if (power && (power->op != CK_LT_NUMBER || !ck_num_is_int(power->number) || ck_num_sign(power->number) <= 0)) ck_lt_stop("the exponent of a function is not a positive integer");
-        return power ? ck_lt_power(n, power) : n;
+        return power ? ck_lt_raised(q, ck_lt_power(n, power)) : n;
     }
     if (!ck_lt_read_name(q, text, 0)) return NULL;
     if (q->line_reading && !strcmp(text, "d") && (isalpha((unsigned char)*s->at) || *s->at == '\\' || isspace((unsigned char)*s->at))) {
@@ -234992,7 +235014,7 @@ static const CkLtNode *ck_lt_atom(CkLt *q) {
             s->at = back;
         }
         if (!position) { CkLtNode *n = ck_lt_node(CK_LT_LETTER, NULL, NULL); n->id = id; return n; }
-    } else if (!strcmp(text, "e") && ck_la_take(s, "^")) return ck_lt_apply(CK_LT_EXP, ck_lt_digit(q));
+    } else if (!strcmp(text, "e") && ck_la_take(s, "^")) return ck_lt_raised(q, ck_lt_apply(CK_LT_EXP, ck_lt_digit(q)));
     CkLtSlots r = ck_lt_slots(q);
     char other[48];
     int fresh = ck_lt_other_name(q, text, other);
@@ -235011,8 +235033,7 @@ static const CkLtNode *ck_lt_atom(CkLt *q) {
 static const CkLtNode *ck_lt_factor_or_end(CkLt *q, int may_end) {
     if (++q->s.depth > 200) ck_lt_stop("an expression is nested too deeply");
     const CkLtNode *n = ck_lt_fine() ? ck_lt_atom(q) : NULL;
-    if (n && ck_la_take(&q->s, "^")) n = ck_lt_power(n, ck_lt_digit(q));
-    if (n && ck_lt_at(q, '^')) ck_lt_stop("a power of a power needs parentheses");
+    if (n && ck_la_take(&q->s, "^")) n = ck_lt_raised(q, ck_lt_power(n, ck_lt_digit(q)));
     q->s.depth--;
     if (!n && !may_end) ck_lt_stop("a term of the tensor statement is not readable");
     return n || may_end ? n : ck_lt_number(ck_num_int(0));
@@ -236112,7 +236133,7 @@ static void ck_lt_circular(CkLt *q, CkLtValue w, int hyperbolic, CkLtValue out[2
 static CkLtValue ck_lt_elementary(CkLt *q, int id, CkLtValue v) {
     CkLtValue w[2];
     if (id == CK_LT_EXP) return ck_lt_exponential(q, v);
-    if (id == CK_LT_LN || id == CK_LT_LOG) return ck_lt_logarithm(q, v);
+    if (id == CK_LT_LN) return ck_lt_logarithm(q, v);
     if (id == CK_LT_SQRT) return ck_lt_square_root(q, v);
     ck_lt_circular(q, v, id >= CK_LT_SINH, w);
     switch (id) {
@@ -237722,7 +237743,7 @@ static CkLtWeb ck_lt_web_here(CkLtWide *w, const CkLtNode *n) {
         a = ck_lt_web(w, n->a);
         if (n->id == CK_LT_SQRT) return ck_lt_web_power(w, a, ck_lt_half());
         const CkLtTerm *only = ck_lt_only_volume(&a);
-        if ((n->id != CK_LT_LN && n->id != CK_LT_LOG) || !only || !w->sign || !ck_num_same(only->k, ck_num_int(1)) || !ck_poly_equal(a.below, ck_lt_one())) break;
+        if (n->id != CK_LT_LN || !only || !w->sign || !ck_num_same(only->k, ck_num_int(1)) || !ck_poly_equal(a.below, ck_lt_one())) break;
         CkNum k = only->volume;
         return ck_lt_web_times(w, ck_lt_web_number(w, k), ck_lt_web_node(w, CK_LT_F_LOG, 0, NULL, 0));
     }

@@ -298868,6 +298868,71 @@ static int test_lt_tensor_certificates(void) {
     return failures != before;
 }
 
+/* 25.1000a. L'argomento di una funzione scritta senza parentesi è un fattore con
+ * la sua potenza, e un numero prende le lettere e i \pi che lo seguono
+ * (INSTRUCTION.md, 4.4); \log è in base 10. Le prime quattro righe sono
+ * certificati scritti dal motore quando leggeva \ln y^{2} come (\ln y)^{2} e
+ * \log come \ln: il verificatore faceva lo stesso errore e li accettava. Le
+ * righe non accettate sono antiregressione. */
+#define LT_SQUARE(tail) "\\displaystyle \\forall y \\in \\mathbb{R}\\ (x^{i} = (y) \\land \\bar{x}^{i} = (y^{2}) \\land y > 0 \\implies \\det(\\frac{\\partial \\bar{x}^{i}}{\\partial x^{j}}) = 2 y + " tail ")"
+#define LT_CLAIM(claim) "\\forall x, y \\in \\mathbb{R}\\ \\forall f \\in C^{\\infty}(\\mathbb{R}^{2})\\ (ds^{2} = dx^{2} + dy^{2} \\land x > 0 \\land y > 0 \\implies " claim ")", "true", LT_BARE
+#define LT_LINE(claim) "\\forall r, t \\in \\mathbb{R}\\ (ds^{2} = dr^{2} + \\ln r^{2} dt^{2} \\land r > 1 \\implies g_{tt} = " claim ")", "true", LT_BARE
+static int test_lt_function_arguments(void) {
+    static const struct { CkAnswer expected; const char *why, *source, *answer, *rest; } rows[] = {
+        {CK_REJECTED, "different components", LT_SQUARE("\\ln y^{2} - (\\ln y)^{2}"), "true", LT_BARE},
+        {CK_REJECTED, "not proved to be different", "\\displaystyle \\forall x, y \\in \\mathbb{R}\\ (x^{i} = (x, y) \\land \\bar{x}^{i} = (x y, y^{2}) \\land y > 0 \\implies \\det(\\frac{\\partial \\bar{x}^{i}}{\\partial x^{j}}) = 2 y^{2} + \\ln y^{2} - 2 \\ln y)", "false",
+         LT_BARE "point 2\n@name y\n@value 2\n@name x\n@value \\frac{1}{2}\ncomponent 1\n"},
+        {CK_REJECTED, "different components", LT_SQUARE("\\sin y^{2} - (\\sin y)^{2}"), "true", "roots 0\nunits 1\n@unit \\cos y\nfactors 1\n@factor 1 - \\cos^{2} y\n"},
+        {CK_UNSUPPORTED, "not readable", LT_SQUARE("\\log y - \\ln y"), "true", LT_BARE},
+        {CK_UNSUPPORTED, "not readable", LT_CLAIM("\\log(y) = \\ln y")},
+        /* Un fattore con la sua potenza. */
+        {CK_ACCEPTED, "", LT_CLAIM("\\ln y^{2} = \\ln(y^{2})")},
+        {CK_ACCEPTED, "", LT_CLAIM("\\sin y^{2} = \\sin(y^{2})")},
+        {CK_REJECTED, "different components", LT_CLAIM("\\sin 2^{2} = (\\sin 2)^{2}")},
+        {CK_ACCEPTED, "", LT_CLAIM("\\sin 2^{2} = \\sin 4")},
+        {CK_REJECTED, "different components", LT_CLAIM("\\sin f(x, y)^{2} = (\\sin f(x, y))^{2}")},
+        {CK_ACCEPTED, "", LT_CLAIM("\\sin f(x, y)^{2} = \\sin(f(x, y)^{2})")},
+        {CK_ACCEPTED, "", LT_CLAIM("\\sin f(x, y) y = y \\sin(f(x, y))")},
+        /* L'esponente della funzione sta dopo il nome o dopo la parentesi. */
+        {CK_ACCEPTED, "", LT_CLAIM("\\ln^{2} y = (\\ln y)^{2}")},
+        {CK_ACCEPTED, "", LT_CLAIM("\\ln(y)^{2} = (\\ln y)^{2}")},
+        {CK_REJECTED, "different components", LT_CLAIM("\\ln(y)^{2} = \\ln(y^{2})")},
+        {CK_ACCEPTED, "", LT_CLAIM("\\sin^{2} x^{2} = (\\sin(x^{2}))^{2}")},
+        {CK_REJECTED, "different components", LT_CLAIM("\\sin^{2} x^{2} = (\\sin x)^{4}")},
+        {CK_UNSUPPORTED, "a power of a power", LT_CLAIM("\\sin^{2}(x)^{2} = (\\sin x)^{4}")},
+        {CK_UNSUPPORTED, "a power of a power", LT_CLAIM("e^{x}^{2} = e^{2 x}")},
+        /* Un numero con le lettere e i \pi che lo seguono. */
+        {CK_REJECTED, "different components", LT_CLAIM("\\sin 2 x^{2} = (\\sin(2 x))^{2}")},
+        {CK_ACCEPTED, "", LT_CLAIM("\\sin 2 x^{2} = \\sin(2 x^{2})")},
+        {CK_ACCEPTED, "", LT_CLAIM("\\sin 2 x y = \\sin(2 x y)")},
+        {CK_REJECTED, "different components", LT_CLAIM("\\sin 2 \\pi x = 0")},
+        {CK_ACCEPTED, "", LT_CLAIM("\\sin 2 \\pi x = \\sin(2 \\pi x)")},
+        {CK_REJECTED, "different components", LT_CLAIM("\\sin 2 f(x, y) y = \\sin(2 f(x, y)) y")},
+        {CK_ACCEPTED, "", LT_CLAIM("\\sin 2 x \\cos y = \\cos(y) \\sin(2 x)")},
+        /* Dove la regola e l'occhio leggono due cose diverse. */
+        {CK_UNSUPPORTED, "needs parentheses", LT_CLAIM("\\sin \\pi x = 0")},
+        {CK_UNSUPPORTED, "needs parentheses", LT_CLAIM("\\sin x y = \\sin(x) y")},
+        {CK_UNSUPPORTED, "needs parentheses", LT_CLAIM("\\sin 2^{2} x = \\sin(4) x")},
+        {CK_UNSUPPORTED, "needs parentheses", LT_CLAIM("\\sin 2 e^{x} = \\sin(2) e^{x}")},
+        /* In ds^{2} il differenziale chiude l'argomento. */
+        {CK_ACCEPTED, "", LT_LINE("\\ln(r^{2})")},
+        {CK_REJECTED, "different components", LT_LINE("(\\ln r)^{2}")}
+    };
+    char message[512];
+    int before = failures;
+    for (size_t i = 0; i < sizeof rows / sizeof *rows; i++) {
+        const char *why;
+        CkAnswer answer = lt_tensor_fixture(rows[i].source, rows[i].answer, rows[i].rest, NULL, 0, &why);
+        int right = answer == rows[i].expected && strstr(why ? why : "", rows[i].why) != NULL;
+        snprintf(message, sizeof message, "%s: answer %d, %s", rows[i].source, (int)answer, why ? why : "");
+        check(right, message);
+    }
+    return failures != before;
+}
+#undef LT_SQUARE
+#undef LT_CLAIM
+#undef LT_LINE
+
 /* 25.1001. La busta, il teorema richiesto da chi chiama e il lavoro: una
  * versione, un conto o una fine diversi non si leggono come se fossero
  * giusti, e un lavoro troppo piccolo non accetta. */
@@ -299932,6 +299997,7 @@ static const Test tests[] = {
     {"checker/test_function_case_certificates", CHECKER_ONLY, IN_CHECKER(test_function_case_certificates)},
     {"checker/test_index_certificates", CHECKER_ONLY, IN_CHECKER(test_index_certificates)},
     {"checker/test_lt_tensor_certificates", CHECKER_ONLY, IN_CHECKER(test_lt_tensor_certificates)},
+    {"checker/test_lt_function_arguments", CHECKER_ONLY, IN_CHECKER(test_lt_function_arguments)},
     {"checker/test_lt_tensor_envelope", CHECKER_ONLY, IN_CHECKER(test_lt_tensor_envelope)},
     {"checker/test_lt_curve_certificates", CHECKER_ONLY, IN_CHECKER(test_lt_curve_certificates)},
     {"checker/test_lt_change_certificates", CHECKER_ONLY, IN_CHECKER(test_lt_change_certificates)},
