@@ -9045,6 +9045,11 @@ statement := fact { \land fact } | series
   series is the sequence of all its partial sums, so
   `\sum_{n=0}^{\infty} \frac{1}{n^{2}} \in \mathbb{R}` is `NOT PROVED`,
   with the index where the term has no value.
+- A root may contain the index of the series in its own index: `\sqrt[n]{u}` is
+  read as `u^{\frac{1}{n}}`, with `u > 0`, as in
+  `\sum_{n=2}^{\infty} (\sqrt[n]{n} - 1)^{n} \in \mathbb{R}`. Its index must be an
+  integer greater than `0` from the lower limit on:
+  `\sum_{n=1}^{\infty} \sqrt[n-5]{2} = +\infty` is `NOT PROVED`.
 - A series is not compared with `<` or `\le`, and facts about series are
   joined only by `\land`.
 

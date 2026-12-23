@@ -31508,6 +31508,57 @@ Every statement below is false, or has a term that is not defined for some index
 \end{enumerate}
 
 
+% FILE: series_uncomputed_terms
+\subsection{Series whose term has no exact form (29)}
+The methods of chapter 47 of \texttt{main.c} first ask for the exact form of the term. An absolute
+value inside a product, $\left|n - 5\right| / n$, and $\arcsin\frac{1}{n}$ have none, and then the
+term must go to the convergence tests as it is written. The engine took the missing form for the
+number $0$ instead, so that every series below had the sum $0$: it proved items 1, 2, 5--9, 12, 16
+and 17, which are false, and called items 3, 10, 13 and 18 false, which are true.
+
+Truth: $\left|n - 5\right| / n$ and $\left|1 - 2/n\right|$ tend to $1$;
+$\left|n - 5\right| / n^{3} \le 5 / n^{2}$, with positive terms;
+$2 + (-1)^{n} \ge 1$ and $2 + \sin n \ge 1$, so items 7 and 8 have at least the terms of the harmonic
+series; $\sum 2 / 2^{n} + \sum (-1/2)^{n} = 2 - \frac{1}{3}$; and $\arcsin\frac{1}{n}$ behaves as
+$\frac{1}{n}$, while $\arccos\frac{1}{n}$ tends to $\frac{\pi}{2}$.
+
+Items 19--29 have a root whose index contains the letter of the series. It had no exact form either,
+and items 20--26 got a wrong answer. The root is now the power $u^{1/n}$ where $u > 0$ and its
+index is an integer greater than $0$. Items 25, 26 and 27 have a term without a value: $\sqrt[0]{2}$ at
+$n = 5$, and $\sqrt{-1}$ at $n = 2$. Truth: $\sqrt[n]{n}$ and $\sqrt[n]{\frac{1}{2}}$ tend to $1$;
+$\sqrt[n]{3} - 1$ behaves as $\frac{\ln 3}{n}$; $(\sqrt[n]{n} - 1)^{n} \le 2^{-n}$ from some $n$ on.
+\begin{enumerate}
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\left|n - 5\right|}{n} \in \mathbb{R}$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\left|n - 5\right|}{n} = 0$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\left|n - 5\right|}{n} = +\infty$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\left|n - 5\right|}{n^{3}} \in \mathbb{R}$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\left|n - 5\right|}{n^{3}} = 0$
+\item $\displaystyle \sum_{n=1}^{\infty} n \left|1 - \frac{2}{n}\right| = 0$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\left|2 + \sin n\right|}{n} = 0$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\left|2 + (-1)^{n}\right|}{n} \in \mathbb{R}$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\left|2 + (-1)^{n}\right|}{2^{n}} = 0$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\left|2 + (-1)^{n}\right|}{2^{n}} = \frac{5}{3}$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{2 + (-1)^{n}}{2^{n}} = \frac{5}{3}$
+\item $\displaystyle \sum_{n=1}^{\infty} \arcsin\frac{1}{n} \in \mathbb{R}$
+\item $\displaystyle \sum_{n=1}^{\infty} \arcsin\frac{1}{n} = +\infty$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\arcsin\frac{1}{n}}{n} \in \mathbb{R}$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\arcsin\frac{1}{n}}{n} \notin \mathbb{R}$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\arcsin\frac{1}{n}}{n} = 0$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\arccos\frac{1}{n}}{n} \in \mathbb{R}$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\arccos\frac{1}{n}}{n} = +\infty$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{1}{\sqrt[n]{n}} = +\infty$
+\item $\displaystyle \sum_{n=2}^{\infty} (\sqrt[n]{n} - 1)^{n} \in \mathbb{R}$
+\item $\displaystyle \sum_{n=2}^{\infty} \sqrt[n]{\frac{1}{2}} = 0$
+\item $\displaystyle \sum_{n=1}^{\infty} \left(\sqrt[n]{3} - 1\right) \in \mathbb{R}$
+\item $\displaystyle \sum_{n=1}^{\infty} \left(\sqrt[n]{3} - 1\right)^{2} \in \mathbb{R}$
+\item $\displaystyle \sum_{n=1}^{\infty} (-1)^{n} \sqrt[n]{n} \notin \mathbb{R}$
+\item $\displaystyle \sum_{n=5}^{\infty} \frac{\sqrt[n-5]{2}}{n^{2}} \in \mathbb{R}$
+\item $\displaystyle \sum_{n=1}^{\infty} \sqrt[n-5]{2} = +\infty$
+\item $\displaystyle \sum_{n=1}^{\infty} \frac{\sqrt[n]{n-3}}{n^{2}} \in \mathbb{R}$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sum_{n=1}^{\infty} \sqrt[n]{n} x^{n} \in \mathbb{R} \iff -1 < x < 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sum_{n=1}^{\infty} \sqrt[n]{n} x^{n} \in \mathbb{R} \iff -1 \le x < 1)$
+\end{enumerate}
+
 % FILE: series_requests
 \subsection{Numerical series to decide (12)}
 Each item asks for the character of a series, and its sum when the engine computes it, or for the set of $x$ where a series in $x$ converges. The expected answer is written after the item, in a comment.

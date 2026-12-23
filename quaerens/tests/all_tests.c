@@ -371,6 +371,7 @@
  *       13.4b test_directional_limits
  *       13.5 test_limit_explanations
  *       13.6 test_numerical_series
+ *       13.6a test_series_uncomputed_terms
  *       13.7 test_function_sequences
  *       13.7a test_uniform_geometric_sequences
  *       13.7b test_uniform_exponential_sequences
@@ -29400,6 +29401,21 @@ static int test_numerical_series(void) {
      * numeri, e ogni forma chiusa scritta è stata dimostrata. */
     passed = check_result(unjustified_steps == 0, "every limit and every closed form used by the series passed its independent check") && passed;
     return passed ? 0 : 1;
+}
+
+/* 13.6a. Un termine senza forma esatta (47a): |n - 5|/n, \arcsin\frac{1}{n}.
+ * Il valore di un conto fallito è 0, e series_shape() lo usava dopo aver
+ * azzerato failure: ogni serie delle prime 18 aveva somma 0. Il termine va
+ * ai criteri com'è scritto, e una richiesta riceve la risposta dei criteri o
+ * nessuna. Una radice di indice n si calcola come potenza, dove il suo indice
+ * è un intero maggiore di 0 (47a-0). */
+static int test_series_uncomputed_terms(void) {
+    test_bound_names_block("series_uncomputed_terms", "FFPPNFFNNNPFPPFNFP" "PPFFPPNNNPF", NULL);
+    Verdict v = prove("\\sum_{n=1}^{\\infty} \\frac{\\left|n - 5\\right|}{n}", 'n', 0, 0);
+    check(v.outcome == SOLVED && v.detail && strstr(v.detail, "= +\\infty"), "the terms tend to 1 and the series diverges");
+    v = prove("\\sum_{n=1}^{\\infty} \\frac{\\left|2 + (-1)^{n}\\right|}{2^{n}}", 'n', 0, 0);
+    check(v.outcome != SOLVED || (v.detail && strstr(v.detail, "\\frac{5}{3}")), "a term without an exact form is not 0");
+    return failures != 0;
 }
 
 /* -----------------------------------------------------------------------------
@@ -297488,6 +297504,7 @@ static const Test tests[] = {
     {"limits/test_source_bound_limit_estimates", WITH_ENGINE, IN_ENGINE(test_source_bound_limit_estimates)},
     {"limits/test_limit_explanations", WITH_ENGINE, IN_ENGINE(test_limit_explanations)},
     {"limits/test_numerical_series", WITH_ENGINE, IN_ENGINE(test_numerical_series)},
+    {"limits/test_series_uncomputed_terms", WITH_ENGINE, IN_ENGINE(test_series_uncomputed_terms)},
     {"limits/test_function_sequences", WITH_ENGINE, IN_ENGINE(test_function_sequences)},
     {"limits/test_uniform_geometric_sequences", WITH_ENGINE, IN_ENGINE(test_uniform_geometric_sequences)},
     {"limits/test_uniform_exponential_sequences", WITH_ENGINE, IN_ENGINE(test_uniform_exponential_sequences)},

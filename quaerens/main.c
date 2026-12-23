@@ -207187,7 +207187,10 @@ static const char *series_shape(const char *term, long long from, SeriesShape *o
      * criteri di 47d-47f valgono per ogni termine reale. La forma scritta
      * si tiene anche in written, per i criteri (series_criteria()). */
     if (!node_latex(out->absolute ? tree->a : tree, out->written, sizeof out->written)) return "the term cannot be written back";
-    Rat b = out->absolute ? eval(tree->a) : a;
+    /* Il termine si calcola di nuovo, anche se a lo contiene già: dopo il
+     * rapporto failure è stato azzerato, e il valore di un conto fallito è 0
+     * (prima \sum \frac{\left|n - 5\right|}{n} = 0 era dimostrata). */
+    Rat b = eval(out->absolute ? tree->a : tree);
     int sign = -1, bigop = 0;
     if (!failure) {
         series_atoms_of(b.num, &sign, &bigop);
@@ -207302,12 +207305,25 @@ static int series_whole_exponent(const Node *node, long long from) {
     return 1;
 }
 
+/* 47a-0. Una copia di tree in cui ogni radice con un indice che dipende da n,
+ * \sqrt[n]{u}, è la potenza u^{\frac{1}{n}}, che i conti e i limiti
+ * conoscono. Con un indice intero >= 1 per ogni n >= from le due scritture
+ * hanno lo stesso valore dove u > 0, e la potenza chiede proprio u > 0 nel
+ * dominio (series_conditions_of()): dove u è negativo la radice di indice
+ * dispari esiste, ma allora la domanda resta aperta. Una radice con un altro
+ * indice resta com'è scritta, e il dominio non è noto. */
+static Node *series_root_powers(const Node *tree, long long from) {
+    if (!tree) return NULL;
+    Node *a = series_root_powers(tree->a, from), *b = series_root_powers(tree->b, from);
+    if (tree->kind == N_CALL && tree->op == FN_ROOT && b && b->kind != N_NUM && series_whole_exponent(b, from))
+        return node_new(N_POW, a, node_new(N_DIV, node_num(1), b));
+    return node_rebuilt(tree, a, b, series_root_powers(tree->c, from));
+}
+
 /* 47a-0. Ritorna 1 se node è una potenza a^{b} con un esponente che non è
- * sempre intero, o una radice \sqrt[b]{a} con un indice che non è un
- * numero: allora la condizione è a > 0 (o a costante positiva), e a^{b} =
- * e^{b \ln a} > 0, senza altre condizioni come denominatore. */
+ * sempre intero: allora la condizione è a > 0 (o a costante positiva), e
+ * a^{b} = e^{b \ln a} > 0, senza altre condizioni come denominatore. */
 static int series_real_power(const Node *node, long long from) {
-    if (node->kind == N_CALL && node->op == FN_ROOT) return node->b && node->b->kind != N_NUM;
     if (node->kind != N_POW) return 0;
     const Node *e = node->b;
     int integer = e->kind == N_NUM || (e->kind == N_NEG && e->a->kind == N_NUM);
@@ -207333,14 +207349,12 @@ static void series_conditions_of(SeriesDomain *d, const Node *node, long long fr
     case N_CALL:
         switch (node->op) {
         case FN_SIN: case FN_COS: case FN_ARCTAN: case FN_ABS: case FN_ARCCOT: break;
-        case FN_ROOT: {
-            /* Con un indice che non è un numero (\sqrt[n]{u}) la radice si
-             * prende come u^{1/n}, con u > 0: basta, ed è positiva. */
-            int odd = node->b && node->b->kind == N_NUM && node->b->value % 2 == 1;
-            if (series_real_power(node, from)) series_condition(d, node->a, ">", "0", 0);
-            else if (!odd) series_condition(d, node->a, "\\ge", "0", 0);
+        case FN_ROOT:
+            /* Gli indici che dipendono da n sono già potenze, se si può
+             * (series_root_powers()). */
+            if (!node->b || node->b->kind != N_NUM) { d->lost = 1; return; }
+            if (node->b->value % 2 == 0) series_condition(d, node->a, "\\ge", "0", 0);
             break;
-        }
         case FN_LN:
             if (node->a->kind == N_CALL && node->a->op == FN_ABS) series_condition(d, node->a->a, ">", "0", 1);
             else series_condition(d, node->a, ">", "0", 0);
@@ -209448,7 +209462,9 @@ static Verdict series_fact_original(const char *text) {
         return (Verdict){.outcome=NOT_PROVED,.reason="the integer domains of the original factorials are not established"};
     int index = st.index;
     const Node *n_letter = letter_node('n'), *k_letter = letter_node('k');
-    Node *tn = node_substitute(st.term, &index, &n_letter, 1), *tk = node_substitute(st.term, &index, &k_letter, 1);
+    Node *tn = series_root_powers(node_substitute(st.term, &index, &n_letter, 1), from), *tk;
+    index = 'n';
+    tk = node_substitute(tn, &index, &k_letter, 1);
     const char *end = st.to;
     while (end > st.from && isspace((unsigned char)end[-1])) end--;
     snprintf(written, sizeof written, "%.*s", (int)(end - st.from), st.from);
@@ -211860,7 +211876,7 @@ static const char *fseries_power(const char *term, int index, int variable, long
         if (pw->p[i] > 0) { powers++; pw->d = fseries_gcd(pw->d, pw->p[i]); }
     }
     if (!powers) return "the letter does not appear in an exponent with the index: the series is not a power series (66a)";
-    if (!node_latex(coef ? coef : node_num(1), pw->coef, sizeof pw->coef)) return "the series is too long to write";
+    if (!node_latex(coef ? series_root_powers(coef, from) : node_num(1), pw->coef, sizeof pw->coef)) return "the series is too long to write";
 
     /* w = \prod |g_{i}|^{p_{i}/d}. */
     for (int i = 0; i < pw->count; i++) {
