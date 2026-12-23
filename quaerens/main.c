@@ -11197,6 +11197,12 @@ static void parts_reindex(SetNode *root, int *free_map) {
  * con la notazione dei libri (17p) e il suo svolgimento (17q).
  */
 
+/* Il motivo con cui un lettore rifiuta un enunciato che continua dopo la formula
+ * legata dal quantificatore in testa, quando non sa rappresentarlo: "\forall x \in A\
+ * (P) \implies Q" è "(\forall x \in A\ (P)) \implies Q", e non una condizione su x. */
+#define QUANTIFIER_ENDS_EARLY "a quantifier ends with the formula that follows it, and here the statement goes on after it: put everything " \
+                              "the quantifier binds in one pair of parentheses, or write the rest as a statement of its own"
+
 /* Ritorna 1 se il numero value appartiene a set. */
 static int numbers_contain(const NumberSet *set, Frac value) {
     if (set->integers && !frac_is_int(value)) return 0;
@@ -14343,7 +14349,7 @@ static void pair_sets_check(void) {
  *
  * La grammatica, dalla precedenza più bassa alla più alta:
  *
- *     statement   := { \exists example } formula
+ *     statement   := formula | \exists example { \exists example } unary
  *     example     := Set { ',' Set } [ \neq \emptyset ]
  *                  | name { ',' name } \subseteq Set [ \times Set ]
  *                  | name \colon Set [ \times Set ] \to Set
@@ -14381,9 +14387,10 @@ static void pair_sets_check(void) {
  *     (x, y) \in R.
  *   - \forall f \in T^{S}, "per ogni applicazione da S a T", è letto solo
  *     dove equivale a una dichiarazione: in testa alla tesi, o sotto altri
- *     "per ogni" e a destra di un'implicazione. Lì "per ogni f vale P(f)" e
- *     "sia f un'applicazione; allora P(f)" dicono lo stesso. Un quantificatore
- *     sulle parti, \forall X \subseteq S, è letto ovunque (17u).
+ *     "per ogni", a destra di un'implicazione e in fondo a una disgiunzione. Lì
+ *     "per ogni f vale P(f)" e "sia f un'applicazione; allora P(f)" dicono lo
+ *     stesso. Accanto a un'altra parte di una congiunzione no (abstract_chain()).
+ *     Un quantificatore sulle parti, \forall X \subseteq S, è letto ovunque (17u).
  *   - \forall x \in X, con X una parte dichiarata di S, è "per ogni x di S,
  *     se x sta in X allora", e \exists x \in X è "esiste x in S che sta in
  *     X e". L'albero contiene la forma svolta.
@@ -14397,7 +14404,9 @@ static void pair_sets_check(void) {
  *   - In testa all'enunciato, \exists S \neq \emptyset\ \exists R \subseteq
  *     S \times S\ (...) chiede un esempio: degli insiemi e dei simboli per
  *     cui la condizione vale. È l'unico posto in cui un insieme, una parte o
- *     un'applicazione sono cercati e non dati.
+ *     un'applicazione sono cercati e non dati. Ogni nome ha il suo \exists: uno
+ *     senza è libero, e l'enunciato deve valere per ogni sua scelta. E \forall f
+ *     \in T^{S} lì non si legge: ciò che è dichiarato si cerca.
  *
  * Ogni elemento ha un insieme: quello della sua variabile, o il codominio
  * del simbolo. Il lettore lo controlla mentre legge (elem_expect()), così il
@@ -16880,7 +16889,9 @@ static Sentence *abstract_quantifier(const char *start) {
 
     /* "Per ogni applicazione": una dichiarazione, e poi la condizione. */
     if (maps) {
-        if (kind != S_FORALL || !abstract_positive)
+        /* Nella condizione di un esempio ciò che è dichiarato si cerca: "per ogni f"
+         * diventerebbe "esiste f". */
+        if (kind != S_FORALL || !abstract_positive || abstract_example)
             syntax("\\forall f \\in T^{S} is read only at the head of the conclusion, where it counts as declaring f; a map to be searched for is not handled");
         for (int i = 0; i < letters && !syntax_error; i++) symbol_add((Symbol){names[i].letter, names[i].index, 1, {domain, 0}, sort, 0, 0});
         map_quantifiers++;
@@ -17334,11 +17345,20 @@ static Sentence *chain_tree(SentenceKind kind, size_t from, size_t to, const cha
  * ipotesi. La soglia guarda la catena e non l'enunciato: lo stesso
  * enunciato, scritto con più spazi, ha lo stesso albero. I livelli che la
  * catena aggiunge all'albero si contano (chain_link()): quelli del pettine
- * uno per anello, quelli della metà il loro logaritmo. */
+ * uno per anello, quelli della metà il loro logaritmo.
+ *
+ * Un "per ogni applicazione" in un operando è una dichiarazione, che vale per
+ * tutto l'enunciato (17o): è come se il quantificatore stesse fuori dalla
+ * catena. "A \lor \forall f\ (P)" e "\forall f\ (A \lor P)" dicono lo stesso.
+ * "A \land \forall f\ (P)" e "\forall f\ (A \land P)" no: T^{S} è vuoto quando T lo
+ * è e S no, e allora il secondo è vero anche se A è falsa. E un operando che
+ * segue vedrebbe quella f, che lì è un'altra lettera. */
 static Sentence *abstract_chain(SentenceKind kind, Sentence *(*operand)(void), const char *word, const char *other) {
     const char *start = token.start;
     size_t base = chain_count;
+    int before = map_quantifiers, last = before;  /* letti prima della catena, e prima del suo ultimo operando */
     for (;;) {
+        last = map_quantifiers;
         /* L'operando va letto prima di fargli posto: dentro può esserci
          * un'altra catena, che usa e rilascia la stessa pila. */
         Sentence *node = operand();
@@ -17348,6 +17368,9 @@ static Sentence *abstract_chain(SentenceKind kind, Sentence *(*operand)(void), c
         next_token();
     }
     size_t count = chain_count - base;
+    if (count > 1 && map_quantifiers != before && (kind == S_AND || last != before))
+        syntax("\\forall f \\in T^{S} is read only at the head of the conclusion, where it counts as a declaration: beside another part it would "
+               "declare f for that part too, so write the parts as separate statements");
     Sentence *tree = chain_items[base];
     if (count > CHAIN_COMB) {
         for (size_t half = count; half > 1; half = (half + 1) / 2) chain_link();
@@ -17427,6 +17450,23 @@ static int declared_inside(int letter,int index) {
     return found;
 }
 
+/* Quanti insiemi qualsiasi ha l'enunciato in corso: gli altri sono insiemi
+ * di parti o di applicazioni, la cui grandezza non si sceglie. */
+static int plain_sorts(void) {
+    int count = 0;
+    for (int i = 0; i < sort_count; i++) count += sort_data[i].kind == SORT_PLAIN;
+    return count;
+}
+
+/* Quanti nomi ha dato finora chi scrive: insiemi qualsiasi, parti, relazioni,
+ * applicazioni, operazioni, elementi. Non contano le lettere legate da un
+ * quantificatore della condizione, i numeri e i simboli di struttura (17v). */
+static int names_declared(void) {
+    int count = plain_sorts();
+    for (int i = 0; i < symbol_count; i++) count += symbol_bound[i] == PART_FREE && symbols[i].name > 0 && symbols[i].name < NUMERAL_NAMES;
+    return count;
+}
+
 /* statement: legge l'enunciato su insiemi qualsiasi che comincia al token
  * corrente e ne ritorna l'albero, lasciando in symbols[] e negli altri
  * elenchi ciò che dichiara. Gli errori sono annotati con syntax(). */
@@ -17454,6 +17494,7 @@ static Sentence *abstract_statement(void) {
     /* In testa, gli "esiste" di un esempio: insiemi, parti e relazioni,
      * un'applicazione. Un "esiste" di un altro tipo è già parte della
      * condizione: si torna indietro e lo legge lei. */
+    int introduced = 0;  /* nomi introdotti da un \exists */
     while (is_command("exists") && !syntax_error) {
         ParserState before = parser_save();
         const char *kept = consumed;
@@ -17489,6 +17530,7 @@ static Sentence *abstract_statement(void) {
                 int sort = sort_index_find(LETTER_INDEX - names[i].index);
                 symbol_add((Symbol){names[i].letter, names[i].index, 2, {sort, sort}, TRUTH, 0, 0});
             }
+            introduced += count;
             abstract_example = 1;
             continue;
         }
@@ -17510,6 +17552,7 @@ static Sentence *abstract_statement(void) {
                     shape.index = names[i].index;
                     symbol_add(shape);
                 }
+                introduced += count;
                 abstract_example = 1;
                 continue;
             }
@@ -17533,18 +17576,20 @@ static Sentence *abstract_statement(void) {
          * testa alle sue congiunzioni; non è un insieme. Il quantificatore
          * non dice altro: si salta, e la dichiarazione la legge la
          * condizione. */
-        if (!parts && !map && count == 1 && declared_inside(names[0].letter,names[0].index)) continue;
+        if (!parts && !map && count == 1 && declared_inside(names[0].letter,names[0].index)) { introduced++; continue; }
 
         /* Conserva anche la condizione di non vacuita: la ricerca dei
          * modelli ammette insiemi vuoti, quindi saltarla cambierebbe la
          * richiesta. La condizione diventera un normale esistenziale. */
         if (!parts && !map) {
+            const int given = names_declared();
             if (is_command("neq") || is_command("ne")) {
                 for (int i = 0; i < count; i++)
                     nonempty=slot_set_with(nonempty,sort_index_sub(names[i].letter,names[i].index));
                 next_token();
                 if (is_command("emptyset") || is_command("varnothing")) next_token(); else syntax("after \\exists S \\neq \\emptyset is needed");
             } else for (int i=0;i<count;i++) sort_index_sub(names[i].letter,names[i].index);
+            introduced += names_declared() - given;
             continue;
         }
 
@@ -17563,18 +17608,18 @@ static Sentence *abstract_statement(void) {
             shape.index = names[i].index;
             symbol_add(shape);
         }
+        introduced += count;
     }
 
     free(names);
 
-    /* La condizione. Chi chiede un esempio ha già dichiarato tutto, anche
-     * gli insiemi: uno che comparisse solo qui non si saprebbe se va
-     * cercato anche lui o se l'enunciato vale per ogni sua scelta. Gli
-     * insiemi di parti e di applicazioni (17v) non contano: sono fatti di
-     * quelli introdotti. */
-    int sorts_declared = 0, sorts_used = 0;
-    for (int i = 0; i < sort_count; i++) sorts_declared += sort_data[i].kind == SORT_PLAIN;
-    Sentence *root = abstract_formula();
+    /* La condizione di un esempio è la formula che segue gli \exists, e solo quella:
+     * un quantificatore non lega ciò che sta dopo (INSTRUCTION.md 4.2). Fino al 23
+     * dicembre 2026 era tutto il resto: "\exists S\ (|S| = 3) \implies 1 = 2", che è
+     * falso, era letto "\exists S\ (|S| = 3 \implies 1 = 2)", e dimostrato con un
+     * insieme che non ha tre elementi. */
+    Sentence *root = abstract_example ? abstract_unary() : abstract_formula();
+    if (abstract_example && token.kind != T_END) syntax(QUANTIFIER_ENDS_EARLY);
     /* S non vuoto equivale a esiste x in S con x=x. Scriverlo nell'albero
      * porta l'ipotesi anche al certificato: un esempio vuoto non puo piu
      * soddisfare per vacuita una condizione chiesta su un insieme non vuoto. */
@@ -17591,8 +17636,14 @@ static Sentence *abstract_statement(void) {
         root = sentence_new(S_AND, exists, root, root->start);
     }
     if (token.kind != T_END) syntax("unexpected text after the statement");
-    for (int i = 0; i < sort_count; i++) sorts_used += sort_data[i].kind == SORT_PLAIN;
-    if (abstract_example && sorts_used != sorts_declared) syntax("in a statement that asks for an example every set must be introduced with \\exists");
+
+    /* Di un esempio si cerca tutto ciò che è dichiarato: quindi ogni nome deve averlo
+     * introdotto un \exists. Un altro è libero, e l'enunciato vale per ogni sua scelta
+     * (INSTRUCTION.md 5.1). Conta anche un insieme scritto solo nel tipo di ciò che si
+     * cerca: "\exists R \subseteq S \times S\ (\exists x \in S\ ((x, x) \in R))" è falso, con S
+     * vuoto, e fino al 23 dicembre 2026 era dimostrato con un S scelto dal motore. */
+    if (abstract_example && names_declared() != introduced)
+        syntax("in a statement that asks for an example every set, map, relation and element must be introduced with \\exists");
 
     /* 17u. Dove un "per ogni parte" vale quanto una dichiarazione. Nella
      * condizione di un esempio no: lì ciò che è dichiarato è cercato, e
@@ -20055,6 +20106,37 @@ static const char *claim_close(const char *claim) {
             if (command_at(end, connective[i])) return end;
     }
     return *end && end - claim >= 6 && !strncmp(end - 6, "\\right", 6) ? end - 6 : end;
+}
+
+/* 21b. 1 se la formula che comincia in body, subito dopo un quantificatore,
+ * arriva alla fine del suo gruppo. Un quantificatore lega la formula che lo
+ * segue e nessun connettivo dopo di lei (INSTRUCTION.md 4.2): in "\forall x \in
+ * A\ (B) \implies C" la x di C è un'altra lettera, libera, e se A è vuoto
+ * l'ipotesi è vera qualunque sia B. Warning: un lettore che salta i \forall in
+ * testa e prende tutto il resto come corpo legge "\forall x \in A\ (B \implies
+ * C)", un altro enunciato: deve chiederlo qui prima di farlo. */
+static int quantified_whole(const char *body) {
+    const char *end = claim_close(body);
+    return *end != '\\' || command_at(end, "right") || command_at(end, "end");
+}
+
+/* 21b. 1 se dopo il primo quantificatore di statement l'enunciato continua: c'è un
+ * connettivo dopo la formula che lui lega. Le negazioni e le parentesi che lo
+ * precedono non contano.
+ *
+ * A che cosa serve. Molti capitoli sugli oggetti astratti (spazi, misure, algebre)
+ * hanno un lettore proprio, con un elenco di lettere che vale per tutto l'enunciato:
+ * toglie i quantificatori in testa e prende tutto il resto come loro corpo. Di "\forall
+ * x \in A\ (P) \implies Q" farebbe "\forall x \in A\ (P \implies Q)". Se Q è falsa, e P
+ * vera per certi x e falsa per altri, il primo è vero e il secondo falso; se Q è falsa
+ * e A è vuoto è il contrario, e con \exists è il contrario già nel primo caso. Un
+ * enunciato così non è della forma che leggono, e lo si chiede qui, una volta per
+ * tutti. */
+static int quantifier_ends_early(const char *statement) {
+    const char *at = skip_layout(statement);
+    for (int skipped = 1; skipped; at = skip_layout(at + skipped))
+        skipped = *at == '(' ? 1 : command_at(at, "lnot") ? 5 : command_at(at, "neg") ? 4 : command_at(at, "left") && at[5] == '(' ? 6 : 0;
+    return (command_at(at, "forall") || command_at(at, "exists")) && !quantified_whole(at);
 }
 
 /* 21b. Legge [from, to) come "\forall v \in A\ (C)", con A uno tra
@@ -129111,14 +129193,6 @@ static void model_structure(Model *m) {
                 rest /= m->dimension[sort_data[i].target].size;
             }
     }
-}
-
-/* Quanti insiemi qualsiasi ha l'enunciato in corso: gli altri sono insiemi
- * di parti o di applicazioni, la cui grandezza non si sceglie. */
-static int plain_sorts(void) {
-    int count = 0;
-    for (int i = 0; i < sort_count; i++) count += sort_data[i].kind == SORT_PLAIN;
-    return count;
 }
 
 /* Prima composizione di total negli insiemi arbitrari: tutto nell'ultima
@@ -259050,6 +259124,7 @@ static int prob_has_variable_divisor(const ProbNode *n) {
 static Verdict prove_probability(const char *formula) {
     static char detail[ANSWER_BYTES], reason[512], method[256];
     static ProbText latex;
+    if (quantifier_ends_early(formula)) return (Verdict){.outcome = UNSUPPORTED, .reason = QUANTIFIER_ENDS_EARLY};
     char *inner = NULL, *inner_proof = NULL;
     const char *why = prob_read(formula, &pm.s);
     if (why) return (Verdict){.outcome = UNSUPPORTED, .reason = why};
@@ -287492,6 +287567,9 @@ static int nu_st_clause(NuStable *q,const int *hyp,int hyps,int goal) {
 static int nu_st_body(NuStable *q,const int *given,int count) {
     int hyp[NU_ST_ATOMS],hyps=count,other[NU_ST_ATOMS],others=0;
     if (count) memcpy(hyp,given,(size_t)count*sizeof *given);
+    /* \iff lega meno di \implies (INSTRUCTION.md 4.2): con tutti e due fuori dalle
+     * parentesi un membro dell'equivalenza è un'implicazione, e qui non si legge. */
+    if (nu_ef_ahead(q->in.at,"\\implies") && nu_ef_ahead(q->in.at,"\\iff")) return 0;
     if (nu_ef_ahead(q->in.at,"\\implies")) return nu_st_conjunction(q,hyp,&hyps,NU_ST_ATOMS) && tp_take(&q->in,"\\implies") && nu_st_body(q,hyp,hyps);
     if (nu_ef_ahead(q->in.at,"\\iff")) {
         if (!nu_st_conjunction(q,hyp,&hyps,NU_ST_ATOMS) || !tp_take(&q->in,"\\iff") || !nu_st_conjunction(q,other,&others,NU_ST_ATOMS)) return 0;
@@ -291103,7 +291181,9 @@ static int fi_map(FiQuery *q,int syntax) {
     if (q->universal) {
         int value;
         t.syntax=0;
-        if (!fi_logic(&t,1,0,&value) || !tp_take(&t.scan,")")) return 0;
+        /* Il predicato segue "ipotesi \implies": un \iff fuori dalle sue parentesi
+         * lega meno, e avrebbe l'implicazione per membro (INSTRUCTION.md 4.2). */
+        if (!fi_logic(&t,2,0,&value) || !tp_take(&t.scan,")")) return 0;
         tp_skip(&t.scan);
         if (*t.scan.at) return 0;
         Frac bit=frac_int(value);
@@ -303765,10 +303845,15 @@ static char *peq_link(char *s) {
     }
     return start;
 }
+/* 1 se s è un'equivalenza con un'implicazione in un membro: \iff lega meno di
+ * \implies (INSTRUCTION.md 4.2), e i lettori di sotto, che cercano prima
+ * \implies, ne farebbero un'implicazione. Qui non si legge. */
+static int peq_implied_side(char *s) { return peq_find(s,"\\iff") && peq_find(s,"\\implies"); }
 static int peq_request(PeqRun *r,char *s,int hypothesis,int depth) {
     if (depth>=32) return 0;
     s=peq_strip(s);
     char *t;
+    if (!hypothesis && peq_implied_side(s)) return 0;
     if (!hypothesis && (t=peq_find(s,"\\implies"))) {
         /* Le ipotesi locali di un ramo non raggiungono il successivo.
          * Si conservano solo i passi di prova già prodotti. */
@@ -303849,18 +303934,38 @@ static int peq_request(PeqRun *r,char *s,int hypothesis,int depth) {
     }
     return 1;
 }
+/* 1 se ciò che segue i quantificatori letti in q si può prendere tutto come loro
+ * corpo. O è una formula sola (21b), o la seguono con \land altre formule senza
+ * nessuna delle loro lettere: \forall x \in A\ (P) \land Q è allora \forall x \in A\ (P
+ * \land Q), purché A non sia vuoto, e nessun dominio di pcl_header() lo è, qualunque
+ * valore abbiano le lettere scritte prima. Con A vuoto il primo varrebbe Q, e il
+ * secondo sarebbe vero. */
+static int peq_reaches(const PclInput *q) {
+    if (quantified_whole(q->scan.at)) return 1;
+    TpInput rest=q->scan;
+    const char *end=claim_close(rest.at);
+    while (command_at(end,"land")) {
+        rest.at=end+5;
+        end=claim_close(rest.at);
+        while (rest.at<end) {
+            if (peq_named(&rest)) return 0;
+            if (*rest.at++=='\\') while (isalpha((unsigned char)*rest.at)) rest.at++;
+        }
+    }
+    return !*end;
+}
 static int prove_parameter_equations(const char *source,Verdict *answer) {
     if (!strstr(source,"\\forall") || strlen(source)>8192 || strstr(source,"\\int") ||
         (!strpbrk(source,"=<>") && !strstr(source,"\\le") && !strstr(source,"\\ge"))) return 0;
     PeqRun r={.p={.scan={.at=source},.equation=1,.scoped=1,.logarithmic=strstr(source,"\\ln")!=NULL}};
     size_t saved=arena_used;
     int count=atom_count;
-    if (!pcl_header(&r.p) || r.p.count<=1) { arena_used=saved; atom_count=count; return 0; }
+    if (!pcl_header(&r.p) || r.p.count<=1 || !peq_reaches(&r.p)) { arena_used=saved; atom_count=count; return 0; }
     char buffer[8193];
     strcpy(buffer,r.p.scan.at);
     char *s=peq_strip(buffer),*t=peq_find(s,"\\implies");
-    int ok=1;
-    if (t) {
+    int ok=!peq_implied_side(s);
+    if (ok && t) {
         *t=0;
         ok=peq_request(&r,s,1,0);
         s=t+8;
@@ -308406,6 +308511,7 @@ static CkAnswer mt_check(const MtStatement *st, int holds, const char *model, in
  * legge. */
 static Verdict prove_metric(const char *formula) {
     static char problem[512], rewritten[MAX_FORMULA + 512];
+    if (quantifier_ends_early(formula)) return (Verdict){.outcome = UNSUPPORTED, .reason = QUANTIFIER_ENDS_EARLY};
     Verdict verdict = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, MT_PROOF_METHOD, NULL, NULL};
 
     /* Il percorso compositivo entra qui anche senza il selettore
@@ -347335,6 +347441,7 @@ static int ws_read_body(const char *source, WsQuery *q) {
     matrix_start(source);
     set = is_char(ESCAPED + '{');
     if (!set && !is_command("forall") && !is_command("exists")) return 0;
+    if (quantifier_ends_early(source)) return 0;
     exists = is_command("exists");
     do {
         next_token();
@@ -377010,6 +377117,7 @@ static int msr_search(int wanted, int lax) {
 /* Decide un enunciato con misure dichiarate (capitolo 125). */
 static Verdict prove_measures(const char *formula) {
     static char detail[ANSWER_BYTES], reason[ANSWER_BYTES], method[128];
+    if (quantifier_ends_early(formula)) return (Verdict){.outcome = UNSUPPORTED, .reason = QUANTIFIER_ENDS_EARLY};
     const char *why = prob_read(formula, &msr.s);
     if (!why) for (int k = 0; k < msr.s.count; k++) if (msr.s.values[k]) why = "a statement about measures declares sets in \\mathcal{F}, not random variables";
     if (!why && msr.s.count > MSR_SETS) why = "too many sets" RESOURCE_LIMIT(RESOURCE_SIZE);
@@ -379271,6 +379379,7 @@ static void li_cert_begin(const char *formula, const LiNode *body, long long n) 
 /* Decide un enunciato, o risponde a una richiesta, su algebre di Lie concrete. */
 static Verdict prove_lie(const char *formula) {
     static char reason[ANSWER_BYTES], detail[128];
+    if (quantifier_ends_early(formula)) return (Verdict){.outcome = UNSUPPORTED, .reason = QUANTIFIER_ENDS_EARLY};
     int exists, request, truth = -1, universal = 0;
     long long witness = 0;
     const LiNode *body = li_read(formula, &exists, &request);
@@ -380813,6 +380922,7 @@ static int lr_search(const LrNode *body, int wanted, int limit) {
 /* Decide un enunciato sulle rappresentazioni, o risponde a una richiesta. */
 static Verdict prove_representations(const char *formula) {
     static char reason[ANSWER_BYTES], detail[2048];
+    if (quantifier_ends_early(formula)) return (Verdict){.outcome = UNSUPPORTED, .reason = QUANTIFIER_ENDS_EARLY};
     static const LrType types[] = {{.parts = 1, .letter = {'A'}, .size = {1}}, {.parts = 1, .letter = {'A'}, .size = {2}}, {.parts = 1, .letter = {'B'}, .size = {2}}, {.parts = 1, .letter = {'A'}, .size = {3}}, {.parts = 1, .letter = {'G'}, .size = {2}}};
     static const int limits[LI_LETTERS + 1] = {0, 12, 5, 3, 2, 1, 1};
     int request, truth = -1, cells = -1, abstract = 0;
@@ -386487,6 +386597,7 @@ static void cvx_statement(Cvx *s) {
         if (!set || (set->kind != CVX_LINE && set->kind != CVX_POWER)) { cvx_refuse(s, "the set of a parameter cannot be read"); return; }
         for (int k = first; k < s->slots; k++) cvx_apply(s, set, &k, 1, &order);
     }
+    if (!s->why && at != s->text && !quantified_whole(at)) cvx_refuse(s, QUANTIFIER_ENDS_EARLY);
     const CvxFormula *n = s->why ? NULL : cvx_joined(s, &at, 0, 0);
     at += strspn(at, " \t\r\n");
     if (!n || *at) { cvx_refuse(s, "the source is not a statement about convexity"); return; }
@@ -394500,6 +394611,7 @@ static void mi_free(void) {
 /* Decide un enunciato sulle medie di variabili aleatorie qualsiasi. */
 static Verdict prove_mean_inequality(const char *formula) {
     static char reason[ANSWER_BYTES], detail[ANSWER_BYTES], source[MAX_FORMULA], method[128];
+    if (quantifier_ends_early(formula)) return (Verdict){.outcome = UNSUPPORTED, .reason = QUANTIFIER_ENDS_EARLY};
     snprintf(source, sizeof source, "%s", formula);
     mi_free();
     mi.seed = 20261222;
@@ -396120,6 +396232,12 @@ static Verdict prove_core_body(const Item *item) {
     induction_var = 'n';
     default_base = domain_floor = 0;
 
+    /* 21b. L'enunciato per i capitoli che leggono come corpo tutto ciò che segue
+     * i quantificatori in testa: vuoto, e quindi di nessuno di loro, se dopo il
+     * corpo c'è dell'altro. Tra "formula = whole" e "formula = item->formula" stanno
+     * loro. */
+    const char *const whole = quantifier_ends_early(formula) ? "" : formula;
+
     /* La geometria (capitoli 90-93): i punti di \mathbb{E}^{2} o
      * \mathbb{E}^{3} non sono di nessun altro capitolo, e \triangle vi è un
      * triangolo, non la differenza simmetrica. */
@@ -396156,6 +396274,7 @@ static Verdict prove_core_body(const Item *item) {
     }
 
     Verdict simplicial;
+    formula = whole;
     if (prove_rounded_integral(formula,&simplicial))
         return nfd_route("rounded integrals (chapter 335)", "an integral with verified decimal rounding",simplicial);
     if (prove_significant(formula,&simplicial))
@@ -396164,7 +396283,7 @@ static Verdict prove_core_body(const Item *item) {
         return nfd_route("method orders (chapter 453)", "the order of an expression in the values of smooth functions",simplicial);
     if (prove_error_functional(formula,&simplicial))
         return nfd_route("error functionals (chapter 452)", "the error of a formula that is linear in a smooth function",simplicial);
-    if (prove_step_sequences(formula,&simplicial))
+    if (prove_step_sequences(item->formula,&simplicial))
         return nfd_route("step sequences (chapter 451)", "definitions of constants, functions and sequences that imply comparisons or ask for values",simplicial);
     if (prove_open_rule(formula,&simplicial))
         return nfd_route("topology axioms (chapter 322)", "an open set rule with cardinality and membership",simplicial);
@@ -396322,6 +396441,7 @@ static Verdict prove_core_body(const Item *item) {
         return nfd_route("finite chain maps (chapter 259)","typed chain presentations and graded map components",simplicial);
     if (prove_simplicial(formula,&simplicial))
         return nfd_route("finite chain complexes and simplicial homology (chapter 258)","a finite simplicial or matrix chain presentation in the declared coefficient domain",simplicial);
+    formula = item->formula;
 
     /* Gli spazi metrici, normati e vettoriali qualsiasi (capitoli 165-168):
      * le lettere di \mathbf{Met}, \mathbf{Vec}, \mathbf{Nrm} e le distanze
@@ -396516,6 +396636,7 @@ static Verdict prove_core_body(const Item *item) {
         Verdict closed_rational;
         if (prove_closed_rational(formula, &closed_rational))
             return nfd_route("closed-rational evaluation", "a closed exact scalar expression, optionally in value over Q or R", closed_rational);
+        formula = whole;
         Verdict sparse_linear_algebra;
         if(prove_linear_sparse(formula,&sparse_linear_algebra))return nfd_route("sparse and structured linear algebra (chapter 148)","source-owned index expressions, canonical sparse storage and independent complete witnesses",sparse_linear_algebra);
         Verdict matrix_equation;
@@ -396628,6 +396749,7 @@ static Verdict prove_core_body(const Item *item) {
         Verdict typed_linear_algebra;
         if (prove_linear_algebra(formula, &typed_linear_algebra))
             return nfd_route("typed linear algebra (chapter 140)", "an explicit scalar domain and an exact matrix literal", typed_linear_algebra);
+        formula = item->formula;
         Verdict symbolic;
         int blocks=prove_block_identity(formula,&symbolic),matrices=blocks || prove_symbolic_matrix(formula,&symbolic);
         if (!matrices || (symbolic.outcome!=PROVED && symbolic.outcome!=REFUTED) || !symbolic.certificate) {
@@ -409666,16 +409788,34 @@ static int cx_read_claim(CxText *t, CxRequest *r) {
     return cx_live(q);
 }
 /* \forall a,b \in D; poi (ipotesi \implies enunciato), o l'enunciato: relazioni unite
- * da \land, o un'equivalenza fra due gruppi di relazioni. */
+ * da \land, o un'equivalenza fra due gruppi di relazioni.
+ *
+ * Senza parentesi il quantificatore lega solo la prima relazione (INSTRUCTION.md 4.2), e
+ * nelle altre le sue lettere sono libere. "\forall z \in D\ A \land B" si legge lo stesso
+ * come \forall z \in D\ (A \land B) se D è tutto \mathbb{C} o \mathbb{R}, perché una lettera
+ * libera sta per ogni suo valore e i due enunciati coincidono; con un altro D, o con \iff,
+ * no: |z| \ne 0 vale per ogni z \ne 0 e non per ogni z. */
 static int cx_read_request(Cx *q, CxRequest *r) {
     CxText t = {.q = q};
     const char *arrow = NULL, *start = NULL, *end = NULL;
-    int names[CX_ATOMS], count = 0;
+    int names[CX_ATOMS], count = 0, every = 1;
     while (cx_take(q, "\\forall")) {
         int from = count;
         do { if (count == CX_ATOMS) return cx_halt(q, CX_LEAVE, "too many quantified letters" RESOURCE_LIMIT(RESOURCE_SIZE)); names[count++] = cx_letter(q); } while (cx_take(q, ","));
-        if (!cx_expect(q, "\\in") || !cx_read_domain(&t, names + from, count - from)) return 0;
+        if (!cx_expect(q, "\\in")) return 0;
+        const char *set = q->at, *after;
+        if (!cx_read_domain(&t, names + from, count - from)) return 0;
+        cx_blank(q);
+        after = q->at;
+        /* D è tutto \mathbb{C} o \mathbb{R} se dopo quel nome non c'è altro. */
+        q->at = set;
+        every &= cx_take(q, "\\mathbb{C}") || cx_take(q, "\\mathbb{R}");
+        cx_blank(q);
+        every &= q->at == after;
+        q->at = after;
     }
+    if (count && !quantified_whole(q->at) && (!every || cx_cases.way))
+        return cx_halt(q, CX_LEAVE, QUANTIFIER_ENDS_EARLY);
     /* Le parentesi intorno a tutto l'enunciato. */
     cx_blank(q);
     int outer = 0;
@@ -409688,6 +409828,8 @@ static int cx_read_request(Cx *q, CxRequest *r) {
     }
     if (outer) q->at++;
     if (outer && cx_connective(q->at, "\\implies")) {
+        /* \iff lega meno di \implies: qui l'implicazione sarebbe un membro dell'equivalenza. */
+        if (cx_connective(q->at, "\\iff")) return cx_halt(q, CX_LEAVE, "an equivalence with an implication on one side");
         do if (!cx_read_chain(&t)) return 0; while (cx_take(q, "\\land"));
         if (!cx_expect(q, "\\implies")) return 0;
         cx_blank(q);
@@ -411051,6 +411193,17 @@ static int fr_known(const Fr *q, int name) {
     for (int k = 0; k < q->givens; k++) if (q->given[k].name == name) return 1;
     return 0;
 }
+/* 1 se name compare già in un'ipotesi, nel corpo di una funzione definita, in un
+ * insieme o in un periodo: lì è un'altra lettera, libera, che il quantificatore
+ * scritto dopo non lega. La variabile di una definizione, t in f(t) = ..., è il
+ * suo argomento e non conta. */
+static int fr_used(const Fr *q, int name) {
+    for (int k = 0; k < q->guards; k++) if (fr_has(q->guard[k], FR_VAR, name)) return 1;
+    for (int k = 0; k < q->functions; k++) if (q->function[k].var != name && fr_has(q->function[k].body, FR_VAR, name)) return 1;
+    for (int k = 0; k < q->letters; k++) if (fr_has(q->letter[k].when, FR_VAR, name)) return 1;
+    for (int k = 0; k < q->givens; k++) if (fr_has(q->given[k].period, FR_VAR, name)) return 1;
+    return 0;
+}
 /* L'ipotesi (\forall k \in \mathbb{Z}\ (F(k + P) = F(k) \land ...)) dà a F il
  * periodo P. Ritorna 0, senza consumare nulla, se qui comincia altro. */
 static int fr_periods(Fr *q) {
@@ -411070,10 +411223,20 @@ static int fr_periods(Fr *q) {
     return (fr_take(q, ")") && fr_take(q, ")")) || fr_stop(q, "a hypothesis on an arbitrary function is not closed");
 }
 /* Quantificatori, definizioni, ipotesi, poi le uguaglianze, oppure una sola
- * espressione da calcolare (request). */
+ * espressione da calcolare (request).
+ *
+ * Lettere, ipotesi e uguaglianze finiscono in un solo elenco: si dimostra
+ * "per ogni valore delle lettere, le ipotesi implicano tutte le uguaglianze".
+ * È lo stesso enunciato solo se ogni lettera e ogni ipotesi valgono fino in
+ * fondo. Quindi il corpo di un quantificatore arriva alla fine del suo gruppo,
+ * una lettera non compare prima del suo quantificatore, e nessun membro di una
+ * congiunzione ha lettere o ipotesi sue: in \forall a \in (0, 2)\ (\forall b \in
+ * (a, 1)\ (A) \land B) l'elenco unico direbbe B solo dove (a, 1) non è vuoto. */
 static int fr_body(Fr *q) {
     if (q->nesting++ > 60) return fr_stop(q, "the statement is nested too deeply");
+    int parts = 0, own = 0;   /* membri letti; 1 se uno di loro ha lettere o ipotesi sue */
     while (!q->why && !failure) {
+        const int held = q->letters + q->guards + q->functions + q->givens;
         fr_space(q);
         const char *end = q->p + strlen(q->p), *arrow;
         /* Il gruppo in corso finisce alla prima parentesi che non apre: è
@@ -411084,6 +411247,7 @@ static int fr_body(Fr *q) {
             do {
                 int name = fr_letter(q);
                 if (!name || fr_known(q, name) || q->letters == FR_LETTERS) return fr_stop(q, "a quantified letter is reserved or repeated");
+                if (fr_used(q, name)) return fr_stop(q, "a letter stands before the quantifier that declares it, where it is another letter");
                 q->letter[q->letters].name = name;
                 q->letter[q->letters].scale = 1;
                 q->letter[q->letters].gone = 0;
@@ -411095,6 +411259,8 @@ static int fr_body(Fr *q) {
                     return fr_stop(q, "an arbitrary function goes from the integers to the complex numbers");
                 for (int k = first; k < q->letters; k++) { q->given[q->givens].name = q->letter[k].name; q->given[q->givens++].period = NULL; }
                 q->letters = first;
+                if (!quantified_whole(q->p)) return fr_stop(q, QUANTIFIER_ENDS_EARLY);
+                own |= parts > 0;
                 continue;
             }
             if (!fr_take(q, "\\in")) return fr_stop(q, "a quantifier needs a set of numbers");
@@ -411105,6 +411271,8 @@ static int fr_body(Fr *q) {
                 q->letter[k].whole = whole;
                 if (!q->letter[k].when) return fr_stop(q, "a quantifier needs a set of numbers");
             }
+            if (!quantified_whole(q->p)) return fr_stop(q, QUANTIFIER_ENDS_EARLY);
+            own |= parts > 0;
             continue;
         }
         if (arrow) {
@@ -411151,6 +411319,9 @@ static int fr_body(Fr *q) {
                 q->left[0] = a; q->right[0] = NULL; q->claims = 1;
             }
         }
+        parts++;
+        own |= q->letters + q->guards + q->functions + q->givens != held;
+        if (own && (parts > 1 || fr_ahead(q, "\\land"))) return fr_stop(q, "a part of a conjunction has a letter or a hypothesis of its own: write the parts as separate statements");
         if (fr_take(q, "\\land")) { if (q->request) return fr_stop(q, "a request stands alone"); continue; }
         q->nesting--;
         return !q->why && !failure;
@@ -420991,8 +421162,9 @@ static void cp_strip(const char **start, const char **end) {
 }
 
 /* Il primo \land di [start, end) fuori da ogni parentesi, o NULL se non
- * c'è, se fuori dalle parentesi c'è anche un connettivo più debole, o un
- * quantificatore prima del \land (208a). */
+ * c'è o se fuori dalle parentesi c'è anche un connettivo più debole (208a).
+ * Un quantificatore prima del \land non lo tocca: finisce con la formula che
+ * lo segue (INSTRUCTION.md 4.2). */
 static const char *cp_top_land(const char *start, const char *end) {
     static const char *const weaker[] = {"\\lor", "\\vee", "\\implies", "\\iff", "\\Rightarrow", "\\Leftrightarrow", "\\Longrightarrow",
                                          "\\Longleftrightarrow", "\\Leftarrow", "\\impliedby", "\\to", "\\rightarrow"};
@@ -421005,7 +421177,6 @@ static const char *cp_top_land(const char *start, const char *end) {
             size_t length = (size_t)(p + 1 - name);
             if (depth) continue;
             if (length == 5 && !strncmp(name, "\\land", 5)) { if (!found) found = name; continue; }
-            if (!found && ((length == 7 && !strncmp(name, "\\forall", 7)) || (length == 7 && !strncmp(name, "\\exists", 7)))) return NULL;
             for (size_t i = 0; i < sizeof weaker / sizeof *weaker; i++)
                 if (strlen(weaker[i]) == length && !strncmp(name, weaker[i], length)) return NULL;
             continue;
@@ -421067,18 +421238,24 @@ static void cp_refute_conjunction(const char *text, const char *part, const char
     if (fact >= 0 && g >= 0) cp.goal[g].refuted = 1, cp.goal[g].refutation = fact;
 }
 
-/* 208a. La congiunzione. */
+/* 208a. La congiunzione. I quantificatori in testa si distribuiscono sulle due
+ * parti solo se le racchiudono: \forall x\ (A \land B) è \forall x\ (A) e
+ * \forall x\ (B). In \forall x\ (A) \land B legano A soltanto (INSTRUCTION.md
+ * 4.2): la prima parte li tiene, la seconda resta com'è, e se usa x si ferma
+ * qui, perché lì x è libera e cp_text_trees() non la legge. */
 static int cp_try_split(const char *text, int depth, int limit) {
     int letters;
     const char *body = cp_body_start(text, &letters), *end = body + strlen(body);
     size_t prefix = (size_t)(body - text);
+    const int apart = letters && !quantified_whole(body);
     cp_strip(&body, &end);
     const char *land = cp_top_land(body, end);
     if (!land || !cp_alternative(CP_EDGE_SPLIT, 0, 2)) return -1;
     /* Le parti, ciascuna senza le parentesi che la racchiudono, e con il
      * prefisso dei quantificatori se c'è. */
-    const char *start[2] = {body, land + 5}, *stop[2] = {land, end};
+    const char *start[2] = {apart ? text : body, land + 5}, *stop[2] = {land, end};
     char *part[2];
+    if (apart) letters = 0;
     for (int i = 0; i < 2; i++) {
         cp_strip(&start[i], &stop[i]);
         part[i] = letters ? cp_format("%.*s\\left(%.*s\\right)", (int)prefix, text, (int)(stop[i] - start[i]), start[i])

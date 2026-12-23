@@ -198,6 +198,7 @@
  *       7.33a3 test_repeated_names
  *       7.33a4 test_operator_reach
  *       7.33a5 test_claim_frames
+ *       7.33a6 test_quantifier_reach
  *       7.33 test_normal_form_text
  *       7.34 test_multiprecision_intervals
  *       7.34fz test_interval_products_fz
@@ -644,6 +645,8 @@
  *       20.6 test_shared_witnesses
  *       20.7 test_counting_laws
  *       20.8 test_finite_parts
+ *       20.9 test_example_scopes
+ *       20.10 test_map_scopes
  *       20.9 test_map_domain_conditions
  *   21. Somme, prodotti e disuguaglianze
  *       21.1 test_binomial_identities
@@ -15413,7 +15416,7 @@ static int test_claim_frames(void) {
         {"\\forall b \\in \\mathbb{R}^{+}\\ (\\int_{\\{(x,y,z) \\in \\mathbb{R}^{3} \\mid x^2+y^2+z^2 = b^2\\}} 1 \\, dS=3\\pi b^2)", "b = "},
     };
     test_bound_names_block("claim_frames",
-        "PPPPNNNNNNNNNNNNNNPPNNNNFNNNPPNNNNPNNNPPPNNNNNPPFF"
+        "PPPPNNNNNNNNNNNNFNPPNNNNFNNNPPNNNNPNNNPPPNNNNNPPFF"
         "NNPPPNNNNNNNNFFPPPPNNNNNNNNPPPPPFNNNN", NULL);
     test_bound_names_block("recurrence_frames", "PFPPNNNNNNNNNNNNNNN", NULL);
     for (size_t i = 0; i < sizeof refuted / sizeof *refuted; i++) {
@@ -15421,6 +15424,55 @@ static int test_claim_frames(void) {
         int ok = v.outcome == REFUTED && v.detail && strstr(v.detail, refuted[i].point);
         if (!ok) { printf("  %s: ", refuted[i].text); verdict_print(stdout, &v); putchar('\n'); }
         check(ok, "a false statement on a curve or a region names the values of the parameters that refute it");
+    }
+    return failures != 0;
+}
+
+/* 7.33a6. Fin dove arriva un quantificatore (4.2 di INSTRUCTION.md): lega la
+ * formula che lo segue, e \forall x \in A\ (P) \implies Q è
+ * (\forall x \in A\ (P)) \implies Q. I metodi con un lettore proprio prendevano
+ * le lettere in testa e poi tutto il resto come condizione su di esse: con
+ * \exists dimostravano una Q falsa, con \forall dichiaravano falsa
+ * un'implicazione vera perché la premessa non vale. La domanda sul testo la fa
+ * quantifier_ends_early() (21b), una per tutti.
+ *
+ * Il terzo conto è nei commenti del blocco: il valore della lettera che sta
+ * fuori, o la premessa che manca. Le grammatiche che fanno la domanda mentre
+ * leggono hanno il loro test: gli esempi richiesti (20.9), le applicazioni
+ * quantificate (20.10), il calcolo esponenziale (24f.5). */
+static int test_quantifier_reach(void) {
+    static const struct { const char *text; int early; } texts[] = {
+        {"\\forall x \\in A\\ (P) \\implies Q", 1},
+        {"\\forall x \\in A\\ (P \\implies Q)", 0},
+        {"\\exists x \\in A\\ \\forall y \\in B\\ (P) \\land Q", 1},
+        {"\\exists x \\in A\\ (\\forall y \\in B\\ (P) \\land Q)", 0},
+        {"\\displaystyle \\exists! x \\in A\\ \\left( P \\right) \\Longleftrightarrow Q", 1},
+        {"\\lnot \\left( \\exists x \\in A\\ (P) \\Longrightarrow Q \\right)", 1},
+        {"\\neg \\forall x \\in A\\ P \\lor Q", 1},
+        {"\\forall x \\in A\\ P", 0},
+        {"\\forall x \\in \\{t \\in A \\mid P \\land Q\\}\\ (P)", 0},
+        /* Qui il quantificatore ha tutto ciò che gli spetta, e l'implicazione
+         * la vede da sé chi legge il gruppo. */
+        {"(\\forall x \\in A\\ (P)) \\implies Q", 0},
+        {"Q \\implies \\forall x \\in A\\ (P) \\land R", 0},
+    };
+    static const char *const refused[] = {
+        "\\forall A \\in \\mathcal{F}\\ (\\Pr(A) = 0) \\implies 1 = 2",
+        "\\forall X \\in L^{1}\\ (\\Pr(X > \\mathbb{E}[X]) > 0) \\implies 1 = 2",
+        "\\forall \\mu \\in \\operatorname{Meas}(\\Omega)\\ \\forall A \\in \\mathcal{F}\\ (\\mu(A) = 0) \\implies 1 = 2",
+        "\\exists n \\in \\mathbb{N}\\ (\\operatorname{dim}_{\\mathbb{C}}(\\mathfrak{sl}(n,\\mathbb{C})) = 3) \\implies 1 = 2",
+        "\\forall m \\in \\mathbb{N}_{0}\\ (m \\ge 1 \\implies V_{m} \\otimes V_{2} \\cong V_{m+2} \\oplus V_{m}) \\implies 1 = 2",
+        "\\exists (X, d) \\in \\mathbf{Met}\\ \\exists x, y \\in X\\ (d(x, y) = 1) \\implies 1 = 2",
+    };
+    for (size_t i = 0; i < sizeof texts / sizeof *texts; i++)
+        check_statement(quantifier_ends_early(texts[i].text) == texts[i].early, (int)i + 1, "the text goes on, or does not, after the formula of its first quantifier");
+    test_bound_names_block("quantifier_reach",
+        "NNNPPPFPPPFNNNNNNNNPPPPPNNNNPPPNNNNNPPPPPPFFFPPNFPFFFNNNNNNNNNNFFFFFFFFPNNNNNNNNNNPPPPPPPPNN"
+        "NNNNNNNNPPNNPNNNNNNPFPFF", NULL);
+    for (size_t i = 0; i < sizeof refused / sizeof *refused; i++) {
+        Verdict v = prove(refused[i], 'n', 0, 0);
+        check_statement(v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, QUANTIFIER_ENDS_EARLY), (int)i + 1,
+                        "the refusal says where the quantifier ends and how to write the statement");
     }
     return failures != 0;
 }
@@ -50145,6 +50197,69 @@ static int test_finite_parts(void) {
 }
 
 /* -----------------------------------------------------------------------------
+ * 20.9 test_example_scopes
+ * -----------------------------------------------------------------------------
+ *
+ * Un esempio richiesto in testa a un enunciato, \exists S\ (P), ciò che segue la
+ * sua condizione, e ciò che l'enunciato nomina (17o di main.c). La grammatica
+ * prendeva per condizione tutto il resto: di \exists S\ (|S| = 3) \implies 1 = 2
+ * cercava un insieme con |S| = 3 \implies 1 = 2, trovava S = \emptyset e
+ * dimostrava l'enunciato, che è falso. E cercava tutto ciò che trovava
+ * dichiarato: un insieme senza \exists, che invece è uno qualsiasi, e la f di un
+ * \forall f \in S^{S}. checker.c accettava, perché il certificato example contiene
+ * la condizione e non l'enunciato.
+ *
+ *   1. nessun enunciato di false_example_scopes è dimostrato;
+ *   2. gli stessi con le parentesi intorno a tutta la condizione e un \exists per
+ *      ogni nome, il blocco example_scopes, hanno il loro esempio certificato;
+ *   3. il motivo del rifiuto dice quale delle tre regole è stata violata.
+ *
+ * Il terzo conto: di ogni premessa si scrive un esempio, e la conclusione è
+ * falsa nei numeri; per un nome libero e per \forall f il commento del blocco dà
+ * la scelta che rende falso l'enunciato.
+ */
+static int test_example_scopes(void) {
+    test_bound_names_block("false_example_scopes", "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN", NULL);
+    test_bound_names_block("example_scopes", "PPPPPPPPPPPPPNNNNNNN", NULL);
+    static const char *const refused[][2] = {
+        {"\\exists S\\ (|S| = 3) \\implies 1 = 2", QUANTIFIER_ENDS_EARLY},
+        {"\\exists R \\subseteq S \\times S\\ (\\exists x \\in S\\ ((x, x) \\in R))", "every set, map, relation and element must be introduced with \\exists"},
+        {"\\exists S\\ \\forall f \\in S^{S}\\ (\\exists x \\in S\\ (f(x) \\neq x))", "it counts as declaring f"},
+    };
+    for (size_t i = 0; i < sizeof refused / sizeof *refused; i++) {
+        Verdict v = prove(refused[i][0], 'n', 0, 0);
+        check_statement(v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, refused[i][1]), (int)i + 1, "the refusal says which rule on examples is broken");
+    }
+    return failures != 0;
+}
+
+/* -----------------------------------------------------------------------------
+ * 20.10 test_map_scopes
+ * -----------------------------------------------------------------------------
+ *
+ * \forall f \in T^{S} accanto a un'altra parte dell'enunciato (17o di main.c,
+ * abstract_chain()). In fondo a una conclusione vale come la dichiarazione di
+ * un'applicazione, che è di tutto l'enunciato. Accanto a un'altra parte di una
+ * congiunzione no: con S = \{1\} e T vuoto \forall f \in T^{S}\ (P) è vera, e
+ * f \colon S \to T non esiste. Il lettore dichiarava f lo stesso, e dimostrava
+ * S \neq \emptyset \implies \forall f \in T^{S}\ (P) \land T \neq \emptyset.
+ *
+ *   1. nessun enunciato di false_map_scopes è dimostrato;
+ *   2. le stesse parti sotto il quantificatore, il blocco map_scopes, restano
+ *      dimostrate; una sola vera non ha più verdetto, ed è scritto perché.
+ *
+ * Il terzo conto è il modello del commento, abbastanza piccolo da controllarlo
+ * a mano: due insiemi con al più due elementi.
+ */
+static int test_map_scopes(void) {
+    test_bound_names_block("false_map_scopes", "NNNNNNNNNNNNFFFFFF", NULL);
+    test_bound_names_block("map_scopes", "PPPPPPPPPPNP", NULL);
+    Verdict v = prove("S \\neq \\emptyset \\implies \\forall f \\in T^{S}\\ (\\forall x \\in S\\ (f(x) = f(x))) \\land T \\neq \\emptyset", 'n', 0, 0);
+    check(v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, "declare f for that part too"), "the refusal says what the declaration would do to the other part");
+    return failures != 0;
+}
+
+/* -----------------------------------------------------------------------------
  * 20.9 test_map_domain_conditions
  * -----------------------------------------------------------------------------
  *
@@ -64535,7 +64650,11 @@ static int test_fourier_strided_series(void) {
  *   2. i compagni falsi sono smentiti, ciascuno con un punto certificato;
  *   3. le richieste hanno la risposta, riletta e certificata;
  *   4. ciò che non ha senso per ogni valore ammesso, e i falsi fuori dalla
- *      famiglia, non sono dimostrati.
+ *      famiglia, non sono dimostrati;
+ *   5. un quantificatore, un'ipotesi o una lettera che non valgono per tutto
+ *      l'enunciato (exponential_calculus_scopes_fr): il lettore del capitolo
+ *      620 tiene tutto in un elenco solo, e dimostrava o smentiva un altro
+ *      enunciato. Il terzo conto è nei commenti del blocco.
  */
 static int exponential_check_refuted_fr(const char *path) {
     char *text = read_domain_file(path), summary[512];
@@ -64558,6 +64677,7 @@ static int test_exponential_calculus_fr(void) {
     passed = exponential_check_refuted_fr("tests/fourier/false_exponential_calculus_fr.tex") && passed;
     passed = fourier_check_requests("tests/fourier/exponential_calculus_requests_fr.tex", 8) && passed;
     passed = check_none_proved("tests/fourier/exponential_calculus_limits_fr.tex") && passed;
+    passed = !test_bound_names_block("exponential_calculus_scopes_fr", "NNNNNNTTFFFFPPPPPNUPFPNNNNPPPNNPPPNNNN", NULL) && passed;
     return check_result(unjustified_steps == 0, "every integral passed its independent check") && passed ? 0 : 1;
 }
 
@@ -299602,6 +299722,7 @@ static const Test tests[] = {
     {"engine/test_repeated_names", WITH_ENGINE, IN_ENGINE(test_repeated_names)},
     {"engine/test_operator_reach", WITH_ENGINE, IN_ENGINE(test_operator_reach)},
     {"engine/test_claim_frames", WITH_ENGINE, IN_ENGINE(test_claim_frames)},
+    {"engine/test_quantifier_reach", WITH_ENGINE, IN_ENGINE(test_quantifier_reach)},
     {"engine/test_several_angles", WITH_ENGINE, IN_ENGINE(test_several_angles)},
     {"engine/test_angle_zero_exponents", WITH_ENGINE, IN_ENGINE(test_angle_zero_exponents)},
     {"engine/test_notation_hints", WITH_ENGINE, IN_ENGINE(test_notation_hints)},
@@ -300290,6 +300411,8 @@ static const Test tests[] = {
     {"set_theory/test_shared_witnesses", WITH_ENGINE, IN_ENGINE(test_shared_witnesses)},
     {"set_theory/test_counting_laws", WITH_ENGINE, IN_ENGINE(test_counting_laws)},
     {"set_theory/test_finite_parts", WITH_ENGINE, IN_ENGINE(test_finite_parts)},
+    {"set_theory/test_example_scopes", WITH_ENGINE, IN_ENGINE(test_example_scopes)},
+    {"set_theory/test_map_scopes", WITH_ENGINE, IN_ENGINE(test_map_scopes)},
     {"set_theory/test_map_domain_conditions", WITH_ENGINE, IN_ENGINE(test_map_domain_conditions)},
     {"sums_products_inequalities/test_binomial_identities", WITH_ENGINE, IN_ENGINE(test_binomial_identities)},
     {"sums_products_inequalities/test_fibonacci_identities", WITH_ENGINE, IN_ENGINE(test_fibonacci_identities)},

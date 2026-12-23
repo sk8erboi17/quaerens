@@ -339,6 +339,15 @@ A quantifier binds **what immediately follows it**, so put its body in
 parentheses: `\forall x \in A\ (P \lor Q)`. The `\ ` after the set is only a
 space, but it makes the formula readable.
 
+What stands after the parentheses is not bound. `\forall x \in A\ (P) \implies Q`
+is `(\forall x \in A\ (P)) \implies Q`: it holds as soon as `P` fails for one `x`,
+whatever `Q` says, and an `x` in `Q` is another letter. If the implication must
+hold for each `x`, close the parentheses after it: `\forall x \in A\ (P \implies Q)`.
+Several methods read only one quantified formula, and leave a statement that goes on
+after it to the others; if none reads it, the answer is `UNSUPPORTED`.
+`\forall x \in A\ (P) \land Q` is two statements, and has the answer of the two parts
+when `Q` does not contain `x` and each part can be decided alone.
+
 An equivalence under a hypothesis needs parentheses of its own:
 `G \implies (P \iff Q)`. Since `\iff` is the weakest connective,
 `G \implies P \iff Q` is `(G \implies P) \iff Q`, which is false where `G` and
@@ -2867,6 +2876,32 @@ Both the declaration and the rule go in the premise:
   `\perp` or `\oplus`;
 - a relation given by a rule is written as
   `R = \{(x, y) \in A \times B \mid \ldots\}`.
+
+**Quantified maps, and examples to find.** On arbitrary sets the conclusion can also
+quantify over the maps, instead of declaring one:
+
+```latex
+\forall f \in T^{S}\ (\forall X \subseteq S\ (f(X) \subseteq T))
+S \neq \emptyset \implies \forall f \in T^{S}\ (T \neq \emptyset)
+\exists S\ \exists f \in S^{S}\ (\exists x \in S\ (f(x) \neq x))                    % an example is asked
+```
+
+- `\forall f \in T^{S}\ (P)` is read as the conclusion: alone, after other `\forall`, or as
+  the last part of a `\lor`. There it says the same as the declaration `f \colon S \to T`.
+  Beside another part of a `\land` it is `UNSUPPORTED`. If `T` is empty and `S` is not, no
+  map from `S` to `T` exists: then `\forall f \in T^{S}\ (P)` is true, while a declared
+  `f \colon S \to T` would leave that case out.
+- `\exists S\ (P)` at the head of the statement asks for sets, maps, relations or
+  operations with the property `P`, and the answer is a finite model. The formula after
+  the `\exists` must be the rest of the statement. `\exists S\ (|S| = 3 \implies 1 = 2)` is
+  true, for `S = \emptyset`; `\exists S\ (|S| = 3) \implies 1 = 2` is false, and
+  `UNSUPPORTED`.
+- Everything that such a statement names has an `\exists` of its own. A name without one is
+  free, and the statement must hold for every choice of it (5.1). So
+  `\exists R \subseteq S \times S\ (\exists x \in S\ ((x, x) \in R))` is false, for
+  `S = \emptyset`, and `UNSUPPORTED`; with `\exists S\ ` in front it is `PROVED`. The
+  condition can quantify over the elements and the subsets of a set, but not over all its
+  maps: `\exists S\ \forall f \in S^{S}\ (P)` is `UNSUPPORTED`.
 
 **Maps without a rule.** A map can also be declared with only some of its
 properties: a value at a point, a recursion that names the map itself, a
@@ -15055,6 +15090,10 @@ definitions and hypotheses in front of equalities:
   `\not\equiv`, joined by `\land` and `\lor`, each followed by `\implies`.
 - *Functions.* `f(x) = E \implies`, with `E` an expression or a list of
   cases whose conditions may contain the letters.
+- *Reach.* The letters and the hypotheses hold for every equality of the statement:
+  a quantifier binds everything up to the end of its parentheses, a letter appears only
+  after its quantifier, and no part of a conjunction has letters or hypotheses of its
+  own. Otherwise the answer is `UNSUPPORTED`: write the parts as separate statements.
 - *Expressions.* Sums, products, quotients and integer powers of numbers,
   letters, `\pi` and `i`; `e^{u}`, `\exp`, `\sin`, `\cos`, `\tan`, `\cot`,
   `\sinh`, `\cosh`, `\tanh`, `\coth` of rational expressions in the letters;
@@ -22841,6 +22880,7 @@ The first two give `PROVED by expansions and residues; certificate checked`, the
 
 - **Constants and letters.** `i` (or `\mathrm{i}`) and `e` are reserved. The other letters are quantified in front of the formula, over `\mathbb{R}`, `\mathbb{R}^{+}` or an interval such as `(-1,1)` or `[0,\pi)`, whose ends may contain the letters before. Hypotheses stand in parentheses, `\forall a,b \in \mathbb{R}\ (a > b \land b > 0 \implies \ldots)`: comparisons, also chained, `|b| < a` and `a \ne b`. When the computation depends on the sign of a letter, it is repeated for the letter negative, zero and positive. Rational numbers, `\pi`, roots, logarithms and roots of unity `e^{\frac{2\pi i}{n}}` combine freely.
 - **Complex letters.** A letter in `\mathbb{C}`, or in `\mathbb{C}\setminus\{i,-i\}`, is a complex number. Every denominator must be known not to vanish, from the domain, from a hypothesis such as `w \ne 0`, or by itself: otherwise the verdict is `NOT PROVED: a denominator is not known to be different from zero`. Hypotheses may also be equalities, `|z| = 1` or `z^{2}+z+1 = 0`, and bounds on a modulus, `|z| < 1`. They are used to rewrite powers, in a denominator too, and a product that is zero passes the zero to its only factor that can vanish. A conclusion that needs more algebra than that stays `NOT PROVED`. `|u|` of an expression with letters is a number of its own, whose square is `u\overline{u}`; its factors are separated, `|z^{2}+zw| = |z||z+w|`. A root or a logarithm of an expression with a complex letter has several branches and is not computed.
+- **Parentheses.** Without parentheses a quantifier binds only the first relation (4.2). `\forall z \in \mathbb{C}\ A \land B` still says the same as `\forall z \in \mathbb{C}\ (A \land B)`, because a free letter stands for every number, and it is read. After a smaller domain, such as `\mathbb{C}\setminus\{0\}` or an interval, and with `\iff`, the two differ, and the answer without parentheses is `UNSUPPORTED`.
 - **Functions.** `e^{u}`, `\exp`, `\sin`, `\cos`, `\tan`, `\cot`, `\sec`, `\csc`, the hyperbolic ones, integer powers, `\arctan` of a real number, the factorial `n!` of an integer or of the index of a series, and on constants also `\sqrt{u}`, `\sqrt[n]{u}`, `\ln`. `\overline{u}`, `|u|`, `\operatorname{Re}(u)` and `\operatorname{Im}(u)` may contain the variable inside an integral. An argument without parentheses follows the rule of the real functions: one factor with its power, and a number takes the letters and the `\pi` after it. A letter next to an argument that does not begin with a number, `\sin tz`, is refused: write `\sin(tz)` or `z\sin t`.
 - **Scope.** A scalar real comparison keeps its real domain. Complex evaluation
   requires complex notation such as the imaginary unit, a complex domain, a
@@ -22937,7 +22977,7 @@ The **scalar-transfer** certificate carries the source, one mathematical derivat
 
 ## Conditional parameter equations
 
-Chapter 331 applies to scalar equalities and inequalities in both Math and Physics. Declare real variables using the domains in chapter 329. The additional domains $\mathbb{N}$ and $[0,\pi/2]$ supply positive integer parameters and first-quadrant angles, respectively. All parameters must be explicitly bound. In Physics this rule acts on dimensionless formulas.
+Chapter 331 applies to scalar equalities and inequalities in both Math and Physics. Declare real variables using the domains in chapter 329. The additional domains $\mathbb{N}$ and $[0,\pi/2]$ supply positive integer parameters and first-quadrant angles, respectively. All parameters must be explicitly bound. Premises, equivalences and every part that contains a parameter stand inside the parentheses of the quantifiers; a part without parameters may also follow them after $\land$. In Physics this rule acts on dimensionless formulas.
 
 ~~~tex
 \forall a,b,z\in(0,+\infty)\ (z^2=2ab\iff z=\sqrt{2ab})

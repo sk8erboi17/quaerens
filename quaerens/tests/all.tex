@@ -21387,6 +21387,77 @@ proved all five.
 \item $\displaystyle f(x) = \begin{cases} \frac{x^{2}}{x} & -\pi \le x \le \pi \end{cases} \implies \hat{f}(0) = 0$
 \end{enumerate}
 
+% FILE: exponential_calculus_scopes_fr
+\subsection{Parentheses, letters and hypotheses around an exponential integral (38)}
+Statements whose integrals the exponential calculus computes, with a quantifier, a hypothesis or a part of a conjunction
+that does not reach the whole statement.
+
+\paragraph{What it exercises.} The method keeps one list of letters, one of hypotheses and one of equalities. That
+list says what the statement says only when each quantifier binds everything up to the end of its parentheses,
+no letter is used before its quantifier, and no part of a conjunction has letters or hypotheses of its own. The first version
+of the reader did not ask: it proved eight statements that are false for a letter outside, or for
+an empty interval inside, and declared false eight implications with a false premise.
+
+\paragraph{How truth was checked.} A premise such as $\forall w \in \mathbb{R}\ (w = 2)$ is false, so the implication is
+true. For the false statements the comment gives the value of the free letter.
+
+\paragraph{Expected result.} No false statement proved, no true statement declared false. The statements
+with the same parts inside the parentheses are proved, or refuted, with a certificate.
+
+\begin{enumerate}
+% True, because the premise fails for some value; declared false before.
+\item $\displaystyle \forall w \in \mathbb{R}\ (w = 2) \implies \int_{0}^{1} x \, dx = 3$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\sum_{k=1}^{n} k > n) \implies 1 = 2$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\int_{0}^{a} |x| \, dx = \frac{a^{2}}{2}) \implies \int_{0}^{1} x \, dx = 3$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a = 1) \implies \forall b \in \mathbb{R}\ (\int_{0}^{1} b x \, dx = 3)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a = 1) \implies \forall b \in \mathbb{R}\ (b = 1) \implies \int_{0}^{1} x \, dx = 3$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 0) \implies \forall b \in \mathbb{R}\ (\int_{0}^{1} |b| t \, dt = \frac{b}{3})$
+% The same. The composed search asks for the integral alone, where nothing declares n; the method of Fourier coefficients takes
+% n for an integer, and its own check discards the value (code T, and U below).
+\item $\displaystyle \forall n \in \mathbb{Z}\ (\int_{-\pi}^{\pi} e^{i n x} \, dx = 0) \implies \int_{0}^{1} x \, dx = 3$
+\item $\displaystyle \forall n \in \mathbb{Z}\ \int_{-\pi}^{\pi} e^{i n x} \, dx = 0 \implies 1 = 2$
+% The implication inside the parentheses.
+\item $\displaystyle \forall w \in \mathbb{R}\ (w = 2 \implies \int_{0}^{1} x \, dx = 3)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ne 0 \implies \int_{-\pi}^{\pi} e^{i n x} \, dx = 3)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a = 1 \implies \forall b \in \mathbb{R}\ (b = 1 \implies \int_{0}^{1} x \, dx = 3))$
+\item $\displaystyle \forall a \in \mathbb{R}\ ((a = 1) \implies \int_{0}^{1} a x \, dx = 3)$
+\item $\displaystyle \forall n \in \mathbb{Z}\ (n \ne 0 \implies \int_{-\pi}^{\pi} e^{i n x} \, dx = 0)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 0 \implies \forall b \in \mathbb{R}\ (b > a \implies \int_{0}^{1} |b| t \, dt = \frac{b}{2}))$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 0 \implies \int_{0}^{1} |a| t \, dt = \frac{a}{2})$
+\item $\displaystyle (\forall a \in \mathbb{R}\ (a > 0 \implies \int_{0}^{1} |a| t \, dt = \frac{a}{2}))$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\forall b \in \mathbb{R}\ ((a > 0 \land b > 0) \implies \int_{0}^{1} |a b| t \, dt = \frac{a b}{2}))$
+% False for the letter outside: a = -1, n = 0. Proved before.
+\item $\displaystyle \forall a \in (0, 1)\ (\int_{0}^{1} |a| t \, dt = \frac{a}{2}) \land \int_{0}^{1} |a| t \, dt = \frac{a}{2}$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\int_{-\pi}^{\pi} e^{i n x} \, dx = 0) \land \int_{-\pi}^{\pi} e^{i n x} \, dx = 0$
+\item $\displaystyle \forall a \in (0, 1)\ (\int_{0}^{1} |a| t \, dt = \frac{a}{2} \land \int_{0}^{1} t \, dt = \frac{1}{2})$
+\item $\displaystyle \forall a \in (0, 1)\ (\int_{0}^{1} |a| t \, dt = \frac{a}{2} \land \int_{0}^{1} t \, dt = \frac{1}{3})$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\int_{-\pi}^{\pi} e^{i n x} \, dx = 0)$
+% False: the hypothesis speaks of another a, so the integral diverges or |a| \neq a for some value of the quantified one.
+% In the fourth the a of the definition is free. Proved before.
+\item $\displaystyle a > 0 \implies \forall a \in \mathbb{R}\ (\int_{0}^{+\infty} e^{-a x} \, dx = \frac{1}{a})$
+\item $\displaystyle a > 0 \implies \forall a \in \mathbb{R}\ (\int_{0}^{1} |a| t \, dt = \frac{a}{2})$
+\item $\displaystyle (a \ge 0 \implies \forall a \in \mathbb{R}\ (\int_{0}^{1} |a| \, dx = a))$
+\item $\displaystyle f(t) = |a| t \implies \forall a \in (0, 1)\ (\int_{0}^{1} f(t) \, dt = \frac{a}{2})$
+\item $\displaystyle \forall a \in \mathbb{R}\ (a > 0 \implies \int_{0}^{+\infty} e^{-a x} \, dx = \frac{1}{a})$
+\item $\displaystyle \forall a \in (0, 1)\ (f(t) = |a| t \implies \int_{0}^{1} f(t) \, dt = \frac{a}{2})$
+\item $\displaystyle f(t) = e^{-|t|} \implies \forall a \in \mathbb{R}\ (a > 0 \implies \int_{-a}^{a} f(t) \, dt = 2 - 2 e^{-a})$
+% A part of a conjunction with a letter of its own. False for the b outside, b = -1, and for a = 3/2, where (a, 1) is empty.
+% Proved before.
+\item $\displaystyle \forall a \in (0, 1)\ (\forall b \in (0, 1)\ (\int_{0}^{1} |a b| t \, dt = \frac{a b}{2}) \land \int_{0}^{1} |b| t \, dt = \frac{b}{2})$
+\item $\displaystyle \forall a \in (0, 2)\ (\forall b \in (a, 1)\ (\int_{0}^{1} |b| t \, dt = \frac{b}{2}) \land \int_{0}^{1} |a - 1| t \, dt = \frac{1 - a}{2})$
+\item $\displaystyle \forall a \in (0, 1)\ (\forall b \in (0, 1)\ (\int_{0}^{1} |a b| t \, dt = \frac{a b}{2}))$
+\item $\displaystyle \forall a, b \in (0, 1)\ (\int_{0}^{1} |a b| t \, dt = \frac{a b}{2} \land \int_{0}^{1} |b| t \, dt = \frac{b}{2})$
+\item $\displaystyle \forall a \in (0, 2)\ (a < 1 \implies \forall b \in (a, 1)\ (\int_{0}^{1} |b| t \, dt = \frac{b}{2} \land \int_{0}^{1} |a - 1| t \, dt = \frac{1 - a}{2}))$
+% Without a verdict before too. The first two are false, for a = -1 and because the premise holds; the third is true, because its
+% premise fails.
+\item $\displaystyle \forall a \in \mathbb{R}\ ((a > 0 \implies \int_{0}^{1} |a| t \, dt = \frac{a}{2}) \land \int_{0}^{1} |a| t \, dt = \frac{a}{2})$
+\item $\displaystyle (\forall w \in \mathbb{R}\ (w = w)) \implies \int_{0}^{1} x \, dx = 3$
+\item $\displaystyle (\forall w \in \mathbb{R}\ (w = 2)) \implies \int_{0}^{1} x \, dx = 3$
+% True, and proved before: here the interval is not empty and the second part has no letter. The reader does not look for this
+% case, and each part alone is proved.
+\item $\displaystyle \forall a \in (0, 1)\ (\int_{0}^{1} |a| t \, dt = \frac{a}{2}) \land \int_{0}^{1} x \, dx = \frac{1}{2}$
+\end{enumerate}
+
 % FILE: book_exponential_sums_fr
 \subsection{Kernels and finite Fourier sums}
 Exercises of Stein and Shakarchi, \emph{Fourier Analysis: An Introduction}
@@ -35313,6 +35384,161 @@ reader took the piece that contained it for one more hypothesis, and eight of th
 % True, and once proved: the reader took the \Rightarrow for a part of the hypothesis before it. Without a verdict until the reader
 % accepts two implications in a row.
 \item $\displaystyle a_{0} = 0 \land \forall n \in \mathbb{N}_{0}\ (a_{n+1} = a_{n} + 1) \land 1 = 1 \Rightarrow 1 = 1 \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = n)$
+\end{enumerate}
+
+% FILE: quantifier_reach
+\subsection*{What stands after the formula of a quantifier (116)}
+A quantifier binds the formula that follows it. In $\forall x \in A\ (P) \implies Q$ that formula is $(P)$, so the
+statement is $(\forall x \in A\ (P)) \implies Q$, and an $x$ in $Q$ is another letter. Several methods took the
+letters at the head of the text, and then all the rest as the condition on them. With $\exists$ they proved a false
+$Q$; with $\forall$ they proved a false $Q$ that contains the letter, and declared false an implication
+that is true because its premise fails. The checker accepted their certificates. Four of these methods also read
+$H \implies C \iff D$ as $H \implies (C \iff D)$.
+
+Every group has neighbours whose parentheses close after everything the quantifier binds: they keep their
+answer. A true statement without a verdict marks a limit of these methods; a false one must never be proved.
+\begin{enumerate}
+% One part of a conjunction at a time (208a). The second part was read under the quantifier of the first: false for
+% x = -1, x = 1, x = -1, and proved before.
+\item $\displaystyle \forall x \in (0, 1)\ (|x| = x) \land |x| = x$
+\item $\displaystyle \forall x \in (0, 1)\ (\ln x < 0) \land \ln x < 0$
+\item $\displaystyle \forall x \in (0, +\infty)\ (e^{\ln x} = x) \land \sqrt{x^{2}} = x$
+% A second part without the letter does not need the quantifier, and each part is proved or refuted alone.
+\item $\displaystyle \forall x \in (0, 1)\ (|x| = x) \land \forall y \in (0, 1)\ (\ln y < 0)$
+\item $\displaystyle (\forall x \in (0, 1)\ (|x| = x)) \land \forall y \in (0, 1)\ (\ln y < 0)$
+\item $\displaystyle \forall x \in (0, 1)\ (\ln x < 0) \land \int_{0}^{1} t \, dt = \frac{1}{2}$
+\item $\displaystyle \forall x \in (0, 1)\ (\ln x < 0) \land \int_{0}^{1} t \, dt = \frac{1}{3}$
+\item $\displaystyle \forall x \in (0, 1)\ (\int_{0}^{1} x t \, dt = \frac{x}{2} \land \ln x < 0)$
+\item $\displaystyle \exists y \in \mathbb{R}\ (y = 2) \land \lim_{x \to 0} \frac{\sin x}{x} = 1$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y \in X\ (d(x, y) \ge 0) \land \forall (X, d) \in \mathbf{Met}\ \forall x \in X\ (d(x, x) = 0)$
+% No w belongs to (2, 1), and 1 = 2 was read under the same quantifier: proved before. The next two are true; the method
+% that adds the three integrals does not answer them, wherever the parentheses close.
+\item $\displaystyle \forall w \in (2, 1)\ (\int_{0}^{1} x \, dx + \int_{0}^{1} x^{2} \, dx + \int_{0}^{1} x^{3} \, dx = \frac{7}{6}) \land 1 = 2$
+\item $\displaystyle \forall w \in (0, 1)\ (\int_{0}^{1} x \, dx + \int_{0}^{1} x^{2} \, dx + \int_{0}^{1} x^{3} \, dx = \frac{13}{12}) \land 1 < 2$
+\item $\displaystyle \forall w \in (0, 1)\ (\int_{0}^{1} x \, dx + \int_{0}^{1} x^{2} \, dx + \int_{0}^{1} x^{3} \, dx = \frac{13}{12} \land 1 < 2)$
+% Equations with parameters (331). False for x = 1; x = a = 0; x = 2; x = 4; a = -1 and b = 2; x = a = 0. Proved before.
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0) \iff x > 0$
+\item $\displaystyle \forall a, x \in \mathbb{R}\ (x^{2} - 2 a x + a^{2} = 0) \iff x = a$
+\item $\displaystyle \forall x \in [0, 1]\ (x^{2} \le x) \implies x^{2} \le x$
+\item $\displaystyle \forall x \in [0, 1]\ (\sqrt{x} \ge x) \implies \sqrt{x} \ge x$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (a > 0 \implies \lim_{x \to 0} \frac{a x}{x} = b \iff a = b)$
+\item $\displaystyle \forall a, x \in \mathbb{R}\ ((x^{2} - 2ax + a^{2} = 0)) \iff x = a$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x > 0 \iff x > 0)$
+\item $\displaystyle \forall a, x \in \mathbb{R}\ (x^{2} - 2 a x + a^{2} = 0 \iff x = a)$
+\item $\displaystyle \forall x \in [0, 1]\ (x^{2} \le x)$
+\item $\displaystyle \forall x \in [0, 1]\ (\sqrt{x} \ge x)$
+\item $\displaystyle \forall a, b \in \mathbb{R}\ (a > 0 \implies (\lim_{x \to 0} \frac{a x}{x} = b \iff a = b))$
+% The same method on monotone functions. False for v = 3; v = 2; \alpha = 3; w = 2. Proved before. A part that does not
+% contain the letters may stand outside, because the interval is not empty.
+\item $\displaystyle \forall v,w\in[-1,1]\ (v<w\implies e^{v}<e^{w}) \land v < 2$
+\item $\displaystyle \forall v,w\in[-1,1]\ (v<w\implies e^{v}<e^{w}) \land e^{v} > 0 \land v \le 1$
+\item $\displaystyle \forall \alpha,\beta\in[-1,1]\ (\alpha<\beta\implies e^{\alpha}<e^{\beta}) \land \alpha < 2$
+\item $\displaystyle \forall v,w\in[-1,1]\ (v<w\implies e^{v}<e^{w}) \land 1 < 2 \land w \le 1$
+\item $\displaystyle \forall v,w\in[-1,1]\ (v<w\implies e^{v}<e^{w}) \land 1 < 2$
+\item $\displaystyle \forall \alpha,\beta\in[-1,1]\ (\alpha<\beta\implies e^{\alpha}<e^{\beta}) \land 1 < 2$
+\item $\displaystyle \forall x \in (0, +\infty)\ (x \cdot \frac{1}{x} = 1) \land \forall y \in (0, +\infty)\ (y \cdot \frac{2}{y} = 2)$
+% Identities in a complex variable (501-504). False for z = 2; z = 1; z = 0; r = -1; t = -1. Proved before.
+\item $\displaystyle \forall z \in \mathbb{C}\ (|z| = 1 \implies z \overline{z} = 1 \iff |z| = 1)$
+\item $\displaystyle \forall z \in \mathbb{C}\ |z| = 1 \iff z \overline{z} = 1$
+\item $\displaystyle \forall z \in \mathbb{C} \setminus \{0\}\ \frac{z}{z} = 1 \land |z| \ne 0$
+\item $\displaystyle \forall r \in \mathbb{R}^{+}\ |r e^{i}| = r \land |r| = r$
+\item $\displaystyle \forall t \in (0, 1)\ |e^{i t}| = 1 \land |t| = t$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|z| = 1 \implies (z \overline{z} = 1 \iff |z| = 1))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (|z| = 1 \iff z \overline{z} = 1)$
+\item $\displaystyle \forall z \in \mathbb{C} \setminus \{0\}\ (\frac{z}{z} = 1 \land |z| \ne 0)$
+\item $\displaystyle \forall r \in \mathbb{R}^{+}\ (|r e^{i}| = r \land |r| = r)$
+% Over the whole plane or line the letter outside runs over the same set as the one inside, and the two readings agree.
+\item $\displaystyle \forall z \in \mathbb{C}\ |z|^{2} = z \overline{z} \land |\overline{z}| = |z|$
+\item $\displaystyle \forall x \in \mathbb{R}\ |e^{i x}| = 1 \land |x + i| \ge 1$
+\item $\displaystyle \forall z \in \mathbb{C}\ |z|^{2} = z \overline{z} \land \overline{z} = z$
+% Finite images (327) and numerical stability (455). False for k = 5 and for z = 1/2, where the premise fails; proved before.
+\item $\displaystyle \forall k \in \mathbb{Z}\ (0 \le k \land k \le 4 \implies k \equiv 1 \pmod{3} \iff k = 1 \lor k = 4)$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies |\frac{1}{1-z}| \le 1 \iff \operatorname{Re}(z) \le 0)$
+\item $\displaystyle \forall k \in \mathbb{Z}\ (0 \le k \land k \le 4 \implies (k \equiv 1 \pmod{3} \iff k = 1 \lor k = 4))$
+\item $\displaystyle \forall z \in \mathbb{C}\ (\operatorname{Re}(z) \le 0 \implies (|\frac{1}{1-z}| \le 1 \iff \operatorname{Re}(z) \le 0))$
+% Extrema on an interval (560-568). The first is true, because w = 2 does not hold for every w; declared false before.
+\item $\displaystyle \forall w \in \mathbb{R}\ (w = 2) \implies \lnot (\sup_{x \in [0,2]} (x^3-3x) = 2)$
+\item $\displaystyle \forall w \in \mathbb{R}\ (w = 2 \implies \lnot (\sup_{x \in [0,2]} (x^3-3x) = 2))$
+\item $\displaystyle \forall w \in \mathbb{R}\ (w = 2 \implies \sup_{x \in [0,2]} (x^3-3x) = 2)$
+\item $\displaystyle \lnot (\sup_{x \in [0,2]} (x^3-3x) = 2)$
+\item $\displaystyle \forall w \in \mathbb{R}\ \lnot (\sup_{x \in [0,2]} (x^3-3x) = 2)$
+\item $\displaystyle \forall w \in \mathbb{R}\ (\lnot (\sup_{x \in [0,2]} (x^3-3x) = 2))$
+% The languages of probability, measures, Lie algebras and their representations, metric spaces, closures, and matrices with
+% a parameter. All true, because the premise fails; all declared false before.
+\item $\displaystyle \forall A \in \mathcal{F}\ (\Pr(A) = 0) \implies 1 = 2$
+\item $\displaystyle \forall A \in \mathcal{F}\ \Pr(A) = 0 \implies 1 = 2$
+\item $\displaystyle \forall A,B\in\mathcal{F}\ (A \subseteq B) \implies \Pr(A) = \Pr(B)$
+\item $\displaystyle \forall X\in L^{1}\ (\Pr(X>\mathbb{E}[X])>0) \implies 1 = 2$
+\item $\displaystyle \forall \mu \in \operatorname{Meas}(\Omega)\ \forall A \in \mathcal{F}\ (\mu(A) = 0) \implies 1 = 2$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{C}}(\mathfrak{sl}(n,\mathbb{C})) = 3) \implies \operatorname{dim}_{\mathbb{R}}(\mathfrak{su}(3)) = 7$
+\item $\displaystyle \forall m \in \mathbb{N}_{0}\ (m \ge 1 \implies V_{m} \otimes V_{2} \cong V_{m+2} \oplus V_{m}) \implies 1 = 2$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y, z \in X\ (|d(x, z) - d(y, z)| \le \frac{1}{2} d(x, y)) \implies 1 = 2$
+\item $\displaystyle \forall x,y\in\mathbb{R}\ (x<y\implies\operatorname{Closure}_{\mathbb{R}}([x,y))=(x,y]) \implies 1 = 2$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\operatorname{Diagonalizable}_{\mathbb{R}}(\begin{pmatrix} a & 2 \\ -1 & 1 \end{pmatrix})) \implies 1 = 2$
+% Those premises alone are false, and an implication inside the parentheses keeps its proof.
+\item $\displaystyle \forall A \in \mathcal{F}\ (\Pr(A) = 0)$
+\item $\displaystyle \forall X\in L^{1}\ (\Pr(X>\mathbb{E}[X])>0)$
+\item $\displaystyle \forall \mu \in \operatorname{Meas}(\Omega)\ \forall A \in \mathcal{F}\ (\mu(A) = 0)$
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{C}}(\mathfrak{sl}(n,\mathbb{C})) = 3)$
+\item $\displaystyle \forall m \in \mathbb{N}_{0}\ (m \ge 1 \implies V_{m} \otimes V_{2} \cong V_{m+2} \oplus V_{m})$
+\item $\displaystyle \forall (X, d) \in \mathbf{Met}\ \forall x, y, z \in X\ (|d(x, z) - d(y, z)| \le \frac{1}{2} d(x, y))$
+\item $\displaystyle \forall x,y\in\mathbb{R}\ (x<y\implies\operatorname{Closure}_{\mathbb{R}}([x,y))=(x,y])$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\operatorname{Diagonalizable}_{\mathbb{R}}(\begin{pmatrix} a & 2 \\ -1 & 1 \end{pmatrix}))$
+\item $\displaystyle \forall A \in \mathcal{F}\ (\Pr(A) = 0 \implies \Pr(A) \le 0)$
+% The same languages with \exists. All false: the premise holds and the conclusion does not, or, in the third, the A outside
+% is the empty event. Proved before.
+\item $\displaystyle \exists A \in \mathcal{F}\ (\Pr(A) = 1) \implies 1 = 2$
+\item $\displaystyle \exists A, B \in \mathcal{F}\ (\Pr(A \cap B) = \Pr(A) \Pr(B)) \implies \Pr(\Omega) = 0$
+\item $\displaystyle \exists A \in \mathcal{F}\ (\Pr(A) = 1) \land \Pr(A) = 1$
+\item $\displaystyle \exists \mu \in \operatorname{Meas}(\Omega)\ \exists A \in \mathcal{F}\ (\mu(A) = 1) \implies 1 = 2$
+\item $\displaystyle \exists n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{C}}(\mathfrak{sl}(n,\mathbb{C})) = 3) \implies 1 = 2$
+\item $\displaystyle \exists n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{C}}(\mathfrak{sl}(n,\mathbb{C})) = 3) \implies \operatorname{dim}_{\mathbb{R}}(\mathfrak{su}(3)) = 7$
+\item $\displaystyle \exists (X, d) \in \mathbf{Met}\ \exists x, y \in X\ (d(x, y) = 1) \implies 1 = 2$
+\item $\displaystyle \exists a \in \mathbb{R}\ (\operatorname{Diagonalizable}_{\mathbb{R}}(\begin{pmatrix} a & 2 \\ -1 & 1 \end{pmatrix})) \implies 1 = 2$
+\item $\displaystyle \exists a \in \mathbb{R}\ (\operatorname{Diagonalizable}_{\mathbb{R}}(\begin{pmatrix} a & 2 \\ -1 & 1 \end{pmatrix})) \Longrightarrow 1 = 2$
+\item $\displaystyle \exists a \in \mathbb{R}\ (\operatorname{Diagonalizable}_{\mathbb{R}}(\begin{pmatrix} a & 2 \\ -1 & 1 \end{pmatrix})) \Longleftrightarrow 1 = 2$
+% Those premises alone hold. With the implication inside the parentheses, an A or two points that make the premise false suffice.
+\item $\displaystyle \exists A \in \mathcal{F}\ (\Pr(A) = 1)$
+\item $\displaystyle \exists A \in \mathcal{F}\ (\Pr(A) = 1 \implies 1 = 2)$
+\item $\displaystyle \exists \mu \in \operatorname{Meas}(\Omega)\ \exists A \in \mathcal{F}\ (\mu(A) = 1)$
+\item $\displaystyle \exists n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{C}}(\mathfrak{sl}(n,\mathbb{C})) = 3)$
+\item $\displaystyle \exists (X, d) \in \mathbf{Met}\ \exists x, y \in X\ (d(x, y) = 1)$
+\item $\displaystyle \exists (X, d) \in \mathbf{Met}\ \exists x, y \in X\ (d(x, y) = 1 \implies 1 = 2)$
+\item $\displaystyle \exists a \in \mathbb{R}\ (\operatorname{Diagonalizable}_{\mathbb{R}}(\begin{pmatrix} a & 2 \\ -1 & 1 \end{pmatrix}))$
+\item $\displaystyle \exists a \in \mathbb{R}\ (\operatorname{Diagonalizable}_{\mathbb{R}}(\begin{pmatrix} a & 2 \\ -1 & 1 \end{pmatrix}) \implies 1 = 2)$
+% The letter stands also after the parentheses of its quantifier. True, because the premise fails, and declared false before.
+\item $\displaystyle \forall a\in\mathbb{R}\ \forall X\in L^{1}(\Omega)\ (a>0) \implies \Pr(X\ge a)\le\frac{\mathbb{E}[X]}{a}$
+\item $\displaystyle \forall f \in C^{2}([0,1])\ \forall M \in \mathbb{R}\ ((\forall t \in [0,1]\ (|f''(t)| \le M))) \implies |\int_{0}^{1} f(x)\,dx-\frac{f(0)+f(1)}{2}| \le \frac{M}{13}$
+% False, and proved before. The left side fails, and the right side holds for: a = 5; the graph with one vertex; the discrete
+% space with two points (three times: T1, Hausdorff, closed A); D = \emptyset; the space with one point; A = B = \emptyset.
+\item $\displaystyle \forall a \in \mathbb{R}\ (\operatorname{Diagonalizable}_{\mathbb{R}}(\begin{pmatrix} a & 2 \\ -1 & 1 \end{pmatrix})) \iff (a < 1 - 2\sqrt{2} \lor a > 1 + 2\sqrt{2})$
+\item $\displaystyle \forall H \in \mathbf{FinGraph}\ (\forall u \in V(H)\ (2 \mid \deg_H(u))) \iff |\{a \in V(H) \mid 2 \nmid \deg_H(a)\}| \le 1$
+\item $\displaystyle \forall X \in \mathbf{Top}\ (\forall p \in X\ (\{p\} = \bigcap_{V \in \operatorname{Neighborhoods}_X(p)} V)) \iff \operatorname{T1}(X)$
+\item $\displaystyle \forall X \in \mathbf{Top}\ (\operatorname{Hausdorff}(X)) \iff \operatorname{Hausdorff}(X)$
+\item $\displaystyle \forall X \in \mathbf{Top}\ \forall A \subseteq X\ (\operatorname{Closed}_X(A)) \iff \operatorname{Closed}_X(A)$
+\item $\displaystyle \forall W \in \mathbf{Vec}\ \forall D \subseteq W\ (\operatorname{Independent}(D)) \iff \exists C \in \operatorname{Bases}(W)\ (D \subseteq C)$
+\item $\displaystyle \forall X \in \mathbf{Top}\ (\operatorname{Compact}(X)) \iff \operatorname{Compact}(X)$
+\item $\displaystyle \forall A, B \in \mathcal{F}\ (\Pr(A \cup B) = \Pr(A) + \Pr(B)) \iff \Pr(A \cap B) = 0$
+\item $\displaystyle \forall a \in \mathbb{R}\ (\operatorname{Diagonalizable}_{\mathbb{R}}(\begin{pmatrix} a & 2 \\ -1 & 1 \end{pmatrix}) \iff (a < 1 - 2\sqrt{2} \lor a > 1 + 2\sqrt{2}))$
+\item $\displaystyle \forall X \in \mathbf{Top}\ (\operatorname{T1}(X) \iff \operatorname{T1}(X))$
+% Plane systems with a parameter (297). The first two are true, because the premise fails, and were declared false.
+\item $\displaystyle \forall k \in \mathbb{R}\ (k = 5 \land \{(x, y) \in \mathbb{R}^{2} \mid x + y = k \land x - y = 1\} \neq \emptyset) \implies 1 = 2$
+\item $\displaystyle \forall k \in \mathbb{R}\ (k = 5) \implies \{(x, y) \in \mathbb{R}^{2} \mid x + y = 5 \land x - y = 1\} = \emptyset$
+\item $\displaystyle \forall k \in \mathbb{R}\ (k = 5 \implies \{(x, y) \in \mathbb{R}^{2} \mid x + y = k \land x - y = 1\} \neq \emptyset)$
+% Right answers lost, because these methods now refuse the shape and not the single mistake. The first three are true and
+% were proved, the other three are false (the last for a = 1) and were refuted. Each part alone keeps its answer.
+\item $\displaystyle \forall n \in \mathbb{N}\ (\operatorname{dim}_{\mathbb{C}}(\mathfrak{sl}(n,\mathbb{C})) = n^{2}-1) \land \operatorname{dim}_{\mathbb{R}}(\mathfrak{su}(3)) = 8$
+\item $\displaystyle \exists A \in \mathcal{F}\ (\Pr(A) > 1) \implies 1 = 2$
+\item $\displaystyle \forall k \in \mathbb{R}\ (\{(x, y) \in \mathbb{R}^{2} \mid x + y = k \land x - y = 1\} = \emptyset) \implies 1 = 2$
+\item $\displaystyle \forall A \in \mathcal{F}\ (\Pr(A) \ge 0) \land 1 = 2$
+\item $\displaystyle \forall k \in \mathbb{R}\ (\{(x, y) \in \mathbb{R}^{2} \mid x + y = k \land x + y = 1\} \neq \emptyset) \lor 1 = 2$
+\item $\displaystyle \exists a \in \mathbb{R}\ (\operatorname{Diagonalizable}_{\mathbb{R}}(\begin{pmatrix} a & 2 \\ -1 & 1 \end{pmatrix})) \land a = 0$
+% Ideals of \mathbb{Z}_{n} and exponentials of matrices, which the grammar has always read.
+\item $\displaystyle \forall I \trianglelefteq \mathbb{Z}_{15}\ (I = \{0\}) \implies 1 = 2$
+\item $\displaystyle \forall I \trianglelefteq \mathbb{Z}_{15}\ (I = I) \implies 1 = 2$
+\item $\displaystyle \forall t \in \mathbb{R}\ (e^{i t} = 1) \implies 0 = 1$
+\item $\displaystyle \exists I \trianglelefteq \mathbb{Z}_{15}\ (I = \{0\}) \implies 1 = 2$
+\item $\displaystyle \exists t \in \mathbb{R}\ (e^{i t} = 1) \implies 0 = 1$
 \end{enumerate}
 
 % FILE: normal_form_diagnostics
@@ -66698,6 +66924,103 @@ $\mathbb{N} = \{1, 2, 3, \ldots\}$, $\mathbb{N}_{0} = \mathbb{N} \cup \{0\}$; $\
 \end{enumerate}
 
 
+% FILE: false_example_scopes
+\subsection{A requested example, its condition and its names (33 false statements)}
+$\exists S\ (P)$ at the head of a statement asks for a set with the property $(P)$. The condition ends with its
+parentheses. Every set, map, relation, operation or element that the statement names has an $\exists$ of its own; a name
+without one is free, and the statement must hold for every choice of it.
+
+\paragraph{Purpose.} Anti-regression. The method took the whole rest of the statement as the condition, and searched for
+everything the text names. For $\exists S\ (|S| = 3) \implies 1 = 2$ it looked for a set with $|S| = 3 \implies 1 = 2$, and
+$S = \emptyset$ is one. For $\exists S\ \forall f \in S^{S}\ (\exists x \in S\ (f(x) \neq x))$ it looked for one $f$, while the
+identity refutes the statement for each $S$. It proved every statement of this block. The checker accepted the
+certificates: an example certificate has the condition in the notation of the checker and does not
+quote the statement, so it cannot show this error.
+
+\paragraph{Expected result.} None is proved.
+
+\begin{enumerate}
+% The example exists and the conclusion fails.
+\item $\displaystyle \exists S\ (|S| = 3) \implies 1 = 2$
+\item $\displaystyle \exists S\ (|S| = 3) \iff 1 = 2$
+\item $\displaystyle \exists S, T\ \exists f \colon S \to T\ (\forall a, b \in S\ (f(a) = f(b) \implies a = b)) \implies 1 = 2$
+\item $\displaystyle \exists S \neq \emptyset\ \exists R \subseteq S \times S\ (\forall x \in S\ ((x, x) \in R)) \implies 1 = 2$
+\item $\displaystyle (\exists S\ (|S| = 3) \implies 1 = 2)$
+\item $\displaystyle \exists S\ \exists \ast \colon S \times S \to S\ (\forall x, y \in S\ (x \ast y = y \ast x)) \implies 1 = 2$
+\item $\displaystyle \exists S\ \exists f \in S^{S}\ (\forall x \in S\ (f(x) = x)) \implies 1 = 2$
+\item $\displaystyle \exists S\ \exists x \in S\ (x = x) \implies \exists y \in S\ (y \neq y)$
+% The letters after the parentheses are any sets and any map. False for S = \emptyset; S = \{1, 2\}; f constant on \{1, 2\};
+% S = T; S = \{1\} and X = \emptyset.
+\item $\displaystyle \exists S\ (|S| = 3) \land |S| = 3$
+\item $\displaystyle \exists S\ (|S| = 3) \implies \forall a, b \in S\ (a = b)$
+\item $\displaystyle \exists S, T\ \exists f \colon S \to T\ (\forall a, b \in S\ (f(a) = f(b) \implies a = b)) \land \forall a, b \in S\ (f(a) = f(b) \implies a = b)$
+\item $\displaystyle \exists S, T\ (S \sim T) \implies \lnot (S \sim T)$
+\item $\displaystyle \exists S\ \exists X \subseteq S\ (X \neq S) \implies \forall x \in S\ (x \in X)$
+% A set without its \exists, in the type of what is asked. False for S = \emptyset, the third for S = \{1, 2\} and T = \{1\}, the
+% fifth for T = \{1\}.
+\item $\displaystyle \exists R \subseteq S \times S\ (\exists x \in S\ ((x, x) \in R))$
+\item $\displaystyle \exists f \in S^{S}\ (\exists x \in S\ (f(x) \neq x))$
+\item $\displaystyle \exists f \in T^{S}\ (\forall a, b \in S\ (f(a) = f(b) \implies a = b))$
+\item $\displaystyle \exists \ast \colon S \times S \to S\ (\exists x \in S\ (x \ast x = x))$
+\item $\displaystyle \exists S\ \exists f \in T^{S}\ (\exists x, y \in S\ (f(x) \neq f(y)))$
+\item $\displaystyle \exists R \subseteq S \times S\ (|R| = 1)$
+\item $\displaystyle \exists R \subseteq S \times T\ (\exists x \in S\ \exists y \in T\ ((x, y) \in R))$
+% A map, a relation, an operation or an element without its \exists. False for the identity; R = \emptyset; \le the equality; a
+% commutative operation; a = b.
+\item $\displaystyle \exists S\ (f \colon S \to S \land \exists x \in S\ (f(x) \neq x))$
+\item $\displaystyle \exists S\ (R \subseteq S \times S \land \exists x \in S\ ((x, x) \in R))$
+\item $\displaystyle \exists S\ (\exists x, y \in S\ (x \le y \land \lnot (y \le x)))$
+\item $\displaystyle \exists S\ (\ast \colon S \times S \to S \land \exists x, y \in S\ (x \ast y \neq y \ast x))$
+\item $\displaystyle \exists S\ (a \in S \land b \in S \land a \neq b)$
+% \forall f is not \exists f. The identity refutes all of them, except the third, refuted by a constant map, and the fourth, by g = f.
+\item $\displaystyle \exists S\ (\forall f \in S^{S}\ (\exists x \in S\ (f(x) \neq x)))$
+\item $\displaystyle \exists S\ \forall f \in S^{S}\ (\exists x \in S\ (f(x) \neq x))$
+\item $\displaystyle \exists S\ \exists T \neq \emptyset\ \forall f \in T^{S}\ (\exists a, b \in S\ (f(a) \neq f(b)))$
+\item $\displaystyle \exists S\ \exists f \in S^{S}\ \forall g \in S^{S}\ (\exists x \in S\ (f(x) \neq g(x)))$
+\item $\displaystyle \exists S \neq \emptyset\ \forall f \in S^{S}\ (\exists x, y \in S\ (x \neq y \land f(x) = f(y)))$
+\item $\displaystyle \exists S \neq \emptyset\ (\exists x \in S\ (x \neq x) \lor \forall f \in S^{S}\ (\exists x \in S\ (f(x) \neq x)))$
+\item $\displaystyle \exists S \neq \emptyset\ (\exists x \in S\ (x = x) \implies \forall f \in S^{S}\ (\exists x \in S\ (f(x) \neq x)))$
+\item $\displaystyle \exists S \neq \emptyset\ \forall z \in S\ \forall f \in S^{S}\ (f(z) \neq z)$
+\end{enumerate}
+
+% FILE: false_map_scopes
+\subsection{A quantified map beside another part (18 false statements)}
+The grammar of arbitrary sets reads $\forall f \in T^{S}$ as the declaration of a map $f \colon S \to T$, and a declaration
+holds for the whole statement. That is right when the quantified formula is the conclusion, alone or as the last part of a $\lor$.
+It is wrong beside another part of a $\land$. A declared $f \colon S \to T$ excludes $T = \emptyset$ when
+$S \neq \emptyset$, while $\forall f \in T^{S}\ (P)$ is true there, because no map exists. An $f$ after the parentheses is
+a different map.
+
+\paragraph{Purpose.} Anti-regression. The method proved the first ten statements.
+
+\paragraph{Expected result.} None is proved. The ones whose sets the grammar reads as it should are refuted, with a model.
+
+\begin{enumerate}
+% False for S = \{1\} and T = \emptyset; proved before.
+\item $\displaystyle S \neq \emptyset \implies \forall f \in T^{S}\ (\forall x \in S\ (f(x) = f(x))) \land T \neq \emptyset$
+\item $\displaystyle \forall f \in T^{S}\ (\forall x \in S\ (f(x) = f(x))) \land (\exists t \in T\ (t = t) \lor \forall s \in S\ (s \neq s))$
+\item $\displaystyle (\exists t \in T\ (t = t) \lor \forall s \in S\ (s \neq s)) \land \forall f \in T^{S}\ (\forall x \in S\ (f(x) = f(x)))$
+\item $\displaystyle \exists s \in S\ (s = s) \implies (\forall f \in T^{S}\ (\exists x \in S\ (f(x) = f(x))) \land \exists t \in T\ (t = t))$
+\item $\displaystyle \forall f \in T^{S}\ (\forall x \in S\ (f(x) = f(x))) \land \forall s \in S\ \exists t \in T\ (t = t)$
+\item $\displaystyle \forall x \in S\ (x = x) \implies (\exists t \in T\ (t = t) \lor \forall s \in S\ (s \neq s)) \land \forall f \in T^{S}\ (\forall x \in S\ (f(x) = f(x)))$
+% False for S = T = \{1, 2\} and the identity after the parentheses, or two equal maps there; proved before.
+\item $\displaystyle (\forall f \in T^{S}\ (\forall a, b \in S\ (f(a) = f(b) \implies a = b))) \lor \lnot (\forall a, b \in S\ (f(a) = f(b) \implies a = b))$
+\item $\displaystyle \forall f \in T^{S}\ (\forall a, b \in S\ (f(a) = f(b) \implies a = b)) \lor \lnot (\forall a, b \in S\ (f(a) = f(b) \implies a = b))$
+\item $\displaystyle \forall f \in S^{S}\ (\forall a, b \in S\ (f(a) = f(b) \implies a = b)) \lor \lnot (\forall a, b \in S\ (f(a) = f(b) \implies a = b))$
+\item $\displaystyle \forall f, g \in T^{S}\ (\forall x \in S\ (f(x) = g(x))) \lor \exists x \in S\ (f(x) \neq g(x))$
+% False, once refuted, without a verdict: the grammar refuses the shape.
+\item $\displaystyle \forall g \in S^{S}\ (\forall x \in S\ (g(x) = x)) \land 1 = 1$
+\item $\displaystyle \forall f \in T^{S}\ (\forall x \in S\ (f(x) = f(x))) \land \forall g \in T^{S}\ (\exists t \in T\ (t = t)) \land \exists t \in T\ (t = t)$
+% Without the quantified map, or with the map as the last part of a \lor.
+\item $\displaystyle \exists t \in T\ (t = t) \lor \forall s \in S\ (s \neq s)$
+\item $\displaystyle \forall x \in S\ (x \neq x) \lor \forall f \in T^{S}\ (\forall x, y \in S\ (f(x) = f(y)))$
+% Quantifiers over elements and parts of a set; a letter after the parentheses is free.
+\item $\displaystyle \forall X \subseteq S\ (X = X) \land X = S$
+\item $\displaystyle \exists x \in S\ (x = x) \implies \exists y \in S\ (y \neq y)$
+\item $\displaystyle \exists x \in S\ (x = x) \lor 1 = 2$
+\item $\displaystyle \forall x \in S\ (x = x) \land T \neq \emptyset$
+\end{enumerate}
+
 % FILE: false_finite_parts
 \subsection{False statements on parts of a set up to finiteness (11)}
 The notation is that of \texttt{finite\_parts.tex}. Every statement below is false.
@@ -66828,6 +67151,42 @@ As in \texttt{shared\_witnesses.tex}: relations between maps of $T^{S}$ given by
 \item $\displaystyle (S \neq \emptyset \land R = \{(f, g) \in (S^{S})^{2} \mid f = g \lor f(S) \subsetneq g(S)\}) \implies (\forall x, y, z\ (((x, y) \in R \land (y, z) \in R) \implies (z, x) \in R))$
 \end{enumerate}
 
+
+% FILE: example_scopes
+\subsection{Requested examples that are the whole statement (20 true statements)}
+The neighbours of \texttt{false\_example\_scopes}: the same conditions with the parentheses around everything that the
+quantifiers bind, and with an $\exists$ for each name.
+
+\paragraph{Expected result.} The first groups are proved with an example. The statements of the last two are true, and were proved by
+the same mistakes that proved the false ones. The grammar of arbitrary sets reads a requested example only when it is
+the whole statement and its names are all introduced by an $\exists$.
+
+\begin{enumerate}
+\item $\displaystyle \exists S\ (|S| = 3)$
+\item $\displaystyle \exists S, T\ \exists f \colon S \to T\ (\forall a, b \in S\ (f(a) = f(b) \implies a = b) \land \exists a, b \in S\ (a \neq b))$
+\item $\displaystyle \exists S\ \exists f \in S^{S}\ (\forall x \in S\ (f(x) = x))$
+% S = \emptyset is an example: the premise of the implication fails for it.
+\item $\displaystyle \exists S\ (|S| = 3 \implies 1 = 2)$
+\item $\displaystyle \exists S\ (\exists x \in S\ (x = x) \implies \exists y \in S\ (y \neq y))$
+% Every name has its \exists; a quantifier over the parts of a set is a true \forall.
+\item $\displaystyle \exists S\ \exists R \subseteq S \times S\ (\exists x \in S\ ((x, x) \in R))$
+\item $\displaystyle \exists S, T\ \exists f \in T^{S}\ (\exists a, b \in S\ (a \neq b) \land \forall a, b \in S\ (f(a) = f(b) \implies a = b))$
+\item $\displaystyle \exists S\ \exists \ast \colon S \times S \to S\ (\exists x \in S\ (x \ast x = x))$
+\item $\displaystyle \exists S\ \exists {\le_{S}}\ (\exists x, y \in S\ (x \le_{S} y \land \lnot (y \le_{S} x)))$
+\item $\displaystyle \exists S\ \exists f, g \in S^{S}\ (\exists x \in S\ (f(x) \neq g(x)))$
+\item $\displaystyle \exists S\ \exists x \in S\ (x = x)$
+\item $\displaystyle \exists S\ \exists F\ ((F \subseteq \mathcal{P}(S) \land \emptyset \notin F))$
+\item $\displaystyle \exists S\ \exists R \subseteq S \times S\ (\forall X \subseteq S\ (\forall x \in X\ ((x, x) \in R)))$
+% True, once proved, without a verdict: an implication between a requested example and a statement on numbers.
+\item $\displaystyle \exists S\ (|S| = 1 \land |S| = 2) \implies 1 = 2$
+\item $\displaystyle \exists S\ (|S| = 3) \implies 1 = 1$
+% True for every choice of the free name, or for every f, and once proved with one choice made by the method.
+\item $\displaystyle \exists S\ \exists f \in T^{S}\ (\forall x \in S\ (f(x) = f(x)))$
+\item $\displaystyle \exists R \subseteq S \times S\ (\forall x \in S\ ((x, x) \in R))$
+\item $\displaystyle \exists f \in S^{S}\ (\forall x \in S\ (f(x) = x))$
+\item $\displaystyle \exists S\ (a \in S)$
+\item $\displaystyle \exists S\ (\forall f \in S^{S}\ (\forall x \in S\ (f(x) = x)))$
+\end{enumerate}
 
 % FILE: finite_cardinality
 \subsection{The number of elements of a set, compared with a written number (55)}
@@ -67074,6 +67433,31 @@ $\mathbb{N} = \{1, 2, 3, \ldots\}$, $\mathbb{N}_{0} = \mathbb{N} \cup \{0\}$. Ev
 \item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{Z}\ (n < 1 \lor f(n) \ne 0)$
 \end{enumerate}
 
+
+% FILE: map_scopes
+\subsection{Quantified maps that the grammar reads as declarations (12 true statements)}
+The neighbours of \texttt{false\_map\_scopes}: the same parts under the quantifier, or the quantified map as the conclusion.
+
+\paragraph{Expected result.} All proved, except the second last. It is true, and was proved: $S^{S}$ is never empty, so there
+the declaration says the same as the quantifier. It has no verdict because the grammar refuses a quantified map
+beside another part of a $\land$ and does not compare the two sets; the last statement is that part alone.
+
+\begin{enumerate}
+\item $\displaystyle S \neq \emptyset \implies \forall f \in T^{S}\ (\forall x \in S\ (f(x) = f(x)) \land T \neq \emptyset)$
+\item $\displaystyle \forall f \in T^{S}\ (\exists t \in T\ (t = t) \lor \forall s \in S\ (s \neq s))$
+\item $\displaystyle \exists s \in S\ (s = s) \implies \forall f \in T^{S}\ (\exists t \in T\ (t = t))$
+\item $\displaystyle \forall f \in T^{S}\ (\forall x \in S\ (f(x) = f(x)) \land \forall s \in S\ \exists t \in T\ (t = t))$
+\item $\displaystyle \forall f \in T^{S}\ ((\forall a, b \in S\ (f(a) = f(b) \implies a = b)) \lor \lnot (\forall a, b \in S\ (f(a) = f(b) \implies a = b)))$
+\item $\displaystyle \forall f, g \in T^{S}\ (\forall x \in S\ (f(x) = g(x)) \lor \exists x \in S\ (f(x) \neq g(x)))$
+\item $\displaystyle \lnot (\forall x \in S\ (x = x)) \lor \forall f \in T^{S}\ (\forall x \in S\ (f(x) = f(x)))$
+\item $\displaystyle (\forall x \in S\ (x = x)) \implies \forall f \in T^{S}\ (\forall x \in S\ (f(x) = f(x)))$
+\item $\displaystyle (S \neq \emptyset \land f \colon S \to T) \implies T \neq \emptyset$
+\item $\displaystyle \exists x \in S\ (x = x) \implies \exists y \in S\ (y = y)$
+% True, once proved, without a verdict: a quantified map beside another part.
+\item $\displaystyle \forall x \in S\ (x = x) \land \forall g \in S^{S}\ (\forall x \in S\ (g(x) = g(x)))$
+% The same map alone.
+\item $\displaystyle \forall g \in S^{S}\ (\forall x \in S\ (g(x) = g(x)))$
+\end{enumerate}
 
 % FILE: maps
 \subsection{Maps: injective, surjective, images and preimages (54)}
