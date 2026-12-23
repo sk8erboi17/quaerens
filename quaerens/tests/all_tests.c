@@ -558,6 +558,7 @@
  *       16.39 test_interval_probabilities
  *       16.40 test_interval_probability_statements
  *       16.41 test_letter_regions
+ *       16.41a test_expectations_without_value
  *       16.42 test_normal_partitions
  *   17. Analisi in più variabili
  *       17.1 test_multivariable_calculus
@@ -43423,13 +43424,14 @@ static int test_interval_probability_statements(void) {
 }
 
 /* 16.41. Probabilità e medie nella lettera di un quantificatore (capitolo 432): quantili,
- * parametri da un momento, enunciati veri e falsi. Le soluzioni si confrontano per intero. Le prime
- * due voci aperte hanno medie che esistono solo per alcuni valori della lettera, e nessuna
- * ipotesi che li escluda. Le ultime tre fissano un errore corretto: la grandezza di una legge
- * binomiale è la lettera, il dominio non è nella tabella, e la regione si divideva senza
- * essere stata scritta, chiudendo il programma. */
+ * parametri da un momento, enunciati veri e falsi. Le soluzioni si confrontano per intero. La
+ * prima voce aperta ha una media infinita per alcuni valori della lettera, e nessuna ipotesi
+ * che li escluda. Le sei ultime fissano due errori che chiudevano il programma. Nelle
+ * prime tre la grandezza di una legge binomiale è la lettera, il dominio non è nella tabella, e la
+ * regione si divideva senza essere stata scritta. Nelle altre la funzione di una media non è tra
+ * parentesi: la media non si legge, e la regione era l'enunciato stesso, chiesto senza fine. */
 static int test_letter_regions(void) {
-    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFNNNNN";
+    static const char outcomes[] = "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFNNNNUUU";
     static const char *const parts[sizeof outcomes] = {
         "m = \\ln 2", "m = 1", "m = \\frac{2 - \\sqrt{3}}{2}", "m = \\frac{1}{2}", "m = \\ln \\left(\\frac{1}{4}\\right)", "m = 1", "m = 3", "p = 6",
         "r = \\ln 4", "r = 6", "m = 3\\ln \\left(\\frac{4}{3}\\right)", "m = 3\\ln 10", "m \\le 0", "\\nexists m \\in \\mathbb{R}", "m = 2", "m = 2\\ln 2",
@@ -43440,6 +43442,19 @@ static int test_letter_regions(void) {
         "m \\le \\frac{1}{2}", "m > \\frac{3}{4}", "m = r_{1} \\lor m = r_{2}", "-\\frac{3}{2} \\le m \\le \\frac{1}{2}"
     };
     return test_checked_block("letter_regions", "certificate letter-regions\n", outcomes, parts);
+}
+
+/* 16.41a. Medie senza valore per alcune lettere (432): dove la legge non esiste, o non ha valore
+ * una parte che non contiene l'osservazione, il confronto che contiene la media è falso, e il
+ * verdetto parla anche di quei valori. Fissa un errore corretto: quelle lettere restavano fuori
+ * dall'enunciato, e \forall p\ (p < 0 \implies \operatorname{Mean}(X) = 7) sotto la legge di
+ * Poisson di parametro p usciva dimostrato. */
+static int test_expectations_without_value(void) {
+    static const char outcomes[] = "SSSSSSSSSSPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFNNNNNNU";
+    static const char *const parts[sizeof outcomes] = {
+        "r < -5 \\lor r > 0", "r \\le 0", "r > 0", "r = 2", "r \\le 0 \\lor r = 2", "0 < r < 2 \\lor r > 2", "r < 2 \\lor r > 2", "m \\le 1", "r < 0 \\lor r > 0", "r = 0"
+    };
+    return test_checked_block("letters_without_law", "certificate letter-regions\n", outcomes, parts);
 }
 
 /* 16.42. La ripartizione normale e i suoi quantili (capitolo 434): nella partizione della
@@ -150901,9 +150916,10 @@ static int test_minimum_paths_cv(void) {
  */
 
 /* Traduce in certificato di tipo kind il testo in chiaro plain, che non contiene '<' o '>' da soli
- * su una riga se non attorno a un figlio. */
+ * su una riga se non attorno a un figlio. La versione è 1, se plain non comincia con la riga che
+ * ne dice un'altra. */
 static void mean_certificate(char *out, size_t size, const char *kind, const char *plain) {
-    size_t used = (size_t)snprintf(out, size, "certificate %s\nversion 1\n", kind);
+    size_t used = (size_t)snprintf(out, size, "certificate %s\n%s", kind, strncmp(plain, "version ", 8) ? "version 1\n" : "");
     for (const char *line = plain, *next; *line && used < size; line = next) {
         int n = (int)strcspn(line, "\n");
         next = line + n + (line[n] == '\n');
@@ -151698,19 +151714,20 @@ static int test_distribution_certificates(void) {
  *
  * Certificati letter-regions (capitolo 432 di checker.c) e instance (433), scritti in chiaro
  * come in 25.85o. A essere cambiati sono l'enunciato, la risposta, le regioni e i valori che vi
- * stanno. Due falsi sono costruiti da capo, con figli tutti veri: in HYPOTHESIS l'ipotesi
+ * stanno. Tre falsi sono costruiti da capo, con figli tutti veri: in HYPOTHESIS l'ipotesi
  * contiene una probabilità, e mostrarla dentro una regione non dice niente delle altre; in
- * UNBOUND la confutazione dimentica l'ipotesi.
+ * UNBOUND la confutazione dimentica l'ipotesi; in LAWLESS un confronto con la media di una legge
+ * che non esiste è preso per vero.
  */
 static int test_letter_region_certificates(void) {
     /* La mediana di una legge uniforme: tre regioni. */
     static const char QUANTILE[] =
-        "@source \\displaystyle \\{m \\in \\mathbb{R} \\mid \\operatorname{Prob}_{X\\sim\\operatorname{Uniform}(0,4)}(X\\le m)=\\frac{1}{2}\\}\n@answer m = 2\nchildren 1\n"
+        "version 2\n@source \\displaystyle \\{m \\in \\mathbb{R} \\mid \\operatorname{Prob}_{X\\sim\\operatorname{Uniform}(0,4)}(X\\le m)=\\frac{1}{2}\\}\n@answer m = 2\nchildren 1\n"
         "@request \\operatorname{Prob}_{X\\sim\\operatorname{Uniform}(0,4)}(X\\le m)\n"
         "@written \\frac{m}{4}\\quad\\text{for }m\\le 4,\\ 0\\le m;\\quad 0\\quad\\text{for }m\\le 0;\\quad 1\\quad\\text{for }4\\le m\n<\ncertificate distribution\nversion 1\n"
         "source 62 5c6f70657261746f726e616d657b50726f627d5f7b585c73696d5c6f70657261746f726e616d657b556e69666f726d7d28302c34297d28585c6c65206d29\n"
         "answer 102 5c667261637b6d7d7b347d5c717561645c746578747b666f72207d6d5c6c6520342c5c20305c6c65206d3b5c7175616420305c717561645c746578747b666f72207d6d5c6c6520303b5c7175616420315c717561645c746578747b666f72207d345c6c65206d\n"
-        "point 1 m (/ 1 1)\npoint 1 m (/ -1 1)\npoint 1 m (/ 10 1)\nend\n>\nwithin 0\nregions 0 3\n"
+        "point 1 m (/ 1 1)\npoint 1 m (/ -1 1)\npoint 1 m (/ 10 1)\nend\n>\nwithin 0\ndefined 0\nregions 0 3\n"
         "@request \\displaystyle \\{m \\in \\mathbb{R} \\mid m\\le 4 \\land 0\\le m \\land  \\left(\\frac{m}{4}\\right)=\\frac{1}{2}\\}\n@written m = 2\n<\ncertificate signs\nvariable m\n"
         "domain reals\ncondition (and (and (<= m 4) (<= 0 m)) (= (/ m 4) (/ 1 2)))\nclaim solve\nsolution (= m 2)\nfactor m\nfactor (+ m -2)\nfactor (+ m -4)\ninterval -2 false\npoint 0 false\n"
         "interval 1 false\npoint 2 true\ninterval 3 false\npoint 4 false\ninterval 6 false\nend\n>\n"
@@ -151720,30 +151737,30 @@ static int test_letter_region_certificates(void) {
         "condition (and (<= 4 m) (= 1 (/ 1 2)))\nclaim solve\nsolution none\nfactor (+ m -4)\ninterval 2 false\npoint 4 false\ninterval 6 false\nend\n>\n";
     /* La coda di una legge esponenziale: le ipotesi stanno in una regione. */
     static const char RATE[] =
-        "@source \\displaystyle \\forall t \\in \\mathbb{R}\\ (t\\ge 0\\implies \\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>t)=e^{-\\frac{t}{2}})\n@answer true\nchildren 1\n"
+        "version 2\n@source \\displaystyle \\forall t \\in \\mathbb{R}\\ (t\\ge 0\\implies \\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>t)=e^{-\\frac{t}{2}})\n@answer true\nchildren 1\n"
         "@request \\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>t)\n@written e^{-\\frac{t}{2}}\\quad\\text{for }0\\le t;\\quad 1\\quad\\text{for }t\\le 0\n<\ncertificate distribution\n"
         "version 1\nsource 57 5c6f70657261746f726e616d657b50726f627d5f7b585c73696d5c6f70657261746f726e616d657b47616d6d617d28312c32297d28583e7429\n"
         "answer 68 655e7b2d5c667261637b747d7b327d7d5c717561645c746578747b666f72207d305c6c6520743b5c7175616420315c717561645c746578747b666f72207d745c6c652030\npoint 1 t (/ 1 1)\npoint 1 t (/ -1 1)\n"
         "end\n>\nwithin 1\n@request \\displaystyle \\forall t \\in \\mathbb{R}\\ (t\\ge 0\\implies 0\\le t)\n@written true\n<\ncertificate parameter-equations\nversion 1\n"
-        "source 63 5c646973706c61797374796c65205c666f72616c6c2074205c696e205c6d61746862627b527d5c2028745c676520305c696d706c69657320305c6c65207429\norder 0 0\nclaim true\nend\n>\nregions 0 1\n"
+        "source 63 5c646973706c61797374796c65205c666f72616c6c2074205c696e205c6d61746862627b527d5c2028745c676520305c696d706c69657320305c6c65207429\norder 0 0\nclaim true\nend\n>\ndefined 0\nregions 0 1\n"
         "@request \\displaystyle \\forall t \\in \\mathbb{R}\\ (0\\le t \\land t\\ge 0\\implies  \\left(e^{-\\frac{t}{2}}\\right)=e^{-\\frac{t}{2}})\n@written true\n<\n"
         "certificate parameter-equations\nversion 1\n"
         "source 117 5c646973706c61797374796c65205c666f72616c6c2074205c696e205c6d61746862627b527d5c2028305c6c652074205c6c616e6420745c676520305c696d706c69657320205c6c65667428655e7b2d5c667261637b747d7b327d7d5c7269676874293d655e7b2d5c667261637b747d7b327d7d29\n"
         "reduce 0 0 0\nclaim true\nend\n>\n";
     /* Una probabilità sempre minore di 1: falso, in 4. */
     static const char BELOW[] =
-        "@source \\displaystyle \\forall m \\in \\mathbb{R}\\ (\\operatorname{Prob}_{X\\sim\\operatorname{Uniform}(0,4)}(X\\le m)<1)\n@answer false\nchildren 1\n"
+        "version 2\n@source \\displaystyle \\forall m \\in \\mathbb{R}\\ (\\operatorname{Prob}_{X\\sim\\operatorname{Uniform}(0,4)}(X\\le m)<1)\n@answer false\nchildren 1\n"
         "@request \\operatorname{Prob}_{X\\sim\\operatorname{Uniform}(0,4)}(X\\le m)\n"
         "@written \\frac{m}{4}\\quad\\text{for }m\\le 4,\\ 0\\le m;\\quad 0\\quad\\text{for }m\\le 0;\\quad 1\\quad\\text{for }4\\le m\n<\ncertificate distribution\nversion 1\n"
         "source 62 5c6f70657261746f726e616d657b50726f627d5f7b585c73696d5c6f70657261746f726e616d657b556e69666f726d7d28302c34297d28585c6c65206d29\n"
         "answer 102 5c667261637b6d7d7b347d5c717561645c746578747b666f72207d6d5c6c6520342c5c20305c6c65206d3b5c7175616420305c717561645c746578747b666f72207d6d5c6c6520303b5c7175616420315c717561645c746578747b666f72207d345c6c65206d\n"
-        "point 1 m (/ 1 1)\npoint 1 m (/ -1 1)\npoint 1 m (/ 10 1)\nend\n>\nwithin 0\nregions 0 1\n"
+        "point 1 m (/ 1 1)\npoint 1 m (/ -1 1)\npoint 1 m (/ 10 1)\nend\n>\nwithin 0\ndefined 0\nregions 0 1\n"
         "@request \\displaystyle \\forall m \\in \\mathbb{R}\\ (m\\le 4 \\land 0\\le m\\implies \\left(\\frac{m}{4}\\right)<1)\n@written false\n<\ncertificate set-bridge\nversion 1\n"
         "source 96 5c646973706c61797374796c65205c666f72616c6c206d205c696e205c6d61746862627b527d5c20286d5c6c652034205c6c616e6420305c6c65206d5c696d706c696573205c6c656674285c667261637b6d7d7b347d5c7269676874293c3129\n"
         "method witness\npoint 4\nanswer 5 66616c7365\nend\n>\n";
     /* L'assenza di memoria, dimostrata senza ipotesi nella regione che conta. */
     static const char MEMORY[] =
-        "@source \\displaystyle \\forall s,t \\in \\mathbb{R}\\ (s\\ge 0\\land t\\ge 0\\implies \\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>s+t)=\\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>s)\\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>t))\n"
+        "version 2\n@source \\displaystyle \\forall s,t \\in \\mathbb{R}\\ (s\\ge 0\\land t\\ge 0\\implies \\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>s+t)=\\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>s)\\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>t))\n"
         "@answer true\nchildren 3\n@request \\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>s+t)\n"
         "@written e^{-\\frac{s + t}{2}}\\quad\\text{for }-t\\le s;\\quad 1\\quad\\text{for }s\\le -t\n<\ncertificate distribution\nversion 1\n"
         "source 59 5c6f70657261746f726e616d657b50726f627d5f7b585c73696d5c6f70657261746f726e616d657b47616d6d617d28312c32297d28583e732b7429\n"
@@ -151758,22 +151775,31 @@ static int test_letter_region_certificates(void) {
         "end\n>\nwithin 1\n@request \\displaystyle \\forall s,t \\in \\mathbb{R}\\ (s\\ge 0\\land t\\ge 0\\implies -t\\le s \\land 0\\le s \\land 0\\le t)\n@written true\n<\ncertificate numbers\n"
         "kind real\n"
         "statement (forall (var 115) (set) (forall (var 116) (set) (implies (and (lesseq 0 (var 115)) (lesseq 0 (var 116))) (and (and (lesseq (neg (var 116)) (var 115)) (lesseq 0 (var 115))) (lesseq 0 (var 116))))))\n"
-        "holds\ncase\ncombine 2 1 0 1\ncombine 3 1 1 1\ncase\ncombine 2 1 0 1\ncase\ncombine 2 1 1 1\nend\n>\nregions 0 1\n"
+        "holds\ncase\ncombine 2 1 0 1\ncombine 3 1 1 1\ncase\ncombine 2 1 0 1\ncase\ncombine 2 1 1 1\nend\n>\ndefined 0\nregions 0 1\n"
         "@request \\displaystyle \\forall s,t \\in \\mathbb{R}\\ ( \\left(e^{-\\frac{s + t}{2}}\\right)=\\left(e^{-\\frac{s}{2}}\\right)\\left(e^{-\\frac{t}{2}}\\right))\n@written true\n<\n"
         "certificate exponential-modes\nversion 1\n"
         "source 137 5c646973706c61797374796c65205c666f72616c6c20732c74205c696e205c6d61746862627b527d5c2028205c6c65667428655e7b2d5c667261637b73202b20747d7b327d7d5c7269676874293d5c6c65667428655e7b2d5c667261637b737d7b327d7d5c7269676874295c6c65667428655e7b2d5c667261637b747d7b327d7d5c72696768742929\n"
         "identities 1\nclaim true\nend\n>\n";
     /* Il parametro di una legge da un suo momento. */
+#define SCALED \
+        "@request \\displaystyle \\{r \\in \\mathbb{R} \\mid 0<r \\land  \\left(2r^{2}\\right)=8\\}\n" \
+        "@written r = 2\n<\ncertificate signs\nvariable r\ndomain reals\ncondition (and (< 0 r) (= (* 2 (^ r 2)) 8))\nclaim solve\nsolution (= r 2)\nfactor (+ r 2)\nfactor r\nfactor (+ r -2)\n" \
+        "interval -4 false\npoint -2 false\ninterval -1 false\npoint 0 false\ninterval 1 false\npoint 2 true\ninterval 4 false\nend\n>\n"
+#define UNSCALED \
+        "@request \\displaystyle \\{r \\in \\mathbb{R} \\mid \\lnot(0<r) \\land  0 = 1\\}\n" \
+        "@written \\nexists r \\in \\mathbb{R}\n<\ncertificate signs\nvariable r\ndomain reals\ncondition (and (not (< 0 r)) (= 0 1))\nclaim solve\nsolution none\nfactor r\ninterval -2 false\n" \
+        "point 0 false\ninterval 2 false\nend\n>\n"
     static const char SCALE[] =
-        "@source \\displaystyle \\{r \\in \\mathbb{R} \\mid \\operatorname{Mean}_{X\\sim\\operatorname{Gamma}(1,r)}(X^{2})=8\\}\n@answer r = 2\nchildren 1\n"
-        "@request \\operatorname{Mean}_{X\\sim\\operatorname{Gamma}(1,r)}(X^{2})\n@written 2r^{2}\n<\ncertificate moment-mean\nversion 1\n"
-        "source 59 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b47616d6d617d28312c72297d28585e7b327d29\nanswer 6 32725e7b327d\nend\n>\nwithin 0\nregions 0 1\n"
-        "@request \\displaystyle \\{r \\in \\mathbb{R} \\mid 0<r \\land  \\left(2r^{2}\\right)=8\\}\n@written r = 2\n<\ncertificate signs\nvariable r\ndomain reals\n"
-        "condition (and (< 0 r) (= (* 2 (^ r 2)) 8))\nclaim solve\nsolution (= r 2)\nfactor (+ r 2)\nfactor r\nfactor (+ r -2)\ninterval -4 false\npoint -2 false\ninterval -1 false\npoint 0 false\n"
-        "interval 1 false\npoint 2 true\ninterval 4 false\nend\n>\n";
+        "version 2\n"
+        "@source \\displaystyle \\{r \\in \\mathbb{R} \\mid \\operatorname{Mean}_{X\\sim\\operatorname{Gamma}(1,r)}(X^{2})=8\\}\n"
+        "@answer r = 2\nchildren 1\n"
+        "@request \\operatorname{Mean}_{X\\sim\\operatorname{Gamma}(1,r)}(X^{2})\n"
+        "@written 2r^{2}\n<\ncertificate moment-mean\nversion 1\n"
+        "source 59 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b47616d6d617d28312c72297d28585e7b327d29\nanswer 6 32725e7b327d\nend\n>\nwithin 0\ndefined 0\n"
+        "regions 0 2\n" SCALED UNSCALED;
     /* La somma per il prodotto: falso, in s = t = 0. */
     static const char SUM[] =
-        "@source \\displaystyle \\forall s,t \\in \\mathbb{R}\\ (s\\ge 0\\land t\\ge 0\\implies \\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>s+t)=\\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>s)+\\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>t))\n"
+        "version 2\n@source \\displaystyle \\forall s,t \\in \\mathbb{R}\\ (s\\ge 0\\land t\\ge 0\\implies \\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>s+t)=\\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>s)+\\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>t))\n"
         "@answer false\nchildren 3\n@request \\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>s+t)\n"
         "@written e^{-\\frac{s + t}{2}}\\quad\\text{for }-t\\le s;\\quad 1\\quad\\text{for }s\\le -t\n<\ncertificate distribution\nversion 1\n"
         "source 59 5c6f70657261746f726e616d657b50726f627d5f7b585c73696d5c6f70657261746f726e616d657b47616d6d617d28312c32297d28583e732b7429\n"
@@ -151785,7 +151811,7 @@ static int test_letter_region_certificates(void) {
         "end\n>\n@request \\operatorname{Prob}_{X\\sim\\operatorname{Gamma}(1,2)}(X>t)\n@written e^{-\\frac{t}{2}}\\quad\\text{for }0\\le t;\\quad 1\\quad\\text{for }t\\le 0\n<\n"
         "certificate distribution\nversion 1\nsource 57 5c6f70657261746f726e616d657b50726f627d5f7b585c73696d5c6f70657261746f726e616d657b47616d6d617d28312c32297d28583e7429\n"
         "answer 68 655e7b2d5c667261637b747d7b327d7d5c717561645c746578747b666f72207d305c6c6520743b5c7175616420315c717561645c746578747b666f72207d745c6c652030\npoint 1 t (/ 1 1)\npoint 1 t (/ -1 1)\n"
-        "end\n>\nwithin 0\nregions 0 1\n"
+        "end\n>\nwithin 0\ndefined 0\nregions 0 1\n"
         "@request \\displaystyle \\forall s,t \\in \\mathbb{R}\\ (-t\\le s \\land 0\\le s \\land 0\\le t \\land s\\ge 0\\land t\\ge 0\\implies  \\left(e^{-\\frac{s + t}{2}}\\right)=\\left(e^{-\\frac{s}{2}}\\right)+\\left(e^{-\\frac{t}{2}}\\right))\n"
         "@written false\n<\ncertificate instance\nversion 1\n"
         "source 205 5c646973706c61797374796c65205c666f72616c6c20732c74205c696e205c6d61746862627b527d5c20282d745c6c652073205c6c616e6420305c6c652073205c6c616e6420305c6c652074205c6c616e6420735c676520305c6c616e6420745c676520305c696d706c69657320205c6c65667428655e7b2d5c667261637b73202b20747d7b327d7d5c7269676874293d5c6c65667428655e7b2d5c667261637b737d7b327d7d5c7269676874292b5c6c65667428655e7b2d5c667261637b747d7b327d7d5c72696768742929\n"
@@ -151795,30 +151821,43 @@ static int test_letter_region_certificates(void) {
         "source 254 5c666f72616c6c2073205c696e205c6d61746862627b527d5c20282d5c6c65667428305c7269676874295c6c652073205c6c616e6420305c6c652073205c6c616e6420305c6c65205c6c65667428305c726967687429205c6c616e6420735c676520305c6c616e64205c6c65667428305c7269676874295c676520305c696d706c69657320205c6c65667428655e7b2d5c667261637b73202b205c6c65667428305c7269676874297d7b327d7d5c7269676874293d5c6c65667428655e7b2d5c667261637b737d7b327d7d5c7269676874292b5c6c65667428655e7b2d5c667261637b5c6c65667428305c7269676874297d7b327d7d5c72696768742929\n"
         "method witness\npoint 0\nanswer 5 66616c7365\nend\nend\n>\n";
     /* Una media che esiste solo per k > 1. */
+#define DIVISOR \
+        "@request \\displaystyle \\forall k \\in \\mathbb{R}\\ (0<k \\land k>1 \\land k>1\\implies k - 1 \\ne 0)\n" \
+        "@written true\n<\ncertificate normal-form\nversion 2\nkind real\n" \
+        "original (forall (var 107) (set) (implies (and (and (less 0 (var 107)) (less 1 (var 107))) (less 1 (var 107))) (neq (sub (var 107) 1) 0)))\n" \
+        "canonical (forall (var 107) (set gt 0) (implies (and (less 1 (var 107)) (less 1 (var 107))) (neq (sub (var 107) 1) 0)))\nclaim holds\ninner-bytes 246\ncertificate signs\nvariable k\n" \
+        "domain reals\ncondition (implies (< 0 k) (implies (and (< 1 k) (< 1 k)) (neq (- k 1) 0)))\nclaim forall true\nfactor k\nfactor (+ k -1)\ninterval -2 true\npoint 0 true\n" \
+        "interval (/ 1 2) true\npoint 1 true\ninterval 3 true\nend\nend\n>\n"
     static const char POWER[] =
-        "@source \\displaystyle \\forall k \\in \\mathbb{R}\\ (k>1\\implies \\operatorname{Mean}_{X\\sim\\operatorname{Pareto}(1,k)}(X)=\\frac{k}{k-1})\n@answer true\nchildren 1\n"
-        "@request \\operatorname{Mean}_{X\\sim\\operatorname{Pareto}(1,k)}(X)\n@written \\frac{k}{k - 1}\\quad\\text{for }k>1\n<\ncertificate power-mean\nversion 1\n"
+        "version 2\n"
+        "@source \\displaystyle \\forall k \\in \\mathbb{R}\\ (k>1\\implies \\operatorname{Mean}_{X\\sim\\operatorname{Pareto}(1,k)}(X)=\\frac{k}{k-1})\n"
+        "@answer true\nchildren 1\n"
+        "@request \\operatorname{Mean}_{X\\sim\\operatorname{Pareto}(1,k)}(X)\n"
+        "@written \\frac{k}{k - 1}\\quad\\text{for }k>1\n<\ncertificate power-mean\nversion 1\n"
         "source 56 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b50617265746f7d28312c6b297d285829\n"
         "answer 34 5c667261637b6b7d7b6b202d20317d5c717561645c746578747b666f72207d6b3e31\nwitness 1 k (/ 2 1)\nside low\nterm 1 1 0\nend\n>\nwithin 1\n"
-        "@request \\displaystyle \\forall k \\in \\mathbb{R}\\ (0<k \\land k>1\\implies k>1)\n@written true\n<\ncertificate normal-form\nversion 2\nkind real\n"
-        "original (forall (var 107) (set) (implies (and (less 0 (var 107)) (less 1 (var 107))) (less 1 (var 107))))\n"
-        "canonical (forall (var 107) (set gt 0) (implies (less 1 (var 107)) (less 1 (var 107))))\nclaim holds\ninner-bytes 224\ncertificate signs\nvariable k\ndomain reals\n"
-        "condition (implies (< 0 k) (implies (< 1 k) (< 1 k)))\nclaim forall true\nfactor k\nfactor (+ k -1)\ninterval -2 true\npoint 0 true\ninterval (/ 1 2) true\npoint 1 true\ninterval 3 true\n"
-        "end\nend\n>\nregions 0 1\n@request \\displaystyle \\forall k \\in \\mathbb{R}\\ (0<k \\land k>1 \\land k>1\\implies  \\left(\\frac{k}{k - 1}\\right)=\\frac{k}{k-1})\n@written true\n<\n"
-        "certificate normal-form\nversion 2\nkind real\n"
+        "@request \\displaystyle \\forall k \\in \\mathbb{R}\\ (k>1\\implies 0<k \\land k>1)\n"
+        "@written true\n<\ncertificate set-bridge\nversion 1\n"
+        "source 67 5c646973706c61797374796c65205c666f72616c6c206b205c696e205c6d61746862627b527d5c20286b3e315c696d706c69657320303c6b205c6c616e64206b3e3129\nmethod cover\n"
+        "request 75 5c7b6b205c696e205c6d61746862627b527d205c6d6964205c6c656674286b3e315c726967687429205c6c616e64205c6c65667428303c6b205c6c616e64206b3e315c7269676874295c7d\nwritten 5 6b203e2031\n"
+        "child-bytes 231\ncertificate signs\nvariable k\ndomain reals\ncondition (and (< 1 k) (and (< 0 k) (< 1 k)))\nclaim solve\nsolution (< 1 k)\nfactor k\nfactor (+ k -1)\n"
+        "interval -2 false\npoint 0 false\ninterval (/ 1 2) false\npoint 1 false\ninterval 3 true\nend\nanswer 4 74727565\nend\n>\ndefined 1\n" DIVISOR
+        "regions 0 1\n"
+        "@request \\displaystyle \\forall k \\in \\mathbb{R}\\ (0<k \\land k>1 \\land k>1\\implies  \\left(\\frac{k}{k - 1}\\right)=\\frac{k}{k-1})\n"
+        "@written true\n<\ncertificate normal-form\nversion 2\nkind real\n"
         "original (forall (var 107) (set) (implies (and (and (less 0 (var 107)) (less 1 (var 107))) (less 1 (var 107))) (= (quot (var 107) (sub (var 107) 1)) (quot (var 107) (sub (var 107) 1)))))\n"
         "canonical (forall (var 107) (set gt 0) (implies (and (less 1 (var 107)) (less 1 (var 107))) (= (quot (var 107) (sub (var 107) 1)) (quot (var 107) (sub (var 107) 1)))))\nclaim holds\n"
         "inner-bytes 262\ncertificate signs\nvariable k\ndomain reals\ncondition (implies (< 0 k) (implies (and (< 1 k) (< 1 k)) (= (/ k (- k 1)) (/ k (- k 1)))))\nclaim forall true\nfactor k\n"
         "factor (+ k -1)\ninterval -2 true\npoint 0 true\ninterval (/ 1 2) true\npoint 1 true\ninterval 3 true\nend\nend\n>\n";
     /* Due radici senza formula, in due regioni: la prima di ognuna si chiama r_{1}. */
     static const char NAMED[] =
-        "@source \\displaystyle \\{m \\in \\mathbb{R} \\mid \\operatorname{Prob}_{X\\sim\\operatorname{Laplace}(m,\\frac{3}{2})}(|X+1|<1)>\\frac{1}{3}\\}\n"
+        "version 2\n@source \\displaystyle \\{m \\in \\mathbb{R} \\mid \\operatorname{Prob}_{X\\sim\\operatorname{Laplace}(m,\\frac{3}{2})}(|X+1|<1)>\\frac{1}{3}\\}\n"
         "@answer r_{1} < m \\le -2 \\lor -2 \\le m \\le 0 \\lor 0 \\le m < r_{2}\nchildren 1\n@request \\operatorname{Prob}_{X\\sim\\operatorname{Laplace}(m,\\frac{3}{2})}(|X+1|<1)\n"
         "@written \\frac{e^{-\\frac{-m - 2}{\\frac{3}{2}}}}{2} - \\frac{e^{\\frac{2m}{3}}}{2}\\quad\\text{for }m\\le -2;\\quad 1 - \\frac{e^{\\frac{2m}{3}}}{2} - \\frac{e^{\\frac{-m - 2}{\\frac{3}{2}}}}{2}\\quad\\text{for }-2\\le m,\\ m\\le 0;\\quad \\frac{e^{-\\frac{2m}{3}}}{2} - \\frac{e^{\\frac{-m - 2}{\\frac{3}{2}}}}{2}\\quad\\text{for }0\\le m\n"
         "<\ncertificate distribution\nversion 1\n"
         "source 73 5c6f70657261746f726e616d657b50726f627d5f7b585c73696d5c6f70657261746f726e616d657b4c61706c6163657d286d2c5c667261637b337d7b327d297d287c582b317c3c3129\n"
         "answer 304 5c667261637b655e7b2d5c667261637b2d6d202d20327d7b5c667261637b337d7b327d7d7d7d7b327d202d205c667261637b655e7b5c667261637b326d7d7b337d7d7d7b327d5c717561645c746578747b666f72207d6d5c6c65202d323b5c717561642031202d205c667261637b655e7b5c667261637b326d7d7b337d7d7d7b327d202d205c667261637b655e7b5c667261637b2d6d202d20327d7b5c667261637b337d7b327d7d7d7d7b327d5c717561645c746578747b666f72207d2d325c6c65206d2c5c206d5c6c6520303b5c71756164205c667261637b655e7b2d5c667261637b326d7d7b337d7d7d7b327d202d205c667261637b655e7b5c667261637b2d6d202d20327d7b5c667261637b337d7b327d7d7d7d7b327d5c717561645c746578747b666f72207d305c6c65206d\n"
-        "point 1 m (/ -10 1)\npoint 1 m (/ -1 1)\npoint 1 m (/ 1 1)\nend\n>\nwithin 0\nregions 0 3\n"
+        "point 1 m (/ -10 1)\npoint 1 m (/ -1 1)\npoint 1 m (/ 1 1)\nend\n>\nwithin 0\ndefined 0\nregions 0 3\n"
         "@request \\displaystyle \\{m \\in \\mathbb{R} \\mid m\\le -2 \\land  \\left(\\frac{e^{-\\frac{-m - 2}{\\frac{3}{2}}}}{2} - \\frac{e^{\\frac{2m}{3}}}{2}\\right)>\\frac{1}{3}\\}\n"
         "@written r_{1} < m \\le -2\n<\ncertificate transcendental\nvariable 109\nnodes 32\nn 1 1 0\nn 3 1 0\n/ 0 1\nx\n~ 3\nn 1 1 1\n- 4 5\n/ 1 5\n/ 6 7\n~ 8\nE 9\n/ 10 5\n* 5 3\n/ 12 1\nE 13\n"
         "/ 14 5\n- 11 15\n- 2 16\nn 0 1 0\n* 16 1\n- 0 19\n/ 20 1\n- 10 14\n* 0 5\n* 22 1\n- 23 24\n* 1 5\n/ 25 26\n- 5 24\n/ 28 26\n/ 25 5\n/ 28 5\nwindow -inf -2 0 1\noriginal 1\n17 2\nrewrite 0\n"
@@ -151835,13 +151874,13 @@ static int test_letter_region_certificates(void) {
         "0 1 64\n1 0 64\n2 0 64\n4 0 64\n8 0 64\n+inf 0 64\ncomplete 1\nanswer 0 \\le m < r_{1}\nend\n>\n";
     /* Una regione che comincia con \frac: la barra non va persa. */
     static const char FRACTION[] =
-        "@source \\displaystyle \\{m \\in \\mathbb{R} \\mid \\operatorname{Prob}_{X\\sim\\operatorname{Laplace}(m,3)}(X\\le \\frac{1}{2})\\ge \\frac{1}{2}\\}\n@answer m \\le \\frac{1}{2}\n"
+        "version 2\n@source \\displaystyle \\{m \\in \\mathbb{R} \\mid \\operatorname{Prob}_{X\\sim\\operatorname{Laplace}(m,3)}(X\\le \\frac{1}{2})\\ge \\frac{1}{2}\\}\n@answer m \\le \\frac{1}{2}\n"
         "children 1\n@request \\operatorname{Prob}_{X\\sim\\operatorname{Laplace}(m,3)}(X\\le \\frac{1}{2})\n"
         "@written 1 - \\frac{e^{-\\frac{\\frac{1}{2} - m}{3}}}{2}\\quad\\text{for }m\\le \\frac{1}{2};\\quad \\frac{e^{\\frac{\\frac{1}{2} - m}{3}}}{2}\\quad\\text{for }\\frac{1}{2}\\le m\n<\n"
         "certificate distribution\nversion 1\n"
         "source 72 5c6f70657261746f726e616d657b50726f627d5f7b585c73696d5c6f70657261746f726e616d657b4c61706c6163657d286d2c33297d28585c6c65205c667261637b317d7b327d29\n"
         "answer 154 31202d205c667261637b655e7b2d5c667261637b5c667261637b317d7b327d202d206d7d7b337d7d7d7b327d5c717561645c746578747b666f72207d6d5c6c65205c667261637b317d7b327d3b5c71756164205c667261637b655e7b5c667261637b5c667261637b317d7b327d202d206d7d7b337d7d7d7b327d5c717561645c746578747b666f72207d5c667261637b317d7b327d5c6c65206d\n"
-        "point 1 m (/ 0 1)\npoint 1 m (/ 1 1)\nend\n>\nwithin 0\nregions 0 2\n"
+        "point 1 m (/ 0 1)\npoint 1 m (/ 1 1)\nend\n>\nwithin 0\ndefined 0\nregions 0 2\n"
         "@request \\displaystyle \\{m \\in \\mathbb{R} \\mid m\\le \\frac{1}{2} \\land  \\left(1 - \\frac{e^{-\\frac{\\frac{1}{2} - m}{3}}}{2}\\right)\\ge \\frac{1}{2}\\}\n"
         "@written m \\le \\frac{1}{2}\n<\ncertificate transcendental\nvariable 109\nnodes 29\nn 1 1 0\nn 1 1 1\n/ 0 1\nx\n- 2 3\nn 3 1 0\n/ 4 5\n~ 6\nE 7\n/ 8 1\n- 0 9\n- 2 10\nn 0 1 0\n* 10 1\n"
         "- 0 13\n/ 14 1\n* 0 1\n- 16 8\n- 0 17\n/ 18 1\n- 1 8\n- 0 20\n/ 21 1\n* 17 1\n- 16 23\n/ 24 1\n* 20 1\n- 1 26\n/ 27 1\nwindow -inf 1/2 0 1\noriginal 1\n11 3\nrewrite 0\natoms 3\n1 5 1\n"
@@ -151853,7 +151892,7 @@ static int test_letter_region_certificates(void) {
         "complete 1\nanswer m = \\frac{1}{2}\nend\n>\n";
     /* \Pr(X \le m) = 0 non implica m \ge 0. */
     static const char HYPOTHESIS[] =
-        "@source \\displaystyle \\forall m \\in \\mathbb{R}\\ (\\operatorname{Prob}_{X\\sim\\operatorname{Uniform}(0,4)}(X\\le m)=0\\implies m\\ge 0)\n@answer true\nchildren 1\n"
+        "version 2\n@source \\displaystyle \\forall m \\in \\mathbb{R}\\ (\\operatorname{Prob}_{X\\sim\\operatorname{Uniform}(0,4)}(X\\le m)=0\\implies m\\ge 0)\n@answer true\nchildren 1\n"
         "@request \\operatorname{Prob}_{X\\sim\\operatorname{Uniform}(0,4)}(X\\le m)\n"
         "@written \\frac{m}{4}\\quad\\text{for }m\\le 4,\\ 0\\le m;\\quad 0\\quad\\text{for }m\\le 0;\\quad 1\\quad\\text{for }4\\le m\n<\ncertificate distribution\nversion 1\n"
         "source 62 5c6f70657261746f726e616d657b50726f627d5f7b585c73696d5c6f70657261746f726e616d657b556e69666f726d7d28302c34297d28585c6c65206d29\n"
@@ -151867,21 +151906,87 @@ static int test_letter_region_certificates(void) {
         "factor (+ m -4)\ninterval -2 false\npoint 0 true\ninterval 1 false\npoint 4 false\ninterval 6 false\nend\n"
         "request 65 5c7b6d205c696e205c6d61746862627b527d205c6d6964205c6c656674285c6c656674285c667261637b6d7d7b347d5c7269676874293d305c7269676874295c7d\nwritten 5 6d203d2030\nchild-bytes 156\n"
         "certificate signs\nvariable m\ndomain reals\ncondition (= (/ m 4) 0)\nclaim solve\nsolution (= m 0)\nfactor m\ninterval -2 false\npoint 0 true\ninterval 2 false\nend\nanswer 4 74727565\n"
-        "end\n>\nregions 0 1\n@request \\displaystyle \\forall m \\in \\mathbb{R}\\ (m\\le 4 \\land 0\\le m \\land  \\left(\\frac{m}{4}\\right)=0\\implies m\\ge 0)\n@written true\n<\n"
+        "end\n>\ndefined 0\nregions 0 1\n@request \\displaystyle \\forall m \\in \\mathbb{R}\\ (m\\le 4 \\land 0\\le m \\land  \\left(\\frac{m}{4}\\right)=0\\implies m\\ge 0)\n@written true\n<\n"
         "certificate parameter-equations\nversion 1\n"
         "source 110 5c646973706c61797374796c65205c666f72616c6c206d205c696e205c6d61746862627b527d5c20286d5c6c652034205c6c616e6420305c6c65206d205c6c616e6420205c6c656674285c667261637b6d7d7b347d5c7269676874293d305c696d706c696573206d5c6765203029\n"
         "order 0 0\nclaim true\nend\n>\n";
     /* m \ge 1 implica \Pr(X \le m) \ge 1/4; senza ipotesi è falso. */
     static const char UNBOUND[] =
-        "@source \\displaystyle \\forall m \\in \\mathbb{R}\\ (m\\ge 1\\implies \\operatorname{Prob}_{X\\sim\\operatorname{Uniform}(0,4)}(X\\le m)\\ge \\frac{1}{4})\n@answer false\nchildren 1\n"
+        "version 2\n@source \\displaystyle \\forall m \\in \\mathbb{R}\\ (m\\ge 1\\implies \\operatorname{Prob}_{X\\sim\\operatorname{Uniform}(0,4)}(X\\le m)\\ge \\frac{1}{4})\n@answer false\nchildren 1\n"
         "@request \\operatorname{Prob}_{X\\sim\\operatorname{Uniform}(0,4)}(X\\le m)\n"
         "@written \\frac{m}{4}\\quad\\text{for }m\\le 4,\\ 0\\le m;\\quad 0\\quad\\text{for }m\\le 0;\\quad 1\\quad\\text{for }4\\le m\n<\ncertificate distribution\nversion 1\n"
         "source 62 5c6f70657261746f726e616d657b50726f627d5f7b585c73696d5c6f70657261746f726e616d657b556e69666f726d7d28302c34297d28585c6c65206d29\n"
         "answer 102 5c667261637b6d7d7b347d5c717561645c746578747b666f72207d6d5c6c6520342c5c20305c6c65206d3b5c7175616420305c717561645c746578747b666f72207d6d5c6c6520303b5c7175616420315c717561645c746578747b666f72207d345c6c65206d\n"
-        "point 1 m (/ 1 1)\npoint 1 m (/ -1 1)\npoint 1 m (/ 10 1)\nend\n>\nwithin 0\nregions 0 1\n"
+        "point 1 m (/ 1 1)\npoint 1 m (/ -1 1)\npoint 1 m (/ 10 1)\nend\n>\nwithin 0\ndefined 0\nregions 0 1\n"
         "@request \\displaystyle \\forall m \\in \\mathbb{R}\\ ( \\left(\\frac{m}{4}\\right)\\ge \\frac{1}{4})\n@written false\n<\ncertificate set-bridge\nversion 1\n"
         "source 82 5c646973706c61797374796c65205c666f72616c6c206d205c696e205c6d61746862627b527d5c2028205c6c656674285c667261637b6d7d7b347d5c7269676874295c6765205c667261637b317d7b347d29\n"
         "method witness\npoint 0\nanswer 5 66616c7365\nend\n>\n";
+    /* Sotto la legge di Poisson di parametro p < 0 nessun confronto con la media vale. */
+    static const char NOLAW[] =
+        "version 2\n"
+        "@source \\displaystyle \\forall p \\in \\mathbb{R}\\ (p<0\\implies \\lnot(\\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(p)}(X)=7))\n"
+        "@answer true\nchildren 1\n"
+        "@request \\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(p)}(X)\n"
+        "@written p\n<\ncertificate moment-mean\nversion 1\nsource 55 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b506f6973736f6e7d2870297d285829\n"
+        "answer 1 70\nend\n>\nwithin 0\ndefined 0\nregions 0 2\n"
+        "@request \\displaystyle \\forall p \\in \\mathbb{R}\\ (0<p \\land p<0\\implies  \\lnot(\\left(p\\right)=7))\n"
+        "@written true\n<\ncertificate set-bridge\nversion 1\n"
+        "source 88 5c646973706c61797374796c65205c666f72616c6c2070205c696e205c6d61746862627b527d5c2028303c70205c6c616e6420703c305c696d706c69657320205c6c6e6f74285c6c65667428705c7269676874293d372929\n"
+        "method cover\n"
+        "request 95 5c7b70205c696e205c6d61746862627b527d205c6d6964205c6c65667428303c70205c6c616e6420703c305c726967687429205c6c616e64205c6c656674285c6c6e6f74285c6c65667428705c7269676874293d37295c7269676874295c7d\n"
+        "written 25 5c6e6578697374732070205c696e205c6d61746862627b527d\nchild-bytes 229\ncertificate signs\nvariable p\ndomain reals\ncondition (and (and (< 0 p) (< p 0)) (not (= p 7)))\n"
+        "claim solve\nsolution none\nfactor p\nfactor (+ p -7)\ninterval -2 false\npoint 0 false\ninterval 1 false\npoint 7 false\ninterval 9 false\nend\nanswer 4 74727565\nend\n>\n"
+        "@request \\displaystyle \\forall p \\in \\mathbb{R}\\ (\\lnot(0<p) \\land p<0\\implies  \\lnot(0 = 1))\n"
+        "@written true\n<\ncertificate set-bridge\nversion 1\n"
+        "source 84 5c646973706c61797374796c65205c666f72616c6c2070205c696e205c6d61746862627b527d5c20285c6c6e6f7428303c7029205c6c616e6420703c305c696d706c69657320205c6c6e6f742830203d20312929\n"
+        "method cover\n"
+        "request 91 5c7b70205c696e205c6d61746862627b527d205c6d6964205c6c656674285c6c6e6f7428303c7029205c6c616e6420703c305c726967687429205c6c616e64205c6c656674285c6c6e6f742830203d2031295c7269676874295c7d\n"
+        "written 5 70203c2030\nchild-bytes 190\ncertificate signs\nvariable p\ndomain reals\ncondition (and (and (not (< 0 p)) (< p 0)) (not (= 0 1)))\nclaim solve\nsolution (< p 0)\nfactor p\n"
+        "interval -2 true\npoint 0 false\ninterval 2 false\nend\n"
+        "request 59 5c7b70205c696e205c6d61746862627b527d205c6d6964205c6c656674285c6c6e6f7428303c7029205c6c616e6420703c305c7269676874295c7d\nwritten 5 70203c2030\nchild-bytes 170\n"
+        "certificate signs\nvariable p\ndomain reals\ncondition (and (not (< 0 p)) (< p 0))\nclaim solve\nsolution (< p 0)\nfactor p\ninterval -2 true\npoint 0 false\ninterval 2 false\nend\n"
+        "answer 4 74727565\nend\n>\n";
+    /* Lo stesso confronto senza la negazione è falso. Il certificato è quello che un errore corretto
+     * accettava: la sola regione in cui la legge esiste, dove l'ipotesi p < 0 non vale mai. La
+     * seconda regione ha il figlio vero, ma il confronto senza valore vi è scritto 0 = 0. */
+#define LAWFUL \
+        "@request \\displaystyle \\forall p \\in \\mathbb{R}\\ (0<p \\land p<0\\implies  \\left(p\\right)=7)\n" \
+        "@written true\n<\ncertificate normal-form\nversion 2\nkind real\noriginal (forall (var 112) (set) (implies (and (less 0 (var 112)) (less (var 112) 0)) (= (var 112) 7)))\n" \
+        "canonical (forall (var 112) (set gt 0) (implies (less (var 112) 0) (= (var 112) 7)))\nclaim holds\ninner-bytes 218\ncertificate signs\nvariable p\ndomain reals\n" \
+        "condition (implies (< 0 p) (implies (< p 0) (= p 7)))\nclaim forall true\nfactor p\nfactor (+ p -7)\ninterval -2 true\npoint 0 true\ninterval 1 true\npoint 7 true\ninterval 9 true\n" \
+        "end\nend\n>\n"
+#define ELSEWHERE \
+        "@request \\displaystyle \\forall p \\in \\mathbb{R}\\ (\\lnot(0<p) \\land p<0\\implies  0 = 0)\n" \
+        "@written true\n<\ncertificate set-bridge\nversion 1\n" \
+        "source 77 5c646973706c61797374796c65205c666f72616c6c2070205c696e205c6d61746862627b527d5c20285c6c6e6f7428303c7029205c6c616e6420703c305c696d706c696573202030203d203029\nmethod cover\n" \
+        "request 84 5c7b70205c696e205c6d61746862627b527d205c6d6964205c6c656674285c6c6e6f7428303c7029205c6c616e6420703c305c726967687429205c6c616e64205c6c6566742830203d20305c7269676874295c7d\n" \
+        "written 5 70203c2030\nchild-bytes 184\ncertificate signs\nvariable p\ndomain reals\ncondition (and (and (not (< 0 p)) (< p 0)) (= 0 0))\nclaim solve\nsolution (< p 0)\nfactor p\n" \
+        "interval -2 true\npoint 0 false\ninterval 2 false\nend\n" \
+        "request 59 5c7b70205c696e205c6d61746862627b527d205c6d6964205c6c656674285c6c6e6f7428303c7029205c6c616e6420703c305c7269676874295c7d\nwritten 5 70203c2030\nchild-bytes 170\n" \
+        "certificate signs\nvariable p\ndomain reals\ncondition (and (not (< 0 p)) (< p 0))\nclaim solve\nsolution (< p 0)\nfactor p\ninterval -2 true\npoint 0 false\ninterval 2 false\nend\n" \
+        "answer 4 74727565\nend\n>\n"
+    static const char LAWLESS[] =
+        "version 2\n"
+        "@source \\displaystyle \\forall p \\in \\mathbb{R}\\ (p<0\\implies \\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(p)}(X)=7)\n"
+        "@answer true\nchildren 1\n"
+        "@request \\operatorname{Mean}_{X\\sim\\operatorname{Poisson}(p)}(X)\n"
+        "@written p\n<\ncertificate moment-mean\nversion 1\nsource 55 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b506f6973736f6e7d2870297d285829\n"
+        "answer 1 70\nend\n>\nwithin 0\ndefined 0\nregions 0 2\n" LAWFUL ELSEWHERE;
+    /* \frac{r}{r} non ha valore in 0: lì l'uguaglianza è falsa, e la sua negazione vera. */
+    static const char REMOVED[] =
+        "version 2\n"
+        "@source \\displaystyle \\{r \\in \\mathbb{R} \\mid \\lnot(\\operatorname{Mean}_{X\\sim\\operatorname{N}(0,1)}(X\\cdot\\frac{r}{r})=0)\\}\n"
+        "@answer r = 0\nchildren 1\n"
+        "@request \\operatorname{Mean}_{X\\sim\\operatorname{N}(0,1)}(X\\cdot\\frac{r}{r})\n"
+        "@written 0\n<\ncertificate moment-mean\nversion 1\n"
+        "source 67 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b4e7d28302c31297d28585c63646f745c667261637b727d7b727d29\nanswer 1 30\nend\n>\nwithin 0\n"
+        "defined 0\nregions 0 2\n"
+        "@request \\displaystyle \\{r \\in \\mathbb{R} \\mid r \\ne 0 \\land  \\lnot(\\left(0\\right)=0)\\}\n"
+        "@written \\nexists r \\in \\mathbb{R}\n<\ncertificate signs\nvariable r\ndomain reals\ncondition (and (neq r 0) (not (= 0 0)))\nclaim solve\nsolution none\nfactor r\ninterval -2 false\n"
+        "point 0 false\ninterval 2 false\nend\n>\n"
+        "@request \\displaystyle \\{r \\in \\mathbb{R} \\mid \\lnot(r \\ne 0) \\land  \\lnot(0 = 1)\\}\n"
+        "@written r = 0\n<\ncertificate signs\nvariable r\ndomain reals\ncondition (and (not (neq r 0)) (not (= 0 1)))\nclaim solve\nsolution (= r 0)\nfactor r\ninterval -2 false\npoint 0 true\n"
+        "interval 2 false\nend\n>\n";
     static const MeanCase regions[] = {
         {1, "a quantile", QUANTILE, NULL, NULL},
         {1, "one region that holds the hypotheses", RATE, NULL, NULL},
@@ -151892,6 +151997,8 @@ static int test_letter_region_certificates(void) {
         {1, "a mean that exists under the hypothesis", POWER, NULL, NULL},
         {1, "roots named in two regions", NAMED, NULL, NULL},
         {1, "a condition that begins with a fraction", FRACTION, NULL, NULL},
+        {1, "a comparison without a value denied", NOLAW, NULL, NULL},
+        {1, "a quotient without a value in one point", REMOVED, NULL, NULL},
         {1, "the same solutions written in another way", QUANTILE, "@answer m = 2", "@answer 2\\le m \\land m\\le 2"},
 
         {0, "another solution", QUANTILE, "@answer m = 2", "@answer m = 3"},
@@ -151934,6 +152041,16 @@ static int test_letter_region_certificates(void) {
         {0, "the condition of the fraction changed", FRACTION, "\\mid \\frac{1}{2}\\le m", "\\mid \\frac{1}{3}\\le m"},
         {0, "a mean that may be infinite", POWER, "(k>1\\implies \\operatorname", "(k>0\\implies \\operatorname"},
         {0, "another formula of the mean", POWER, "=\\frac{k}{k-1})\n@answer", "=\\frac{k}{k+1})\n@answer"},
+
+        {0, "the version without the values that have no law", NOLAW, "version 2\n", "version 1\n"},
+        {0, "a comparison without a value taken as true", LAWLESS, NULL, NULL},
+        {0, "only the region where the law exists", LAWLESS, "regions 0 2\n" LAWFUL ELSEWHERE, "regions 0 1\n" LAWFUL},
+        {0, "the condition of the law not denied", NOLAW, "\\lnot(0<p) \\land", "0<p \\land"},
+        {0, "the region without a law left out of a request", SCALE, "regions 0 2\n" SCALED UNSCALED, "regions 0 1\n" SCALED},
+        {0, "a value written where there is no law", SCALE, "\\lnot(0<r) \\land  0 = 1", "\\lnot(0<r) \\land  \\left(2r^{2}\\right)=8"},
+        {0, "a divisor that nobody shows to be different from zero", POWER, "defined 1\n" DIVISOR, "defined 0\n"},
+        {0, "a quotient that keeps its value in every point", REMOVED, "\\mid r \\ne 0 \\land", "\\mid"},
+        {0, "the point without a value left out of the solutions", REMOVED, "@answer r = 0", "@answer \\nexists r \\in \\mathbb{R}"},
     };
 
     /* e^{-(s+t)/2} non è una somma: basta t = 0. */
@@ -151961,6 +152078,11 @@ static int test_letter_region_certificates(void) {
     };
     return mean_cases("letter-regions", regions, sizeof regions / sizeof *regions) | mean_cases("instance", instances, sizeof instances / sizeof *instances);
 }
+#undef SCALED
+#undef UNSCALED
+#undef DIVISOR
+#undef LAWFUL
+#undef ELSEWHERE
 
 /* -----------------------------------------------------------------------------
  * 25.85t test_normal_quantile_certificates
@@ -302551,6 +302673,7 @@ static const Test tests[] = {
     {"mathematical_statistics/test_interval_probabilities", WITH_ENGINE, IN_ENGINE(test_interval_probabilities)},
     {"mathematical_statistics/test_interval_probability_statements", WITH_ENGINE, IN_ENGINE(test_interval_probability_statements)},
     {"mathematical_statistics/test_letter_regions", WITH_ENGINE, IN_ENGINE(test_letter_regions)},
+    {"mathematical_statistics/test_expectations_without_value", WITH_ENGINE, IN_ENGINE(test_expectations_without_value)},
     {"mathematical_statistics/test_normal_partitions", WITH_ENGINE, IN_ENGINE(test_normal_partitions)},
     {"mathematical_statistics/test_special_integrals", WITH_ENGINE, IN_ENGINE(test_special_integrals)},
     {"mathematical_statistics/test_shifted_integrals", WITH_ENGINE, IN_ENGINE(test_shifted_integrals)},

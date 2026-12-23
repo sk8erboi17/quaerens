@@ -4638,15 +4638,30 @@ law:
 \forall m \in \mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{Uniform}(0,4)}(X\le m)<1)                    % false at m = 4
 ```
 
-- The statement speaks of the values of the letters for which every law written in it exists:
-  in the second example, of $r>0$. A comparison may contain several expectations.
-- Each expectation has a value by cases (chapter 431). A choice of one case for each gives a
-  region of the letters, where the statement has formulas in place of the expectations.
-  The solutions are the union of those of the regions. A `\forall` is true when it is true in every
-  region, and false when it is false in one.
-- When the hypotheses contain no expectation and lie in one region, that region is enough. This
-  is also how a mean that exists only for some values, such as $k>1$, may be used: without that
-  hypothesis the statement stays `NOT PROVED`.
+- The statement speaks of all the values of its letters. An expectation has no value where its law
+  does not exist, as `\operatorname{Gamma}(1,r)` for $r\le 0$, or where a part without the
+  observation has none, as `\frac{r}{r}` for $r=0$. The comparison that contains it is false there,
+  and its negation holds:
+
+```latex
+\forall p \in \mathbb{R}\ (p<0\implies \operatorname{Mean}_{X\sim\operatorname{Poisson}(p)}(X)=7)               % false, at p = -1
+\{r \in \mathbb{R} \mid \lnot(\operatorname{Mean}_{X\sim\operatorname{Gamma}(1,r)}(X)=r)\}                     % r \le 0
+```
+
+  A hypothesis such as $p>0$ leaves those values out. A comparison may contain several
+  expectations.
+- Each expectation has a value by cases (chapter 431), and one more case where it has none. A
+  choice of one case for each gives a region of the letters, where the statement has formulas in
+  place of the expectations, and `0 = 1` in place of a comparison without a value. The solutions
+  are the union of those of the regions. A `\forall` is true when it is true in every region, and
+  false when it is false in one.
+- When the hypotheses contain no expectation and lie in one region where every expectation has a
+  value, that region is enough. This is also how a mean that is finite only for some values, such
+  as $k>1$, may be used: with $k>0$ the statement stays `NOT PROVED`.
+- The statement gets no verdict when the event of a probability may have no value where the law
+  exists, as `X\le\frac{1}{a}` under `\operatorname{N}(0,1)`, and when an operation that is not
+  defined everywhere joins the observation and a letter, as `\frac{1}{X - r}`. A power of the
+  observation with a letter in the exponent is read.
 - A solution without a formula is named `r_{1}`, `r_{2}`, ..., and the verdict gives an interval
   that contains it. The names are counted across the regions.
 - The laws are those whose probabilities have a value by cases. `\operatorname{LogNormal}` is
@@ -4654,8 +4669,11 @@ law:
 - Outside the expectations the statement holds comparisons joined by connectives. An
   integral, a sum, a limit or a second quantifier inside it is refused.
 - The certificate `letter-regions` holds the expectations, the statement of every region and
-  their certificates. Chapter 432 of `checker.c` writes the statement of each region again from
-  the source, and compares the union with the written solutions.
+  their certificates, and those that the divisors, the radicands and the arguments of logarithms
+  written in the values are admissible there. Chapter 432 of `checker.c` finds the conditions under
+  which each expectation has a value, writes the statement of each region again from the source,
+  and compares the union with the written solutions. Version 1, which left out the values without
+  a law, is refused.
 - A `\forall` over several letters that fails is refuted by fixing some of them: the
   certificate `instance` holds the values, and the certificate that the statement left in the
   other letters is false.

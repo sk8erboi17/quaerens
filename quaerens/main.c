@@ -396738,17 +396738,26 @@ static int prove_joint_claim(const char *formula, Verdict *verdict) {
  *   c. l'enunciato di ogni regione, ormai senza medie, va a prove(): un \forall è vero se lo è in
  *      ogni regione, falso se lo è in una; le soluzioni di una richiesta sono l'unione di
  *      quelle delle regioni, e per scriverla in modo semplice si risolve una richiesta sola,
- *      "x è in una delle risposte".
+ *      "x è in una delle risposte";
+ *   d. dove una legge non esiste la sua media non ha un valore, e il confronto che la contiene è
+ *      falso: c'è una regione anche per quei valori delle lettere, con 0 = 1 al posto del
+ *      confronto (432f di checker.c);
+ *   e. si dimostra che i valori messi al posto delle medie sono definiti (432g).
  *
  * Per esempio \{m \mid \Pr(X \le m) = 1/2\} sotto Gamma(1, 1) diventa
  *
  *     \{m \mid 0 \le m \land 1 - e^{-m} = 1/2\}    e    \{m \mid m \le 0 \land 0 = 1/2\},
  *
- * con soluzioni \ln 2 e nessuna. Il teorema e il controllo sono nel capitolo 432 di
- * checker.c, che riscrive da sé l'enunciato di ogni regione: i testi scritti qui devono
- * essere gli stessi, lettera per lettera. */
+ * con soluzioni \ln 2 e nessuna. Sotto Gamma(1, r) la media è r, e \{r \mid \lnot(E[X] = 2)\}
+ * diventa
+ *
+ *     \{r \mid 0 < r \land \lnot(r = 2)\}    e    \{r \mid \lnot(0 < r) \land \lnot(0 = 1)\}:
+ *
+ * gli r \le 0 sono soluzioni, perché lì la media non c'è e "la media è 2" è falso. Il teorema e il
+ * controllo sono nel capitolo 432 di checker.c, che riscrive da sé l'enunciato di ogni regione: i
+ * testi scritti qui devono essere gli stessi, lettera per lettera. */
 
-enum { GQ_REGIONS = 24, GQ_ORDERS = 3 };
+enum { GQ_REGIONS = 24, GQ_ORDERS = 3, GQ_NEEDS = 24 };
 
 /* Il nome del metodo e la forma che accetta, per i messaggi di chi lo chiama. */
 #define REGIONS_ROUTE "expectations that depend on quantified letters (chapter 432)"
@@ -396764,52 +396773,234 @@ static const struct { const char *name; int whole; const char *order[GQ_ORDERS];
     {"Pareto", 0, {"0<p", "0<q"}}, {"Poisson", 0, {"0<p"}}, {"NegBin", 0, {"0<p", "0<q", "q\\le 1"}}, {"Bin", 1, {"0<q", "q<1"}}, {"Density", 0, {NULL}},
 };
 
-/* 1 se tra i primi n byte di s c'è una lettera, tranne e, fuori dai comandi. */
-static int gq_lettered(const char *s, size_t n) {
-    for (int c = 'A'; c <= 'z'; c++) if (isalpha(c) && c != 'e' && composition_letter(s, n, c)) return 1;
+/* Che lettere ci sono tra i primi n byte di s, tranne e e fuori dai comandi: bit 1 l'osservazione
+ * observed (0 se non ce n'è una), bit 0 una qualunque delle altre. */
+static int gq_letters(const char *s, size_t n, int observed) {
+    int found = 0;
+    for (int c = 'A'; c <= 'z'; c++) if (isalpha(c) && c != 'e' && composition_letter(s, n, c)) found |= c == observed ? 2 : 1;
+    return found;
+}
+
+/* Il segno tra due condizioni di una congiunzione. */
+static const char gq_joint[] = " \\land ";
+
+/* 1 se la condizione [s, s + n) è una di quelle di all, che può essere NULL. */
+static int gq_has(const char *all, const char *s, size_t n) {
+    while (all && *all) {
+        const char *stop = strstr(all, gq_joint);
+        size_t length = stop ? (size_t)(stop - all) : strlen(all);
+        if (length == n && !strncmp(all, s, n)) return 1;
+        all += length + (stop ? sizeof gq_joint - 1 : 0);
+    }
     return 0;
 }
 
 /* Aggiunge alla congiunzione all la condizione [s, s + n), se non c'è già. */
 static void gq_add(DtText *all, const char *s, size_t n) {
-    static const char joint[] = " \\land ";
     while (n && *s == ' ') { s++; n--; }
     while (n && s[n - 1] == ' ') n--;
-    for (const char *at = all->text; at && *at;) {
-        const char *stop = strstr(at, joint);
-        size_t length = stop ? (size_t)(stop - at) : strlen(at);
-        if (length == n && !strncmp(at, s, n)) return;
-        at += length + (stop ? sizeof joint - 1 : 0);
-    }
-    dt_put(all, "%s%.*s", all->used ? joint : "", (int)n, s);
+    if (!gq_has(all->text, s, n)) dt_put(all, "%s%.*s", all->used ? gq_joint : "", (int)n, s);
 }
 
-/* Aggiunge ad all il dominio della legge della richiesta request. Ritorna 0 se la legge non
- * è nella tabella. */
-static int gq_domain(DtText *all, const char *request) {
+/* Aggiunge ad all le condizioni della congiunzione more, tranne quelle di known (o NULL). */
+static void gq_join(DtText *all, const char *known, const char *more) {
+    while (more && *more) {
+        const char *stop = strstr(more, gq_joint);
+        size_t n = stop ? (size_t)(stop - more) : strlen(more);
+        if (!gq_has(known, more, n)) gq_add(all, more, n);
+        more += n + (stop ? sizeof gq_joint - 1 : 0);
+    }
+}
+
+/* Un fattore letto in un testo: un numero, una lettera, \pi, un gruppo tra parentesi, una
+ * frazione, una radice. end è dove finisce e [from[i], to[i]) il contenuto del suo gruppo
+ * numero i. sign è la relazione con 0 in cui deve stare l'ultimo gruppo perché il fattore abbia
+ * un valore, "" se i gruppi non possono contenere lettere, NULL se non chiede niente. */
+typedef struct { const char *end, *from[2], *to[2], *sign; int groups; } GqFactor;
+
+/* Legge in *f il fattore che comincia in s, prima di end; 0 se non ce n'è uno. */
+static int gq_factor(const char *s, const char *end, GqFactor *f) {
+    static const struct { const char *name; int groups; const char *sign; } words[] = {
+        {"\\left", 1, NULL}, {"\\frac", 2, " \\ne 0"}, {"\\dfrac", 2, " \\ne 0"}, {"\\tfrac", 2, " \\ne 0"}, {"\\sqrt", 1, " \\ge 0"}, {"\\binom", 2, ""}, {"\\pi", 0, NULL}
+    };
+    size_t n = strspn(s, "0123456789.");
+    int depth = 0, wanted = 1;
+    *f = (GqFactor){0};
+    if (n || isalpha((unsigned char)*s)) { f->end = s + (n ? n : 1); return 1; }
+    if (*s == '\\') {
+        size_t i = 0;
+        n = conjunction_token(s, &depth);
+        while (i < sizeof words / sizeof *words && (strlen(words[i].name) != n || strncmp(s, words[i].name, n))) i++;
+        if (i == sizeof words / sizeof *words) return 0;
+        wanted = words[i].groups;
+        f->sign = words[i].sign;
+        s += n;
+    }
+    for (; f->groups < wanted; f->groups++) {
+        s = skip_layout(s);
+        /* L'indice di una radice, \sqrt[3]{x}, non è un gruppo di questi. */
+        if (s >= end || !strchr(f->sign ? "{" : "([{", *s)) return 0;
+        const char *open = s + 1, *last = s;
+        do { last = s; s += conjunction_token(s, &depth); } while (depth && s < end);
+        if (depth) return 0;
+        f->from[f->groups] = open;
+        f->to[f->groups] = last - open >= 6 && !strncmp(last - 6, "\\right", 6) ? last - 6 : last;
+    }
+    f->end = s;
+    return 1;
+}
+
+/* La ricerca, in un testo, delle operazioni che possono non avere un valore (432g di checker.c).
+ * Le condizioni con cui ce l'hanno vanno in all. Le lettere sono quelle dei quantificatori, più
+ * l'osservazione observed di una media, o 0. Con exact le condizioni devono dire esattamente
+ * dove il testo ha un valore, altrimenti basta che lo garantiscano. */
+typedef struct { DtText *all; int observed, exact; } GqScan;
+
+/* Aggiunge la condizione che [s, end) stia nella relazione sign con 0. */
+static void gq_put(const GqScan *g, const char *s, const char *end, const char *sign) {
+    DtText text = {0};
+    dt_put(&text, "%.*s%s", (int)(end - s), s, sign);
+    if (text.broken) g->all->broken = 1; else gq_add(g->all, text.text, text.used);
+    free(text.text);
+}
+
+/* Chiede che [s, end) stia nella relazione sign con 0, se dipende solo dalle lettere dei
+ * quantificatori. Un numero, e ciò che contiene l'osservazione, li controlla il certificato della
+ * media. Ritorna 0 se sign è "", cioè se la condizione non si sa scrivere. */
+static int gq_need(const GqScan *g, const char *s, const char *end, const char *sign) {
+    if (gq_letters(s, (size_t)(end - s), g->observed) != 1) return 1;
+    if (*sign) gq_put(g, s, end, sign);
+    return *sign != 0;
+}
+
+/* 1 se il segno di n byte in s è uno dei count di words. */
+static int gq_among(const char *const *words, int count, const char *s, size_t n) {
+    for (int i = 0; i < count; i++) if (strlen(words[i]) == n && !strncmp(s, words[i], n)) return 1;
+    return 0;
+}
+
+static int gq_scan(const GqScan *g, const char *s, const char *end);
+
+/* Legge la potenza che comincia in *s con ^ e aggiunge le sue condizioni, con [base, stop) la base,
+ * o NULL se la base può essere una qualunque (un valore assoluto, il valore di una funzione). Con un
+ * esponente naturale non ce ne sono; con uno intero negativo la base non è zero; con gli altri
+ * basta che sia positiva. Porta *s dopo l'esponente. Ritorna 0 se non sa dirle. */
+static int gq_power(const GqScan *g, const char *base, const char *stop, const char **s, const char *end) {
+    const char *from = skip_layout(*s + 1), *to = from + 1;
+    GqFactor group;
+    *s = to;
+    if (*from == '{') {
+        if (!gq_factor(from, end, &group)) return 0;
+        from = group.from[0];
+        to = group.to[0];
+        *s = group.end;
+    } else if (!isalnum((unsigned char)*from)) return 0;
+    int minus = *from == '-', whole = to > from + minus && strspn(from + minus, "0123456789") >= (size_t)(to - from - minus);
+    if (whole && !minus) return 1;
+    if (!base) return 0;
+    if (whole) return gq_need(g, base, stop, " \\ne 0");
+    if (!gq_scan(g, from, to)) return 0;
+
+    /* Una potenza di e, o di un numero scritto diverso da zero, ha sempre un valore; quella di
+     * un'osservazione la controlla il certificato della media. */
+    int letters = gq_letters(base, (size_t)(stop - base), g->observed) | gq_letters(from, (size_t)(to - from), g->observed);
+    if (letters != 1 || (stop == base + 1 && *base == 'e') || (isdigit((unsigned char)*base) && strspn(base, "0.") < (size_t)(stop - base))) return 1;
+    if (!g->exact) gq_put(g, base, stop, " > 0");
+    return !g->exact;
+}
+
+/* Legge [s, end), fattore per fattore, e aggiunge le condizioni delle sue operazioni: prima quelle
+ * dentro un fattore, poi la sua. Senza lettere dei quantificatori non c'è niente da chiedere. Ritorna
+ * 0 se c'è un'operazione che non conosce. */
+static int gq_scan(const GqScan *g, const char *s, const char *end) {
+    /* Le operazioni scritte prima del loro operando, con la condizione che gli chiedono: come sign in
+     * GqFactor. */
+    static const struct { const char *name, *sign; } before[] = {
+        {"/", " \\ne 0"}, {"\\ln", " > 0"}, {"\\log", ""}, {"\\tan", ""}, {"\\cot", ""}, {"\\arcsin", ""}, {"\\arccos", ""}, {"\\operatorname{Probit}", ""},
+        {"\\exp", NULL}, {"\\sin", NULL}, {"\\cos", NULL}, {"\\arctan", NULL}, {"\\Phi", NULL}, {"\\max", NULL}, {"\\min", NULL}
+    };
+    static const char *const plain[] = {"+", "-", "=", "<", ">", "|", ",", "\\cdot", "\\times", "\\le", "\\leq", "\\ge", "\\geq", "\\ne", "\\neq", "\\land", "\\wedge", "\\lor", "\\vee", "\\infty",
+                                        "\\left", "\\right", "\\,", "\\;", "\\:", "\\!", "\\ "};
+    enum { NONE = sizeof before / sizeof *before };
+    if (!(gq_letters(s, (size_t)(end - s), g->observed) & 1)) return 1;
+    size_t waits = NONE;                /* L'operazione di before[] che aspetta il suo operando. */
+    const char *bar = NULL;             /* Dopo l'ultimo | letto. */
+    for (s = skip_layout(s); s < end; s = skip_layout(s)) {
+        GqFactor f;
+        if (!gq_factor(s, end, &f)) {
+            int depth = 0;
+            size_t n = strncmp(s, "\\operatorname{", 14) ? conjunction_token(s, &depth) : strcspn(s, "}") + 1, i = 0;
+            if (waits < NONE) return 0;
+            if (*s == '^' && s == bar) { if (!gq_power(g, NULL, NULL, &s, end)) return 0; continue; }
+            while (i < NONE && (strlen(before[i].name) != n || strncmp(s, before[i].name, n))) i++;
+            if (i == NONE && !gq_among(plain, sizeof plain / sizeof *plain, s, n)) return 0;
+            bar = *s == '|' ? s + 1 : NULL;
+            waits = i;
+            s += n;
+            continue;
+        }
+        for (int i = 0; i < f.groups; i++) if (!gq_scan(g, f.from[i], f.to[i]) || (f.sign && !*f.sign && !gq_need(g, f.from[i], f.to[i], ""))) return 0;
+        if (f.sign && *f.sign && !gq_need(g, f.from[f.groups - 1], f.to[f.groups - 1], f.sign)) return 0;
+
+        /* Dopo il nome di una funzione un gruppo è tutto l'argomento, e la potenza che segue è del
+         * valore; negli altri casi la potenza è del fattore (4.4 di INSTRUCTION.md). */
+        const char *next = skip_layout(f.end), *stop = f.end;
+        int called = waits > 0 && waits < NONE, argument = called && f.groups == 1 && !f.sign;
+        if (next < end && *next == '^') {
+            if (!gq_power(g, argument ? NULL : s, f.end, &next, end)) return 0;
+            if (!argument) stop = next;
+            next = skip_layout(next);
+        }
+        if (next < end && strchr("!_^", *next)) return 0;
+        if (waits < NONE && before[waits].sign) {
+            /* Un numero prende le lettere e il \pi che lo seguono: un argomento così non si legge. */
+            if (called && isdigit((unsigned char)*s) && next < end && (isalpha((unsigned char)*next) || !strncmp(next, "\\pi", 3))) return 0;
+            if (!gq_need(g, s, stop, before[waits].sign)) return 0;
+        }
+        waits = NONE;
+        bar = NULL;
+        s = next;
+    }
+    return waits == NONE;
+}
+
+/* Aggiunge ad all le condizioni con cui la media di request ha un valore, che sono il dominio
+ * della sua legge e quelle delle operazioni scritte, e a event quelle con cui è definito
+ * l'evento di una probabilità: senza, la probabilità è di un altro evento. Ritorna 0 se la legge
+ * non è nella tabella, o se una condizione non si sa scrivere. */
+static int gq_exists(DtText *all, DtText *event, const char *request) {
     static char part[2][MAX_FORMULA];
     CompositionTerm t;
     char law[MAX_FORMULA];
     if (!composition_term(skip_layout(request), &t) || !optimum_copy(law, sizeof law, t.law, t.law + t.law_length)) return 0;
     char *name = strstr(law, "\\operatorname{"), *open = name ? strchr(name, '}') : NULL, *close = strrchr(law, ')');
     if (!open || open[1] != '(' || !close) return 0;
+    GqScan g = {.all = all, .observed = t.observed, .exact = 1};
+    size_t i = 0;
     name += 14;
     *open = *close = 0;
-    for (size_t i = 0; i < sizeof gq_laws / sizeof *gq_laws; i++) {
-        if (strcmp(name, gq_laws[i].name)) continue;
-        if (!gq_laws[i].order[0]) return 1;
-        if (!optimum_commas(open + 2, part, 2) || (gq_laws[i].whole && gq_lettered(part[0], strlen(part[0])))) return 0;
+    while (i < sizeof gq_laws / sizeof *gq_laws && strcmp(name, gq_laws[i].name)) i++;
+    if (i == sizeof gq_laws / sizeof *gq_laws) return 0;
+    if (!gq_laws[i].order[0]) { if (!gq_scan(&g, open + 2, close)) return 0; }
+    else {
+        int ordered = 0;
+        if (!optimum_commas(open + 2, part, 2) || (gq_laws[i].whole && gq_letters(part[0], strlen(part[0]), 0))) return 0;
         for (int k = 0; k < GQ_ORDERS && gq_laws[i].order[k]; k++) {
             DtText text = {0};
-            for (const char *s = gq_laws[i].order[k]; *s; s++)
+            for (const char *s = gq_laws[i].order[k]; *s; s++) {
+                ordered |= *s == 'p';
                 if (*s == 'p' || *s == 'q') dt_put(&text, "%s", part[*s - 'p']); else dt_put(&text, "%c", *s);
-            if (!text.broken && gq_lettered(text.text, text.used)) gq_add(all, text.text, text.used);
+            }
+            if (!text.broken && gq_letters(text.text, text.used, 0)) gq_add(all, text.text, text.used);
             all->broken |= text.broken;
             free(text.text);
         }
-        return 1;
+        /* Un ordine è falso dove un suo membro non ha un valore: resta il centro di una legge, che
+         * non sta in nessun ordine. */
+        if (!ordered && !gq_scan(&g, part[0], part[0] + strlen(part[0]))) return 0;
     }
-    return 0;
+    if (!strcmp(t.head, "\\operatorname{Prob}")) g.all = event;
+    return gq_scan(&g, t.function, t.function + t.function_length);
 }
 
 /* Un enunciato diviso: i primi head byte sono i quantificatori, o "\{x \in \mathbb{R} \mid";
@@ -396908,70 +397099,228 @@ static void gq_write(DtText *out, const char *text, const GqShape *c, const char
     dt_put(out, "%s", c->letter ? "\\}" : ")");
 }
 
+/* Quante medie della lista ci sono in [s, end): una varianza ne usa due, e contano anche quelle
+ * dentro la funzione di un'altra. */
+static int gq_count(const char *s, const char *end) {
+    CompositionTerm t;
+    int count = 0;
+    while (s < end) {
+        if (*s != '\\' || !composition_term(s, &t)) { s++; continue; }
+        count += 1 + !strcmp(t.head, "\\operatorname{Var}") + gq_count(t.function, t.function + t.function_length);
+        s += t.length;
+    }
+    return count;
+}
+
+/* 432f. Copia in out la formula [s, end) con 0 = 1 al posto di ogni confronto che contiene una media
+ * senza valore. lost[] dice quali sono, nell'ordine della lista, e *next è la prossima; stays[]
+ * riceve 1 per quelle che restano scritte. Ritorna 0 se una media senza valore non sta in un
+ * confronto. */
+static int gq_without(DtText *out, const char *s, const char *end, const int *lost, int *next, int *stays) {
+    static const char *const joins[] = {"\\land", "\\wedge", "\\lor", "\\vee", "\\lnot", "\\neg"}, *const relations[] = {"=", "<", ">", "\\le", "\\leq", "\\ge", "\\geq", "\\ne", "\\neq"};
+    while (s < end) {
+        /* Un pezzo, fino al prossimo connettivo fuori dalle parentesi. */
+        const char *stop = s;
+        size_t n = 0;
+        int depth = 0, compares = 0, listed = 0, gone = 0;
+        for (; stop < end; stop += n) {
+            n = conjunction_token(stop, &depth);
+            if (!depth && (gq_arrow(stop, n) || gq_among(joins, 6, stop, n))) break;
+            compares |= !depth && gq_among(relations, 9, stop, n);
+            listed |= !depth && *stop == ',';
+        }
+        int count = gq_count(s, stop);
+        for (int i = 0; i < count; i++) gone |= lost[*next + i];
+        if (!gone) {
+            dt_put(out, "%.*s", (int)(stop - s), s);
+            for (int i = 0; i < count; i++) stays[(*next)++] = 1;
+        } else {
+            const char *from = s, *to = stop;
+            GqFactor group;
+            while (isspace((unsigned char)*from) || (*from == '\\' && strchr(" ,;:!", from[1]))) from += *from == '\\' ? 2 : 1;
+            while (isspace((unsigned char)to[-1])) to--;
+            if (compares && !listed) { dt_put(out, "%.*s0 = 1%.*s", (int)(from - s), s, (int)(stop - to), to); *next += count; }
+            else {
+                /* Una formula tra parentesi. */
+                if (compares || !gq_factor(from, to, &group) || group.end != to || group.groups != 1 || group.sign) return 0;
+                dt_put(out, "%.*s", (int)(group.from[0] - s), s);
+                if (!gq_without(out, group.from[0], group.to[0], lost, next, stays)) return 0;
+                dt_put(out, "%.*s", (int)(stop - group.to[0]), group.to[0]);
+            }
+        }
+        if (stop < end) dt_put(out, "%.*s", (int)n, stop);
+        s = stop < end ? stop + n : end;
+    }
+    return 1;
+}
+
+/* Scrive in out "per tutti i valori delle lettere, sotto le condizioni known vale wanted", con le
+ * lettere di source, che c divide, e sotto le sue ipotesi se non contengono medie. */
+static void gq_show(DtText *out, const char *source, const GqShape *c, const char *known, const DtText *wanted) {
+    char head[40];
+    GqShape every = *c;
+    if (c->letter) {
+        snprintf(head, sizeof head, "\\forall %c \\in \\mathbb{R}\\ ", c->letter);
+        every = (GqShape){.head = strlen(head)};
+        source = head;
+    }
+    gq_write(out, source, &every, known, every.premise && !gq_count(every.premise, every.premise + every.premise_length), wanted->text, wanted->used);
+}
+
+/* Gli enunciati da dimostrare perché i valori scritti nelle regioni siano definiti (432g), senza
+ * ripetizioni. */
+typedef struct {
+    DtText text[GQ_NEEDS];
+    int count;
+} GqNeeds;
+
+/* Aggiunge a needs, se dopo le condizioni known c'è altro da chiedere in wanted, l'enunciato di
+ * gq_show(). Ritorna 0 se needs è pieno o manca la memoria. */
+static int gq_wants(GqNeeds *needs, const char *source, const GqShape *c, const DtText *known, const DtText *wanted) {
+    DtText more = {0}, text = {0};
+    int k = 0, fits = 1;
+    gq_join(&more, known->text, wanted->text);
+    if (more.used) gq_show(&text, source, c, known->text, &more);
+    while (text.used && k < needs->count && strcmp(needs->text[k].text, text.text)) k++;
+    if (more.broken || text.broken || k == GQ_NEEDS) fits = 0;
+    else if (text.used && k == needs->count) { needs->text[needs->count++] = text; text = (DtText){0}; }
+    free(more.text); free(text.text);
+    return fits;
+}
+
+/* Una media in una regione. Ha un valore dove valgono le condizioni exists, e il suo evento è
+ * definito dove valgono anche quelle di event. first è la prima media con le stesse condizioni, same
+ * la prima con la stessa richiesta. Se lost è 1 lì non ha un valore; altrimenti ne ha uno, value, che
+ * è il caso numero chosen e vale sotto le condizioni under. */
+typedef struct {
+    DtText exists, event, value, under;
+    int first, same, chosen, lost;
+} GqTerm;
+
+/* Quanti casi ha il valore written di una media. */
+static int gq_cases(const char *written) {
+    int cases = 1;
+    while ((written = strstr(written, ";\\quad"))) { written++; cases++; }
+    return cases;
+}
+
+/* 432f. Sceglie in term[] che cosa succede alle medie di list nella regione numero region. Quelle
+ * con le stesse condizioni hanno un valore insieme: per loro c'è una scelta per ogni modo di
+ * prendere i casi e, se le condizioni non sono vuote, una in più, l'ultima, in cui il valore non
+ * c'è. Ritorna il numero di regioni, o un numero più grande di GQ_REGIONS se sono troppe. */
+static int gq_choose(GqTerm *term, const Composition *list, int region) {
+    int total = 1;
+    for (int i = 0; i < list->count; i++) {
+        int choices = 1;
+        if (term[i].first < i) continue;
+        for (int j = i; j < list->count; j++)
+            if (term[j].first == i && term[j].same == j && choices <= GQ_REGIONS) choices *= gq_cases(list->written[j].text);
+        int all = choices + (term[i].exists.used > 0), pick = region % all;
+        region /= all;
+        if (total <= GQ_REGIONS) total *= all;
+        for (int j = i, rest = pick; j < list->count; j++) {
+            if (term[j].first != i) continue;
+            int cases = gq_cases(list->written[j].text), again = term[j].same < j;
+            term[j].lost = pick == choices;
+            term[j].chosen = again ? term[term[j].same].chosen : rest % cases;
+            if (!again) rest /= cases;
+        }
+    }
+    return total;
+}
+
+/* Legge in t->value il caso scelto di written, e ne aggiunge le condizioni a t->under. Ritorna 0
+ * se manca la memoria. */
+static int gq_case(GqTerm *t, const char *written) {
+    for (int k = t->chosen; k; k--) written = strstr(written, ";\\quad") + 6;
+    const char *stop = strstr(written, ";\\quad");
+    written += strspn(written, " ");
+    dt_put(&t->value, "%.*s", (int)(stop ? (size_t)(stop - written) : strlen(written)), written);
+    char *at = t->value.broken ? NULL : strstr(t->value.text, composition_joint);
+    if (at) {
+        *at = 0;
+        at += sizeof composition_joint - 1;
+    }
+    for (char *comma; at; at = comma ? comma + 3 : NULL) {
+        comma = strstr(at, ",\\ ");
+        gq_add(&t->under, at, comma ? (size_t)(comma - at) : strlen(at));
+    }
+    return !t->value.broken && !t->under.broken;
+}
+
 /* Gli enunciati di una regione: quello intero, quello senza ipotesi (432e di checker.c) e quello
- * che mette le ipotesi nella regione (432d), senza testo se contengono medie o se la regione non
- * ha condizioni. total è il numero di regioni, 0 se l'enunciato non si divide. */
+ * che mette le ipotesi nella regione (432d), senza testo se contengono medie, se una media lì non
+ * ha un valore o se la regione non ha condizioni. fails è 1 se una media non ha un valore, total
+ * il numero di regioni, 0 se l'enunciato non si divide. */
 typedef struct {
     DtText full, bare, inside;
-    int total;
+    int fails, total;
 } GqCell;
 
 static void gq_cell_free(GqCell *cell) {
     free(cell->full.text); free(cell->bare.text); free(cell->inside.text);
 }
 
-/* Scrive in cell gli enunciati della regione numero region di source. list ha le medie, con tutti
- * i loro casi. */
-static void gq_region(GqCell *cell, const char *source, const Composition *list, int region) {
+/* Scrive in cell gli enunciati della regione numero region di source, e in needs, se non è NULL,
+ * quelli di 432g per i suoi valori. list ha le medie, con tutti i loro casi. */
+static void gq_region(GqCell *cell, const char *source, const Composition *list, int region, GqNeeds *needs) {
+    GqTerm term[COMPOSITION_CHILDREN] = {{.first = 0}};
     const char *given[COMPOSITION_CHILDREN];
-    DtText value[COMPOSITION_CHILDREN] = {{0}}, plain = {0}, domain = {0}, all = {0}, cases = {0};
+    int lost[COMPOSITION_CHILDREN] = {0}, stays[COMPOSITION_CHILDREN] = {0}, next = 0;
+    DtText kept = {0}, plain = {0}, all = {0};
     GqShape whole, own;
-    int chosen[COMPOSITION_CHILDREN], total = 1, broken = 0;
-    for (int i = 0; i < list->count; i++) {
-        const char *written = list->written[i].text, *stop;
-        int same = 0, cases = 0;
-        while (same < i && strcmp(list->request[same].text, list->request[i].text)) same++;
-        for (const char *at = written; at; cases++) if ((at = strstr(at, ";\\quad"))) at++;
-        chosen[i] = same < i ? chosen[same] : region % cases;
-        if (same == i) { region /= cases; total = total > GQ_REGIONS ? total : total * cases; }
-        for (int k = chosen[i]; k; k--) written = strstr(written, ";\\quad") + 6;
-        stop = strstr(written, ";\\quad");
-        written += strspn(written, " ");
-        dt_put(&value[i], "%.*s", (int)(stop ? (size_t)(stop - written) : strlen(written)), written);
-        broken |= value[i].broken || !gq_domain(&domain, list->request[i].text);
-    }
-
-    /* Le condizioni dei casi, da sole e dopo il dominio; i valori al posto delle medie. */
-    if (domain.used) dt_put(&all, "%s", domain.text);
+    int broken = !gq_split(source, &whole);
     for (int i = 0; i < list->count && !broken; i++) {
-        char *at = strstr(value[i].text, composition_joint);
-        given[i] = value[i].text;
-        if (!at) continue;
-        *at = 0;
-        at += sizeof composition_joint - 1;
-        for (char *stop; at; at = stop ? stop + 3 : NULL) {
-            stop = strstr(at, ",\\ ");
-            size_t n = stop ? (size_t)(stop - at) : strlen(at);
-            gq_add(&all, at, n);
-            gq_add(&cases, at, n);
-        }
+        GqTerm *t = &term[i];
+        dt_put(&t->exists, "%s", "");
+        dt_put(&t->event, "%s", "");
+        broken = !gq_exists(&t->exists, &t->event, list->request[i].text) || t->exists.broken || t->event.broken;
+        while (!broken && strcmp(term[t->first].exists.text, t->exists.text)) t->first++;
+        while (strcmp(list->request[t->same].text, list->request[i].text)) t->same++;
     }
+    if (!broken) cell->total = gq_choose(term, list, region);
+
+    /* Le condizioni: il dominio delle leggi, quelle dei casi scelti, e la negazione delle prime dove
+     * una media non ha un valore. Questa va in fondo, perché ha dentro il segno che divide le altre. */
+    for (int i = 0; i < list->count && !broken; i++) if (!term[i].lost) gq_join(&all, NULL, term[i].exists.text);
+    for (int i = 0; i < list->count && !broken; i++) {
+        GqTerm *t = &term[i];
+        DtText wanted = {0};
+        GqScan g = {.all = &wanted};
+        lost[i] = t->lost;
+        if (t->lost) { cell->fails = 1; continue; }
+        dt_put(&t->under, "%s", t->exists.text);
+        broken = !gq_case(t, list->written[i].text) || !gq_scan(&g, t->value.text, t->value.text + strlen(t->value.text)) || wanted.broken ||
+                 (needs && (!gq_wants(needs, source, &whole, &t->exists, &t->event) || !gq_wants(needs, source, &whole, &t->under, &wanted)));
+        gq_join(&all, NULL, t->under.text);
+        free(wanted.text);
+    }
+    for (int i = 0; i < list->count && !broken; i++)
+        if (term[i].lost && term[i].first == i) dt_put(&all, "%s\\lnot(%s)", all.used ? gq_joint : "", term[i].exists.text);
+
+    /* L'enunciato senza i confronti che hanno perso una media, poi con i valori al posto delle altre. */
+    if (!broken) {
+        const char *start = whole.premise ? whole.premise : whole.claim, *stop = whole.claim + whole.claim_length;
+        dt_put(&kept, "%.*s", (int)(start - source), source);
+        broken = gq_count(start, stop) != list->count || !gq_without(&kept, start, stop, lost, &next, stays);
+        dt_put(&kept, "%s", stop);
+    }
+    for (int i = next = 0; i < list->count; i++) if (stays[i]) given[next++] = term[i].value.text;
     Composition c = {.given = given};
-    if (!broken) composition_rewrite(&c, &plain, source, strlen(source), 0);
+    if (!broken && !kept.broken) composition_rewrite(&c, &plain, kept.text, kept.used, 0);
 
     /* Se broken è già vero, per esempio perché una legge non è nella tabella dei domini, plain non è
      * stato scritto e non si può dividere: per questo || e non |=, che calcola sempre il membro destro. */
-    broken = broken || c.why || plain.broken || domain.broken || all.broken || cases.broken || !gq_split(plain.text, &own) || !gq_split(source, &whole);
+    broken = broken || c.why || kept.broken || plain.broken || all.broken || !gq_split(plain.text, &own);
     if (!broken) {
         gq_write(&cell->full, plain.text, &own, all.used ? all.text : "", 1, own.claim, own.claim_length);
         gq_write(&cell->bare, plain.text, &own, "", 0, own.claim, own.claim_length);
-        if (cases.used && !own.letter && own.premise_length == whole.premise_length && (!own.premise || !strncmp(own.premise, whole.premise, own.premise_length)))
-            gq_write(&cell->inside, plain.text, &own, domain.used ? domain.text : "", 1, cases.text, cases.used);
+        if (all.used && !cell->fails && whole.premise && !gq_count(whole.premise, whole.premise + whole.premise_length)) gq_show(&cell->inside, source, &whole, "", &all);
         broken = cell->full.broken || cell->bare.broken || cell->inside.broken;
     }
-    cell->total = broken ? 0 : total;
-    for (int i = 0; i < list->count; i++) free(value[i].text);
-    free(plain.text); free(domain.text); free(all.text); free(cases.text);
+    if (broken) cell->total = 0;
+    for (int i = 0; i < list->count; i++) { free(term[i].value.text); free(term[i].under.text); free(term[i].exists.text); free(term[i].event.text); }
+    free(kept.text); free(plain.text); free(all.text);
 }
 
 /* Il numero più alto tra i nomi r_{i} di text, 0 se non ce ne sono. */
@@ -397032,10 +397381,11 @@ static char *gq_child(const char *request, const char *title, DtText *entries, D
  * lettere. Ritorna 0 se formula non ha questa forma; altrimenti riempie *verdict e ritorna 1. */
 static int solve_regions(const char *formula, Verdict *verdict) {
     static char reason[ANSWER_BYTES], detail[ANSWER_BYTES], note[ANSWER_BYTES];
-    DtText source = {0}, inside = {0}, regions = {0}, proofs = {0}, answer[GQ_REGIONS] = {{0}}, whole = {0}, legend = {0};
+    DtText source = {0}, inside = {0}, defined = {0}, regions = {0}, proofs = {0}, answer[GQ_REGIONS] = {{0}}, whole = {0}, legend = {0};
     Composition c = {.listed = 1};
     GqShape shape;
     GqCell cell = {0};
+    GqNeeds needs = {0};
     Verdict v = {0};
     int total = 0, from = 0, until, within = 0, refuted = -1, count = 0, names = 0;
     const char *why = NULL;
@@ -397045,9 +397395,14 @@ static int solve_regions(const char *formula, Verdict *verdict) {
     if (source.broken || !gq_split(source.text, &shape)) why = "not enough memory for the statement";
     else composition_rewrite(&c, &whole, source.text, source.used, 0);
     if (!why) why = c.why;
+    if (!why && !c.count) {
+        /* Senza una media letta la regione sarebbe l'enunciato stesso, e la domanda non finirebbe mai. */
+        why = "an expectation needs its function in parentheses, as in \\operatorname{Mean}_{X \\sim \\operatorname{N}(0, 1)}(X)";
+        verdict->outcome = UNSUPPORTED;
+    }
     *reason = *detail = 0;
     if (!why) {
-        gq_region(&cell, source.text, &c, 0);
+        gq_region(&cell, source.text, &c, 0, NULL);
         total = cell.total;
         gq_cell_free(&cell);
         if (!total) why = "the statement cannot be divided into regions of its letters";
@@ -397059,7 +397414,7 @@ static int solve_regions(const char *formula, Verdict *verdict) {
     until = total;
     for (int k = 0; !why && shape.premise && k < total && !within; k++) {
         cell = (GqCell){0};
-        gq_region(&cell, source.text, &c, k);
+        gq_region(&cell, source.text, &c, k, NULL);
         char *truth = cell.inside.used ? gq_child(cell.inside.text, "The hypotheses lie in one region.", &inside, &proofs, &v) : NULL;
         if (truth && !strcmp(truth, "true")) { within = 1; from = k; until = k + 1; }
         else { dt_cut(&inside, 0); dt_cut(&proofs, 0); }
@@ -397069,10 +397424,11 @@ static int solve_regions(const char *formula, Verdict *verdict) {
 
     /* Le regioni, una alla volta: una falsa basta. */
     for (int k = from; !why && k < until && refuted < 0; k++) {
-        const char *title = total == 1 ? "With the values in place of the expectations." : "In the region of these conditions.";
         DtText entry = {0}, proof = {0};
         cell = (GqCell){0};
-        gq_region(&cell, source.text, &c, k);
+        gq_region(&cell, source.text, &c, k, NULL);
+        const char *title = cell.fails ? "In the region of these conditions an expectation has no value: a comparison that contains it is false, and $0 = 1$ stands in its place."
+                            : total == 1 ? "With the values in place of the expectations." : "In the region of these conditions.";
         char *truth = gq_child(cell.full.text, title, &entry, &proof, &v);
         if (!truth && !shape.letter && strcmp(cell.bare.text, cell.full.text)) {
             /* La tesi può valere anche senza ipotesi; se non vale, non dice niente. */
@@ -397114,6 +397470,23 @@ static int solve_regions(const char *formula, Verdict *verdict) {
     if (*reason) why = reason;
     if (refuted < 0) *detail = 0;
 
+    /* I valori scritti devono essere definiti nelle regioni di cui parla il certificato (432g). */
+    if (refuted >= 0) { from = refuted; until = refuted + 1; }
+    for (int k = from; !why && k < until; k++) {
+        cell = (GqCell){0};
+        gq_region(&cell, source.text, &c, k, &needs);
+        if (!cell.total) why = "the values of the expectations have too many operations that may be undefined";
+        gq_cell_free(&cell);
+    }
+    for (int i = 0; i < needs.count && !why; i++) {
+        char *truth = gq_child(needs.text[i].text, "Everything written has a value.", &defined, &proofs, &v);
+        if (!truth || strcmp(truth, "true")) {
+            snprintf(reason, sizeof reason, "an expression of the statement may have no value: %s is %s", needs.text[i].text, truth ? "false" : "not decided");
+            why = reason;
+        }
+        free(truth);
+    }
+
     /* La risposta: prima l'unione riscritta, poi le soluzioni una dopo l'altra. */
     for (int attempt = !(shape.letter && count > 1 && !names); !why && attempt < 2; attempt++) {
         dt_cut(&whole, 0);
@@ -397125,13 +397498,14 @@ static int solve_regions(const char *formula, Verdict *verdict) {
         certificate_broken = certificate_sequences = 0;
         cert_real = 0;
         const char *at = certificate_text, *refusal = "not enough memory for the regions";
-        if (!whole.broken && !inside.broken && !regions.broken && !proofs.broken) {
-            cert_add("certificate letter-regions\nversion 1\n");
+        if (!whole.broken && !inside.broken && !defined.broken && !regions.broken && !proofs.broken) {
+            cert_add("certificate letter-regions\nversion 2\n");
             cert_hex_entry("source", source.text);
             cert_hex_entry("answer", whole.text);
             cert_add("children %d\n%s", c.count, c.children.text);
             cert_add("within %d\n%s", within, within ? inside.text : "");
-            cert_add("regions %d %d\n%send\n", refuted >= 0 ? refuted : from, refuted >= 0 ? 1 : until - from, regions.text);
+            cert_add("defined %d\n%s", needs.count, needs.count ? defined.text : "");
+            cert_add("regions %d %d\n%send\n", from, until - from, regions.text);
             refusal = certificate_broken ? "the certificate of the regions is too long" RESOURCE_LIMIT(RESOURCE_LENGTH) : NULL;
             if (!refusal && ck_check(&at, &refusal, checker_steps()) == CK_ACCEPTED) refusal = NULL;
         }
@@ -397143,9 +397517,9 @@ static int solve_regions(const char *formula, Verdict *verdict) {
     proof_reset();
     explanation.steps = 0;
     if (!why) {
-        proof_add("\\textbf{%s} The statement speaks of the values of its letters for which the laws exist. Each expectation is a function of those letters:\n%s",
+        proof_add("\\textbf{%s} Each expectation is a function of the letters where its law exists. Elsewhere it has no value, and a comparison that contains it is false.\n%s",
                   refuted >= 0 ? "Refutation." : "Proof.", c.shown.text);
-        if (until - from > 1 && refuted < 0) proof_add("The conditions divide the values of the letters into %d regions, and in each of them every expectation has one formula.\n", total);
+        if (until - from > 1) proof_add("The conditions divide the values of the letters into %d regions, and in each of them every expectation has one formula.\n", total);
         proof_add("%s", proofs.text);
         if (shape.letter) proof_add("\nTogether the solutions are $%s$. $\\Box$", whole.text);
         if (proof_broken) why = "the written proof is too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
@@ -397160,7 +397534,8 @@ static int solve_regions(const char *formula, Verdict *verdict) {
     }
     for (int i = 0; i < GQ_REGIONS; i++) free(answer[i].text);
     for (int i = 0; i < COMPOSITION_CHILDREN; i++) { free(c.request[i].text); free(c.written[i].text); }
-    free(c.children.text); free(c.shown.text); free(source.text); free(inside.text); free(regions.text); free(proofs.text); free(whole.text); free(legend.text);
+    for (int i = 0; i < needs.count; i++) free(needs.text[i].text);
+    free(c.children.text); free(c.shown.text); free(source.text); free(inside.text); free(defined.text); free(regions.text); free(proofs.text); free(whole.text); free(legend.text);
     return 1;
 }
 

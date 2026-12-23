@@ -2887,10 +2887,15 @@ def borders(answer):
 
 
 def holds_at(case, m, op, level):
-    """Il valore di verità in m, o None se m non conta o se il conto non basta a deciderlo."""
+    """Il valore di verità in m, o None se m non conta o se il conto non basta a deciderlo.
+
+    Dove la legge non esiste la probabilità non ha valore, e il confronto è falso.
+    """
     value = case["value"](m)
-    if value is None or not case["counts"](m):
+    if not case["counts"](m):
         return None
+    if value is None:
+        return False
     if isinstance(value, float) and abs(value - level) < 1e-11:
         return None
     return SIGNS[op](value, level)
@@ -2919,9 +2924,8 @@ def refuted(case, answer, op, level):
             last = None
             continue
         value, wanted = case["value"](m), holds_at(case, m, op, level)
-        if belongs(answer, m) != wanted and (value is None or wanted is not None):
-            if value is not None or belongs(answer, m):
-                return m
+        if wanted is not None and belongs(answer, m) != wanted:
+            return m
         # Una soluzione di = tra due punti si vede dal cambio di segno.
         if op == "=" and value is not None and last is not None and (value - level) * (last[1] - level) < 0 and not any(last[0] < v < m for v in ends):
             return m
