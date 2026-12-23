@@ -875,6 +875,7 @@
  *       25.1122 test_linear_arithmetic_certificates
  *       25.1123 test_lie_exponential_certificates
  *       25.1124 test_source_scope_certificates
+ *       25.943 test_source_signs_certificates
  *       25.1090 test_switch_minimum_certificates
  *       25.1091 test_pin_wiring_certificates
  *       25.1092 test_process_system_certificates
@@ -15062,7 +15063,7 @@ static int test_normal_form_diagnostics(void) {
  * N senza verdetto, A rifiutato perché accosta due numeri, B perché le sue
  * barre si leggono in due modi, R perché un quantificatore dichiara un nome
  * già dichiarato. T è un enunciato vero e U uno falso che possono anche restare
- * senza verdetto, perché checker.c rifiuta il loro certificato. Minuscolo se
+ * senza verdetto, o avere un certificato che checker.c non accetta. Minuscolo se
  * l'enunciato lega una lettera che altrove è una costante, o la dichiara due
  * volte: allora la nota deve dire il nome nuovo, altrimenti non deve parlarne.
  * Un certificato, se c'è, deve essere accettato da solo. */
@@ -15172,9 +15173,9 @@ static int test_adjacent_numbers_paths(void) {
  * riconosce dalla posizione, NULL se la scrittura è rifiutata, e la chiave
  * degli obiettivi (208), che due formule con le barre appaiate in modo
  * diverso non condividono. Poi il blocco: chi toglieva \left e \right leggeva
- * \left|2\left|z\right| - 5\right| come |2| z |-5|. T e U segnano le famiglie
- * in cui anche checker.c deve appaiare le barre come sono scritte: finché non
- * lo fa restano senza verdetto. Infine gli altri ingressi. */
+ * \left|2\left|z\right| - 5\right| come |2| z |-5|. T e U segnano tre
+ * enunciati che il motore legge bene e non sa ancora decidere: un'induzione e
+ * due regioni di stabilità. Infine gli altri ingressi. */
 static int test_nested_bars(void) {
     static const struct { const char *text, *plain; } readings[] = {
         /* scritte con \left| e \right|, dentro, fuori o in tutti e due i posti */
@@ -15231,7 +15232,7 @@ static int test_nested_bars(void) {
         {RELATION, NULL, "|2|x| - 5| = 10", UNSUPPORTED},
         {RELATION, NULL, "\\left|2\\left|x\\right| - 5\\right| = 3", SOLVED},
     };
-    test_bound_names_block("nested_bars", "PFPPBBPPSBPFTUPFBPFPFBPPFBPFPBPFPTPBTTTUUBPPTTUUTTUUPFBPPPPPF", parts);
+    test_bound_names_block("nested_bars", "PFPPBBPPSBPFPFPFBPFPFBPPFBPFPBPFPPPBPPPFFBPPPTFUTPFFPFBPPPPPF", parts);
     check_entries(cases, sizeof cases / sizeof *cases, "plain bars", "plain bars");
     return failures != 0;
 }
@@ -149808,10 +149809,10 @@ static int test_lie_exponential_certificates(void) {
  * strutture, insiemi, casi e programmi; poi quelli leciti, in cui un nome torna
  * dopo la sua portata, o torna in un insieme, in una somma o in un limite.
  *
- * Seguono certificati giusti di tre famiglie. La prima porta la sua sorgente, e la
- * regola sta in ck_expect_theorem(); le altre due leggono quella della richiesta con
- * un lettore (43f) che rifiuta da sé. Con una lettera ripetuta non si sanno più
- * controllare; con due lettere diverse, o senza sorgente, restano accettati.
+ * Seguono certificati giusti di tre famiglie. La prima porta la sua sorgente, che
+ * passa per ck_expect_theorem(); alle altre due la dà la richiesta, che passa per
+ * ck_check_request(). Con una lettera ripetuta non si sanno più controllare; con due
+ * lettere diverse, o senza sorgente, restano accettati.
  */
 static int test_source_scope_certificates(void) {
     static const struct { int twice; const char *source; } cases[]={
@@ -149915,6 +149916,335 @@ static int test_source_scope_certificates(void) {
         CkAnswer got=bound[i].source?ck_check_request(&at,&why,0,&expected):ck_check(&at,&why,0);
         if (got==bound[i].want) continue;
         fprintf(stderr,"certificate %zu of the source scopes: answer %d, %s\n",i,(int)got,why?why:"");
+        passed=0;
+    }
+    return passed?0:1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 25.943 test_source_signs_certificates
+ * -----------------------------------------------------------------------------
+ *
+ * Una scrittura con due letture (1b di checker.c). La prima tabella prova la lettura da
+ * sola: i testi da rifiutare, poi quelli con una lettura sola, ognuno con il suo testo
+ * semplice. Riletto, un testo semplice resta com'è.
+ *
+ * La seconda ha un certificato giusto per ogni famiglia che accoppia le sbarre con il lato
+ * (CK_SIGN_SIDED), e il posto di un numero u nella sua sorgente. Lì si scrive ogni volta
+ * un'espressione con due coppie di sbarre, una dentro l'altra: se vale u il certificato
+ * resta giusto; se vale -u, ma u per chi legge le sbarre con il posto, non lo è più.
+ *
+ * La terza ha sorgenti intere: due numeri vicini, che una volta erano un prodotto; gli
+ * enunciati falsi che si dimostravano leggendo le sbarre con il posto, ognuno con un vicino
+ * giusto; e una famiglia che non sta nell'elenco. In fondo ci sono le richieste: una
+ * sorgente con due letture non la soddisfa nessun certificato, neanche se non ne porta una.
+ */
+static int test_source_signs_certificates(void) {
+    static const struct { const char *source, *plain; } reading[]={
+        {"1 2 = 2",NULL},
+        {"1\\,000 = 0",NULL},
+        {"x 2 3 = 6x",NULL},
+        {"{2}{3} = 6",NULL},
+        {"2{3} = 6",NULL},
+        {"\\log_{2} 8 2 = 6",NULL},
+        {"\\sin 2 3 = 6",NULL},
+        {"a_{1\\,2} = 1",NULL},
+        {"(1\\,2\\,3)(4\\,5) = (1\\,2\\,3)",NULL},
+        {"2\\left.5\\right) = 1",NULL},
+        {"3\\frac{1}{2} = \\frac{3}{2}",NULL},
+        {"3\\,\\dfrac{1}{2} = \\frac{3}{2}",NULL},
+        {"2\\frac12 = 1",NULL},
+        {"0.5\\frac{1}{2} = \\frac{1}{4}",NULL},
+        {"2{\\frac{1}{2}} = 1",NULL},
+        {"|2|x| - 5| = 1",NULL},
+        {"|x|y|| = 1",NULL},
+        {"|3|x||y| - 1| = 1",NULL},
+        {"3|x|-|3|x|-1| = 1",NULL},
+        {"\\|2\\|x\\| - 5\\| = 1",NULL},
+        {"(x\\} = 1",NULL},
+        {"((x) = 1",NULL},
+        {"x) = 1",NULL},
+        {"\\left|x\\right\\rVert = 1",NULL},
+        {"2^{3} 5 = 40","2^{3} 5 = 40"},
+        {"x_1 2 = 2x_1","x_1 2 = 2x_1"},
+        {"2 (5) = 10","2 (5) = 10"},
+        {"\\frac12 3 = \\frac32","\\frac12 3 = \\frac32"},
+        {"\\frac{1}{2} 4\\frac{x}{3} = \\frac{2x}{3}","\\frac{1}{2} 4\\frac{x}{3} = \\frac{2x}{3}"},
+        {"2\\frac{1 + 1}{2} = 2","2\\frac{1 + 1}{2} = 2"},
+        {"3\\sqrt{4} 5 = 30","3\\sqrt{4} 5 = 30"},
+        {"\\sqrt 4 3 = 6","\\sqrt 4 3 = 6"},
+        {"3! 2 = 12","3! 2 = 12"},
+        {"|2| 3 = 6","|2| 3 = 6"},
+        {"1, 2 \\in \\{1, 2\\}","1, 2 \\in \\{1, 2\\}"},
+        {"\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}","\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}"},
+        {"\\left|2\\left|x\\right| - 5\\right| = 1","|2(|x|) - 5| = 1"},
+        {"\\left |2\\left |x\\right | - 5\\right | = 1"," |2( |x |) - 5 | = 1"},
+        {"\\left|2|x| - 5\\right| = 1","|2(|x|) - 5| = 1"},
+        {"|2\\left|x\\right| - 5| = 1","|2(|x|) - 5| = 1"},
+        {"\\left\\lvert 2\\left\\lvert x\\right\\rvert - 5\\right\\rvert = 1","\\lvert 2(\\lvert x\\rvert) - 5\\rvert = 1"},
+        {"\\left\\|2\\left|x\\right| y\\right\\| = 1","\\|2(|x|) y\\| = 1"},
+        {"\\left|2\\bigl|x\\bigr| - 5\\right| = 1","|2(\\bigl|x\\bigr|) - 5| = 1"},
+        {"\\left|2||x| - 1|\\right| = 1","|2(||x| - 1|)| = 1"},
+        {"\\left|2|x| + 3|y|\\right| = 1","|2(|x|) + 3(|y|)| = 1"},
+        {"\\left|\\left|x\\right|\\left|y\\right|\\right| = 1","||x|(|y|)| = 1"},
+        {"\\left|x_{|y|}|z|\\right| = 1","|x_{|y|}(|z|)| = 1"},
+        {"\\left|\\left|x\\right| - \\left|y\\right|\\right| \\le \\left|x - y\\right|","||x| - |y|| \\le |x - y|"},
+        {"2\\left|x\\right| = \\left|2x\\right|","2|x| = |2x|"},
+        {"\\left|\\ln\\left|x\\right|\\right| = 1","|\\ln|x|| = 1"},
+        {"\\left|x\\left(\\left|y\\right| + 1\\right)\\right| = 1","|x(|y| + 1)| = 1"},
+        {"\\left|\\sqrt{2\\left|x\\right|}\\right| = 1","|\\sqrt{2|x|}| = 1"},
+        {"\\left|(2|x| - 5)\\right| = 1","|(2|x| - 5)| = 1"},
+        {"|x| y |z| = 1","|x| y |z| = 1"},
+        {"|a||b||c| = |a|b|c|","|a||b||c| = |a|b|c|"},
+        {"2|-x| = 2|x|","2|-x| = 2|x|"},
+        {"2||x| - 1| = ||x| - |y||","2||x| - 1| = ||x| - |y||"},
+        {"|a + b| \\le |a| + |b|","|a + b| \\le |a| + |b|"},
+        {"|\\sum_{k=1}^{n} |a_{k}|| \\le 1","|\\sum_{k=1}^{n} |a_{k}|| \\le 1"},
+        {"\\{x \\in \\mathbb{R} \\mid |x| < 1\\}","\\{x \\in \\mathbb{R} \\mid |x| < 1\\}"},
+        {"\\{x \\in \\mathbb{R} | |x| < 1\\}","\\{x \\in \\mathbb{R} | |x| < 1\\}"},
+    };
+    static const struct { const char *family; int version; const char *source, *number, *body; } sided[]={
+        {"angle-arcs",1,"\\{x \\in \\mathbb{Q} \\mid \\sin(\\pi x) > \\frac{%s}{2}\\}","1",
+            "answer 39 5c667261637b317d7b367d202b20326b203c2078203c205c667261637b357d7b367d202b20326b\nunit pi\nturn 1 1\nroots 1 3\nangles 1\nangle 1 1 0 1\nmode full\n"
+            "chart 0 0\nbasis 5\npoly 1 0 0 0 -1 0\npoly 1 0 -2 1 1 0\npoly 1 0 -2 -1 1 0\npoly 1 0 -2 -1 -1 0\npoly 1 0 2 -1 1 0\ncells 1\nflats 0\nlines 1\nline 1 1 6 -4 1 -1 2 -7 3"
+            "2 1 16 7 4 4 1\nchart 1 0\nbasis 0\ncells 1\nflats 0\nlines 1\nline 1 1 1 1 1\nchart -1 0\nbasis 0\ncells 1\nflats 0\nlines 1\nline 1 1 1 1 1\nend\n"},
+        {"angle-cells",1,"\\forall x, y \\in [\\frac{\\pi}{12}, \\frac{5\\pi}{12}]\\ (\\sin(x + y) > \\frac{%s}{2})","1",
+            "answer 0 -\nroots 2 2 3\nangles 2\nangle 1 1 1 1 0 1\nangle 1 1 0 1 0 1\nmode fails\npoint 0 0 2 1 0 1 -1 1 0 1 -2 1 1 1 -1 1 1 1\nend\n"},
+        {"angle-residues",1,"\\{n \\in \\mathbb{Z} \\mid \\sin\\left(\\frac{1}{n}\\right) < \\frac{%s}{n}\\}","1",
+            "answer 7 6e205c67652031\nend\n"},
+        {"completed-squares",1,"\\operatorname{argmin}_{(a,b)\\in\\mathbb{R}^{2}}(a^{2}+a b+b^{2}-%sa)","3",
+            "answer 7 28322c202d3129\nvalue 7 28322c202d3129\norder a b\nweight 1\nshear (/ 1 2)\nweight (/ 3 4)\nleast (neg 3)\nend\n"},
+        {"complex-value",1,"\\operatorname{Ind}_{[%s,i,-1,-i]}(0)=1","1",
+            "answer 4 74727565\norder 4\nend\n"},
+        {"composition",1,"\\operatorname{Prob}_{X\\sim\\operatorname{N}(0,1)}(\\left|X\\right| < 2) > \\frac{%s}{25}","24",
+            "answer 5 66616c7365\nchildren 1\nrequest 68 5c6f70657261746f726e616d657b50726f627d5f7b585c73696d5c6f70657261746f726e616d657b4e7d28302c31297d285c6c6566747c585c72696768747c"
+            "203c203229\nwritten 30 32205c63646f74205c5068695c6c65667428325c726967687429202d2031\nchild-bytes 257\ncertificate distribution\nversion 1\nsource 68 5c6f70657261746f726e6"
+            "16d657b50726f627d5f7b585c73696d5c6f70657261746f726e616d657b4e7d28302c31297d285c6c6566747c585c72696768747c203c203229\nanswer 30 32205c63646f74205c5068695c6c65667428325c726"
+            "967687429202d2031\nend\nend\n"},
+        {"constant-order",1,"\\pi\\ne %s/113","355",
+            "result true\norder -1\nprecision 128\nend\n"},
+        {"convergence",1,"\\operatorname{dlim}_{X\\sim\\operatorname{Bin}(n,\\frac{1}{2}),n\\to\\infty}(\\frac{%sX-n}{\\sqrt{n}})=\\operatorname{N}(0,1)","2",
+            "answer 4 74727565\nvalue 21 5c6f70657261746f726e616d657b4e7d28302c3129\nchildren 0\nwitness 0\ntransform w\nroot x 2 4\nshown 1\nend\n"},
+        {"count-mean",1,"\\operatorname{Mean}_{X\\sim\\operatorname{NegBin}(r,p)}(\\left|X-%s\\right|)","1",
+            "answer 32 5c667261637b2d7270202b2072202d20707d7b707d202b20325c2c705e7b727d\nfrom 2\ntail (+ (neg 1) X)\nmean (/ (- (+ (neg (* r p)) r) p) p)\nend\n"},
+        {"curvature",1,"\\inf_{(u,v) \\in \\{(u,v) \\in (\\mathbb{R}^{+})^{2} \\mid uv\\ge %s\\}}(2v) = 0","7",
+            "answer true\ngoal 1 balance\nscale 3 2\nendgoal\nend\n"},
+        {"estimability",1,"\\operatorname{Estimable}_{X\\sim\\operatorname{Bin}(n,p)}(\\left|p-\\frac{%s}{2}\\right|)","1",
+            "answer 11 5c7661726e6f7468696e67\ncut (/ 1 2)\nkink 1 at (/ 1 4)\nend\n"},
+        {"expectation",1,"\\operatorname{Mean}_{Z\\sim\\operatorname{Pareto}(1,%s)}(Z^2)","2",
+            "answer 7 2b5c696e667479\nvariable x\nkind primitive-integral\nevidence 96 706172740a7072696d697469766520282a203220286c6e202861627320782929290a73746172742076616c7565203020"
+            "7369646520726967687420612b7420340a66696e69736820706c7573207369646520696e66696e69747920312f742034\nend\n"},
+        {"expectation-limit",1,"\\lim_{t\\to 1}\\frac{%s}{(t-1)^{2}}\\operatorname{Mean}_{X\\sim\\operatorname{Gamma}(a,t)}(X)","1",
+            "answer 7 2b5c696e667479\nvalue 7 2b5c696e667479\nchildren 1\nrequest 55 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b47616d6d617d28612c"
+            "74297d285829\nwritten 2 6174\nchild-bytes 173\ncertificate moment-mean\nversion 1\nsource 55 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d6"
+            "57b47616d6d617d28612c74297d285829\nanswer 2 6174\nend\nnear 1\nwitness 1 a (/ 1 2)\ncontinuous s 2 (+ (* s a) a) a\nend\n"},
+        {"exponential-calculus",1,"\\sum_{n=0}^{\\infty}\\frac{n+%s}{2^{n}}=4","1",
+            "result true\nleaf\nend\n"},
+        {"global-extremum",1,"\\operatorname{argmin}_{t\\in\\mathbb{R}}(t^{4}-%st^{2})","2",
+            "answer 40 5c7b745c696e5c6d61746862627b527d5c6d69642074203d202d31205c6c6f722074203d20315c7d\nvalue 40 5c7b745c696e5c6d61746862627b527d5c6d69642074203d202d31205c6c6f7220742"
+            "03d20315c7d\nobjective 21 745e7b347d202d2032205c63646f7420745e7b327d\nlevel 2 2d31\nrequest 50 5c7b745c696e5c6d61746862627b527d5c6d696420745e7b347d202d2032205c63646f74207"
+            "45e7b327d5c6c65202d315c7d\nwritten 17 74203d202d31205c6c6f722074203d2031\nchild-bytes 253\ncertificate signs\nvariable t\ndomain reals\ncondition (<= (- (^ t 4) (* 2 (^ t"
+            " 2))) (neg 1))\nclaim solve\nsolution (or (= t (neg 1)) (= t 1))\nfactor (+ t 1)\nfactor (+ t -1)\ninterval -3 false\npoint -1 true\ninterval 0 false\n"
+            "point 1 true\ninterval 3 false\nend\nrequest 47 5c7b745c696e5c6d61746862627b527d5c6d696420745e7b347d202d2032205c63646f7420745e7b327d3c2d315c7d\nwritten 25 5c6e65786973747"
+            "32074205c696e205c6d61746862627b527d\nchild-bytes 232\ncertificate signs\nvariable t\ndomain reals\ncondition (< (- (^ t 4) (* 2 (^ t 2))) (neg 1))\nclaim solve\n"
+            "solution none\nfactor (+ t 1)\nfactor (+ t -1)\ninterval -3 false\npoint -1 false\ninterval 0 false\npoint 1 false\ninterval 3 false\nend\nscale 1\nwitness (neg 1)\n"
+            "end\n"},
+        {"limit-rays",1,"\\nexists\\lim_{(v,w,u)\\to(%s,-1,\\frac12)}\\frac{(v-2)(w+1)}{(v-2)^2+(w+1)^2+(u-\\frac12)^2}","2",
+            "ray 4 1 1 1\nray 4 1 0 0\nend\n"},
+        {"limit-squeeze",2,"\\lim_{(x,y)\\to(%s,2)}\\frac{(x-1)^{2}(y-2)}{(x-1)^{2}+(y-2)^{2}}=0","1",
+            "value 0\nnumerator (+ -2 (+ (* 4 x) (+ (* (* -2 x) y) (+ (* -2 (^ x 2)) (+ (* (^ x 2) y) y)))))\ndenominator (+ 5 (+ (* -2 x) (+ (^ x 2) (+ (* -4 y) (^ y 2)))))\n"
+            "gauge 1 1\nmeans\nanswer 0 -\nend\n"},
+        {"maximum",1,"\\operatorname{MLE}_{t>0}(%s,3,5\\sim\\operatorname{Gamma}(2,t))=\\frac{5}{2}","1",
+            "answer 5 66616c7365\nvalue 11 5c667261637b337d7b327d\ndomain t\nscore (* (/ (/ 3 (^ t 2)) 1) (- 3 (* 2 t)))\nlevel t\ntarget (/ 3 2)\nfactor (/ (* 6 1) (^ t 2))\n"
+            "rise 1\nabove (/ 3 2)\nend\n"},
+        {"mean-inequality",1,"\\forall X\\in L^{2}\\ (\\mathbb{E}[X^{2}]\\le\\mathbb{E}[X]^{%s})","2",
+            "answer 5 66616c7365\ngiven\natoms 2\natom (/ 1 100) (/ -99 100)\natom (/ 99 100) (/ 1 100)\nend\n"},
+        {"ode-expansion",1,"\\forall y \\in \\{y \\in C^{2}((-1, 1)) \\mid \\forall x \\in (-1, 1)\\ ((1 + x^{2})y'' + xy' + y = 0) \\land y(0) = %s \\land y'(0) = -1\\}\\ (\\lim_{x \\to 0} \\frac{y"
+            "(x) - (2 - x - x^{2} + \\frac{1}{3}x^{3} + \\frac{5}{12}x^{4} - \\frac{1}{6}x^{5} - \\frac{17}{72}x^{6} + \\frac{13}{126}x^{7})}{x^{7}} = 0)","2",
+            "answer 0 -\nroots 1 0\nclaim true\nend\n"},
+        {"ode-power-series",1,"\\{y \\in C^{2}((-1, 1)) \\mid \\forall x \\in (-1, 1)\\ ((1 + x^{2})y'' + 6xy' + 6y = 0)\\} = \\{x \\mapsto c_1\\sum_{m=0}^{\\infty} (-%s)^{m}(2m + 1)x^{2m} + c_2\\sum_{"
+            "m=0}^{\\infty} (-1)^{m}(m + 1)x^{2m + 1} \\mid c_1, c_2 \\in \\mathbb{R}\\}","1",
+            "answer 0 -\ncenter 0\nlate 0\nclaim true\nend\n"},
+        {"oscillating-tails",1,"\\forall x \\in \\mathbb{R}\\ (x^{2} + %s > 3x\\sin x)","1",
+            "answer 5 66616c7365\nfactors 1\nfactor 21 785e7b327d202d2033785c73696e287829202b2031\npoint 1 1 1  0 1 \nend\n"},
+        {"outer-preimage",1,"\\{x\\in\\mathbb{R}\\mid\\ln(%s+\\sin x)>3\\}","2",
+            "chart s\nphase 1/1 0/1 0/1\ncertificate transcendental\nvariable 116\nnodes 8\nn 3 1 0\nn 1 1 1\nn 1 1 0\nx\n+ 1 3\nl 4\n- 0 5\nn 0 1 0\nwindow -1 1 1 1\n"
+            "original 1\n6 2\nrewrite 0\natoms 2\n4 0 1\n6 2 0\ncells 1\no -1 1 64 1 - v\npoints 2\n-1 0 64\n1 0 64\ncomplete 1\nanswer \\nexists t \\in \\mathbb{R}\n"
+            "end\nroots 0\nanswer 25 5c6e6578697374732078205c696e205c6d61746862627b527d\nend\n"},
+        {"parameter-values",1,"\\{a \\in \\mathbb{R} \\mid \\forall x \\in \\mathbb{R}\\ (\\sin x + a\\cos x \\le %s)\\}","2",
+            "answer 28 2d5c737172747b337d205c6c652061205c6c65205c737172747b337d\nend\n"},
+        {"parameter-waves",1,"\\forall a \\in \\mathbb{R}\\ \\forall x \\in \\mathbb{R}\\ \\left(\\tan x > a \\iff \\exists k \\in \\mathbb{Z}\\ \\left(\\arctan\\left(a\\right) + k\\pi < x < \\frac{\\"
+            "pi}{%s} + k\\pi\\right)\\right)","2",
+            "answer 4 74727565\nend\n"},
+        {"phase-preimage",1,"\\{x \\in \\mathbb{R} \\mid \\begin{cases}%s\\sin x\\le 1\\\\2\\cos x<\\sqrt{3}\\end{cases}\\}","2",
+            "answer 93 5c657869737473206b205c696e205c6d61746862627b5a7d5c205c6c656674285c667261637b357d7b367d5c7069202b20326b5c7069205c6c652078203c205c667261637b31317d7b367d5c7069202b"
+            "20326b5c70695c726967687429\nperiod 1\nangles 2\n4 0 1 0 5 6 0 1 1 1 0 1 \n2 0 1 0 -1 6 0 1 1 1 0 1 \nend\n"},
+        {"power-mean",1,"\\operatorname{Mean}_{X\\sim\\operatorname{Pareto}(c,k)}((\\ln(\\frac{X}{c}))^{%s})","3",
+            "answer 15 5c667261637b367d7b6b5e7b337d7d\nwitness 2 c (/ 2 1) k (/ 2 1)\nside low\nterm (neg (^ (ln c) 3)) 0 0\nterm (* 3 (^ (ln c) 2)) 0 1\nterm (neg (* 3 (ln c))) 0 2\n"
+            "term 1 0 3\nend\n"},
+        {"real-congruence",1,"\\operatorname{Simplify}(\\sqrt{(x+%s)^2})","1",
+            "answer 36 5c6f70657261746f726e616d657b4f6e446f6d61696e7d287c782b317c2c315c6e653029\nend\n"},
+        {"recursive-bound",1,"\\forall x\\in\\mathbb{N}\\ ((x^0\\ge1)\\implies x\\ge%s)","4",
+            "answer 5 66616c7365\nroute fails\nfails 0 1\nend\n"},
+        {"request-pieces",1,"\\{x \\in [2, 3] \\mid \\sin x < x \\land x > \\frac{%s}{2}\\}","5",
+            "request 32 5c7b78205c696e205b322c20335d205c6d6964205c73696e2078203c20785c7d\nwritten 13 32205c6c652078205c6c652033\nchild-bytes 192\ncertificate transcendental\n"
+            "variable 120\nnodes 3\nx\ns 0\n- 1 0\nwindow 2 3 1 1\noriginal 1\n2 2\nrewrite 0\natoms 1\n2 2 0\ncells 1\ni 2 3 64 v\npoints 2\n2 1 64\n3 1 64\ncomplete 1\n"
+            "answer 2 \\le x \\le 3\nend\npieces 1\nwindow\nanswer 21 5c667261637b357d7b327d203c2078205c6c652033\nend\n"},
+        {"set-bridge",1,"\\forall x\\in[0,+\\infty)\\ (x+%se^{-x}\\le e^{0})","1",
+            "method witness\npoint 1\nanswer 5 66616c7365\nend\n"},
+        {"set-integral",1,"\\int_{\\{(x, y) = (t, t^{2}) \\mid t \\in [0, 2]\\}} x \\, ds = \\frac{17\\sqrt{%s}}{12}","17",
+            "split t 2 0 2\nout 1 (neg (neg t))\nfact (root 2 (+ 1 (* 4 (^ t 2)))) plain\nin\nholds t\nholds (- 2 t)\nintegrand (* t (root 2 (+ 1 (* 4 (^ t 2)))))\n"
+            "primitive (+ (/ (* (^ t 2) (root 2 (+ 1 (* 4 (^ t 2))))) 3) (/ (root 2 (+ 1 (* 4 (^ t 2)))) 12))\nvalue (+ (neg (/ 1 12)) (/ (* 17 (root 2 17)) 12))\n"
+            "out 2 (- 2 t)\nresult false\nend\n"},
+        {"step-sequences",1,"2=2\\land (%s,1)-(1,1)\\in \\operatorname{Dom}(\\operatorname{ArgDeg})","1",
+            "answer 5 66616c7365\nbits 96\nlast 0\nend\n"},
+    };
+    static const struct { int right; const char *form; } turn[]={
+        {1,"\\left|1\\left|%s\\right| + 0\\right|"},
+        {1,"\\left|1|%s| + 0\\right|"},
+        {0,"(-\\left|(-%s)\\right|)"},
+        {0,"(-\\left|1\\left|(-%s)\\right|1\\right|)"},
+        {0,"(-\\left|1|(-%s)|1\\right|)"},
+    };
+    static const struct { CkAnswer want; const char *family, *source, *body; } whole[]={
+        {CK_ACCEPTED,"linear-arithmetic","\\forall x \\in \\mathbb{Z}\\ (2 \\cdot \\frac{4}{2}x = 4x)",
+            "answer true\nend\n"},
+        {CK_UNSUPPORTED,"linear-arithmetic","\\forall x \\in \\mathbb{Z}\\ (2\\frac{4}{2}x = 4x)",
+            "answer true\nend\n"},
+        {CK_ACCEPTED,"parameter-calculus","\\forall x\\in(0,+\\infty)\\ (x/\\sqrt{x}=\\sqrt{x})",
+            "identities 1\nclaim true\nend\n"},
+        {CK_UNSUPPORTED,"parameter-calculus","\\forall x\\in(0,+\\infty)\\ (x/\\sqrt{x}=1\\frac{1}{1}\\sqrt{x})",
+            "identities 1\nclaim true\nend\n"},
+        {CK_ACCEPTED,"exponential-calculus","\\sum_{n=0}^{\\infty} \\frac{n+1}{2^{n}} = 4",
+            "result true\nleaf\nend\n"},
+        {CK_UNSUPPORTED,"exponential-calculus","\\sum_{n=0}^{\\infty} \\frac{n+1}{2^{n}} = {2}{2}",
+            "result true\nleaf\nend\n"},
+        {CK_ACCEPTED,"ordered-pieces","\\forall x,y,z\\in\\mathbb{Z}_{>0}\\ ((z\\ge x^2+y^2)\\implies z\\ge 2\\min(x,y)^2)",
+            "cells 3\npieces 3\nclaim true\nend\n"},
+        {CK_UNSUPPORTED,"ordered-pieces","\\forall x,y,z\\in\\mathbb{Z}_{>0}\\ ((z\\ge x^2+y^2)\\implies z\\ge 1\\frac{2}{1}\\min(x,y)^2)",
+            "cells 3\npieces 3\nclaim true\nend\n"},
+        {CK_ACCEPTED,"parameter-limits","\\forall p\\in(0,+\\infty)\\ (\\lim_{x\\to0^+}x^{1/3}\\sqrt{x}=0)",
+            "sides 1 1\nclaim true\nend\n"},
+        {CK_UNSUPPORTED,"parameter-limits","\\forall p\\in(0,+\\infty)\\ (\\lim_{x\\to0^+}x^{1/3}\\sqrt{x}=1\\frac{0}{1})",
+            "sides 1 1\nclaim true\nend\n"},
+        {CK_ACCEPTED,"vector-forms","\\forall v,w\\in\\mathbb{R}^3\\ (v\\times w=-(w\\times v)\\land v\\cdot(v\\times w)=0)",
+            "components 11\nclaim true\nend\n"},
+        {CK_UNSUPPORTED,"vector-forms","\\forall v,w\\in\\mathbb{R}^3\\ (v\\times w=-(w\\times v)\\land v\\cdot(v\\times w)=1\\frac{0}{1})",
+            "components 11\nclaim true\nend\n"},
+        {CK_ACCEPTED,"curvature","(x \\mapsto \\left|2|x| + 5\\right|) \\in \\operatorname{Convex}(\\mathbb{R})",
+            "answer true\ngoal 1 rules\nendgoal\nend\n"},
+        {CK_REJECTED,"curvature","(x \\mapsto \\left|2|x| - 5\\right|) \\in \\operatorname{Convex}(\\mathbb{R})",
+            "answer true\ngoal 1 rules\nendgoal\nend\n"},
+        {CK_ACCEPTED,"uniform-exponential","\\lim_{n\\to+\\infty}\\sup_{x\\in[0,+\\infty)}\\left|n x e^{-n\\sqrt{x}}\\left|\\sin(nx)\\right|\\right|=0",
+            "result true\nend\n"},
+        {CK_ACCEPTED,"uniform-exponential","\\lim_{n\\to+\\infty}\\sup_{x\\in[0,+\\infty)}\\left|n x e^{-n\\sqrt{x}}|\\sin(nx)|\\right|=0",
+            "result true\nend\n"},
+        {CK_ACCEPTED,"mean-inequality","\\forall X\\in L^{2}\\ (\\mathbb{E}[\\left|X\\left|X\\right|\\right|]\\le\\mathbb{E}[X]^{2})",
+            "answer 5 66616c7365\ngiven\natoms 2\natom (/ 1 100) (/ -99 100)\natom (/ 99 100) (/ 1 100)\nend\n"},
+        {CK_ACCEPTED,"exponential-calculus","\\forall n \\in \\mathbb{N}\\ (\\sum_{k=1}^{n} \\left|3\\left|k\\right| + 1\\right| = \\frac{n(3n+5)}{2})",
+            "result true\nleaf\nend\n"},
+        {CK_REJECTED,"recursive-bound","\\forall n \\in \\mathbb{N}\\ (\\sum_{k=1}^{n} \\left|3 - 2\\left|k\\right| - 1\\right| = \\frac{n(n+1)}{2})",
+            "answer 4 74727565\nroute proof\nparts 1\nquantities 0\ndescend 0\nclaims 0\nby 1\nequal\nsum 0\nsum 0\nequal\nsum 1\n1 1 1 g 0 0\nsum 1\n-1 1 1 g 0 0\n"
+            "end\n"},
+        {CK_ACCEPTED,"complex-value","\\forall z \\in \\mathbb{C}\\ (\\left|3\\left|z\\right| + 1\\right| = 3|z| + 1)",
+            "answer 4 74727565\norder 4\nbranch 2 9z\\overline{z} + 6|z| + 1\nvalue 3||z| + \\frac{1}{3}|\nend\n"},
+        {CK_REJECTED,"complex-value","\\forall z \\in \\mathbb{C}\\ (\\left|3 - 2\\left|z\\right| - 1\\right| = z)",
+            "answer 4 74727565\norder 4\nend\n"},
+        {CK_UNSUPPORTED,"linear-stability","\\forall z \\in \\mathbb{C}\\ (\\operatorname{Re}(z) \\le 0 \\implies \\left|3 - 2\\left|(|\\frac{1}{1-z}|)\\right| - 1\\right| \\le 1)",
+            "answer 4 74727565\nroute region\nend\n"},
+        {CK_ACCEPTED,"scalar-transfer","\\left|2\\left|1\\right| - 5\\right| = 3",
+            "derivation 103 636572746966696361746520696e64756374696f6e0a7661726961626c65206e0a6261736520300a73746174656d656e7420283d202861627320282d20282a20322028616273203129292035292"
+            "92033290a666163746f7220300a646566696e65640a656e640a\nclaim true\nend\n"},
+        {CK_ACCEPTED,"scalar-transfer","\\left|2|1| - 5\\right| = 3",
+            "derivation 103 636572746966696361746520696e64756374696f6e0a7661726961626c65206e0a6261736520300a73746174656d656e7420283d202861627320282d20282a20322028616273203129292035292"
+            "92033290a666163746f7220300a646566696e65640a656e640a\nclaim true\nend\n"},
+        {CK_REJECTED,"scalar-transfer","\\left|2|1| - 5\\right| = 10",
+            "derivation 110 636572746966696361746520696e64756374696f6e0a7661726961626c65206e0a6261736520300a73746174656d656e7420283d20282a20282a2028616273203229203129202861627320286e6"
+            "5672035292929203130290a666163746f7220300a646566696e65640a656e640a\nclaim true\nend\n"},
+        {CK_ACCEPTED,"conjunction","\\displaystyle \\forall X\\in L^{2}\\ (\\mathbb{E}[X]=2\\implies\\mathbb{E}[X+1]=3\\land\\mathbb{E}[2X]=\\left|1\\left|5\\right| + 0\\right|)",
+            "answer 5 66616c7365\nchildren 1\nrequest 107 5c646973706c61797374796c65205c666f72616c6c20585c696e204c5e7b327d5c20285c6d61746862627b457d5b585d3d325c696d706c696573205c6d617"
+            "46862627b457d5b32585d3d5c6c6566747c315c6c6566747c355c72696768747c202b20305c72696768747c29\nwritten 5 66616c7365\nchild-bytes 333\ncertificate mean-inequality\n"
+            "version 1\nsource 107 5c646973706c61797374796c65205c666f72616c6c20585c696e204c5e7b327d5c20285c6d61746862627b457d5b585d3d325c696d706c696573205c6d61746862627b457d5b32585d3d"
+            "5c6c6566747c315c6c6566747c355c72696768747c202b20305c72696768747c29\nanswer 5 66616c7365\ngiven\natoms 2\natom (/ 1 2) -1\natom (/ 1 2) 5\nend\nend\n"},
+        {CK_REJECTED,"conjunction","\\displaystyle \\forall X\\in L^{2}\\ (\\mathbb{E}[X]=2\\implies\\mathbb{E}[X+1]=3\\land\\mathbb{E}[2X]=\\left|1|(-4)|1\\right|)",
+            "answer 5 66616c7365\nchildren 1\nrequest 96 5c646973706c61797374796c65205c666f72616c6c20585c696e204c5e7b327d5c20285c6d61746862627b457d5b585d3d325c696d706c696573205c6d6174"
+            "6862627b457d5b32585d3d5c6c6566747c317c282d34297c315c72696768747c29\nwritten 5 66616c7365\nchild-bytes 310\ncertificate mean-inequality\nversion 1\nsource 96 5c646973706c6"
+            "1797374796c65205c666f72616c6c20585c696e204c5e7b327d5c20285c6d61746862627b457d5b585d3d325c696d706c696573205c6d61746862627b457d5b32585d3d5c6c6566747c317c282d34297c315c72696"
+            "768747c29\nanswer 5 66616c7365\ngiven\natoms 2\natom (/ 1 2) -1\natom (/ 1 2) 5\nend\nend\n"},
+    };
+    static char text[8192], source[1024], operand[128], plain[256], again[512], deep[1024];
+    int passed=1;
+
+    for (size_t i=0;i<sizeof reading/sizeof *reading;i++) {
+        int nested=0;
+        const char *want=reading[i].plain,*why=ck_sign_twice(reading[i].source,plain,&nested);
+        int right=want?!why && !strcmp(plain,want) && !ck_sign_twice(plain,again,&nested) && !nested && !strcmp(again,plain):why!=NULL;
+        if (right) continue;
+        fprintf(stderr,"signs of %s: %s\n",reading[i].source,why?why:plain);
+        passed=0;
+    }
+    /* Trecento gruppi uno dentro l'altro si leggono, cinquecento no. */
+    for (int levels=300;levels<=500;levels+=200) {
+        memset(deep,'(',(size_t)levels);
+        memset(deep+levels,')',(size_t)levels);
+        deep[2*levels]=0;
+        if ((ck_sign_twice(deep,NULL,NULL)!=NULL)!=(levels>400)) passed=0;
+    }
+
+    for (size_t i=0;i<sizeof sided/sizeof *sided;i++) for (size_t j=0;j<sizeof turn/sizeof *turn;j++) {
+        const char *at=text,*why=NULL,*place=strstr(sided[i].source,"%s");
+        snprintf(operand,sizeof operand,turn[j].form,sided[i].number);
+        snprintf(source,sizeof source,"%.*s%s%s",(int)(place-sided[i].source),sided[i].source,operand,place+2);
+        snprintf(text,sizeof text,"certificate %s\nversion %d\n",sided[i].family,sided[i].version);
+        expectation_entry(text,sizeof text,"source",source);
+        snprintf(text+strlen(text),sizeof text-strlen(text),"%s",sided[i].body);
+        if ((ck_check(&at,&why,0)==CK_ACCEPTED)==turn[j].right) continue;
+        fprintf(stderr,"%s with %s: %s\n",sided[i].family,operand,why?why:"accepted");
+        passed=0;
+    }
+
+    for (size_t i=0;i<sizeof whole/sizeof *whole;i++) {
+        const char *at=text,*why=NULL;
+        snprintf(text,sizeof text,"certificate %s\nversion 1\n",whole[i].family);
+        expectation_entry(text,sizeof text,"source",whole[i].source);
+        snprintf(text+strlen(text),sizeof text-strlen(text),"%s",whole[i].body);
+        CkAnswer got=ck_check(&at,&why,0);
+        if (got==whole[i].want) continue;
+        fprintf(stderr,"%s, %s: answer %d, %s\n",whole[i].family,whole[i].source,(int)got,why?why:"");
+        passed=0;
+    }
+
+    /* Nessuna famiglia entra nell'elenco senza una coppia dentro l'altra letta bene. */
+    for (const char *p=CK_SIGN_SIDED;*p;) {
+        int length=(int)strcspn(p," "),seen=0;
+        for (size_t i=0;i<sizeof sided/sizeof *sided;i++) seen|=ck_scope_is(p,length,sided[i].family);
+        for (size_t i=0;i<sizeof whole/sizeof *whole;i++) {
+            int nested=0;
+            seen|=whole[i].want==CK_ACCEPTED && ck_scope_is(p,length,whole[i].family) && !ck_sign_twice(whole[i].source,NULL,&nested) && nested;
+        }
+        if (!seen) { fprintf(stderr,"no pair of bars inside another one for %.*s\n",length,p); passed=0; }
+        p+=length;
+        while (*p==' ') p++;
+    }
+
+    /* Le richieste a una famiglia che non porta la sorgente. */
+#define SIGNS "certificate signs\nvariable x\ndomain reals\ncondition (<= 1 x)\nclaim forall false\nfactor (+ x -1)\ninterval -1 false\npoint 1 true\ninterval 3 true\nend\n"
+#define NUMBERS "certificate numbers\nkind real\nstatement (forall (var 120) (set) (lesseq 1 (var 120)))\nfails\nwitness 0 0\nend\n"
+    static const struct { CkAnswer want; const char *source, *text; } asked[]={
+        {CK_ACCEPTED,NULL,NUMBERS},
+        {CK_ACCEPTED,"\\forall x \\in \\mathbb{R}\\ (x \\ge 1)",NUMBERS},
+        {CK_UNSUPPORTED,"\\forall x \\in \\mathbb{R}\\ (x \\ge 1\\frac{1}{1})",NUMBERS},
+        {CK_UNSUPPORTED,"\\forall x \\in \\mathbb{R}\\ (|2|x| - 5| \\ge 1)",SIGNS},
+        {CK_UNSUPPORTED,"\\forall x \\in \\mathbb{R}\\ (\\left|2\\left|x\\right| - 5\\right| \\ge 1)",SIGNS},
+    };
+#undef SIGNS
+#undef NUMBERS
+    for (size_t i=0;i<sizeof asked/sizeof *asked;i++) {
+        const char *at=asked[i].text,*why=NULL;
+        CkExpected expected={asked[i].source,"false"};
+        CkAnswer got=asked[i].source?ck_check_request(&at,&why,0,&expected):ck_check(&at,&why,0);
+        if (got==asked[i].want) continue;
+        fprintf(stderr,"request %zu of the source signs: answer %d, %s\n",i,(int)got,why?why:"");
         passed=0;
     }
     return passed?0:1;
@@ -273352,7 +273682,9 @@ static int test_analysis_semantic_certificates(void){
  * campo NULL vale quello dell'ultima riga accettata, così ogni riga falsa
  * mostra soltanto ciò che altera. */
 typedef struct {
-    int accepted;         /* 1 se il verificatore deve accettare la riga. */
+    int accepted;         /* 1 se il verificatore deve accettare la riga, 0 se la deve
+                           * rifiutare, 2 se la richiesta accosta due numeri: allora
+                           * non la sa controllare (1b di checker.c). */
     const char *source;   /* La richiesta. */
     const char *answer;   /* La risposta scritta. */
     const char *body;     /* Le righe del certificato fra le due. */
@@ -273365,11 +273697,12 @@ static int wy_check_rows(const char *family,const WyRow *rows,size_t count) {
         const char *s=rows[i].source?rows[i].source:source,*b=rows[i].body?rows[i].body:body,*a=rows[i].answer?rows[i].answer:answer;
         CkExpected expected={s,a},other={s,"no answer"};
         CkAnswer found=source_answer_fixture(family,s,b,a,&expected,0);
-        int ok=rows[i].accepted?found==CK_ACCEPTED && source_answer_fixture(family,s,b,a,NULL,1)==CK_UNSUPPORTED &&
-                                source_answer_fixture(family,s,b,a,&other,0)==CK_REJECTED:found==CK_REJECTED;
+        int right=rows[i].accepted==1;
+        int ok=right?found==CK_ACCEPTED && source_answer_fixture(family,s,b,a,NULL,1)==CK_UNSUPPORTED &&
+                     source_answer_fixture(family,s,b,a,&other,0)==CK_REJECTED:found==(rows[i].accepted?CK_UNSUPPORTED:CK_REJECTED);
         if (!ok) printf("  row %zu: %s gives %s, answer %d\n",i+1,s,a,(int)found);
-        check(ok,rows[i].accepted?"a genuine certificate is accepted, within its work and for its own answer":"an altered certificate is rejected");
-        if (rows[i].accepted) { source=s; body=b; answer=a; }
+        check(ok,right?"a genuine certificate is accepted, within its work and for its own answer":"an altered certificate is rejected");
+        if (right) { source=s; body=b; answer=a; }
     }
     return failures!=0;
 }
@@ -273496,34 +273829,34 @@ static int test_constant_matrix_certificates(void) {
         {0,NULL,"\\emptyset",NULL},
         {1,"\\det \\begin{pmatrix}2\\cdot\\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}","1-\\pi",
          "atoms 1\npi\nwitnesses 0\n"},
-        {0,"\\det \\begin{pmatrix}2\\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
-        {0,"\\det \\begin{pmatrix}2 \\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
-        {0,"\\det \\begin{pmatrix}2\\tfrac{1}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
-        {0,"\\det \\begin{pmatrix}2 1&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
+        {2,"\\det \\begin{pmatrix}2\\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
+        {2,"\\det \\begin{pmatrix}2 \\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
+        {2,"\\det \\begin{pmatrix}2\\tfrac{1}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
+        {2,"\\det \\begin{pmatrix}2 1&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
         {0,NULL,"\\frac{5}{2}-\\pi",NULL},
-        {0,"\\det \\begin{pmatrix}2\\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}","\\frac{5}{2}-\\pi",NULL},
+        {2,"\\det \\begin{pmatrix}2\\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}","\\frac{5}{2}-\\pi",NULL},
         {1,"\\det \\begin{pmatrix}\\frac{1}{2}\\cdot\\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}","\\frac{1-4\\pi}{4}",
          "atoms 1\npi\nwitnesses 0\n"},
         {0,"\\det \\begin{pmatrix}\\frac{1}{2}\\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
         {0,"\\det \\begin{pmatrix}\\frac{1}{2}\\frac{2}{2}\\cdot\\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
         {1,"\\det \\begin{pmatrix}\\frac{5}{2}&\\pi\\\\1&1\\end{pmatrix}","\\frac{5-2\\pi}{2}",
          "atoms 1\npi\nwitnesses 0\n"},
-        {0,"\\det \\begin{pmatrix}2\\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
-        {0,"\\det \\begin{pmatrix}2 \\dfrac{1}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
-        {0,"\\det \\begin{pmatrix}2 \\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}","1-\\pi",NULL},
+        {2,"\\det \\begin{pmatrix}2\\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
+        {2,"\\det \\begin{pmatrix}2 \\dfrac{1}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
+        {2,"\\det \\begin{pmatrix}2 \\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}","1-\\pi",NULL},
         {1,"\\det \\begin{pmatrix}\\cos(2\\cdot\\frac{1}{2}\\pi)&\\pi\\\\1&1\\end{pmatrix}","-\\pi-1",
          "atoms 1\npi\nwitnesses 1\n terms 1 -1 1 0\n"},
-        {0,"\\det \\begin{pmatrix}\\cos(2\\frac{1}{2}\\pi)&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
-        {0,"\\det \\begin{pmatrix}\\cos(2 1\\pi)&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
-        {0,"\\det \\begin{pmatrix}\\cos(2\\cdot 3\\frac{1}{2}\\pi)&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
+        {2,"\\det \\begin{pmatrix}\\cos(2\\frac{1}{2}\\pi)&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
+        {2,"\\det \\begin{pmatrix}\\cos(2 1\\pi)&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
+        {2,"\\det \\begin{pmatrix}\\cos(2\\cdot 3\\frac{1}{2}\\pi)&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
         {1,"\\det \\begin{pmatrix}e^{2\\cdot\\frac{1}{2}}&\\pi\\\\1&1\\end{pmatrix}","e-\\pi",
          "atoms 2\npi\ne 1\nwitnesses 0\n"},
-        {0,"\\det \\begin{pmatrix}e^{2\\frac{1}{2}}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
-        {0,"\\det \\begin{pmatrix}e^{1 1}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
-        {0,"\\det \\begin{pmatrix}e^{2\\cdot 1\\frac{1}{2}}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
+        {2,"\\det \\begin{pmatrix}e^{2\\frac{1}{2}}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
+        {2,"\\det \\begin{pmatrix}e^{1 1}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
+        {2,"\\det \\begin{pmatrix}e^{2\\cdot 1\\frac{1}{2}}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
         {1,"\\det \\begin{pmatrix}2\\frac{\\pi}{2}&\\pi\\\\1&1\\end{pmatrix}","0",
          "atoms 1\npi\nwitnesses 0\n"},
-        {0,"\\det \\begin{pmatrix}2\\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
+        {2,"\\det \\begin{pmatrix}2\\frac{1}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
         {0,NULL,"\\pi",NULL},
         {0,"\\det \\begin{pmatrix}3\\frac{\\pi}{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
         {1,"\\det \\begin{pmatrix}\\sqrt{2}&2\\\\3&\\pi\\end{pmatrix}","\\sqrt{2}\\pi-6",
@@ -273582,18 +273915,18 @@ static int test_constant_matrix_certificates(void) {
          "atoms 1\npi\nwitnesses 0\n"},
         {0,"\\det \\begin{pmatrix}2^{3} 32&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
         {0,"\\det \\begin{pmatrix}2^3 3^2&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
-        {0,"\\det \\begin{pmatrix}8 3^{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
+        {2,"\\det \\begin{pmatrix}8 3^{2}&\\pi\\\\1&1\\end{pmatrix}",NULL,NULL},
         {0,NULL,"64-\\pi",NULL},
         {1,"(\\det \\begin{pmatrix}\\sqrt{2}&2\\\\3&\\pi\\end{pmatrix})I_{2}","\\begin{pmatrix}\\sqrt{2}\\pi-6&0\\\\0&\\sqrt{2}\\pi-6\\end{pmatrix}",
          "atoms 2\npi\nroot 2 terms 1 2 1 0\nwitnesses 3\n terms 1 1 1 0 1\n terms 1 1 1 0 1\n terms 1 1 1 0 1\n"},
         {0,"\\det \\begin{pmatrix}\\sqrt{2}&2\\\\3&\\pi\\end{pmatrix}I_{2}",NULL,NULL},
         {0,"\\det \\begin{pmatrix}\\sqrt{2}&2\\\\3&\\pi\\end{pmatrix}\\cdot I_{2}",NULL,NULL},
         {0,NULL,"(\\begin{pmatrix}\\sqrt{2}\\pi-6&0\\\\0&\\sqrt{2}\\pi-6\\end{pmatrix})I_{2}",NULL},
-        {0,"2\\frac{1}{2}=1","true",
+        {2,"2\\frac{1}{2}=1","true",
          "atoms 0\nwitnesses 0\n"},
         {0,"\\det\\begin{pmatrix}1&0\\\\0&1\\end{pmatrix}","2\\frac{1}{2}",
          "atoms 0\nwitnesses 0\n"},
-        {0,"\\det\\begin{pmatrix}2\\frac{1}{2}&0\\\\0&1\\end{pmatrix}","1",
+        {2,"\\det\\begin{pmatrix}2\\frac{1}{2}&0\\\\0&1\\end{pmatrix}","1",
          "atoms 0\nwitnesses 0\n"},
         {0,"\\det\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}","\\det\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}",
          "atoms 0\nwitnesses 0\n"},
@@ -274003,8 +274336,8 @@ static int test_matrix_locus_certificates(void) {
         {0,"\\{I\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}I&\\pi\\\\\\pi&I_{1}\\end{pmatrix}=0\\}",NULL,NULL},
         {1,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}2\\cdot\\frac{1}{2}t&\\pi\\\\1&1\\end{pmatrix}>0\\}","t > \\pi",
          "atoms 2\npi\nletter 116 0\nwitnesses 0\ncuts 1\n terms 1 1 1 1 0 terms 1 1 1 0 0\nsamples 2 1 4 1\nnames 1\nplain 0 1 1 1 3 5c7069\nwindows 1\n0 0\n"},
-        {0,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}2\\frac{1}{2}t&\\pi\\\\1&1\\end{pmatrix}>0\\}",NULL,NULL},
-        {0,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}2 1t&\\pi\\\\1&1\\end{pmatrix}>0\\}",NULL,NULL},
+        {2,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}2\\frac{1}{2}t&\\pi\\\\1&1\\end{pmatrix}>0\\}",NULL,NULL},
+        {2,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}2 1t&\\pi\\\\1&1\\end{pmatrix}>0\\}",NULL,NULL},
         {0,NULL,"t > 2\\pi",NULL},
         {1,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}t&0\\\\0&\\pi\\end{pmatrix}=2\\pi\\}","t = 2",
          "atoms 2\npi\nletter 116 0\nwitnesses 0\ncuts 1\n terms 1 2 1 0 0 terms 1 1 1 0 0\nsamples 1 1 3 1\nnames 1\nplain 0 1 1 1 1 32\nwindows 1\n0 0\n"},
@@ -274022,8 +274355,8 @@ static int test_matrix_locus_certificates(void) {
          "atoms 2\npi\nletter 116 0\nwitnesses 0\ncuts 1\n terms 1 2 1 0 0 terms 1 1 1 0 0\nsamples 1 1 3 1\nnames 1\nplain 0 1 1 1 1 33\nwindows 1\n0 0\n"},
         {1,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}\\cos t&0\\\\0&\\frac{5}{2}\\end{pmatrix}=1\\}","t = -\\arccos(\\frac{2}{5}) + 2k\\pi \\lor t = \\arccos(\\frac{2}{5}) + 2k\\pi (k integer)",
          "atoms 4\ncos 116 1\nsin 116 1\nroot 2 terms 1 3 1 0 0\nroot 2 terms 1 7 1 0 0 0\nwitnesses 0\ncuts 2\n terms 1 -1 7 0 0 1 1 terms 1 1 1 0 0 0 0\n terms 1 1 7 0 0 1 1 terms 1 1 1 0 0 0 0\nsamples -2 1 0 1 1 1\nnames 2\narccos 0 -1 1 1 11 5c667261637b327d7b357d\narccos 0 1 1 1 11 5c667261637b327d7b357d\nwindows 1\n0 1\n"},
-        {0,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}\\cos t&0\\\\0&2\\frac{1}{2}\\end{pmatrix}=1\\}",NULL,NULL},
-        {0,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}\\cos t&0\\\\0&2\\frac{1}{2}\\end{pmatrix}=1\\}","t = -0 + 2k\\pi \\lor t = 0 + 2k\\pi (k integer)",NULL},
+        {2,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}\\cos t&0\\\\0&2\\frac{1}{2}\\end{pmatrix}=1\\}",NULL,NULL},
+        {2,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}\\cos t&0\\\\0&2\\frac{1}{2}\\end{pmatrix}=1\\}","t = -0 + 2k\\pi \\lor t = 0 + 2k\\pi (k integer)",NULL},
         {0,NULL,"t = -\\arccos(\\frac{2+0t}{5}) + 2k\\pi \\lor t = \\arccos(\\frac{2+0t}{5}) + 2k\\pi (k integer)",
          "atoms 4\ncos 116 1\nsin 116 1\nroot 2 terms 1 3 1 0 0\nroot 2 terms 1 7 1 0 0 0\nwitnesses 0\ncuts 2\n terms 1 -1 7 0 0 1 1 terms 1 1 1 0 0 0 0\n terms 1 1 7 0 0 1 1 terms 1 1 1 0 0 0 0\nsamples -2 1 0 1 1 1\nnames 2\narccos 0 -1 1 1 14 5c667261637b322b30747d7b357d\narccos 0 1 1 1 14 5c667261637b322b30747d7b357d\nwindows 1\n0 1\n"},
     };
@@ -274107,11 +274440,11 @@ static int test_matrix_locus_case_certificates(void) {
          "atoms 2\nimaginary\nletter 116 0\nwitnesses 0\ncuts 1\n terms 1 1 1 1 0 terms 1 1 1 0 0\nsamples 0 1 2 1\nnames 1\nplain 0 1 1 1 1 69\nwindows 1\n0 0\n"},
         {0,"\\displaystyle \\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}t&1\\\\1&1\\end{pmatrix}=0\\}","t = 1%+01",
          "atoms 1\nletter 116 0\nwitnesses 0\ncuts 1\n terms 1 1 1 0 terms 1 1 1 0\nsamples 0 1 2 1\nnames 1\nplain 0 1 1 1 5 31252b3031\nwindows 1\n0 0\n"},
-        {0,"\\displaystyle \\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}\\cos t&0\\\\0&2\\frac{1}{2}\\end{pmatrix}=1\\}","t = 2k\\pi (k integer)",
+        {2,"\\displaystyle \\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}\\cos t&0\\\\0&2\\frac{1}{2}\\end{pmatrix}=1\\}","t = 2k\\pi (k integer)",
          "atoms 2\ncos 116 1\nsin 116 1\nwitnesses 2\n terms 1 1 1 0 0\n terms 0\ncuts 1\n terms 0 terms 1 1 1 0 0\nsamples -1 1 1 1\nnames 1\nturn 0 1 0 1 0 -\nwindows 1\n0 1\n"},
         {0,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}t&0\\\\0&1\\end{pmatrix}=2\\}","t = 4\\frac{1}{2}",
          "atoms 1\nletter 116 0\nwitnesses 0\ncuts 1\n terms 1 2 1 0 terms 1 1 1 0\nsamples 1 1 3 1\nnames 1\nplain 0 1 1 1 12 345c667261637b317d7b327d\nwindows 1\n0 0\n"},
-        {0,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}t&0\\\\0&2\\frac{1}{2}\\end{pmatrix}=2\\}","t = 2",
+        {2,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}t&0\\\\0&2\\frac{1}{2}\\end{pmatrix}=2\\}","t = 2",
          "atoms 1\nletter 116 0\nwitnesses 0\ncuts 1\n terms 1 2 1 0 terms 1 1 1 0\nsamples 1 1 3 1\nnames 1\nplain 0 1 1 1 1 32\nwindows 1\n0 0\n"},
         {0,"\\{t\\in\\mathbb{R}\\mid \\det\\begin{pmatrix}t&0\\\\0&1\\end{pmatrix}=2\\}","t = \\det\\begin{pmatrix}2&0\\\\0&1\\end{pmatrix}",
          "atoms 1\nletter 116 0\nwitnesses 0\ncuts 1\n terms 1 2 1 0 terms 1 1 1 0\nsamples 1 1 3 1\nnames 1\nplain 0 1 1 1 40 5c6465745c626567696e7b706d61747269787d3226305c5c3026315c656e647b706d61747269787d\nwindows 1\n0 0\n"},
@@ -295177,7 +295510,7 @@ static int test_step_sequence_certificates(void) {
         {CK_REJECTED,"y_{0} = 1 \\land z_{2} = 0 \\land \\forall n \\in \\mathbb{N}\\ (y_{n} = 1+z_{n+1}^{2} \\land z_{n+2} = y_{n+2}) \\implies y_{1} = 2","false",96,1,"a rule that looks ahead through another sequence"},
         {CK_REJECTED,"x_{0} = 1 \\land \\forall n \\in \\{0, 1\\}\\ (x_{n+1} = x_{n}+k_{n} \\land k_{n} = 2x_{n}) \\implies x_{0} = 1","true",96,1,"a stage used before its definition"},
         {CK_REJECTED,"x_{0} = 1 \\land \\forall n \\in \\mathbb{N}_{0}\\ (x_{n+1} = 2x_{n}) \\implies x_{5} = 32","true",96,3,"the steps stop before the term of the conclusion"},
-        {CK_REJECTED,"x_{0} = 1 \\land \\forall n \\in \\{0, 1\\}\\ (x_{n+1} = 2\\frac{1}{2}x_{n}) \\implies x_{1} = 1","true",96,1,"a mixed number"},
+        {CK_UNSUPPORTED,"x_{0} = 1 \\land \\forall n \\in \\{0, 1\\}\\ (x_{n+1} = 2\\frac{1}{2}x_{n}) \\implies x_{1} = 1","true",96,1,"a mixed number"},
         {CK_REJECTED,"x_{0} = 2 \\land \\forall n \\in \\{0, 1\\}\\ (x_{n+1} = x_{n}^23) \\implies x_{1} = 12","true",96,1,"an exponent of two digits without braces"},
         {CK_REJECTED,"x_{12} = 1 \\land x_{1} = 3 \\implies x_12 = 1","true",96,12,"an index of two digits without braces"},
         {CK_REJECTED,"f = (x \\mapsto f(x)+1) \\land x_{0} = 1 \\implies x_{0} = 2","true",96,0,"a false conclusion beside a function that names itself"},
@@ -295273,7 +295606,7 @@ static int test_error_functional_certificates(void) {
         {CK_REJECTED,"\\forall f \\in C^{1}([0,2])\\ (|f(2)-f(0)| \\le 2\\max_{t \\in [0,1]}|f'(t)|)","true",PEANO_PLAIN("instance"),"a maximum over a part of the interval"},
         {CK_REJECTED,"\\forall f \\in C^{1}(\\mathbb{R})\\ (|f(1)-f(0)| \\le \\max_{t \\in \\mathbb{R}}|f'(t)|)","true",PEANO_PLAIN("instance"),"a maximum that may not exist"},
         {CK_REJECTED,"\\forall f \\in C^{1}([0,1])\\ (|(f(1)-f(0))^{2}| \\le \\max_{t \\in [0,1]}|f'(t)|)","true",PEANO_PLAIN("instance"),"an expression that is not linear in the function"},
-        {CK_REJECTED,"\\forall x \\in \\mathbb{R}\\ \\forall h \\in (0,+\\infty)\\ \\forall f \\in C^{2}([x,x+h])\\ \\exists \\xi \\in [x,x+h]\\ (f(x+h) = f(x)+hf'(x)+2\\frac{1}{2}h^{2}f''(\\xi))","true","method uniform\nscale 0 0\npoint 0\ncuts 0\nmixes 1\nmix 1 2 1\n","a mixed number"},
+        {CK_UNSUPPORTED,"\\forall x \\in \\mathbb{R}\\ \\forall h \\in (0,+\\infty)\\ \\forall f \\in C^{2}([x,x+h])\\ \\exists \\xi \\in [x,x+h]\\ (f(x+h) = f(x)+hf'(x)+2\\frac{1}{2}h^{2}f''(\\xi))","true","method uniform\nscale 0 0\npoint 0\ncuts 0\nmixes 1\nmix 1 2 1\n","a mixed number"},
         /* Difetti trovati rileggendo il verificatore: una scala che compare nei
          * due estremi, un valore assoluto senza posto nel punto, la portata di
          * un \forall su un intervallo che può essere vuoto. */
@@ -295402,7 +295735,7 @@ static int test_method_order_certificates(void) {
         {CK_REJECTED,"\\forall y \\in C^{1}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (\\exists C,d \\in (0,+\\infty)\\ \\forall h \\in (-d,d)\\ (|y(x+h)-y(x)| \\le Ch))","true",ORDER_TWO,"a bound that is negative on one side"},
         {CK_REJECTED,"\\forall a \\in \\mathbb{R}\\ \\forall f \\in C^{2}(\\mathbb{R})\\ \\forall y \\in C^{1}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ ((\\forall t \\in \\mathbb{R}\\ (y'(t) = f(t)) \\land a = 1) \\implies y(x+h) = y(x)+ahf(x)+O(h^{2})\\ (h \\to 0))","true","route proof\nterms 2\nchoices 0\ncombine 1\nway 1 31\nderive 0\n","a condition inside the scope of a quantifier"},
         {CK_REJECTED,"\\forall y,k \\in C^{2}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ ((\\forall t \\in \\mathbb{R}\\ (k(t) = \\frac{1}{t})) \\implies y(x+h) = y(x)+O(h)\\ (h \\to 0))","true",ORDER_TWO,"a definition that nothing uses"},
-        {CK_REJECTED,"\\forall y \\in C^{2}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (y(x+h) = y(x)+\\frac{1}{2}hy'(x)+1\\frac{1}{2}hy'(x)-hy'(x)+O(h^{2})\\ (h \\to 0))","true",ORDER_TWO,"a mixed number"},
+        {CK_UNSUPPORTED,"\\forall y \\in C^{2}(\\mathbb{R})\\ \\forall x \\in \\mathbb{R}\\ (y(x+h) = y(x)+\\frac{1}{2}hy'(x)+1\\frac{1}{2}hy'(x)-hy'(x)+O(h^{2})\\ (h \\to 0))","true",ORDER_TWO,"a mixed number"},
         {CK_REJECTED,"\\forall y \\in C^{2}(\\mathbb{R})\\ (e^{y(h)} = e^{y(0)}(1+hy'(0))+O(h^{2})\\ (h \\to 0))","true",ORDER_TWO,"an exponent that does not go to zero"},
     };
     static char cert[4096],changed[4096];
@@ -297172,6 +297505,7 @@ static const Test tests[] = {
     {"checker/test_linear_arithmetic_certificates", CHECKER_ONLY, IN_CHECKER(test_linear_arithmetic_certificates)},
     {"checker/test_lie_exponential_certificates", CHECKER_ONLY, IN_CHECKER(test_lie_exponential_certificates)},
     {"checker/test_source_scope_certificates", CHECKER_ONLY, IN_CHECKER(test_source_scope_certificates)},
+    {"checker/test_source_signs_certificates", CHECKER_ONLY, IN_CHECKER(test_source_signs_certificates)},
     {"checker/test_curvature_certificates_cv", CHECKER_ONLY, IN_CHECKER(test_curvature_certificates_cv)},
     {"checker/test_curvature_facts_cv", CHECKER_ONLY, IN_CHECKER(test_curvature_facts_cv)},
     {"checker/test_curvature_points_cv", CHECKER_ONLY, IN_CHECKER(test_curvature_points_cv)},

@@ -1982,7 +1982,8 @@
  *
  * INDICE DEI CAPITOLI
  *
- *    1. Include, limiti, esiti (1a: una lettera, un oggetto)
+ *    1. Include, limiti, esiti (1a: una lettera, un oggetto; 1b: una scrittura,
+ *       una lettura)
  *    2. Memoria
  *    3. Numeri razionali (3a: interi di lavoro; 3b: la memoria dei numeri
  *       grandi; 3c: i razionali)
@@ -2692,13 +2693,14 @@ typedef struct {
  * la x della tesi è il numero reale, e l'enunciato è falso; ma chi prende il
  * naturale lo dimostra. Quasi trecento famiglie rileggono la sorgente da sole, e
  * ognuna dovrebbe scegliere ogni volta l'oggetto giusto: la regola sta perciò qui,
- * una volta sola, dove passano quasi tutte (ck_expect_theorem). Rifiutare non è mai
- * un errore, perché la risposta è "non lo so controllare", e per avere un
- * certificato basta un'altra lettera.
+ * una volta sola, con quella di 1b. Rifiutare non è mai un errore, perché la risposta
+ * è "non lo so controllare", e per avere un certificato basta un'altra lettera.
  *
- * Warning: una famiglia che confronta la sorgente senza passare di lì deve rifiutare
- * da sé un nome già in vista. Oggi lo fanno la richiesta di numbers, extrema e signs
- * (43f), real-analysis, i programmi e vector-space-proof.
+ * Warning: ck_source_unclear applica le due regole. La chiamano ck_check_request, per la
+ * sorgente di una richiesta, e ck_expect_theorem, per quella che il certificato porta con
+ * sé: ogni famiglia che ne rilegge una passa di lì, anche quando non accetta richieste.
+ * Fanno da sé real-analysis, che ha uno stato suo, e cost e improve, dove il lettore dei
+ * programmi rifiuta una lettera dichiarata due volte e un numero dopo un fattore.
  *
  * LA PORTATA è quella della notazione (INSTRUCTION.md, 4.2): un quantificatore vale
  * per quello che lo segue subito. Il suo nome resta in vista fino al primo
@@ -2837,14 +2839,323 @@ static const char *ck_scope_twice(const char *source) {
     return NULL;
 }
 
+/* 1b. UNA SCRITTURA, UNA LETTURA. Certe scritture si possono leggere in due modi, e una
+ * famiglia che sceglie da sola può dimostrare un altro enunciato. La sorgente che ne
+ * contiene una non si sa controllare: per avere un certificato basta scriverla meglio.
+ *
+ * I NUMERI. Due numeri vicini non sono un prodotto (INSTRUCTION.md, 4.4): 1\,000 è mille e
+ * 3\frac{1}{2} è tre e mezzo, ma chi li moltiplica trova 0 e \frac{3}{2}. Non li separano
+ * gli spazi, né le graffe che raggruppano soltanto: {2}{3} è 2 3. Li separa ogni altro
+ * segno: 2^{3} 5, x_1 2 e 2 (5) sono prodotti, e l'1 e il 2 di \frac12 sono due argomenti.
+ * Anche il ciclo (1\,2\,3) di una permutazione si rifiuta: nessuna famiglia ne legge uno
+ * dalla sorgente.
+ *
+ * LE SBARRE. \left| apre e \right| chiude; una sbarra senza lato lo dice con il posto: in
+ * un gruppo di parentesi, e in un tratto senza confronti, virgole e connettivi, chiude se
+ * viene dopo un fattore e ce n'è una aperta, altrimenti apre. Così |x| + |y| e |x||y| si
+ * leggono bene, ma |2|x| - 5| diventa |2| x |-5|. La lettura per posto ha un difetto se
+ *
+ *   - una sbarra apre subito dopo un fattore, e dopo di lei non comincia un fattore ma un
+ *     segno, un operatore o un'altra sbarra;
+ *   - alla fine del tratto una sbarra è ancora aperta.
+ *
+ * Se ha un difetto, e ne esiste un'altra senza, la sorgente ha due letture. Le altre si
+ * provano tutte insieme: di ognuna conta solo quante sbarre ha aperte, quindi basta portare
+ * da sinistra a destra l'insieme di questi numeri. 2|-x| ha un difetto, ma nessun'altra
+ * lettura, e si legge per posto.
+ *
+ * IL TESTO SEMPLICE. Chi legge solo per posto, se si tolgono soltanto le parole \left e
+ * \right, legge |2\left|x\right| - 5| come il testo di prima. Nel testo semplice una coppia
+ * sta perciò tra parentesi, |2(|x|) - 5|, quando apre dopo un fattore e il gruppo aperto più
+ * interno è a sua volta una coppia di sbarre: solo lì il posto direbbe un'altra cosa. Il
+ * motore scrive lo stesso testo, segno per segno.
+ *
+ * Una famiglia che legge il testo semplice, o che accoppia le sbarre con il lato, sta
+ * nell'elenco CK_SIGN_SIDED. Per tutte le altre una sorgente con una coppia così non si sa
+ * controllare: di come leggono le sbarre non si suppone niente. */
+#define CK_SIGN_DEPTH 400     /* gruppi uno dentro l'altro, al più: ognuno costa mezzo KB di stack */
+#define CK_SIGN_MANY (1ULL << 63) /* 63 sbarre aperte, o più */
+
+/* Le parole dopo le quali non è finito un fattore: le funzioni e gli operatori con un corpo,
+ * gli operatori tra due fattori, i segni, e ciò che divide il testo in tratti. Un comando che
+ * manca vale come una lettera: le parentesi attorno al suo argomento non cambiano niente. */
+#define CK_SIGN_FUNCTIONS "\\ln \\log \\lg \\exp \\sin \\cos \\tan \\cot \\sec \\csc \\arcsin \\arccos \\arctan \\sinh \\cosh \\tanh \\coth \\det \\dim \\ker \\deg \\gcd \\arg \\hom \\Pr \\sum \\prod " \
+    "\\coprod \\int \\iint \\iiint \\oint \\lim \\limsup \\liminf \\max \\min \\sup \\inf \\bigcup \\bigcap \\bigsqcup \\bigoplus \\bigotimes \\bigvee \\bigwedge"
+#define CK_SIGN_OPERATORS "* / : \\cdot \\times \\div \\cup \\cap \\setminus \\circ \\oplus \\otimes \\odot \\ast \\star \\bmod \\sqcup"
+#define CK_SIGN_PLUS "+ - \\pm \\mp"
+#define CK_SIGN_BREAKS "= < > , ; & \\\\ \\le \\leq \\leqslant \\ge \\geq \\geqslant \\ne \\neq \\lt \\gt \\ll \\gg \\in \\notin \\ni \\subset \\subseteq \\subsetneq \\supset \\supseteq \\to \\rightarrow \\mapsto " \
+    "\\equiv \\sim \\simeq \\cong \\approx \\propto \\mid \\nmid \\middle \\parallel \\perp \\vdash \\models \\colon \\prec \\preceq \\succ \\succeq \\triangleleft \\trianglelefteq \\leftarrow \\gets \\leftrightarrow " \
+    "\\impliedby \\Leftarrow \\forall \\exists \\nexists \\lnot \\neg " CK_SCOPE_LINKS
+#define CK_SIGN_FRACTIONS "\\frac \\dfrac \\tfrac \\cfrac"
+#define CK_SIGN_BARS "| \\vert \\| \\Vert"
+
+/* Le sbarre senza lato di un tratto, tutte | o tutte \|. */
+typedef struct {
+    int term;                 /* 1 se subito prima finisce un fattore */
+    int open;                 /* quante ne tiene aperte la lettura per posto */
+    int wrapped;              /* 1 se la prima di quelle ha preso una parentesi */
+    int defect;               /* 1 se la lettura per posto ha un difetto */
+    unsigned long long after; /* le altre letture: il bit k se possono averne k aperte, dopo un fattore, */
+    unsigned long long other; /* o dopo altro */
+} CkSignBars;
+
+/* Una lettura della sorgente. */
+typedef struct {
+    const char *at;  /* il prossimo segno */
+    char *out;       /* dove va il testo semplice, o NULL */
+    const char *why; /* NULL finché c'è una lettura sola, poi il perché del rifiuto */
+    int depth;       /* i gruppi aperti */
+    int nested;      /* 1 se il testo semplice ha preso almeno una parentesi */
+} CkSigns;
+
+static void ck_sign_stop(CkSigns *q, const char *why) { if (!q->why) q->why = why; }
+/* Scrive nel testo semplice i byte da from a to. */
+static void ck_sign_write(CkSigns *q, const char *from, const char *to) {
+    if (q->out) { memcpy(q->out, from, (size_t)(to - from)); q->out += to - from; }
+}
+/* Scrive una parentesi che la sorgente non ha. */
+static void ck_sign_wrap(CkSigns *q, char c) {
+    q->nested = 1;
+    if (q->out) *q->out++ = c;
+}
+/* La lunghezza del segno p: un comando, una coppia come \{, un commento o un carattere. */
+static int ck_sign_length(const char *p) {
+    int n = 2;
+    if (*p == '%') return (int)strcspn(p, "\n");
+    if (*p != '\\' || !p[1]) return *p != 0;
+    while (isalpha((unsigned char)p[1]) && isalpha((unsigned char)p[n])) n++;
+    return n;
+}
+/* Dove comincia il primo segno da p in poi che non cambia solo l'aspetto. */
+static const char *ck_sign_skip(const char *p) {
+    for (int n; (n = ck_sign_length(p)) > 0; p += n)
+        if (!isspace((unsigned char)*p) && *p != '%' && *p != '~' && !(n == 2 && *p == '\\' && isspace((unsigned char)p[1])) &&
+            !(*p == '\\' && ck_scope_is(p, n, "\\, \\; \\: \\! \\> \\quad \\qquad \\displaystyle \\textstyle \\limits \\nolimits"))) break;
+    return p;
+}
+/* Copia ciò che cambia solo l'aspetto; ritorna la lunghezza del segno che segue. */
+static int ck_sign_next(CkSigns *q) {
+    const char *p = ck_sign_skip(q->at);
+    ck_sign_write(q, q->at, p);
+    q->at = p;
+    return ck_sign_length(p);
+}
+static void ck_sign_take(CkSigns *q, int n) { ck_sign_write(q, q->at, q->at + n); q->at += n; }
+
+/* Il delimitatore che il segno p, lungo n, apre (closing 0) o chiude (closing 1): '(' per una
+ * parentesi di qualunque forma, '{' per una graffa che raggruppa, 's' per \{, '|' e '"' per
+ * una sbarra con il lato, semplice o doppia, 'e' per \begin e \end, '.' per il delimitatore
+ * che non si vede; 0 se non è un delimitatore. *length va fino alla sua fine, *word è lunga
+ * quanto la parola \left o \right, che nel testo semplice manca. */
+static int ck_sign_side(const char *p, int n, int closing, int *length, int *word) {
+    static const char *const sized[2] = {"\\left \\bigl \\Bigl \\biggl \\Biggl", "\\right \\bigr \\Bigr \\biggr \\Biggr"};
+    const char *d = p;
+    if (isalnum((unsigned char)*p)) return 0;
+    int side = ck_scope_is(p, n, sized[closing]);
+    *word = ck_scope_is(p, n, closing ? "\\right" : "\\left") ? n : 0;
+    if (side) d = ck_sign_skip(p + n), n = ck_sign_length(d);
+    *length = (int)(d - p) + n;
+    if (ck_scope_is(d, n, closing ? "\\rvert" : "\\lvert") || (side && ck_scope_is(d, n, "| \\vert"))) return '|';
+    if (ck_scope_is(d, n, closing ? "\\rVert" : "\\lVert") || (side && ck_scope_is(d, n, "\\| \\Vert"))) return '"';
+    if (side) return ck_scope_is(d, n, "\\{ \\}") ? 's' : *d == '.' ? '.' : '(';
+    if (ck_scope_is(d, n, closing ? "\\end" : "\\begin")) {
+        /* Il nome, e le colonne di array, dove una sbarra è una riga. */
+        d = ck_sign_skip(d + n);
+        int array = !strncmp(d, "{array}", 7);
+        d += strcspn(d, "}"); d += *d != 0;
+        if (array && !closing && *ck_sign_skip(d) == '{') d += strcspn(d, "}"), d += *d != 0;
+        *length = (int)(d - p);
+        return 'e';
+    }
+    return *d == "{}"[closing] ? '{' : ck_scope_is(d, n, closing ? "\\}" : "\\{") ? 's' :
+        ck_scope_is(d, n, closing ? ") ] \\rangle \\rfloor \\rceil" : "( [ \\langle \\lfloor \\lceil") ? '(' : 0;
+}
+/* Che cosa comincia con il segno p: 't' un fattore, 's' un segno, 'b' una sbarra, 0 altro. */
+static int ck_sign_starts(const char *p) {
+    int length, word, n = ck_sign_length(p), side = ck_sign_side(p, n, 0, &length, &word);
+    if (side) return side == '|' || side == '"' ? 'b' : 't';
+    if (ck_scope_is(p, n, CK_SIGN_BARS)) return 'b';
+    if (ck_scope_is(p, n, CK_SIGN_PLUS)) return 's';
+    return n && !ck_sign_side(p, n, 1, &length, &word) && !ck_scope_is(p, n, "^ _ ' ! \\prime " CK_SIGN_OPERATORS " " CK_SIGN_BREAKS) ? 't' : 0;
+}
+
+/* Dopo un segno che non è una sbarra di b: term dice se finisce un fattore. */
+static void ck_sign_past(CkSignBars *b, int term) {
+    unsigned long long all = b->after | b->other;
+    b->term = term;
+    b->after = term ? all : 0;
+    b->other = term ? 0 : all;
+}
+/* Una sbarra di b, seguita da ciò che dice next (ck_sign_starts). Ritorna 1 se per posto
+ * chiude. */
+static int ck_sign_bar(CkSignBars *b, int next) {
+    int closes = b->term && b->open;
+    unsigned long long opened = (next == 't' ? b->after : 0) | (next ? b->other : 0);
+    b->defect |= b->term && !closes && next != 't';
+    b->open += closes ? -1 : 1;
+    /* Con zero aperte non si chiude. Oltre l'ultimo bit il numero non si conosce più: può
+     * essere uno di meno, o ancora grande. */
+    b->after = b->after >> 1 | (b->after & CK_SIGN_MANY);
+    b->other = opened << 1 | (opened & CK_SIGN_MANY);
+    return b->term = closes;
+}
+/* La fine di un tratto: le sue sbarre devono avere una lettura sola. */
+static void ck_sign_rest(CkSigns *q, CkSignBars bars[3]) {
+    for (int k = 0; k < 3; k++) {
+        if ((bars[k].open || bars[k].defect) && ((bars[k].after | bars[k].other) & 1)) ck_sign_stop(q, "the bars of the source have two readings: \\left| and \\right| tell them apart");
+        bars[k] = (CkSignBars){.other = k < 2};
+    }
+}
+
+static int ck_sign_group(CkSigns *q, int kind, int *number);
+
+/* Un indice, un esponente o un argomento: un gruppo tra graffe, o un segno solo con i suoi
+ * argomenti. Ritorna 1 se è soltanto un numero scritto. */
+static int ck_sign_argument(CkSigns *q) {
+    int n = ck_sign_next(q), length, word, number = 0;
+    const char *p = q->at;
+    if (*p == '{') { ck_sign_take(q, 1); return ck_sign_group(q, '{', &number); }
+    if (ck_sign_side(p, n, 1, &length, &word)) return 0;
+    ck_sign_take(q, n);
+    if (ck_scope_is(p, n, CK_SIGN_FRACTIONS)) (void)ck_sign_argument(q);
+    if (ck_scope_is(p, n, CK_SIGN_FRACTIONS " \\sqrt \\mathbb \\mathbf \\mathrm \\mathcal \\mathfrak \\overline \\operatorname")) (void)ck_sign_argument(q);
+    return isdigit((unsigned char)*p) != 0;
+}
+
+/* Legge un gruppo, dal segno dopo il delimitatore kind (ck_sign_side; 0 per tutto il testo)
+ * fino a quello che lo chiude, compreso. *number vale 1 se il segno prima del gruppo è un
+ * numero, e torna 1 se lo è l'ultimo del gruppo: serve a chi raggruppa soltanto. Ritorna 1 se
+ * il gruppo è un numero scritto e basta. */
+static int ck_sign_group(CkSigns *q, int kind, int *number) {
+    CkSignBars bars[3]; /* |, \|, e | dopo quella che separa in \{x \in A | P\} */
+    int after = *number, numbers = 0, others = 0, apart = kind != 's', closed = !kind;
+    for (int k = 0; k < 3; k++) bars[k] = (CkSignBars){.other = k < 2};
+    if (++q->depth > CK_SIGN_DEPTH) ck_sign_stop(q, "the source has too many nested groups");
+    while (!q->why) {
+        int n = ck_sign_next(q), length, word, side, term = 1, had = after;
+        const char *p = q->at;
+        if (!n) break;
+
+        /* La fine del gruppo. \left. e \right. si accoppiano con ogni altro lato. */
+        if ((side = ck_sign_side(p, n, 1, &length, &word))) {
+            closed = side == kind || (kind == '.' && !strchr("{e", side)) || (side == '.' && (kind == '(' || kind == 's'));
+            if (!closed) break;
+            ck_sign_write(q, p + word, p + length);
+            q->at += length;
+            break;
+        }
+        after = 0;
+        others++;
+        if ((side = ck_sign_side(p, n, 0, &length, &word))) {
+            /* Un altro gruppo. Una coppia di sbarre prende le parentesi quando serve; una
+             * graffa e il delimitatore che non si vede lasciano vicini due numeri. */
+            int bar = side == '|' || side == '"', through = side == '{' || side == '.', inner = through && had;
+            int wrap = bar && bars[0].term && (bars[0].open || bars[1].open || kind == '|' || kind == '"');
+            if (wrap) ck_sign_wrap(q, '(');
+            ck_sign_write(q, p + word, p + length);
+            q->at += length;
+            int alone = ck_sign_group(q, side, &inner);
+            if (wrap) ck_sign_wrap(q, ')');
+            if (through) after = inner;
+            if (through && alone) numbers++, others--;
+        } else if (ck_scope_is(p, n, CK_SIGN_BARS)) {
+            /* Una sbarra senza lato: nella lettura per posto, e in tutte le altre. */
+            int k = ck_scope_is(p, n, "\\| \\Vert"), next = ck_sign_starts(ck_sign_skip(p + n));
+            int first = !k && !apart && bars[0].term && !bars[0].open;
+            int wrap = bars[k].term && !bars[k].open && (bars[1 - k].open || kind == '|' || kind == '"');
+            int closes = ck_sign_bar(&bars[k], next);
+            if (k) ck_sign_past(&bars[2], closes);
+            else if (first) bars[2] = (CkSignBars){.other = 1}, apart = 1;
+            else (void)ck_sign_bar(&bars[2], next);
+            ck_sign_past(&bars[1 - k], closes);
+            if (wrap) ck_sign_wrap(q, '('), bars[k].wrapped = 1;
+            ck_sign_take(q, n);
+            if (closes && !bars[k].open && bars[k].wrapped) ck_sign_wrap(q, ')'), bars[k].wrapped = 0;
+            continue;
+        } else if (isdigit((unsigned char)*p) || (*p == '.' && isdigit((unsigned char)p[1]))) {
+            while (isdigit((unsigned char)p[n]) || (p[n] == '.' && !memchr(p, '.', (size_t)n))) n++;
+            ck_sign_take(q, n);
+            if (had) ck_sign_stop(q, "two numbers of the source stand next to each other");
+            after = 1; numbers++; others--;
+        } else if (ck_scope_is(p, n, "^ _")) {
+            ck_sign_take(q, n);
+            (void)ck_sign_argument(q);
+            continue;
+        } else if (ck_scope_is(p, n, "' ! \\prime")) {
+            ck_sign_take(q, n);
+            continue;
+        } else {
+            ck_sign_take(q, n);
+            if (ck_scope_is(p, n, CK_SIGN_FRACTIONS)) {
+                int top = ck_sign_argument(q);
+                if (ck_sign_argument(q) && top && had) ck_sign_stop(q, "a number and a fraction of the source stand next to each other");
+            } else if (ck_scope_is(p, n, "\\binom \\dbinom \\tbinom \\overset \\underset \\stackrel")) {
+                (void)ck_sign_argument(q); (void)ck_sign_argument(q);
+            } else if (ck_scope_is(p, n, "\\sqrt")) {
+                int none = 0;
+                if (ck_sign_next(q) && *q->at == '[') { ck_sign_take(q, 1); (void)ck_sign_group(q, '(', &none); }
+                (void)ck_sign_argument(q);
+            } else if (ck_scope_is(p, n, "\\mathbb \\mathbf \\mathrm \\mathcal \\mathfrak \\mathsf \\mathit \\mathscr \\boldsymbol \\text \\operatorname \\overline \\underline \\hat \\widehat \\tilde \\widetilde \\bar \\vec \\dot \\ddot \\pmod")) {
+                (void)ck_sign_argument(q);
+            } else {
+                int stop = ck_scope_is(p, n, CK_SIGN_BREAKS);
+                if (stop) ck_sign_rest(q, bars);
+                term = !stop && !ck_scope_is(p, n, CK_SIGN_PLUS " " CK_SIGN_FUNCTIONS " " CK_SIGN_OPERATORS);
+            }
+        }
+        for (int k = 0; k < 3; k++) ck_sign_past(&bars[k], term);
+    }
+    ck_sign_rest(q, bars);
+    if (!closed) ck_sign_stop(q, "the brackets of the source do not match");
+    q->depth--;
+    *number = after;
+    return numbers == 1 && !others;
+}
+/* Ritorna NULL se source ha una lettura sola, altrimenti perché non si sa controllare.
+ * plain, se non è NULL, ha posto per 2 strlen(source) + 1 byte e riceve il testo semplice;
+ * *nested, se non è NULL, vale poi 1 se quel testo ha parentesi che source non ha. */
+static const char *ck_sign_twice(const char *source, char *plain, int *nested) {
+    CkSigns q = {.at = source, .out = plain};
+    int number = 0;
+    (void)ck_sign_group(&q, 0, &number);
+    if (plain) *q.out = 0;
+    if (nested) *nested = q.nested;
+    return q.why;
+}
+
+/* Le famiglie che accoppiano le sbarre con il lato. mean-inequality, step-sequences,
+ * recursive-bound e complex-value leggono il testo semplice; conjunction divide la sorgente e
+ * la fa leggere ai suoi figli; le altre hanno un lettore che ricorda con quale sbarra una
+ * coppia si è aperta, quasi tutte quello del capitolo 240.
+ * Warning: una famiglia entra nell'elenco insieme con le sue righe nel test 25.943, che ne
+ * vuole per ogni nome: una coppia dentro l'altra letta bene, e una che non passa. */
+#define CK_SIGN_SIDED "angle-arcs angle-cells angle-residues completed-squares complex-value composition " \
+    "conjunction constant-order convergence count-mean curvature estimability expectation expectation-limit " \
+    "exponential-calculus global-extremum limit-rays limit-squeeze maximum mean-inequality ode-expansion " \
+    "ode-power-series oscillating-tails outer-preimage parameter-values parameter-waves phase-preimage " \
+    "power-mean real-congruence recursive-bound request-pieces scalar-transfer set-bridge set-integral " \
+    "step-sequences uniform-exponential"
+/* Il nome della famiglia che si controlla, seguito dal resto del suo certificato. */
+static _Thread_local const char *ck_family = "";
+
+/* Ritorna NULL se source rispetta le regole 1a e 1b, altrimenti perché la famiglia che si
+ * controlla non la sa leggere. */
+static const char *ck_source_unclear(const char *source) {
+    int nested = 0;
+    const char *why = ck_scope_twice(source);
+    if (!why) why = ck_sign_twice(source, NULL, &nested);
+    if (!why && nested && !ck_scope_is(ck_family, (int)strcspn(ck_family, " \t\r\n"), CK_SIGN_SIDED)) why = "the source has an absolute value after a factor inside another one, and this family reads the bars by their place";
+    return why;
+}
+
 /* Confronta solo ciò che il verificatore della famiglia rilegge e dimostra.
  * Un certificato valido per un'altra voce resta inutilizzabile per questa;
  * senza un contratto sulla sorgente il confronto rimane non controllabile.
- * Anche senza una richiesta la sorgente deve rispettare la regola di 1a. */
+ * Anche senza una richiesta la sorgente deve rispettare le regole 1a e 1b. */
 static void ck_expect_theorem(const CkExpected *expected,const char *source,const char *result) {
     if (ck_status!=CK_ACCEPTED) return;
-    const char *twice=source?ck_scope_twice(source):NULL;
-    if (twice) { ck_unsupported(twice); return; }
+    const char *unclear=source?ck_source_unclear(source):NULL;
+    if (unclear) { ck_unsupported(unclear); return; }
     if (!expected) return;
     if (!source || !result) ck_unsupported("the certificate does not bind this source and result");
     else if (strcmp(source,expected->source) || strcmp(result,expected->result))
@@ -72733,6 +73044,7 @@ static int ck_sl_log_reading;
 /* La grammatica delle forme reali e' attiva solo nella lettura 201h. */
 enum { CK_SR_ROOT=30, CK_SR_EXP };
 static _Thread_local int ck_sr_reading;
+/* Quanto è lunga la sbarra che comincia in s, da aprire o da chiudere; 0 se non c'è. */
 static size_t ck_aa_bar_length(CkLaSource *s,int opening) {
     ck_la_space(s);const char *p=s->at;
     if (*p=='|') return 1;
@@ -72745,9 +73057,13 @@ static size_t ck_aa_bar_length(CkLaSource *s,int opening) {
     if (ck_la_command_at(p,bar)) return (size_t)(p+strlen(bar)-s->at);
     return 0;
 }
+/* Legge una sbarra e ritorna il suo tipo: 1 se è senza lato, 2 se \left, \right, \lvert o
+ * \rvert lo dicono, 0 se non c'è. Una coppia si chiude solo con il tipo che l'ha aperta:
+ * in \left|2|x| - 5\right| la sbarra dopo il 2 non chiude la prima. */
 static int ck_aa_bar(CkLaSource *s,int opening) {
     size_t length=ck_aa_bar_length(s,opening);if (!length)return 0;
-    s->at+=length;return ck_la_spend(s->work,1);
+    int kind=*s->at=='|'?1:2;
+    s->at+=length;return ck_la_spend(s->work,1)?kind:0;
 }
 
 /* Le parentesi di una formula avvolgono il confronto completo, quelle
@@ -72836,8 +73152,8 @@ static int ck_pfm_composed(CkLaSource *s,CkLaTerm *out) {
     CkPfm *f=ck_pfm_active;
     CkPfmKind k=CK_PFM_NONE;
     long long value=0;
-    int function=0;
-    if(ck_aa_bar(s,1))k=CK_PFM_ABS;
+    int function=0,bar=ck_aa_bar(s,1);
+    if(bar)k=CK_PFM_ABS;
     else if(ck_la_take(s,"\\sqrt")){
         k=CK_PFM_ROOT;value=2;
         if(ck_la_take(s,"[") && (!ck_la_bound_integer(s,&value,0,0) || value<2 || !ck_la_expect(s,"]")))return -1;
@@ -72874,7 +73190,6 @@ static int ck_pfm_composed(CkLaSource *s,CkLaTerm *out) {
         int braces=ck_la_take(s,"{");
         if(!ck_la_bound_integer(s,&power,0,!braces) || power<1 || (braces && !ck_la_take(s,"}")))return -1;
     }
-    int bar=k==CK_PFM_ABS;
     int braces=!bar && ck_la_take(s,"{");
     int parens=!bar && !braces && ck_la_take(s,"(");
     if(function && !parens)return -1;
@@ -72884,7 +73199,7 @@ static int ck_pfm_composed(CkLaSource *s,CkLaTerm *out) {
         ck_pfm_active=NULL;
         int valid=ck_la_expression(s,&axis);
         ck_pfm_active=f;
-        if(!valid || (bar?!ck_aa_bar(s,0):!ck_la_take(s,braces?"}":")")))return -1;
+        if(!valid || (bar?ck_aa_bar(s,0)!=bar:!ck_la_take(s,braces?"}":")")))return -1;
         /* Le graffe non delimitano l'argomento di una funzione: \ln{x}^{2} si
          * stampa come \ln x^{2}, che è \ln(x^{2}), e non si legge. */
         if(braces && (k==CK_PFM_LOG || k==CK_PFM_SINE || k==CK_PFM_COSINE)){ck_la_space(s);if(*s->at=='^')return -1;}
@@ -72922,8 +73237,8 @@ static int ck_pfm_atom(CkLaSource *s,CkLaTerm *out) {
     if(f->composed)return ck_pfm_composed(s,out);
     CkPfmKind k=CK_PFM_NONE;
     long long value=0;
-    int bare=0;
-    if(ck_aa_bar(s,1))k=CK_PFM_ABS;
+    int bare=0,bar=ck_aa_bar(s,1);
+    if(bar)k=CK_PFM_ABS;
     else if(ck_la_take(s,"\\sqrt")){
         k=CK_PFM_ROOT;value=2;
         if(ck_la_take(s,"[") && (!ck_la_bound_integer(s,&value,0,0) || value<2 || !ck_la_expect(s,"]")))return -1;
@@ -72947,7 +73262,7 @@ static int ck_pfm_atom(CkLaSource *s,CkLaTerm *out) {
     ck_la_space(s);
     if(*s->at!=f->x)return -1;
     s->at++;
-    if(k==CK_PFM_ABS && !ck_aa_bar(s,0))return -1;
+    if(bar && ck_aa_bar(s,0)!=bar)return -1;
     if(braces && !ck_la_expect(s,"}"))return -1;
     if(parens && !ck_la_expect(s,")"))return -1;
     bare=grouped && !parens && (!braces || k==CK_PFM_LOG);
@@ -73025,9 +73340,10 @@ static int ck_la_primary_inner(CkLaSource *s, CkLaTerm *out) {
             return out->syntax!=NULL;
         }
     }
-    if (ck_aa_reading && ck_z_capture && !ck_aa_inside && ck_aa_bar(s,1)) {
+    int bar=ck_aa_reading && ck_z_capture && !ck_aa_inside?ck_aa_bar(s,1):0;
+    if (bar) {
         ck_aa_inside++;
-        int okay=ck_la_expression(s,out) && ck_aa_bar(s,0);
+        int okay=ck_la_expression(s,out) && ck_aa_bar(s,0)==bar;
         ck_aa_inside--;
         if (!okay) return 0;
         out->syntax=ck_z_expr(8,out->syntax,NULL,ck_la_zero(),0,0);
@@ -73358,6 +73674,17 @@ static char *ck_la_source_text(CkLaWork *w) {
     if (!ck_tr_line()) { ck_reject("the hexadecimal source length does not match its declaration"); free(text); return NULL; }
     ck_transpose_names = ck_source_names(text, 'T') + 2 * ck_source_names(text, 't');
     return text;
+}
+
+/* Il testo semplice di source (1b), che possiede chi chiama; NULL, con lo stato già scritto,
+ * se source ha due letture o la memoria non basta. */
+static char *ck_la_plain_text(CkLaWork *w, const char *source) {
+    char *plain = ck_la_alloc(w, 2 * strlen(source) + 1, 1);
+    const char *why = plain ? ck_sign_twice(source, plain, NULL) : NULL;
+    if (!why) return plain;
+    ck_unsupported(why);
+    free(plain);
+    return NULL;
 }
 
 /* 105c. Solo prodotti. Il lavoro è proporzionale alle entry realmente
@@ -76980,7 +77307,9 @@ static CkAnswer ck_vector_space_proof(const char **text, const char **why, long 
         verified = ck_lsts_proof_body(&work); goto done;
     }
     source = ck_la_source_text(&work);
-    if (!source || !ck_lst_parse(&proof->source, source)) goto done;
+    if (!source) goto done;
+    ck_expect_theorem(NULL, source, NULL);
+    if (!ck_lst_parse(&proof->source, source)) goto done;
     if (!ck_word("steps") || !ck_tr_int(&proof->facts, 0, CK_LST_STEPS) || !ck_tr_line()) {
         ck_reject("the abstract proof step count is malformed or exceeds its budget"); goto done;
     }
@@ -106484,6 +106813,7 @@ static CkAnswer ck_numerical_calculus(const char **text, const char **why, long 
     long long complete, count;
     if (!ck_word("certificate") || !ck_word("numerical-calculus") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line()) goto done;
     source = ck_la_source_text(&work); if (!source) goto done;
+    ck_expect_theorem(NULL, source, NULL);
     CkLaSource original = {.at = source, .domain = {'Q', 0}, .work = &work};
     if (!ck_nc_source(&original, &query) || !ck_word("complete") || !ck_tr_ll(&complete, 0, 1) || !ck_tr_line() ||
         !ck_word("weights") || !ck_tr_ll(&count, 0, CK_NC_COEFFICIENTS) || !ck_tr_line()) goto done;
@@ -106831,6 +107161,7 @@ static CkAnswer ck_polynomial_operations(const char **text, const char **why, lo
     ck_qx_work = 0; ck_qx_limit = ck_eval_limit;
     if (!ck_word("certificate") || !ck_word("polynomial-operations") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line()) goto done;
     source = ck_la_source_text(&work); if (!source) goto done;
+    ck_expect_theorem(NULL, source, NULL);
     CkLaSource original = {.at = source, .domain = {'Q', 0}, .work = &work};
     if (!ck_po_source(&original, &query) || !ck_word("witnesses") || !ck_tr_ll(&count, 0, 2) || !ck_tr_line()) goto done;
     if (count != ((query.operation == CK_PO_SIMPLIFY || query.operation == CK_PO_GCD || query.operation == CK_PO_BEZOUT) ? 2 : 0)) { ck_reject("the polynomial witnesses are missing or unrelated to the operation"); goto done; }
@@ -107813,6 +108144,7 @@ static CkAnswer ck_dynamic_polynomials(const char **text,const char **why,long l
     if (!ck_word("certificate") || !ck_word("polynomial-dynamic") || !ck_tr_line() ||
         !ck_word("version") || !ck_word("1") || !ck_tr_line()) goto done;
     source=ck_la_source_text(&work); if (!source) goto done;
+    ck_expect_theorem(NULL,source,NULL);
     CkLaSource original={.at=source,.domain={'Q',0},.work=&work};
     if (!ck_dpo_source(&original,&query) || query.real_factor || !ck_word("witnesses") || !ck_tr_ll(&count,0,2) || !ck_tr_line()) goto done;
     int wanted=query.operation==CK_PO_SIMPLIFY || query.operation==CK_PO_GCD || query.operation==CK_PO_BEZOUT ? 2 : 0;
@@ -111160,6 +111492,7 @@ static CkAnswer ck_real_factorization(const char **text,const char **why,long lo
     if(!ck_word("certificate") || !ck_word("polynomial-real-factor") || !ck_tr_line() || !ck_word("version") || !ck_tr_ll(&version,1,2) || !ck_tr_line())goto done;
     source=ck_la_source_text(&work);
     if(!source)goto done;
+    ck_expect_theorem(NULL,source,NULL);
     CkLaSource original={.at=source,.domain={'Q',0},.work=&work};
     if(!ck_dpo_source(&original,&q) || !q.real_factor || q.operation!=CK_PO_FACTOR || !ck_word("witnesses") || !ck_word("0") || !ck_tr_line())goto done;
     if (version==2) {
@@ -123650,8 +123983,8 @@ static CkAnswer ck_real_analysis(const char **text,const char **why,long long bu
             else { memcpy(source,p.cursor,(size_t)bytes); source[bytes]=0; p.cursor+=bytes; }
         }
     }
-    const char *after=p.cursor;
-    if(okay) okay=ck_ra_read(&p,source);
+    const char *after=p.cursor,*unclear=okay?ck_source_unclear(source):NULL;
+    if(okay) okay=!unclear&&ck_ra_read(&p,source);
     p.cursor=after;
     if(okay) okay=ck_ra_take(&p,"steps")&&ck_ra_integer(&p,&count)&&count>=0&&count<=INT_MAX&&
         (unsigned long long)count<=SIZE_MAX/sizeof *steps&&(unsigned long long)count<=strlen(p.cursor);
@@ -123675,10 +124008,10 @@ static CkAnswer ck_real_analysis(const char **text,const char **why,long long bu
     int mismatch=okay&&expected&&(strcmp(source,expected->source)||strcmp("true",expected->result));
     if(okay) { ck_ra_skip(&p); *text=p.cursor; }
     else *text=after;
-    *why=p.limited?"real-analysis certificate work or memory exhausted":
+    *why=p.limited?"real-analysis certificate work or memory exhausted":unclear?unclear:
         mismatch?"the certified source or result differs from the expected request":
         okay?NULL:"invalid source-bound real-analysis derivation";
-    CkAnswer result=p.limited?CK_UNSUPPORTED:okay&&!mismatch?CK_ACCEPTED:CK_REJECTED;
+    CkAnswer result=p.limited||unclear?CK_UNSUPPORTED:okay&&!mismatch?CK_ACCEPTED:CK_REJECTED;
     free(source); free(steps); ck_ra_free(&p); return result;
 }
 
@@ -124172,7 +124505,7 @@ typedef struct CkScReader {
     int differential; /* Il differenziale termina l'integranda prima della relazione. */
     int negate_atoms; /* Consente la negazione esplicita solo nella sorgente del capitolo 312. */
     int disjunction; /* Nel confronto parametrico \lor e \iff terminano un operando. */
-    int bars;         /* Barre assolute aperte, per distinguere la chiusura. */
+    int bars;         /* Barre senza lato aperte nella parentesi corrente, per distinguere la chiusura. */
     int bare;         /* L'ultimo fattore è un letterale numerico senza esponente. */
     const CkNode *(*bound_atom)(CkLaSource *, void *); /* Lettura facoltativa dei nomi legati. */
     void *bound_context; /* Ambito preso in prestito dal lettore dei nomi. */
@@ -124208,10 +124541,10 @@ static const CkNode *ck_sc_sum_source(CkScReader *);
 static const CkNode *ck_sc_factor_source(CkScReader *);
 static const CkNode *ck_sc_primary_source(CkScReader *,int);
 
-/* Una somma dopo una parentesi aperta, tonda o graffa. Una sbarra scritta qui
- * dentro non può chiuderne una aperta fuori, che finirebbe prima della
- * parentesi: si riparte senza sbarre aperte, e |\sin(2|x|)| si legge in un
- * modo solo. */
+/* Una somma dopo una parentesi aperta, tonda o graffa, o dopo una sbarra con il
+ * lato. Una sbarra scritta qui dentro non può chiuderne una aperta fuori, che
+ * finirebbe prima della parentesi: si riparte senza sbarre aperte, e |\sin(2|x|)|
+ * si legge in un modo solo. */
 static const CkNode *ck_sc_enclosed_source(CkScReader *r) {
     int outside=r->bars;
     r->bars=0;
@@ -124357,11 +124690,12 @@ static const CkNode *ck_sc_atom(CkScReader *r,int one) {
         const CkNode *value=ck_sc_enclosed_source(r);
         return ck_la_take(s,")")?value:NULL;
     }
-    if (ck_aa_bar(s,1)) {
-        r->bars++;
-        const CkNode *value=ck_sc_sum_source(r);
-        r->bars--;
-        return value && ck_aa_bar(s,0)?ck_pair(CK_ABS,value,NULL):NULL;
+    int bar=ck_aa_bar(s,1);
+    if (bar) {
+        r->bars+=bar==1;
+        const CkNode *value=bar==1?ck_sc_sum_source(r):ck_sc_enclosed_source(r);
+        r->bars-=bar==1;
+        return value && ck_aa_bar(s,0)==bar?ck_pair(CK_ABS,value,NULL):NULL;
     }
     if (r->rounding) {
         const char *before=s->at;
@@ -124586,7 +124920,7 @@ static const CkNode *ck_sc_product_source(CkScReader *r) {
             if (isalpha((unsigned char)*next)) break;
         }
         if (implicit && r->inner && ck_la_command_at(s->at,"\\rangle")) break;
-        if (implicit && (!*s->at || (r->tuple && *s->at==',') || (r->bars && ck_aa_bar_length(s,0)) || ck_la_parenthesis_length(s,0) ||
+        if (implicit && (!*s->at || (r->tuple && *s->at==',') || (ck_aa_bar_length(s,0) && (r->bars || *s->at!='|')) || ck_la_parenthesis_length(s,0) ||
             strchr("}+]-=<>",*s->at) || ck_la_command_at(s->at,"\\le") || ck_la_command_at(s->at,"\\leq") ||
             ck_la_command_at(s->at,"\\ge") || ck_la_command_at(s->at,"\\geq") ||
             ck_la_command_at(s->at,"\\ne") || ck_la_command_at(s->at,"\\neq") || ck_la_command_at(s->at,"\\in") || ck_la_command_at(s->at,"\\notin") ||
@@ -144837,15 +145171,16 @@ static int ck_uniform_source(CkLaWork *work, const char *source, CkUniformSource
     }
     int closed_right = ck_la_take(s, "]");
     if (out->infinite && closed_right) return 0;
-    if ((!closed_right && !ck_la_take(s, ")")) || !ck_la_take(s, "}") || !ck_aa_bar(s, 1)) return 0;
+    int bar;
+    if ((!closed_right && !ck_la_take(s, ")")) || !ck_la_take(s, "}") || !(bar = ck_aa_bar(s, 1))) return 0;
     out->width = out->infinite ? -1 : ck_num_cmp(out->point[0], out->point[1]);
     if (out->width > 0 || (!out->width && !(closed_left && closed_right))) return 0;
     reader.index = 'n';
     reader.parameter = out->name;
-    reader.bars = 1;
+    reader.bars = bar == 1;
     reader.tuple = 0;
     out->expression = ck_sc_sum_source(&reader);
-    if (!out->expression || !ck_sc_tree_room(work, out->expression, 0) || !ck_aa_bar(s, 0) ||
+    if (!out->expression || !ck_sc_tree_room(work, out->expression, 0) || ck_aa_bar(s, 0) != bar ||
         !ck_la_take(s, "=") || !ck_la_take(s, "0") || (group && !ck_la_take(s, ")"))) return 0;
     ck_la_space(s);
     return !*s->at && ck_status == CK_ACCEPTED;
@@ -196184,9 +196519,9 @@ static void ck_mi_refutation(CkMi *m) {
 /* Il controllo del certificato mean-inequality. */
 static CkAnswer ck_mean_inequality(const char **text, const char **why, long long steps, const CkExpected *expected) {
     CkMi *m = calloc(1, sizeof *m);
-    char *source = NULL, *answer = NULL;
+    char *source = NULL, *answer = NULL, *plain = NULL;
     long long count = 0;
-    CkPbText plain = {0};
+    CkPbText common = {0};
     ck_begin(*text, steps);
     if (!m) { ck_unsupported("not enough memory for a statement on expectations"); goto done; }
     m->work = (CkLaWork){(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
@@ -196206,8 +196541,9 @@ static CkAnswer ck_mean_inequality(const char **text, const char **why, long lon
 
     /* I figli hanno usato la memoria: la sorgente si legge adesso. */
     m->work = (CkLaWork){(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
-    ck_mi_add(&plain, source);
-    const char *kept = ck_mi_keep(&plain);
+    if (!(plain = ck_la_plain_text(&m->work, source))) goto done;
+    ck_mi_add(&common, plain);
+    const char *kept = ck_mi_keep(&common);
     ck_mi_shape(kept);
     if (ck_status == CK_ACCEPTED && !ck_mi_statement(m, kept) && ck_status == CK_ACCEPTED) ck_unsupported("the source is not a statement on the expectations of every random variable");
     if (ck_status != CK_ACCEPTED) goto done;
@@ -196221,7 +196557,7 @@ done:;
     if (ck_cursor > *text) *text = ck_cursor;
     ck_finish();
     if (m) ck_ey_children_free(m->child, m->children);
-    free(source); free(answer); free(m);
+    free(source); free(answer); free(plain); free(m);
     return found;
 }
 
@@ -206926,14 +207262,7 @@ static CkAnswer ck_step_sequences(const char **text,const char **why,long long s
         goto done;
     }
     ck_expect_theorem(expected,source,answer);
-    /* \left e \right non cambiano il significato. */
-    if (!(plain=ck_la_alloc(&w,strlen(source)+1,1))) goto done;
-    char *to=plain;
-    for (const char *p=source;*p;) {
-        int skip=ck_la_command_at(p,"\\left")?5:ck_la_command_at(p,"\\right")?6:0;
-        if (skip) p+=skip;else *to++=*p++;
-    }
-    *to=0;
+    if (!(plain=ck_la_plain_text(&w,source))) goto done;
     q->d.scan.at=plain;
     if (ck_nu_ambiguous(q->d.scan,plain)) { ck_reject("a power or a mixed number is ambiguous");goto done; }
     int closed=!strstr(plain,"\\implies");
@@ -208115,14 +208444,7 @@ static CkAnswer ck_error_functional(const char **text,const char **why,long long
     for (int i=1;i<q->cuts;i++) if (ck_num_cmp(q->cut[i-1],q->cut[i])>0) { ck_reject("the cuts are not in order");goto done; }
     if (!ck_word("end") || !ck_tr_line()) { ck_reject("the certificate of the error formula does not end");goto done; }
     ck_expect_theorem(expected,source,answer);
-    /* \left e \right non cambiano il significato. */
-    if (!(plain=ck_la_alloc(&work,strlen(source)+1,1))) goto done;
-    char *to=plain;
-    for (const char *p=source;*p;) {
-        int skip=ck_la_command_at(p,"\\left")?5:ck_la_command_at(p,"\\right")?6:0;
-        if (skip) p+=skip;else *to++=*p++;
-    }
-    *to=0;
+    if (!(plain=ck_la_plain_text(&work,source))) goto done;
     q->scan.at=plain;
     if (ck_nu_ambiguous(q->scan,plain)) { ck_reject("a power or a mixed number is ambiguous");goto done; }
     if (!ck_nu_ef_statement(q)) { ck_reject("the statement is not about the error of a linear formula");goto done; }
@@ -209300,14 +209622,7 @@ static CkAnswer ck_method_order(const char **text,const char **why,long long ste
     for (int i=0;i<derives && ok;i++) ok=ck_word("power") && ck_tr_int(power+i,1,CK_NU_OR_TERMS) && ck_tr_line() && (way[combines+i]=ck_ls_named_text(&work,"way",0))!=NULL;
     if (!ok || !ck_word("end") || !ck_tr_line()) { ck_reject("the certificate of the order is malformed");goto done; }
     ck_expect_theorem(expected,source,answer);
-    /* \left e \right non cambiano il significato. */
-    if (!(plain=ck_la_alloc(&work,strlen(source)+1,1))) goto done;
-    char *to=plain;
-    for (const char *p=source;*p;) {
-        int skip=ck_la_command_at(p,"\\left")?5:ck_la_command_at(p,"\\right")?6:0;
-        if (skip) p+=skip;else *to++=*p++;
-    }
-    *to=0;
+    if (!(plain=ck_la_plain_text(&work,source))) goto done;
     if (ck_nu_ambiguous(q->scan,plain)) { ck_reject("a power or a mixed number is ambiguous");goto done; }
     q->scan.at=plain;
     if (ck_la_take(&q->scan,"\\max")) {
@@ -210469,14 +210784,7 @@ static CkAnswer ck_recursive_bound(const char **text,const char **why,long long 
         route=ck_word("proof")?'p':ck_word("fails")?'f':0;
     if (!route || !ck_tr_line() || strcmp(answer,route=='p'?"true":"false")) { ck_reject("the certificate of the bound is malformed");goto done; }
     ck_expect_theorem(expected,source,answer);
-    /* \left e \right non cambiano il significato. */
-    if (!(plain=ck_la_alloc(&work,strlen(source)+1,1))) goto done;
-    char *to=plain;
-    for (const char *p=source;*p;) {
-        int skip=ck_la_command_at(p,"\\left")?5:ck_la_command_at(p,"\\right")?6:0;
-        if (skip) p+=skip;else *to++=*p++;
-    }
-    *to=0;
+    if (!(plain=ck_la_plain_text(&work,source))) goto done;
     if (strchr(plain,'%') || ck_nu_ambiguous(q->now.scan,plain)) { ck_unsupported("a power, a mixed number or a comment is ambiguous");goto done; }
     q->now.scan.at=q->statement=plain;
     int read=ck_nu_rb_formula(q,0,0);
@@ -211416,13 +211724,7 @@ static CkAnswer ck_linear_stability(const char **text,const char **why,long long
     }
     if (!ok || (route!='p' && !ck_word("end")) || !ck_tr_line()) { ck_reject("the certificate of the region is malformed");goto done; }
     ck_expect_theorem(expected,source,answer);
-    if (!(plain=ck_la_alloc(&work,strlen(source)+1,1))) goto done;
-    char *to=plain;
-    for (const char *p=source;*p;) {
-        int skip=ck_la_command_at(p,"\\left")?5:ck_la_command_at(p,"\\right")?6:0;
-        if (skip) p+=skip;else *to++=*p++;
-    }
-    *to=0;
+    if (!(plain=ck_la_plain_text(&work,source))) goto done;
     if (ck_nu_ambiguous(q->scan,plain)) { ck_reject("a power or a mixed number is ambiguous");goto done; }
     q->scan.at=plain;
     if (!ck_nu_st_statement(q)) { (void)ck_nu_st_no();goto done; }
@@ -232971,12 +233273,13 @@ static int ck_cx_verify(const char *source, const char *answer) {
 static CkAnswer ck_complex_value(const char **text, const char **why, long long steps, const CkExpected *expected) {
     ck_begin(*text, steps);
     CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
-    char *source = NULL, *answer = NULL;
+    char *source = NULL, *plain = NULL, *answer = NULL;
     if (ck_word("certificate") && ck_word("complex-value") && ck_tr_line() && ck_word("version") && ck_word("1") && ck_tr_line() &&
-        (source = ck_la_source_text(&work)) && (answer = ck_ls_answer_text(&work, 0)) && ck_cx_verify(source, answer) && ck_word("end") && ck_tr_line())
+        (source = ck_la_source_text(&work)) && (plain = ck_la_plain_text(&work, source)) && (answer = ck_ls_answer_text(&work, 0)) &&
+        ck_cx_verify(plain, answer) && ck_word("end") && ck_tr_line())
         ck_expect_theorem(expected, source, answer);
     else ck_reject("the value does not follow from the listed singularities");
-    free(source); free(answer);
+    free(source); free(plain); free(answer);
     *text = ck_cursor; *why = ck_reason;
     CkAnswer result = ck_status;
     ck_finish();
@@ -240102,10 +240405,8 @@ done:
 }
 
 
-/* Controlla il teorema richiesto se il chiamante lo specifica. Le prove
- * interne dei figli mantengono il proprio contratto: l'aspettativa si
- * applica soltanto alla conclusione esterna. */
-static CkAnswer ck_check_request(const char **text,const char **why,long long steps,const CkExpected *expected) {
+/* Dà il certificato alla sua famiglia, che si riconosce dalla prima riga. */
+static CkAnswer ck_check_family(const char **text,const char **why,long long steps,const CkExpected *expected) {
     CkCertificate cert;
 
     /* Un certificato datatypes ha un controllo suo (capitolo 25), che usa
@@ -240913,6 +241214,23 @@ static CkAnswer ck_check_request(const char **text,const char **why,long long st
     *why = ck_reason;
     ck_finish();
     return ck_status;
+}
+
+/* Controlla il teorema richiesto se il chiamante lo specifica. Le prove
+ * interne dei figli mantengono il proprio contratto: l'aspettativa si
+ * applica soltanto alla conclusione esterna. */
+static CkAnswer ck_check_request(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    static const char word[]="certificate ";
+    const char *start=*text,*outer=ck_family;
+    while (isspace((unsigned char)*start)) start++;
+    ck_family=strncmp(start,word,sizeof word-1)?"":start+sizeof word-1;
+
+    /* Una richiesta con due letture non la soddisfa nessun certificato. */
+    const char *unclear=expected && expected->source?ck_source_unclear(expected->source):NULL;
+    if (unclear) *why=unclear;
+    CkAnswer answer=unclear?CK_UNSUPPORTED:ck_check_family(text,why,steps,expected);
+    ck_family=outer;
+    return answer;
 }
 
 /* L'ingresso storico controlla il teorema dichiarato nel certificato. */
