@@ -14808,6 +14808,13 @@ static int test_normal_form_arithmetic(void) {
         {"preserve_part2_s0268", 0, REFUTED, 1, 0, 0, 0},
         {"preserve_part2_s0802", 0, REFUTED, 1, 0, 0, 0},
         {"preserve_part2_s0803", 0, REFUTED, 1, 0, 0, 0},
+        /* Più ipotesi x > 0 in implicazioni annidate: ognuna passa nel suo dominio, come in
+         * checker.c. Il motore si fermava alla prima, e la forma veniva respinta. */
+        {"positive_nested_guards", 1, PROVED, 1, 1, 1, 0},
+        {"positive_nested_guards_three", 1, PROVED, 1, 1, 1, 0},
+        {"positive_nested_guard_left_over", 1, PROVED, 1, 1, 1, 0},
+        {"positive_nested_guards_no_room", 0, REFUTED, 1, 1, 1, 0},
+        {"positive_nested_nonstrict_guard", 0, REFUTED, 1, 1, 0, 0},
     };
     Outcome outcomes[sizeof cases / sizeof *cases];
     engine_init();

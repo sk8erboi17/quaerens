@@ -35117,6 +35117,16 @@ Every statement below is false: one of \texttt{function\_series.tex} with one th
 \item $\displaystyle \forall x \in \mathbb{R}^{+} (\forall y \in \mathbb{N}_{0} (\lnot (((|(((1 \cdot x) + (1 \cdot y)) - 3)| \le (((3 \cdot x) - (2 \cdot y)) - 0)) \implies ((((2 \cdot x) - (3 \cdot y)) + 3) \ge (((3 \cdot x) + (2 \cdot y)) + 0))))))$
 % preserve_part2_s0803
 \item $\displaystyle ((\forall x \in \mathbb{R}^{+} (\forall y \in \mathbb{N}_{0} (\lnot (((|(((1 \cdot x) + (1 \cdot y)) - 3)| \le (((3 \cdot x) - (2 \cdot y)) - 0)) \implies ((((2 \cdot x) - (3 \cdot y)) + 3) \ge (((3 \cdot x) + (2 \cdot y)) + 0))))))))$
+% positive_nested_guards
+\item $\displaystyle \forall r, s \in \mathbb{R}\ (r > 0 \implies (s > 0 \implies \exists t \in \mathbb{R}\ (0 < |t| \land |t| < r \land |t| < s)))$
+% positive_nested_guards_three
+\item $\displaystyle \forall r, s, u \in \mathbb{R}\ (r > 0 \implies (s > 0 \implies (u > 0 \implies \exists t \in \mathbb{R}\ (0 < |t| \land |t| < r \land |t| < s \land |t| < u))))$
+% positive_nested_guard_left_over
+\item $\displaystyle \forall r, s \in \mathbb{R}\ (r > 0 \implies (s > 0 \implies (r > 1 \implies \exists t \in \mathbb{R}\ (1 < |t| \land |t| < r))))$
+% positive_nested_guards_no_room
+\item $\displaystyle \forall r, s \in \mathbb{R}\ (r > 0 \implies (s > 0 \implies \exists t \in \mathbb{R}\ (r < |t| \land |t| < s)))$
+% positive_nested_nonstrict_guard
+\item $\displaystyle \forall r, s \in \mathbb{R}\ (r > 0 \implies (s \ge 0 \implies \exists t \in \mathbb{R}\ (0 < |t| \land |t| < r \land |t| < s)))$
 \end{enumerate}
 
 

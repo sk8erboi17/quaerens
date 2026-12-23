@@ -44079,7 +44079,12 @@ static Formula *nf_positive_prefix(NormalForm *nf, const Formula *const *binder,
 /* 59e. Togliere una foglia 0<x dalla guardia equivale a restringere quel
  * binder a R+, nella stessa posizione. Si guarda solo un blocco dello
  * stesso kind: attraversare un exists sotto forall potrebbe cancellare
- * un dominio vuoto e cambiare il significato. */
+ * un dominio vuoto e cambiare il significato.
+ *
+ * In \forall r, s\ (0 < r \implies (0 < s \implies P)) la guardia di s viene
+ * dopo: tolta 0 < r il corpo è l'implicazione che resta, e la lettera dopo
+ * cerca lì. checker.c rifà gli stessi passi, e fermarsi alla prima guardia
+ * dava una forma che lui non riconosce. */
 static Formula *nf_positive_domains(NormalForm *nf, Formula *f, int depth) {
     if(!f) return NULL;
     if(depth>NF_TREE_DEPTH) { nf->limited=1; return NULL; }
@@ -44097,25 +44102,27 @@ static Formula *nf_positive_domains(NormalForm *nf, Formula *f, int depth) {
     }
     Formula *body=nf_positive_domains(nf,(Formula *)last,depth+1);
     if(!body) return NULL;
-    Formula *guard=f->kind==F_EXISTS?body:body->kind==F_IMPLIES?body->a:NULL;
-    for(int i=0;i<count&&guard;i++) {
+    Formula *rest=body; /* il corpo, senza le guardie già portate nei domini; NULL se in un exists non resta niente */
+    for(int i=0;i<count&&rest;i++) {
         const NumberSet *set=&binder[i]->numbers;
         int shadowed=0;
         for(int j=i+1;j<count;j++) shadowed|=binder[j]->variable==binder[i]->variable;
         if(shadowed) continue; /* La guardia vede soltanto il legame piu' interno. */
         if(!set->reals||set->integers||set->complex||set->bounded||set->holes) continue;
-        int found=0; Formula *rest=nf_take_positive(nf,guard,binder[i]->variable,&found);
+        if(f->kind==F_FORALL&&rest->kind!=F_IMPLIES) break;
+        int found=0; Formula *guard=nf_take_positive(nf,f->kind==F_FORALL?rest->a:rest,binder[i]->variable,&found);
         if(nf->limited) return NULL;
-        if(found) { promoted[i]=1; changes++; guard=rest; }
+        if(!found) continue;
+        promoted[i]=1; changes++;
+        rest=f->kind==F_EXISTS?guard:guard?nf_make_formula(nf,F_IMPLIES,guard,rest->b,NULL):rest->b;
+        if(!rest&&f->kind==F_FORALL) return NULL;
     }
     if(!changes) return nf_positive_prefix(nf,binder,NULL,count,body);
-    Formula *before=nf_positive_prefix(nf,binder,NULL,count,body),*after_body;
-    if(f->kind==F_FORALL) after_body=guard?nf_make_formula(nf,F_IMPLIES,guard,body->b,NULL):body->b;
-    else {
-        Node *zero=guard?NULL:nf_make_node(nf,N_NUM,NULL,NULL);
-        after_body=guard?guard:nf_make_relation(nf,F_EQUAL,zero,zero,NULL);
+    if(!rest) {
+        Node *zero=nf_make_node(nf,N_NUM,NULL,NULL);
+        rest=nf_make_relation(nf,F_EQUAL,zero,zero,NULL);
     }
-    Formula *after=nf_positive_prefix(nf,binder,promoted,count,after_body);
+    Formula *before=nf_positive_prefix(nf,binder,NULL,count,body),*after=nf_positive_prefix(nf,binder,promoted,count,rest);
     if(!before||!after||!nf_record_step(nf,"59e-positive-domain",before,after)) return NULL;
     nf->version=2; return after;
 }
