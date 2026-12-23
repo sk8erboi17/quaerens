@@ -6998,18 +6998,20 @@ typedef struct {
  * valori assoluti: allora body è quella regola com'è scritta, e serve solo a
  * ricontrollare sui numeri che i casi dicano lo stesso.
  *
- * Un'operazione binaria, dichiarata con "\ast \colon A \times B \to C", è
- * un'applicazione con due argomenti: la sua regola è "x \ast y = espressione"
- * (vedi 9g). second e parameter2 servono solo a lei. */
+ * Un'applicazione di due argomenti si dichiara con "f \colon A \times B \to C",
+ * e la sua regola è "f(x, y) = espressione"; o con il simbolo di
+ * un'operazione, "\ast \colon A \times B \to C", e la regola è "x \ast y =
+ * espressione" (vedi 9g). Cambia solo la scrittura. second e parameter2
+ * servono solo a lei. */
 typedef struct {
     int name;                    /* la lettera f, oppure il nome interno di un
                                     simbolo di operazione (operation_name()) */
-    NumberSet domain, codomain;  /* A e B; per un'operazione A e C */
+    NumberSet domain, codomain;  /* A e B; con due argomenti A e C */
     int parameter;               /* la variabile x della regola */
     Node *body;                  /* il valore di f(x), nell'arena; NULL se manca */
-    int binary;                  /* 1 se è un'operazione binaria */
-    NumberSet second;            /* operazione: B, l'insieme del secondo argomento */
-    int parameter2;              /* operazione: la variabile y della regola */
+    int binary;                  /* 1 se ha due argomenti */
+    NumberSet second;            /* con due argomenti: B, l'insieme del secondo */
+    int parameter2;              /* con due argomenti: la variabile y della regola */
     int cases;                   /* definizione per casi: casi validi in piece[]; 0 se non lo è */
     MapCase piece[MAX_MAP_CASES];
     int partner;                 /* valori in coppie (17s): il nome dell'applicazione che dà la
@@ -7020,6 +7022,8 @@ typedef struct {
                                     bit 2 se dicono f^{n+1} = f \circ f^{n} per n da step_from in su */
     long long iterate_from;      /* c, il primo indice delle iterate */
     long long step_from;         /* il primo n per cui vale f^{n+1} = f \circ f^{n} */
+    int complex_argument;        /* 1 se è un'applicazione di \mathbb{C} (17s): i due argomenti
+                                    sono le parti di un numero solo, e si scrive f(z) */
 } Map;
 
 /* I simboli con cui un enunciato può indicare un'operazione binaria che
@@ -8674,19 +8678,32 @@ static Node *parse_primary(void) {
         int name = token.ch;
         next_token();
         Node *node;
-        if (map_find(name)) {
+        const Map *map = map_find(name);
+        if (map) {
+            /* Gli argomenti sono quelli della dichiarazione, uno o due.
+             * f_{x}(y) non è f(x, y): per una f di numeri reali è una
+             * derivata parziale. */
+            int two = map->binary && !map->complex_argument;
+            const char *shape = two ? "a map of two arguments must be written with both of them, as f(x, y)"
+                                    : "a map must be written with its argument in parentheses, as f(x)";
+
             /* f^{e}(t), l'iterata e-esima di f calcolata in t (17s):
              * l'esponente va in c. */
             Node *times = NULL;
-            if (is_char('^')) {
+            if (!two && is_char('^')) {
                 next_token();
                 times = parse_group();
             }
-            if (token.kind != T_OPEN) { syntax("a map must be written with its argument in parentheses, as f(x)"); return node_num(0); }
+            if (token.kind != T_OPEN) { syntax(shape); return node_num(0); }
             next_token();
             node = node_new(N_APPLY, parse_expr(), NULL);
             node->c = times;
-            if (token.kind == T_CLOSE) next_token(); else syntax("the closing parenthesis is missing");
+            if (two) {
+                expect_char(',', shape);
+                node->b = parse_expr();
+            }
+            if (token.kind == T_CLOSE) next_token();
+            else syntax(is_char(',') ? "a map is written with more arguments than its declaration gives it" : "the closing parenthesis is missing");
         } else if (is_char('_')) {
             next_token();
             node = node_new(N_SEQ, parse_group(), NULL);
@@ -8998,7 +9015,7 @@ static Node *parse_sum(void) {
 /* expr := sum [ operazione sum ]
  *
  * 9g. Un'operazione dichiarata dall'enunciato, tra due operandi. Il nodo è
- * lo stesso di f(x), N_APPLY, con due argomenti. Gli operandi devono essere
+ * lo stesso di f(x, y), N_APPLY con due argomenti. Gli operandi devono essere
  * fattori soli, e dopo il secondo non può seguire un'altra operazione: vedi
  * le convenzioni in testa al capitolo.
  *
@@ -11303,7 +11320,8 @@ static void parts_reindex(SetNode *root, int *free_map) {
  *                  | (\forall | \exists) lettera { ',' lettera } \in pairs unary  (17t)
  *                  | (\forall | \exists) lettera { ',' lettera } \in lettera unary  (17t-4)
  *                  | \exists '!' lettera \in numbers unary
- *                  | lettera \colon numbers \to (numbers | pairs)   (in coppie: 17s)
+ *                  | lettera \colon (numbers | pairs) \to (numbers | pairs)
+ *                                    (a valori in coppie: 17s)
  *                  | operazione \colon pairs \to numbers
  *                  | lettera '=' \{ '(' lettera ',' lettera ')' \in pairs
  *                                    (\mid | ':') formula \}
@@ -11333,9 +11351,9 @@ static void parts_reindex(SetNode *root, int *free_map) {
  *                     | \mathbb{R} | \mathbb{R}^{+})
  *                    { \setminus \{ numero { ',' numero } \} }
  *
- * expr è l'espressione del capitolo 9, che riconosce anche f(x) quando f è
- * un'applicazione dichiarata, e a \ast b quando \ast è un'operazione
- * dichiarata.
+ * expr è l'espressione del capitolo 9, che riconosce anche f(x), o f(x, y),
+ * quando f è un'applicazione dichiarata di uno o due argomenti, e a \ast b
+ * quando \ast è un'operazione dichiarata.
  *
  * Definizioni svolte. Tre scritture non sono condizioni nuove ma
  * abbreviazioni, e il lettore le sostituisce con ciò che abbreviano prima
@@ -13029,7 +13047,7 @@ static int pair_parts(Node *node, Node **part) {
      * numero complesso: i due argomenti sono le due componenti di z, la parte
      * reale e il coefficiente di i. */
     const Map *map = node->kind == N_APPLY ? map_find(node->name) : NULL;
-    int complex_map = map && map->binary && map->name < OPERATION_NAMES;
+    int complex_map = map && map->complex_argument;
     const PairVariable *argument = complex_map && !node->b && node->a->kind == N_VAR ? pair_in_scope(node->a->name) : NULL;
     if (argument && argument->complex) {
         for (int k = 0; k < 2; k++) {
@@ -13453,11 +13471,11 @@ static Formula *logic_unary(void) {
         return node;
     }
 
-    /* 17c. Dichiarazione di un'applicazione, o di un'operazione binaria: al
-     * posto della lettera c'è allora un simbolo, e il dominio è un insieme di
-     * coppie. Si distingue da un confronto che comincia con una lettera solo
-     * al token dopo, \colon: si guarda avanti e, se non c'è, si torna
-     * indietro. */
+    /* 17c. Dichiarazione di un'applicazione. Se il dominio è un insieme di
+     * coppie gli argomenti sono due; con un simbolo al posto della lettera è
+     * un'operazione, e due devono essere. Si distingue da un confronto che
+     * comincia con una lettera solo al token dopo, \colon: si guarda avanti
+     * e, se non c'è, si torna indietro. */
     int symbol = operation_name();
     if (token.kind == T_LETTER || symbol) {
         ParserState before = parser_save();
@@ -13470,13 +13488,12 @@ static Formula *logic_unary(void) {
             if (symbol) parse_pairs(domain); else domain[0] = domain[1] = parse_numbers();
             complex_wanted = 0;
 
-            /* 17s. Un'applicazione di \mathbb{C} ha per argomento una coppia di
-             * reali, ed è di due argomenti, come un'operazione; le altre di
-             * due argomenti non sono trattate. */
+            /* 17s. Anche un'applicazione di \mathbb{C} ha due argomenti, le
+             * parti del suo numero complesso, ma se ne scrive uno. */
             int complex_domain = !symbol && domain[0].complex;
-            if (!symbol && !syntax_error && pairs_second(&domain[0], &domain[1]) && !complex_domain)
-                syntax("a map of two arguments, f \\colon A \\times B \\to C, is not handled: only operations written with "
-                       "a symbol, x \\ast y, and maps of \\mathbb{C} are read");
+            int binary = symbol || (!syntax_error && pairs_second(&domain[0], &domain[1]));
+            if (is_command("times") || is_char('^'))
+                syntax("a map is read with one argument, or with two real ones: f \\colon A \\to C or f \\colon A \\times B \\to C");
             if (is_command("to") || is_command("rightarrow") || is_command("longrightarrow")) next_token();
             else syntax("in a declaration f \\colon A \\to B, \\to is missing");
             complex_wanted = !symbol;
@@ -13488,9 +13505,8 @@ static Formula *logic_unary(void) {
             if (map_find(name) || pair_set_find(name)) syntax("the same map is declared twice");
             else if (map_count + 1 + paired > MAX_MAPS) syntax("too many maps declared in a statement" RESOURCE_LIMIT(RESOURCE_SIZE));
             else if (!syntax_error) {
-                int binary = symbol != 0 || complex_domain;
-                maps[map_count++] = (Map){name, domain[0], codomain, 0, NULL, binary, domain[1], 0, 0, {{0}}, paired ? PAIR_NAMES + name : 0, 0, 0, 0, 0};
-                if (paired) maps[map_count++] = (Map){PAIR_NAMES + name, domain[0], second, 0, NULL, binary, domain[1], 0, 0, {{0}}, 0, 2, 0, 0, 0};
+                maps[map_count++] = (Map){name, domain[0], codomain, 0, NULL, binary, domain[1], 0, 0, {{0}}, paired ? PAIR_NAMES + name : 0, 0, 0, 0, 0, complex_domain};
+                if (paired) maps[map_count++] = (Map){PAIR_NAMES + name, domain[0], second, 0, NULL, binary, domain[1], 0, 0, {{0}}, 0, 2, 0, 0, 0, complex_domain};
             }
             return formula_node(F_MAP, NULL, NULL, start);
         }
@@ -14457,7 +14473,7 @@ static void definitions_read(const Formula *f) {
     }
     const Node *applied = rule && rule->kind == F_EQUAL && rule->left->kind == N_APPLY ? rule->left : NULL;
     Map *map = applied ? map_find(applied->name) : NULL;
-    if (map && inner && map->binary && map->name < OPERATION_NAMES && !applied->b && !map->body && complex_rule_read(f, map)) return;
+    if (map && inner && map->complex_argument && !applied->b && !map->body && complex_rule_read(f, map)) return;
     if (!map || map->binary != (inner != NULL) || applied->a->kind != N_VAR || (inner && applied->b->kind != N_VAR)) {
         fail("hypothesis not handled: allowed are the declaration of a map, of an operation or of a relation, of a "
              "parameter, and the rule of a map or of an operation, also by cases");
@@ -55059,6 +55075,7 @@ static void put_node(const Node *n, int need) {
         }
         proof_add("%c\\left(", n->name);
         put_node(n->a, 0);
+        if (n->b) { proof_add(", "); put_node(n->b, 0); }
         proof_add("\\right)");
         break;
     case N_DERIV:
@@ -66456,7 +66473,7 @@ static int map_defined(const Map *map) {
     Poly num, den;
     if (map->cases) return cases_define(map);
     proof_add("\\item \\emph{The %srule defines %s from $", map->partner ? "first component of the " : map->component ? "second component of the " : "",
-              map->binary ? "an operation" : "a map");
+              map->name >= OPERATION_NAMES && map->name < GREEK_NAMES ? "an operation" : "a map");
     put_numbers(&map->domain);
     if (map->binary) { proof_add(" \\times "); put_numbers(&map->second); }
     proof_add("$ to $");
@@ -111706,14 +111723,16 @@ static void fx_put_term(int t) {
     put_node(app, 0);
 }
 
-/* Scrive in text la mappa del termine t nel punto, "f(1)" o "(1 \ast 2)",
- * con i valori degli argomenti; ritorna 0 se uno non si calcola. */
+/* Scrive in text la mappa del termine t nel punto, "f(1)", "f(1, 2)" o
+ * "(1 \ast 2)", con i valori degli argomenti; ritorna 0 se uno non si
+ * calcola. */
 static int fx_point_text(int t, char *text, size_t size) {
     Frac v[2];
     char first[2 * FRAC_DIGITS + 2];
     for (int j = 0; j < fx_term[t].arity; j++) if (!fx_at(fx_term[t].arg[j], &v[j])) return 0;
     snprintf(first, sizeof first, "%s", fm_number(v[0]));
     if (fx_term[t].arity == 1) snprintf(text, size, "%c(%s)", fx_term[t].map->name, first);
+    else if (fx_term[t].map->name < OPERATION_NAMES) snprintf(text, size, "%c(%s, %s)", fx_term[t].map->name, first, fm_number(v[1]));
     else if (fx_term[t].map->name == DIVISION_NAMES || fx_term[t].map->name == DIVISION_NAMES + 1)
         snprintf(text, size, "(%s %s %s)", first, fx_term[t].map->name == DIVISION_NAMES ? "\\operatorname{div}" : "\\bmod", fm_number(v[1]));
     else snprintf(text, size, "(%s \\%s %s)", first, operation_symbols[fx_term[t].map->name - OPERATION_NAMES], fm_number(v[1]));
@@ -112303,7 +112322,7 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
     fx_kind = fx_hypotheses = fx_terms = fx_items = 0;
     for (int i = 0; i < map_count; i++) {
         const Map *m = &maps[i];
-        if (m->partner || m->component || m->iterates || (m->binary && m->name < OPERATION_NAMES) || !fx_set_fits(&m->domain) ||
+        if (m->partner || m->component || m->iterates || m->complex_argument || !fx_set_fits(&m->domain) ||
             (m->binary && !fx_set_fits(&m->second)) || !fx_set_fits(&m->codomain))
             return 0;
     }
@@ -117794,14 +117813,13 @@ static int formula_everywhere(const Formula *f) {
 /* Ritorna 1 se le applicazioni dell'enunciato in corso sono di quelle che
  * 18v-8 svolge: tra insiemi di reali, con regole e condizioni definite
  * ovunque, senza parametri né iterate; di due argomenti solo quelle di
- * \mathbb{C} (non un'operazione scritta con un simbolo), senza casi e con il
- * codominio intero. */
+ * \mathbb{C}, senza casi e con il codominio intero. */
 static int real_maps_unfoldable(void) {
     if (!map_count || statement_parameter_count) return 0;
     for (int i = 0; i < map_count; i++) {
         const Map *map = &maps[i];
         if (map->iterates || !map->domain.reals || !map->codomain.reals) return 0;
-        if (map->binary && (map->cases || map->codomain.bounded || map->codomain.holes || !map->second.reals || (map->name >= OPERATION_NAMES && map->name < GREEK_NAMES))) return 0;
+        if (map->binary && (map->cases || map->codomain.bounded || map->codomain.holes || !map->complex_argument)) return 0;
         if (!map->cases && !node_everywhere(map->body)) return 0;
         for (int k = 0; k < map->cases; k++)
             if (!node_everywhere(map->piece[k].value) || !formula_everywhere(map->piece[k].when)) return 0;

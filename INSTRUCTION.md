@@ -3014,8 +3014,14 @@ Both the declaration and the rule go in the premise:
 
 - a map is declared with `f \colon A \to B`, and its rule is written as
   `\forall x \in A\ (f(x) = \ldots)`;
-- an operation is written with a symbol such as `\ast`, `\star`, `\circ`,
-  `\perp` or `\oplus`;
+- a map of two arguments, each in a set of real numbers, is declared with
+  `f \colon A \times B \to C`, or `f \colon A^{2} \to C`, and written with
+  both of them, `f(x, y)`, the first in `A` and the second in `B`; its rule is
+  `\forall x \in A\ \forall y \in B\ (f(x, y) = \ldots)`. `f(x)` and
+  `f(x, y, z)` are refused, and so is `f_{x}(y)`, which for a map of the reals
+  is a partial derivative and not `f(x, y)`;
+- an operation is a map of two arguments written with a symbol such as
+  `\ast`, `\star`, `\circ`, `\perp` or `\oplus` between them, `x \ast y`;
 - a relation given by a rule is written as
   `R = \{(x, y) \in A \times B \mid \ldots\}`.
 
@@ -3057,11 +3063,13 @@ g \colon \mathbb{Z} \to \mathbb{Z} \implies \forall x, y \in \mathbb{Z}\ (x = y 
 h \colon \mathbb{Z} \to \mathbb{Z} \implies \forall x, r \in \mathbb{Z}\ (x \ge 0 \land r = h(x) \land h(x) \ge x \implies r + 1 > x)
 (h \colon \mathbb{Z} \to \mathbb{Z} \land \forall x \in \mathbb{Z}\ (x \ge 0 \implies h(x) \ge x))
     \implies \forall y \in \mathbb{Z}\ (y \ge 5 \implies h(y) \ge 5)
+(d \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land \forall x, y \in \mathbb{Z}\ (d(x, y) = d(y, x)))
+    \implies \forall a, b \in \mathbb{Z}\ (d(a, b + 1) - d(b + 1, a) = 0)
 ```
 
 The form (rule 18p-22 of `main.c`):
 
-- the premise holds the declarations of maps of one argument and of
+- the premise holds the declarations of maps of one or two arguments and of
   operations, and hypotheses that are either conditions without
   quantifiers (`f(0) = 0`) or a chain of `\forall` followed by a condition
   without quantifiers (`\forall n \in \mathbb{N}\ (f(n) = f(n - 1) + n)`);
@@ -3110,7 +3118,8 @@ instances of the hypotheses and Fourier-Motzkin elimination`, with a
 `functions` certificate; `FALSE` with maps built from a point
 (`counterexample x = 1, y = 0, g(1) = -1, g(0) = 0`) only when every
 hypothesis is without quantifiers and every argument at the point lies in
-the domain of its map; otherwise `NOT PROVED`, because with a `\forall`
+the domain of its map (with two arguments the values are written
+`f(1, 0) = -1`); otherwise `NOT PROVED`, because with a `\forall`
 among the hypotheses the instances taken may not suffice, and the
 certificate of a counterexample cannot carry a map applied outside its
 domain. When the point found does so, the method looks for another one with
@@ -13186,8 +13195,8 @@ and the answer reads `FALSE: counterexample i = 0, k = 0, f(0) = -1, f(-1)
 hypothesis at all of them (chapter 65 of `checker.c`).
 
 Outside the fragment (`f(k + 1)`, a letter compared with a value of a map
-as in `f(k) \ge k`, a guard `k \ne n`, `2k < n` or under `\iff`, an
-operation of two arguments, rational or real letters, a letter that the
+as in `f(k) \ge k`, a guard `k \ne n`, `2k < n` or under `\iff`, a map
+of two arguments, rational or real letters, a letter that the
 guard does not put in the domain of the map it is given to) the instances are
 still taken, and they prove what they can; a point that satisfies them is
 not a counterexample, and the answer is `NOT PROVED`. Inside the fragment
@@ -14059,8 +14068,8 @@ When no tuple and no disjunction of the first ones proves the statement, and
 (rule 18p-181b): for every combination of the values of at most three such
 comparisons, a tuple with which the statement holds in that case; then the
 disjunction of the tuples chosen is proved, with the usual certificate. Next
-to maps of one argument, operations of two arguments may stand
-(`\ast`, the maps of the functions over arrays of section 5.12); their
+to maps of one argument, maps of two arguments may stand
+(`f(x, y)`, `x \ast y`, the functions over arrays of section 5.12); their
 arguments are candidates where `B` puts the letter in the same place.
 
 **Many cases: the negation by branches.** The elimination of 18p-20 writes
@@ -16375,8 +16384,7 @@ expected verdict is `UNSUPPORTED` or `NOT PROVED`.
   \implies \forall n \in \mathbb{N}_{0}\ (a_{n} = \frac{n(n + 1)}{2})`
   (section 5.1), it is proved. Nor are decided a chain longer than the
   depth allows (`f(0) = f(9)` from `f(x) = f(x + 1)`), a conclusion with
-  `\exists`, a map of two arguments written with a letter (`f(x, y)`, which
-  the reader refuses; operations such as `\ast` are handled), parameters,
+  `\exists`, a map of three or more arguments, parameters,
   relations, maps with values in pairs or between sets of different kinds
   (`f \colon \mathbb{Z} \to \mathbb{Q}`). A statement is `FALSE` only
   when every hypothesis is without quantifiers and the point that violates

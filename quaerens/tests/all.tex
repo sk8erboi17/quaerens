@@ -68456,6 +68456,122 @@ $\mathbb{N} = \{1, 2, 3, \ldots\}$, $\mathbb{N}_{0} = \mathbb{N} \cup \{0\}$. Ev
 \item $\displaystyle f \colon \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{Z}\ (n < 1 \lor f(n) \ne 0)$
 \end{enumerate}
 
+% FILE: maps_of_two_arguments
+\subsection{Maps of two arguments written with a letter: true statements (15)}
+$\mathbb{N} = \{1, 2, 3, \ldots\}$, $\mathbb{N}_{0} = \mathbb{N} \cup \{0\}$. A map $f \colon A \times B \to C$ takes two arguments, $f(x, y)$ with $x \in A$ and $y \in B$; $f \colon A^{2} \to C$ is $f \colon A \times A \to C$. It is an operation $x \ast y$ in another writing, and the same rules decide it.
+
+\paragraph{Purpose.} A value put back as an argument (items 1, 2), two values compared through a third number (3), different sets for the two arguments (4), the codomain (5), arguments that are equal after a computation (6, 7), arguments that must lie in the domain, the second in items 8--10 and the first in item 11, and hypotheses: a symmetric map (12), one that is increasing in its first argument (13), a map of one argument beside one of two (14), two values that are given (15).
+
+\paragraph{What is being tested.} Chapters 9b and 17c of \texttt{main.c}, which read the application and the declaration, and rule 18p-22, which receives the same tree as for $x \ast y$.
+
+\paragraph{Expected result.} One \texttt{PASS} line for the file: every statement is proved, with a certificate accepted by the checker.
+
+\begin{enumerate}
+\item $\displaystyle f \colon \mathbb{R} \times \mathbb{R} \to \mathbb{R} \implies \forall x, y \in \mathbb{R}\ (f(x, y) = x \implies f(f(x, y), y) = x)$
+\item $\displaystyle f \colon \mathbb{Z}^{2} \to \mathbb{Z} \implies \forall x, y \in \mathbb{Z}\ (f(x, y) = x \implies f(f(f(x, y), y), y) = x)$
+\item $\displaystyle f \colon \mathbb{R} \times \mathbb{R} \to \mathbb{R} \implies \forall x, y, z \in \mathbb{R}\ (f(x, 0) \ge z \land f(y, 0) \le z \land x \ge y \land y \ge x \implies f(x, 0) = z)$
+\item $\displaystyle f \colon \mathbb{N} \times \mathbb{Z} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ \forall z \in \mathbb{Z}\ (z = 2n \implies f(n, z) = f(n, n + n))$
+\item $\displaystyle f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{N} \implies \forall a, b \in \mathbb{Z}\ (f(a, b) + f(b, a) \ge 2)$
+\item $\displaystyle f \colon \mathbb{Q} \times \mathbb{Q} \to \mathbb{Q} \implies \forall x, y \in \mathbb{Q}\ (2x = y \implies f(x, y) = f(\frac{y}{2}, 2x))$
+\item $\displaystyle f \colon \mathbb{R}^{2} \to \mathbb{R} \implies \forall x, y \in \mathbb{R}\ (f((x + y)^{2}, x) = f(x^{2} + 2xy + y^{2}, x))$
+\item $\displaystyle f \colon \mathbb{N} \times \mathbb{N}_{0} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ (f(n, n - 1) = f(n, n - 1))$
+\item $\displaystyle f \colon \mathbb{N} \times \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ (n \ge 2 \implies f(n, n - 1) = f(n, n - 1))$
+\item $\displaystyle f \colon \mathbb{N} \times \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ (f(n, n - 1) = 5 \implies n \ge 2)$
+\item $\displaystyle f \colon \mathbb{N} \times \mathbb{N} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ (f(n - 2, n) = 5 \implies n \ge 3)$
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land \forall x, y \in \mathbb{Z}\ (f(x, y) = f(y, x))) \implies \forall a, b \in \mathbb{Z}\ (f(a, b) \le 3 \implies f(b, a) \le 3)$
+\item $\displaystyle (f \colon \mathbb{R} \times \mathbb{R} \to \mathbb{R} \land \forall x, y, z \in \mathbb{R}\ (x \le y \implies f(x, z) \le f(y, z))) \implies \forall a, b, c \in \mathbb{R}\ (a \le b \land f(b, c) < 0 \implies f(a, c) < 0)$
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land g \colon \mathbb{Z} \to \mathbb{Z} \land \forall x \in \mathbb{Z}\ (g(x) = f(x, 0))) \implies \forall a, b \in \mathbb{Z}\ (b = 0 \implies f(a, b) = g(a))$
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land f(0, 1) = 4 \land f(1, 0) = 5) \implies \forall a, b \in \mathbb{Z}\ (a = 0 \land b = 1 \implies f(a, b) < f(b, a))$
+\end{enumerate}
+
+% FILE: maps_of_two_arguments_rules
+\subsection{Maps of two arguments written with a letter and defined by a rule: true statements (6)}
+$\mathbb{N} = \{1, 2, 3, \ldots\}$, $\mathbb{N}_{0} = \mathbb{N} \cup \{0\}$. The rule of a map is a hypothesis $\forall x \in A\ \forall y \in B\ (f(x, y) = \ldots)$.
+
+\paragraph{Purpose.} Values computed from the rule: a difference of two values, a rule whose letters are quantified in the other order (item 2), an associative operation (3), a map that is injective in its second argument (4), a symmetric one (5), the mean of two numbers (6).
+
+\paragraph{What is being tested.} The rules on quantifiers of chapter 18, which put the arguments in the place of the two letters of the rule, in the right order.
+
+\paragraph{Expected result.} One \texttt{PASS} line for the file: every statement is proved, with a written proof. These rules write no certificate, for operations as well.
+
+\begin{enumerate}
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land \forall x, y \in \mathbb{Z}\ (f(x, y) = x + 2y)) \implies \forall a, b \in \mathbb{Z}\ (f(a, b) - f(b, a) = b - a)$
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land \forall y, x \in \mathbb{Z}\ (f(x, y) = x - y)) \implies \forall a, b, c \in \mathbb{Z}\ (f(f(a, b), c) = f(f(a, c), b))$
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land \forall x, y \in \mathbb{Z}\ (f(x, y) = x + y + xy)) \implies \forall a, b, c \in \mathbb{Z}\ (f(f(a, b), c) = f(a, f(b, c)))$
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land \forall x, y \in \mathbb{Z}\ (f(x, y) = x + 2y)) \implies \forall a, b, c \in \mathbb{Z}\ (f(a, b) = f(a, c) \implies b = c)$
+\item $\displaystyle (f \colon \mathbb{N}^{2} \to \mathbb{N} \land \forall m, n \in \mathbb{N}\ (f(m, n) = m^{2} + n^{2})) \implies \forall a, b \in \mathbb{N}\ (f(a, b) = f(b, a))$
+\item $\displaystyle (f \colon \mathbb{Q} \times \mathbb{Q} \to \mathbb{Q} \land \forall x, y \in \mathbb{Q}\ (f(x, y) = \frac{x + y}{2})) \implies \forall a, b \in \mathbb{Q}\ (f(a, b) = f(b, a) \land f(a, a) = a)$
+\end{enumerate}
+
+% FILE: maps_of_two_arguments_counterexamples
+\subsection{Maps of two arguments written with a letter: false statements (11)}
+$\mathbb{N} = \{1, 2, 3, \ldots\}$, $\mathbb{N}_{0} = \mathbb{N} \cup \{0\}$. Every statement is false.
+
+\paragraph{Purpose.} Neighbours of the true ones: the value put back as the wrong argument (item 1), one of two comparisons missing (2), a map taken as symmetric, increasing or constant in one argument without a hypothesis that says so (3--5), a codomain taken as smaller (6), $f(n, n - 1) = f(n - 1, n)$, which must be refuted inside the domain, at $n = 2$ and not at $n = 1$ (7), one argument fixed and the other moved (8), values used as arguments (9), a value known at one point only (10), a map of one argument that says nothing about $f$ (11).
+
+\paragraph{What is being tested.} That the two arguments keep their order from the text to the certificate and to the counterexample, which is written $f(1, 0) = 0$.
+
+\paragraph{Expected result.} One \texttt{PASS} line for the file: every statement is refuted, with a certificate accepted by the checker.
+
+\begin{enumerate}
+\item $\displaystyle f \colon \mathbb{R} \times \mathbb{R} \to \mathbb{R} \implies \forall x, y \in \mathbb{R}\ (f(x, y) = y \implies f(f(x, y), y) = x)$
+\item $\displaystyle f \colon \mathbb{R} \times \mathbb{R} \to \mathbb{R} \implies \forall x, y, z \in \mathbb{R}\ (f(x, 0) \ge z \land f(y, 0) \le z \land x \ge y \implies f(x, 0) = z)$
+\item $\displaystyle f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \implies \forall a, b \in \mathbb{Z}\ (f(a, b) = f(b, a))$
+\item $\displaystyle f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \implies \forall a, b \in \mathbb{Z}\ (f(a, b) \le f(a, b + 1))$
+\item $\displaystyle f \colon \mathbb{Q} \times \mathbb{Q} \to \mathbb{Q} \implies \forall x, y \in \mathbb{Q}\ (f(x, y) = f(2x, y))$
+\item $\displaystyle f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{N} \implies \forall a, b \in \mathbb{Z}\ (f(a, b) \ge 2)$
+\item $\displaystyle f \colon \mathbb{N} \times \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n, n - 1) = f(n - 1, n))$
+\item $\displaystyle f \colon \mathbb{N} \times \mathbb{Z} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ \forall z \in \mathbb{Z}\ (f(n, z) = f(n, z - 1))$
+\item $\displaystyle f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \implies \forall a, b \in \mathbb{Z}\ (f(f(a, b), a) = f(a, f(a, b)))$
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land f(0, 0) = 0) \implies \forall a \in \mathbb{Z}\ (f(a, a) = 0)$
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land g \colon \mathbb{Z} \to \mathbb{Z}) \implies \forall a, b \in \mathbb{Z}\ (g(a) = g(b) \implies f(a, b) = f(b, b))$
+\end{enumerate}
+
+% FILE: false_maps_of_two_arguments
+\subsection{Maps of two arguments: statements that must not be proved (11)}
+$\mathbb{N} = \{1, 2, 3, \ldots\}$, $\mathbb{N}_{0} = \mathbb{N} \cup \{0\}$. A map has no value outside its domain, and a comparison in which a side has no value does not hold.
+
+\paragraph{Purpose.} The rule $f(x, y) = x - y$ is neither symmetric nor associative (items 1, 2). In items 3--6 an argument can leave its set: the second, the first, the second alone, and the two arguments in the wrong order. Items 7--9 ask for more than their hypothesis gives. In item 10 no map from $\mathbb{N}^{2}$ to $\mathbb{N}$ has the rule $x - y$, and in item 11 the hypotheses contradict each other: a proof would say nothing.
+
+\paragraph{What is being tested.} That none is proved, by any rule; items 1 and 2 are refuted.
+
+\paragraph{Expected result.} One \texttt{PASS} line for the file.
+
+\begin{enumerate}
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land \forall x, y \in \mathbb{Z}\ (f(x, y) = x - y)) \implies \forall a, b \in \mathbb{Z}\ (f(a, b) = f(b, a))$
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land \forall x, y \in \mathbb{Z}\ (f(x, y) = x - y)) \implies \forall a, b, c \in \mathbb{Z}\ (f(f(a, b), c) = f(a, f(b, c)))$
+\item $\displaystyle f \colon \mathbb{N} \times \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n, n - 1) = f(n, n - 1))$
+\item $\displaystyle f \colon \mathbb{N} \times \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1, n) = f(n - 1, n))$
+\item $\displaystyle f \colon \mathbb{R} \times \mathbb{R}^{+} \to \mathbb{R} \implies \forall x, y \in \mathbb{R}\ (f(x, y) = f(x, y))$
+\item $\displaystyle f \colon \mathbb{N} \times \mathbb{Z} \to \mathbb{Z} \implies \forall n \in \mathbb{N}\ \forall z \in \mathbb{Z}\ (f(z, n) = f(z, n))$
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land \forall x, y, z \in \mathbb{Z}\ (x \le y \implies f(x, z) \le f(y, z))) \implies \forall a, b, c \in \mathbb{Z}\ (b \le c \implies f(a, b) \le f(a, c))$
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land \forall x, y \in \mathbb{Z}\ (f(x, y) = f(x + 1, y))) \implies \forall a, b \in \mathbb{Z}\ (f(a, b) = f(a, b + 1))$
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land \forall x \in \mathbb{Z}\ (f(x, x) = x)) \implies \forall a, b \in \mathbb{Z}\ (f(a, b) = a)$
+\item $\displaystyle (f \colon \mathbb{N} \times \mathbb{N} \to \mathbb{N} \land \forall x, y \in \mathbb{N}\ (f(x, y) = x - y)) \implies \forall a, b \in \mathbb{N}\ (f(a, b) = f(b, a))$
+\item $\displaystyle (f \colon \mathbb{Z} \times \mathbb{Z} \to \mathbb{Z} \land f(0, 0) = 0 \land f(0, 0) = 1) \implies \forall a, b \in \mathbb{Z}\ (f(a, b) = f(b, a))$
+\end{enumerate}
+
+% FILE: maps_of_two_arguments_not_read
+\subsection{Maps of two arguments: writings that are refused (8)}
+A map is written with as many arguments as its declaration gives it, one or two.
+
+\paragraph{Purpose.} One argument where the declaration has two (item 1), two where it has one (2), three (3, 4), $f_{x}(y)$, which for a map of the reals is a partial derivative and not $f(x, y)$ (5, 6), the iterate $f^{2}(x, y)$, which has a meaning only for one argument (7), and $f$ without parentheses (8).
+
+\paragraph{What is being tested.} That chapters 9b and 17c of \texttt{main.c} refuse them, and never read something else in their place.
+
+\paragraph{Expected result.} One \texttt{PASS} line for the file: every statement is unsupported, with a reason.
+
+\begin{enumerate}
+\item $\displaystyle f \colon \mathbb{R} \times \mathbb{R} \to \mathbb{R} \implies \forall x \in \mathbb{R}\ (f(x) = f(x))$
+\item $\displaystyle f \colon \mathbb{R} \to \mathbb{R} \implies \forall x, y \in \mathbb{R}\ (f(x, y) = f(x, y))$
+\item $\displaystyle f \colon \mathbb{R} \times \mathbb{R} \to \mathbb{R} \implies \forall x, y, z \in \mathbb{R}\ (f(x, y, z) = f(x, y, z))$
+\item $\displaystyle f \colon \mathbb{R} \times \mathbb{R} \times \mathbb{R} \to \mathbb{R} \implies \forall x, y, z \in \mathbb{R}\ (f(x, y, z) = f(x, y, z))$
+\item $\displaystyle f \colon \mathbb{R} \times \mathbb{R} \to \mathbb{R} \implies \forall x, y \in \mathbb{R}\ (f_{x}(y) = f_{x}(y))$
+\item $\displaystyle f \colon \mathbb{R} \times \mathbb{R} \to \mathbb{R} \implies \forall x, y \in \mathbb{R}\ (f(x, y) = 1 \implies f_{x}(y) = 1)$
+\item $\displaystyle f \colon \mathbb{R} \times \mathbb{R} \to \mathbb{R} \implies \forall x, y \in \mathbb{R}\ (f^{2}(x, y) = f^{2}(x, y))$
+\item $\displaystyle f \colon \mathbb{R} \times \mathbb{R} \to \mathbb{R} \implies \forall x, y \in \mathbb{R}\ (f(x, y) = f x y)$
+\end{enumerate}
+
 
 % FILE: map_scopes
 \subsection{Quantified maps that the grammar reads as declarations (12 true statements)}

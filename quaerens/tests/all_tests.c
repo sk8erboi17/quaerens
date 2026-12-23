@@ -663,7 +663,8 @@
  *       20.8 test_finite_parts
  *       20.9 test_example_scopes
  *       20.10 test_map_scopes
- *       20.9 test_map_domain_conditions
+ *       20.11 test_map_domain_conditions
+ *       20.12 test_maps_of_two_arguments
  *   21. Somme, prodotti e disuguaglianze
  *       21.1 test_binomial_identities
  *       21.2 test_fibonacci_identities
@@ -51074,7 +51075,7 @@ static int test_map_scopes(void) {
 }
 
 /* -----------------------------------------------------------------------------
- * 20.9 test_map_domain_conditions
+ * 20.11 test_map_domain_conditions
  * -----------------------------------------------------------------------------
  *
  * Il dominio delle mappe senza regola (18p-22i di main.c): una mappa non ha
@@ -51130,6 +51131,78 @@ static int test_map_domain_conditions(void) {
                               strstr(evident.certificate, "statement (forall (var 110) (set ge 1) (lesseq 1 (app 102 (add (var 110) 1))))") &&
                               !strstr(evident.proof, "\\textbf{Domains.}"),
                           "a comparison with f(n + 1), whose argument is evidently in the domain, is left as written") && passed;
+    passed = check_result(unjustified_steps == 0, "every step of the written proofs passed its independent check") && passed;
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 20.12 test_maps_of_two_arguments
+ * -----------------------------------------------------------------------------
+ *
+ * Le applicazioni di due argomenti scritte con una lettera, f(x, y) (9b e 17c
+ * di main.c). Cinque controlli:
+ *
+ *   1. ogni enunciato di maps_of_two_arguments è dimostrato, e ogni enunciato
+ *      di maps_of_two_arguments_counterexamples è smentito, con un certificato
+ *      che il verificatore accetta di nuovo; quelli in cui una regola
+ *      definisce la mappa sono dimostrati senza certificato, come per le
+ *      operazioni;
+ *   2. nessuno di false_maps_of_two_arguments è dimostrato;
+ *   3. f(x, y) e x \ast y sono lo stesso enunciato: i due certificati
+ *      differiscono solo nel nome della mappa;
+ *   4. i due argomenti restano nell'ordine scritto, nella dimostrazione e nel
+ *      controesempio;
+ *   5. le scritture di maps_of_two_arguments_not_read sono rifiutate, e il
+ *      motivo dice quanti argomenti vuole la mappa.
+ */
+
+static int test_maps_of_two_arguments(void) {
+    static char letter[CERTIFICATE_BYTES], symbol[CERTIFICATE_BYTES];
+    engine_init();
+    int passed = check_outcome_certified("tests/set_theory/maps_of_two_arguments.tex", PROVED);
+    passed = check_all_proved("tests/set_theory/maps_of_two_arguments.tex") && passed;
+    passed = check_all_proved("tests/set_theory/maps_of_two_arguments_rules.tex") && passed;
+    passed = check_outcome_certified("tests/set_theory/maps_of_two_arguments_counterexamples.tex", REFUTED) && passed;
+    passed = check_none_proved("tests/set_theory/false_maps_of_two_arguments.tex") && passed;
+    passed = check_all_unsupported("tests/set_theory/maps_of_two_arguments_not_read.tex", 8) && passed;
+
+    /* Le due scritture dello stesso enunciato. Il nome di f è 102, quello di
+     * \ast è il primo delle operazioni. */
+    Verdict v = prove("f \\colon \\mathbb{Z} \\times \\mathbb{Z} \\to \\mathbb{Z} \\implies \\forall x, y \\in \\mathbb{Z}\\ (f(x, y) = x \\implies f(f(x, y), y) = x)", 'n', 0, 0);
+    int written = v.outcome == PROVED && v.certificate && v.proof && strstr(v.proof, "$a = f\\left(x, y\\right)$, $b = f\\left(a, y\\right)$");
+    snprintf(letter, sizeof letter, "%s", written ? v.certificate : "");
+    v = prove("\\ast \\colon \\mathbb{Z} \\times \\mathbb{Z} \\to \\mathbb{Z} \\implies \\forall x, y \\in \\mathbb{Z}\\ (x \\ast y = x \\implies (x \\ast y) \\ast y = x)", 'n', 0, 0);
+    size_t used = 0;
+    for (const char *at = v.certificate; at && *at && used + 4 < sizeof symbol;) {
+        int name = strncmp(at, " 2000 ", 6) == 0;
+        if (name) memcpy(symbol + used, " 102", 4);
+        else symbol[used] = *at;
+        used += name ? 4 : 1;
+        at += name ? 5 : 1;
+    }
+    symbol[used] = 0;
+    passed = check_result(written, "the proof writes f(x, y) with its two arguments in their order") && passed;
+    passed = check_result(letter[0] && !strcmp(letter, symbol), "f(x, y) and x \\ast y have the same certificate, but for the name of the map") && passed;
+
+    v = prove("f \\colon \\mathbb{N} \\times \\mathbb{N} \\to \\mathbb{N} \\implies \\forall n \\in \\mathbb{N}\\ (f(n, n - 1) = f(n - 1, n))", 'n', 0, 0);
+    passed = check_result(v.outcome == REFUTED && v.detail && !strcmp(v.detail, "n = 2, f(2, 1) = 1, f(1, 2) = 2"),
+                          "the counterexample gives the values of f at two points of its domain") && passed;
+
+    /* Il motivo del rifiuto. */
+    static const struct { const char *text, *reason; } refused[] = {
+        {"f \\colon \\mathbb{R} \\times \\mathbb{R} \\to \\mathbb{R} \\implies \\forall x \\in \\mathbb{R}\\ (f(x) = f(x))", "a map of two arguments must be written with both of them, as f(x, y)"},
+        {"f \\colon \\mathbb{R} \\times \\mathbb{R} \\to \\mathbb{R} \\implies \\forall x, y \\in \\mathbb{R}\\ (f_{x}(y) = f_{x}(y))", "a map of two arguments must be written with both of them, as f(x, y)"},
+        {"f \\colon \\mathbb{R} \\times \\mathbb{R} \\to \\mathbb{R} \\implies \\forall x, y \\in \\mathbb{R}\\ (f^{2}(x, y) = f^{2}(x, y))", "a map of two arguments must be written with both of them, as f(x, y)"},
+        {"f \\colon \\mathbb{R} \\to \\mathbb{R} \\implies \\forall x, y \\in \\mathbb{R}\\ (f(x, y) = f(x, y))", "more arguments than its declaration"},
+        {"f \\colon \\mathbb{R} \\times \\mathbb{R} \\to \\mathbb{R} \\implies \\forall x, y, z \\in \\mathbb{R}\\ (f(x, y, z) = f(x, y, z))", "more arguments than its declaration"},
+        {"f \\colon \\mathbb{R} \\times \\mathbb{R} \\times \\mathbb{R} \\to \\mathbb{R} \\implies \\forall x, y, z \\in \\mathbb{R}\\ (f(x, y, z) = f(x, y, z))", "one argument, or with two real ones"},
+    };
+    for (size_t i = 0; i < sizeof refused / sizeof *refused; i++) {
+        v = prove(refused[i].text, 'n', 0, 0);
+        int right = v.outcome == UNSUPPORTED && v.reason && strstr(v.reason, refused[i].reason);
+        if (!right) { printf("  refusal %zu: ", i + 1); verdict_print(stdout, &v); putchar('\n'); }
+        passed = check_result(right, "the refusal says how many arguments the map takes") && passed;
+    }
     passed = check_result(unjustified_steps == 0, "every step of the written proofs passed its independent check") && passed;
     return passed ? 0 : 1;
 }
@@ -302451,6 +302524,7 @@ static const Test tests[] = {
     {"set_theory/test_example_scopes", WITH_ENGINE, IN_ENGINE(test_example_scopes)},
     {"set_theory/test_map_scopes", WITH_ENGINE, IN_ENGINE(test_map_scopes)},
     {"set_theory/test_map_domain_conditions", WITH_ENGINE, IN_ENGINE(test_map_domain_conditions)},
+    {"set_theory/test_maps_of_two_arguments", WITH_ENGINE, IN_ENGINE(test_maps_of_two_arguments)},
     {"sums_products_inequalities/test_binomial_identities", WITH_ENGINE, IN_ENGINE(test_binomial_identities)},
     {"sums_products_inequalities/test_fibonacci_identities", WITH_ENGINE, IN_ENGINE(test_fibonacci_identities)},
     {"sums_products_inequalities/test_induction_inequalities", WITH_ENGINE, IN_ENGINE(test_induction_inequalities)},
