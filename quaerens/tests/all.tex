@@ -7916,8 +7916,10 @@ along the directions $1$ and $i$. The first 53 are true and the next 21 false: a
 domain, a point where the equations hold although they fail elsewhere, two functions in the wrong order. Another 4 stay
 unproved: a removable singularity, a cut that crosses the domain, a derivative of a function that has none. The next 2 are outside the family: a
 domain that is not open, and a negation under a quantifier. Problem 3.44 of the source states that $z^{2}\overline{z}$ is differentiable
-nowhere; it has the derivative $0$ at the point $0$, and the items use the domain where the claim is true. The final three items check the same derivative with a declared
-complex domain, a changed sign and a missing domain. The ambiguous input must stay unsupported.
+nowhere; it has the derivative $0$ at the point $0$, and the items use the domain where the claim is true. The next three items check the same derivative with a declared
+complex domain, a changed sign and a missing domain. The ambiguous input must stay unsupported. The final eight add to the function a term
+whose derivative is zero: in the first three the term has a value; in the other five it has none, so the function is defined nowhere, and
+the program must not answer.
 
 \begin{enumerate}
 \item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}}(z\mapsto z^{2}+5iz+3-i)$
@@ -8003,6 +8005,14 @@ complex domain, a changed sign and a missing domain. The ambiguous input must st
 \item $\displaystyle \forall z\in\mathbb{C}\ \frac{d}{dz}((2iz+1)^{2})=4i-8z$
 \item $\displaystyle \forall w\in\mathbb{C}\ \frac{d}{dw}((2iw+1)^{2})=4i+8w$
 \item $\displaystyle \frac{d}{dz}((2iz+1)^{2})=4i-8z$
+\item $\displaystyle \forall x\in\mathbb{R}\ \frac{\partial}{\partial x}(x+3!)=1$
+\item $\displaystyle \forall x\in\mathbb{R}\ \frac{\partial}{\partial x}\left(x+\lim_{\mathbb{C}\ni z\to 0}\frac{\sin z}{z}\right)=1$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}}(z\mapsto 3!z)$
+\item $\displaystyle \forall x\in\mathbb{R}\ \frac{\partial}{\partial x}(x+(-1)!)=1$
+\item $\displaystyle \forall x\in\mathbb{R}\ \frac{\partial}{\partial x}\left(x+\lim_{\mathbb{C}\ni z\to 0}\frac{1}{z}\right)=1$
+\item $\displaystyle \operatorname{Holomorphic}_{\mathbb{C}}(z\mapsto 0\cdot\infty)$
+\item $\displaystyle \operatorname{Harmonic}_{\mathbb{R}^{2}}((x,y)\mapsto x+(-2)!)$
+\item $\displaystyle \lnot\operatorname{Holomorphic}_{\mathbb{C}}(z\mapsto z+(-1)!)$
 \end{enumerate}
 
 % FILE: complex_series

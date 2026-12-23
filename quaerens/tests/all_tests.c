@@ -48354,16 +48354,18 @@ static int test_complex_identities(void) {
  *
  * Funzioni olomorfe, armoniche, coniugate armoniche e derivate esatte: 53 enunciati veri,
  * 21 falsi, 4 che restano non dimostrati (una singolarità eliminabile, un taglio che
- * attraversa il dominio) e 2 fuori dalla famiglia. Chiudono il blocco due
- * identità con verdetti opposti e una derivata senza dominio dichiarato.
+ * attraversa il dominio) e 2 fuori dalla famiglia. Seguono due
+ * identità con verdetti opposti e una derivata senza dominio dichiarato. Chiudono il blocco otto
+ * funzioni con un termine di derivata nulla: tre dove il termine ha un valore, cinque dove non ce
+ * l'ha e il programma non deve rispondere.
  */
 static int test_complex_holomorphy(void) {
-    static const char *const parts[83] = {NULL};
+    static const char *const parts[91] = {NULL};
     static const char *const headers[sizeof parts / sizeof *parts] = {
         [46]="certificate linear-stability\n",
     };
     return test_checked_block_headers("complex_holomorphy", "certificate complex-value\n",
-                              "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFFNNNNXXPFU", parts, NULL, 0, headers);
+                              "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFFNNNNXXPFUPPPUUUUU", parts, NULL, 0, headers);
 }
 
 /* -----------------------------------------------------------------------------
@@ -277003,7 +277005,8 @@ static int test_complex_identity_certificates(void) {
  * respinti: un polo taciuto, escluso senza ragione o fuori dal dominio, una singolarità
  * eliminabile presa per un polo, un taglio che attraversa il dominio, un punto in cui le
  * equazioni valgono, un punto che non rispetta le ipotesi come sono scritte, un dominio che non
- * è aperto, un quadrato che si annulla o cambia segno.
+ * è aperto, un quadrato che si annulla o cambia segno, un termine senza valore che la derivata
+ * cancella.
  */
 static int test_complex_holomorphy_certificates(void) {
     static const ComplexValueCase cases[] = {
@@ -277021,6 +277024,8 @@ static int test_complex_holomorphy_certificates(void) {
         {1, "a derivative of a logarithm of a positive number", "\\forall x\\in\\mathbb{R}\\ \\frac{\\partial}{\\partial x}(\\ln(x^{2}+1))=\\frac{2x}{x^{2}+1}", "true", "order 4\n"},
         {1, "a completed square", "\\forall x,y\\in\\mathbb{R}\\ x^{2}+xy+y^{2}+1\\ne 0", "true", "order 4\n"},
         {1, "a completed square in the plane", "\\forall z\\in\\mathbb{C}\\ |z|^{2}+\\operatorname{Re}(z)+1\\ne 0", "true", "order 4\n"},
+        {1, "a factorial inside a derivative", "\\forall x\\in\\mathbb{R}\\ \\frac{\\partial}{\\partial x}(x+3!)=1", "true", "order 4\n"},
+        {1, "a limit inside a derivative", "\\forall x\\in\\mathbb{R}\\ \\frac{\\partial}{\\partial x}(x+\\lim_{\\mathbb{C}\\ni z\\to 0}\\frac{\\sin z}{z})=1", "true", "order 4\n"},
 
         {0, "a conjugate", "\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto \\overline{z})", "true", "order 4\n"},
         {0, "a pole ignored", "\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto \\frac{1}{z})", "true", "order 4\n"},
@@ -277051,6 +277056,10 @@ static int test_complex_holomorphy_certificates(void) {
         {0, "a wrong derivative declared right", "\\forall z\\in\\mathbb{C}\\ \\frac{d}{dz}(z^{3})=2z^{2}", "true", "order 4\n"},
         {0, "a logarithm of a negative number next to a real derivative", "\\forall x\\in\\mathbb{R}\\ \\frac{\\partial}{\\partial x}(x^{2})=2x+\\ln(-1)-\\ln(-1)", "true", "order 4\nbranch 0 -1\nvalue \\pi i\n"},
         {0, "a negative number to a power with the variable of the derivative", "\\forall x\\in\\mathbb{R}\\ \\frac{\\partial}{\\partial x}((-2)^{2+x-x}+x)=1", "true", "order 4\n"},
+        {0, "a factorial without a value inside a derivative", "\\forall x\\in\\mathbb{R}\\ \\frac{\\partial}{\\partial x}(x+(-1)!)=1", "true", "order 4\n"},
+        {0, "an infinite limit inside a derivative", "\\forall x\\in\\mathbb{R}\\ \\frac{\\partial}{\\partial x}(x+\\lim_{\\mathbb{C}\\ni z\\to 0}\\frac{1}{z})=1", "true", "order 4\n"},
+        {0, "infinity times zero declared holomorphic", "\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto 0\\cdot\\infty)", "true", "order 4\n"},
+        {0, "a harmonic function with a factorial without a value", "\\operatorname{Harmonic}_{\\mathbb{R}^{2}}((x,y)\\mapsto x+(-2)!)", "true", "order 4\n"},
         {0, "a domain that is not open", "\\operatorname{Holomorphic}_{\\{z\\in\\mathbb{C}\\mid |z|\\le 1\\}}(z\\mapsto z^{2})", "true", "order 4\n"},
         {0, "a negation under a quantifier", "\\forall a\\in\\mathbb{C}\\ \\lnot\\operatorname{Holomorphic}_{\\mathbb{C}}(z\\mapsto a\\overline{z})", "true", "order 4\n"},
         {0, "a point checked with the rule it breaks", "\\forall z\\in\\mathbb{C}\\ ((z^{2}-1)(z^{2}+z+1)=0\\land z^{2}\\ne 1\\implies\\overline{z}=z^{2})", "false", "order 4\nsample 1 1\nsample 0 1\n"},

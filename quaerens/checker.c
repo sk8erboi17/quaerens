@@ -231118,12 +231118,14 @@ static int ck_cx_clear_of_cut(CkCx *q, CkCxValue v) {
 }
 /* Controlla che n sia definita e liscia nei punti in esame (500m): un divisore, un modulo o
  * la base di una potenza negativa diversi da zero, logaritmi, radici e potenze non intere
- * fuori dal taglio, l'arcotangente di un numero reale. */
+ * fuori dal taglio, l'arcotangente di un numero reale. Gli altri nodi, come un fattoriale o un
+ * limite, devono avere un valore: la derivata li cancella, ma con (-1)! o \infty la funzione non è
+ * definita in nessun punto. */
 static void ck_cx_smooth(CkCx *q, const CkCxNode *n) {
     CkNum r;
     if (!n || !ck_cx_live()) return;
     if (n->op == 'D' && n->f) { ck_cx_halt("a second derivative of a function with a conjugate"); return; }
-    if (!strchr("+-*/^ELAr~D", n->op)) return;
+    if (!strchr("+-*/^ELAr~D", n->op)) { ck_cx_eval(q, n); return; }
     ck_cx_smooth(q, n->a);
     if (n->op != 'r' && n->op != 'D') ck_cx_smooth(q, n->b);
     int cut = n->op == 'L' || (n->op == 'r' && !n->b);

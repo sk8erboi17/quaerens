@@ -406982,12 +406982,14 @@ static void cx_real_base(Cx *q, const CxNode *n, CxValue v, CxValue e, const CxP
     if (varies || !cx_rational_value(q, e, &r) || !frac_is_int(r)) cx_real_argument(q, n->a, v, place, varies);
 }
 /* Controlla che n sia definita e liscia nei punti in esame: ogni divisore e ogni modulo
- * diverso da zero, logaritmi e radici fuori dal taglio, un arcotangente reale. Allora le
- * regole di 501b danno le sue derivate, di ogni ordine. */
+ * diverso da zero, logaritmi e radici fuori dal taglio, un arcotangente reale, un valore per ogni
+ * termine costante. Allora le regole di 501b danno le sue derivate, di ogni ordine. */
 static int cx_smooth(Cx *q, const CxNode *n) {
     if (!n || !cx_live(q)) return cx_live(q);
-    if (n->kind == CXN_DERIVATIVE && !n->body) return cx_smooth(q, n->a);
-    if (n->kind > CXN_ARCTAN) return n->kind != CXN_DERIVATIVE || cx_halt(q, CX_LEAVE, "a second derivative of a function that contains the conjugate of the variable");
+    if (n->kind == CXN_DERIVATIVE) return n->body ? cx_halt(q, CX_LEAVE, "a second derivative of a function that contains the conjugate of the variable") : cx_smooth(q, n->a);
+    /* La derivata cancella un termine costante, ma (-1)! e \infty non hanno un valore, e la funzione
+     * che li contiene non è definita in nessun punto. */
+    if (n->kind > CXN_ARCTAN) { cx_eval(q, n, NULL); return cx_live(q); }
     if (!cx_smooth(q, n->a) || !cx_smooth(q, n->b)) return 0;
     const CxNode *bottom = n->kind == CXN_OVER ? n->b : n->kind == CXN_MODULUS ? n : NULL;
     for (size_t i = 0; i < sizeof cx_slopes / sizeof *cx_slopes; i++) if (n->kind == cx_slopes[i].kind && cx_slopes[i].bottom) bottom = cx_node(q, cx_slopes[i].bottom, n->a, NULL);

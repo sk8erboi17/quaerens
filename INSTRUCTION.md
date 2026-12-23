@@ -22998,7 +22998,7 @@ The first two give `PROVED by expansions and residues; certificate checked`, the
 \forall z \in \mathbb{C}\setminus(-\infty,0]\ \frac{d}{dz}(z\ln z) = \ln z+1
 ```
 
-  A predicate is `FALSE` at a point of `D` where the equations fail, or where `f` has a pole or an essential singularity. If `f` is only written with a divisor that vanishes, as `\frac{\sin z}{z}` on `\mathbb{C}`, or if a cut may cross `D`, the verdict is `NOT PROVED`: the formula alone does not say which value the function has there. `\frac{d}{dz}(f)` needs a function with a complex derivative at every point in question.
+  A predicate is `FALSE` at a point of `D` where the equations fail, or where `f` has a pole or an essential singularity. If `f` is only written with a divisor that vanishes, as `\frac{\sin z}{z}` on `\mathbb{C}`, or if a cut may cross `D`, the verdict is `NOT PROVED`: the formula alone does not say which value the function has there. `\frac{d}{dz}(f)` needs a function with a complex derivative at every point in question. Every term of `f` must have a value, also one whose derivative is zero: `\frac{\partial}{\partial x}(x+(-1)!)` has none.
 - **Series.** `\sum_{n=a}^{\infty} f` starts at a written integer and its term may contain quantified letters, also complex ones. The term must be a sum of pieces `P(n)q^{n}`, alone, divided by a factorial `(sn+f)!` or divided by linear factors `sn+f`, with `P` a polynomial and `s`, `f` integers; `\sin(nt)`, `\cos(nt)` and exponentials are such pieces. A Taylor or Laurent expansion is an equality with its region of convergence as a hypothesis:
 
 ```latex
