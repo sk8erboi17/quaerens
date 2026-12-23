@@ -10630,7 +10630,7 @@ static int test_engine(void) {
         for(size_t j=0;j<sizeof free_letter_refusals/sizeof *free_letter_refusals;j++) {
             if(strcmp(lines[i][0],free_letter_refusals[j].formula))continue;
             const NfRefusal *d=&nfd_last;
-            const char *reason_identity=verdict.reason;
+            const char *reason_copy=verdict.reason;
             matched=matched&&verdict.outcome==UNSUPPORTED&&!verdict.certificate&&!verdict.proof&&
                 verdict.reason&&!strcmp(verdict.reason,free_letter_refusals[j].reason)&&
                 d->active&&d->validated&&d->outcome==UNSUPPORTED&&
@@ -10650,13 +10650,14 @@ static int test_engine(void) {
                 verdict.reason!=d->message&&nf_last_identity&&
                 nf_last_identity->reader.shape.status==NF_SHAPE_VALID&&
                 !strcmp(nf_last_identity->text,lines[i][0]);
-            /* I tre motivi sono letterali statici dei backend 20d e 25:
-             * la diagnostica non deve sostituirne nemmeno il puntatore. */
+            /* I tre motivi sono quelli dei backend 20d e 25, parola per
+             * parola. Si confronta il testo: il verdetto ne ha una copia,
+             * messa da parte mentre si provavano altre forme (641). */
             Item written={.formula=lines[i][0],.variable='n'};
             int justified_before=unjustified_steps;
             Verdict raw=prove_with_context_raw(&written);
             matched=matched&&raw.outcome==UNSUPPORTED&&!raw.certificate&&
-                raw.reason==reason_identity&&unjustified_steps==justified_before;
+                raw.reason&&!strcmp(raw.reason,reason_copy)&&unjustified_steps==justified_before;
             break;
         }
         if(!matched)printf("  verdict text mismatch for %s: %s%s\n",lines[i][0],line,

@@ -44712,12 +44712,16 @@ static const char *nf_twice_reason(NfReader *r, const NfBinder *here, size_t nam
 
 /* j3. Il motivo del rifiuto se un nome di r è usato anche fuori dalla portata
  * certa del quantificatore che lo dichiara, o NULL; outside viene da
- * nf_name_twice(). Vale fino alla chiamata successiva. */
+ * nf_name_twice(). In \forall x \in \mathbb{R}\ (x = x) (x = x) la portata è
+ * certa, ma manca il segno tra le due parti: allora il motivo è quello della
+ * forma malformata (59a). Vale fino alla chiamata successiva. */
 static const char *nf_outside_reason(NfReader *r, const unsigned char outside[256]) {
-    static char reason[320];
+    static char reason[sizeof ((NormalShape *)0)->reason];
     NfBinder here;
     size_t name = nf_name_outside(r, &here, outside);
     if (!name) return NULL;
+    NormalShape shape = normal_shape_check(r->text);
+    if (shape.status == NF_SHAPE_MALFORMED) return memcpy(reason, shape.reason, sizeof reason);
     int length = (int)(r->token[nf_binder_name(r, name, here.to) - 1].end - r->token[name].at);
     if (length > 40) length = 40;
     snprintf(reason, sizeof reason, "the letter %.*s is used outside the parentheses of the quantifier that declares it, where it is another letter: "
@@ -426665,26 +426669,76 @@ static void ey_witness_verdict(const EyStatement *s, const Formula *body, const 
                          .proof = proof_text, .certificate = certificate_text};
 }
 
+/* Quello che un dispatch lascia dietro di sé, oltre al verdetto: le forme
+ * normali e i testi che possiede, la traccia della normalizzazione, la forma
+ * identità, la sorgente del raggio (59r), il rifiuto in corso e quello
+ * descritto (59g). Una domanda nuova libera quello della precedente: chi ne
+ * fa altre per lo stesso enunciato lo mette da parte e poi lo rimette. */
+typedef struct {
+    NormalForm *forms;                  /* possedute, in lista */
+    NfIdentity *identities, *identity;  /* la lista posseduta, e quella dell'enunciato */
+    NfrSource *radius;                  /* sta in una delle forme */
+    NfTrace trace;                      /* i suoi testi stanno in una delle forme */
+    NfRefusal attempt, refusal;         /* posseduti */
+    const char *input;                  /* il testo a cui si riferisce attempt */
+} NfLeft;
+static NfLeft nf_left_aside(void) {
+    NfLeft s = {nf_retained, nf_identity_retained, nf_last_identity, nfr_last_source, nf_last_trace, nfd_attempt, nfd_last, nfd_input_reference};
+    nf_retained = NULL;
+    nf_identity_retained = nf_last_identity = NULL;
+    nfr_last_source = NULL;
+    memset(&nf_last_trace, 0, sizeof nf_last_trace);
+    memset(&nfd_attempt, 0, sizeof nfd_attempt);
+    memset(&nfd_last, 0, sizeof nfd_last);
+    nfd_input_reference = NULL;
+    return s;
+}
+/* Rimette s. Le forme e i testi nati nel frattempo restano in coda agli
+ * altri, perché il verdetto nuovo può citarli. */
+static void nf_left_back(const NfLeft *s) {
+    NormalForm **form = &nf_retained;
+    NfIdentity **identity = &nf_identity_retained;
+    while (*form) form = &(*form)->next;
+    while (*identity) identity = &(*identity)->next;
+    *form = s->forms;
+    *identity = s->identities;
+    nf_last_identity = s->identity;
+    nfr_last_source = s->radius;
+    nf_last_trace = s->trace;
+    nfd_forget_previous();
+    nfd_attempt = s->attempt;
+    nfd_last = s->refusal;
+    nfd_input_reference = s->input;
+}
+
 /* Il verdetto di prima, messo da parte mentre si risolvono altre richieste:
- * i testi si copiano, e il rifiuto descritto (59a) si sposta, perché le
- * richieste ne scrivono di nuovi. */
-typedef struct { Verdict verdict; NfRefusal refusal; } EyKept;
+ * i suoi testi si copiano, e quello che il suo dispatch ha lasciato si
+ * sposta. La nota di un rifiuto descritto resta il testo del rifiuto: da
+ * lì si riconosce. */
+typedef struct { Verdict verdict; NfLeft left; } EyKept;
 static int ey_put_aside(EyKept *k, Verdict *verdict) {
     *k = (EyKept){.verdict = *verdict};
     if (!qa_cp_keep_result(&k->verdict)) return 0;
-    if (nfd_last.active && verdict->note == nfd_last.message) {
-        k->verdict.note = nfd_last.message;
-        k->refusal = nfd_last;
-        memset(&nfd_last, 0, sizeof nfd_last);
-    }
+    if (nfd_last.active && verdict->note == nfd_last.message) k->verdict.note = nfd_last.message;
+    k->left = nf_left_aside();
     return 1;
+}
+/* Rimette quello che era stato lasciato. Con un verdetto nuovo (done) la
+ * forma normale resta un fatto del testo, ma il verdetto non viene da lei, né
+ * dal raggio, né dal rifiuto. */
+static void ey_left_back(const EyKept *k, int done) {
+    nf_left_back(&k->left);
+    if (!done) return;
+    nf_last_trace.used = 0;
+    nfr_last_source = NULL;
+    nfd_clear(&nfd_last);
 }
 /* Chiude i conti: se done il verdetto è quello nuovo, altrimenti torna
  * quello di prima. Ritorna done. */
 static int ey_settle(EyKept *k, int done, const Item *item, Verdict *verdict) {
     failure = syntax_error = NULL;
+    ey_left_back(k, done);
     if (done) {
-        nfd_clear(&k->refusal);
         if ((k->verdict.outcome == PROVED || k->verdict.outcome == REFUTED) && k->verdict.outcome != verdict->outcome) {
             unjustified_steps++;
             *verdict = (Verdict){.outcome = NOT_PROVED, .reason = "the source-bound set proof contradicts the earlier partition"};
@@ -426694,7 +426748,6 @@ static int ey_settle(EyKept *k, int done, const Item *item, Verdict *verdict) {
         return 1;
     }
     *verdict = k->verdict;
-    if (k->refusal.active) { nfd_clear(&nfd_last); nfd_last = k->refusal; }
     /* Un documento legge anche lo stato lasciato dai metodi (figure, passi
      * della spiegazione): lì, e solo lì, si rifà il dispatch. */
     if (figures_wanted || explanations_wanted) *verdict = prove_with_context(item);
@@ -426831,37 +426884,15 @@ end:
 
 /* Il ponte per una parte di un enunciato, mentre il dispatch di quello intero è
  * aperto. Le richieste del ponte devono avere tutti i metodi, quindi partono
- * come se fossero le più esterne; ma una chiamata più esterna libera quello
- * che la precedente ha lasciato, cioè qui il testo e la forma normale che il
- * dispatch di fuori rilegge al ritorno. Lo stato si mette da parte e poi si
- * rimette; le forme delle richieste restano in coda alle altre, perché i loro
- * testi possono stare nel nuovo verdetto. */
+ * come se fossero le più esterne; il testo e la forma normale che il dispatch
+ * di fuori rilegge al ritorno si mettono da parte. */
 static int ey_bridge_part(const Item *item, Verdict *verdict) {
     int depth = nf_dispatch_depth;
-    NormalForm *forms = nf_retained, **last_form = &nf_retained;
-    NfIdentity *identities = nf_identity_retained, *identity = nf_last_identity, **last_identity = &nf_identity_retained;
-    NfrSource *radius = nfr_last_source;
-    NfTrace trace = nf_last_trace;
-    NfRefusal attempt = nfd_attempt, refusal = nfd_last;
-    const char *input = nfd_input_reference;
-    nf_retained = NULL;
-    nf_identity_retained = nf_last_identity = NULL;
-    memset(&nfd_attempt, 0, sizeof nfd_attempt);
-    memset(&nfd_last, 0, sizeof nfd_last);
+    NfLeft outer = nf_left_aside();
     nf_dispatch_depth = 0;
     int done = ey_bridge(item, verdict);
     nf_dispatch_depth = depth;
-    nfd_forget_previous();
-    nfd_attempt = attempt;
-    nfd_last = refusal;
-    nfd_input_reference = input;
-    nf_last_trace = trace;
-    nfr_last_source = radius;
-    while (*last_form) last_form = &(*last_form)->next;
-    *last_form = forms;
-    while (*last_identity) last_identity = &(*last_identity)->next;
-    *last_identity = identities;
-    nf_last_identity = identity;
+    nf_left_back(&outer);
     return done;
 }
 
@@ -427587,7 +427618,7 @@ static int jf_decide(const Item *item, Verdict *verdict) {
     jd_clear(&j);
     if (aside) jf_last.source = cp_copy(item->formula);
     if (!done) return aside ? ey_settle(&kept, 0, item, verdict) : 0;
-    nfd_clear(&kept.refusal);
+    ey_left_back(&kept, 1);
     failure = syntax_error = NULL;
     return 1;
 }
