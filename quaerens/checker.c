@@ -74348,12 +74348,20 @@ static int ck_la_term(CkLaSource *s, CkLaTerm *out) {
         out->literal = out->fraction = 0; out->bare = b.bare;
     }
 }
-static int ck_la_expression(CkLaSource *s, CkLaTerm *out) {
-    if (++s->depth > CK_N_DEPTH) { ck_unsupported("rank source nesting budget exhausted"); s->depth--; return 0; }
+/* Il primo addendo, con l'eventuale segno applicato al prodotto intero.
+ * Serve anche quando il pedice di un operatore lega solo quell'addendo. */
+static int ck_la_signed_term(CkLaSource *s, CkLaTerm *out) {
     int negative = ck_la_take(s, "-");
     if (!negative) (void)ck_la_take(s, "+");
     int ok = ck_la_term(s, out);
     if (ok && negative) { ok = ck_z_term_neg(s,out); out->literal = out->fraction = 0; }
+    return ok;
+}
+
+/* La somma dei termini fino al primo delimitatore esterno. */
+static int ck_la_expression(CkLaSource *s, CkLaTerm *out) {
+    if (++s->depth > CK_N_DEPTH) { ck_unsupported("rank source nesting budget exhausted"); s->depth--; return 0; }
+    int ok = ck_la_signed_term(s, out);
     while (ok) {
         int subtract = 0;
         if (ck_la_take(s, "+")) { }
@@ -108446,16 +108454,22 @@ static int ck_dpo_rational(CkLaWork *w,const CkZExpr *e,int letter,int *seen,CkD
 }
 
 /* Cattura solo la sintassi, con una variabile simbolica legata. Un
- * esponente che usa quella variabile non è un esponente letterale. */
-static int ck_dpo_expression(CkLaSource *s,int letter,int *seen,CkDpoRational *r) {
+ * esponente che usa quella variabile non è un esponente letterale.
+ * Con term_only il legame termina al primo addendo, anche se ne segue un altro. */
+static int ck_dpo_read(CkLaSource *s,int letter,int *seen,CkDpoRational *r,int term_only) {
     CkZCapture capture={.work=s->work}; CkZCapture *previous=ck_z_capture;
     CkLaBindings binding={.count=1,.symbolic_names=&letter};
     const CkLaBindings *old=s->bindings; CkLaTerm term={0};
     s->bindings=&binding; ck_z_capture=&capture;
-    int okay=ck_la_expression(s,&term);
+    int okay=term_only ? ck_la_signed_term(s,&term) : ck_la_expression(s,&term);
     s->bindings=old; ck_z_capture=previous;
     if (okay) okay=ck_dpo_rational_in(s->work,s->domain,term.syntax,letter,seen,0,r);
     ck_z_capture_free(&capture); return okay;
+}
+
+/* Una frazione razionale espressa dalla somma completa. */
+static int ck_dpo_expression(CkLaSource *s,int letter,int *seen,CkDpoRational *r) {
+    return ck_dpo_read(s,letter,seen,r,0);
 }
 
 /* Estrae un polinomio definito su tutto il campo; una frazione costante nei
@@ -108469,12 +108483,17 @@ static int ck_dpo_as_polynomial(CkLaWork *w,CkDpoRational *r) {
 done: ck_las_poly_free(&value); return okay;
 }
 
-/* Legge un polinomio della risposta senza interpretare operatori pubblici. */
-static int ck_dpo_polynomial(CkLaSource *s,int letter,CkLasPolynomial *p) {
+/* Legge un polinomio, dalla somma intera o dal suo primo termine. */
+static int ck_dpo_read_polynomial(CkLaSource *s,int letter,CkLasPolynomial *p,int term_only) {
     CkDpoRational r={0}; int seen=0;
-    int okay=ck_dpo_expression(s,letter,&seen,&r) && ck_dpo_as_polynomial(s->work,&r);
+    int okay=ck_dpo_read(s,letter,&seen,&r,term_only) && ck_dpo_as_polynomial(s->work,&r);
     if (okay) { *p=r.n; r.n=(CkLasPolynomial){.degree=-1}; }
     ck_dpo_clear(&r); return okay;
+}
+
+/* Legge un polinomio della risposta senza interpretare operatori pubblici. */
+static int ck_dpo_polynomial(CkLaSource *s,int letter,CkLasPolynomial *p) {
+    return ck_dpo_read_polynomial(s,letter,p,0);
 }
 
 /* Nome, campo e legame sono letti dalla sorgente, non dal risultato. */
@@ -139248,6 +139267,8 @@ static int ck_pc_number(CkLaSource *s,CkNum *value) {
     CkLaTerm term={0};if(!ck_la_expression(s,&term)||ck_num_sign(term.value.im))return 0;
     *value=term.value.re;return ck_status==CK_ACCEPTED;
 }
+/* Il pedice lega la lettera nel prodotto che segue (4.4). Un'altra somma
+ * fuori da quel prodotto non appartiene alla funzione ottimizzata. */
 static int ck_pc_source(CkLaSource *s,CkPcExtremum *q) {
     if(ck_la_take(s,"\\inf")||ck_la_take(s,"\\min"))q->minimum=1;
     else if(!ck_la_take(s,"\\sup")&&!ck_la_take(s,"\\max"))return 0;
@@ -139255,7 +139276,7 @@ static int ck_pc_source(CkLaSource *s,CkPcExtremum *q) {
     ck_la_space(s);if(!isalpha((unsigned char)*s->at))return 0;q->letter=(unsigned char)*s->at++;
     if(!ck_la_expect(s,"\\in")||!ck_la_expect(s,"[")||!ck_pc_number(s,&q->low)||!ck_la_expect(s,",")||
         !ck_pc_number(s,&q->high)||!ck_la_expect(s,"]")||!ck_la_expect(s,"}")||ck_num_cmp(q->low,q->high)>0||
-        !ck_dpo_polynomial(s,q->letter,&q->polynomial))return 0;
+        !ck_dpo_read_polynomial(s,q->letter,&q->polynomial,1))return 0;
     q->claimed=ck_la_take(s,"=");if(q->claimed&&!ck_pc_number(s,&q->claim))return 0;
     ck_la_space(s);return !*s->at&&ck_status==CK_ACCEPTED;
 }
@@ -193463,9 +193484,10 @@ typedef struct { const CkNode *node, *same; int order, fixed, signs; CkCvxShape 
 
 /* Un'affermazione dell'enunciato, dal testo text: l'appartenenza a una classe,
  * oppure (566) che un punto è di minimo, che è il solo, quanto vale il minimo o
- * l'estremo inferiore. Per un problema problem è dove comincia \min, o simili. */
+ * l'estremo inferiore. Per un problema problem è dove comincia \min, o simili,
+ * end il primo carattere che non appartiene all'affermazione. */
 typedef enum { CK_CVX_CURVED, CK_CVX_MEMBER, CK_CVX_POINT, CK_CVX_LEAST_VALUE, CK_CVX_INFIMUM } CkCvxClaimKind;
-typedef struct { const char *text, *problem; CkCvxClaimKind kind; } CkCvxClaim;
+typedef struct { const char *text, *problem, *end; CkCvxClaimKind kind; } CkCvxClaim;
 
 /* Un obiettivo: dai confronti guard segue l'appartenenza claim, o la sua
  * negazione se negated è 1. */
@@ -194027,7 +194049,8 @@ static const CkNode *ck_cvx_about(CkCvx *s, const char *start) {
     const char *end = start, *problem = NULL, *after = NULL;
     int depth = 0, negated = 0;
     for (; *end && ck_la_spend(s->work, 1); end++) {
-        if (!depth && ck_sc_connective(end)) break;
+        if (*end == '\\' && !end[1]) { ck_reject("incomplete command in an objective"); return NULL; }
+        if (!depth && (ck_sc_connective(end) || ck_la_command_at(end, "\\right"))) break;
         if (!depth && !problem && (ck_la_command_at(end, "\\in") || (negated = ck_la_command_at(end, "\\notin")))) problem = end + (negated ? 6 : 3);
         if (*end == '\\' && end[1] != '{' && end[1] != '}') { end++; continue; }
         if (*end == '\\') end++;
@@ -194037,7 +194060,8 @@ static const CkNode *ck_cvx_about(CkCvx *s, const char *start) {
     int op = ck_cvx_operator(s, problem ? problem : start, &after);
     if (ck_status != CK_ACCEPTED || op < 0 || (problem && op % 3)) return NULL;
     if (s->claims == CK_CVX_CLAIMS) { ck_unsupported("a statement has too many claims about problems"); return NULL; }
-    s->claim[s->claims] = (CkCvxClaim){.text = start, .problem = problem ? problem : start, .kind = problem ? CK_CVX_MEMBER : (CkCvxClaimKind)(CK_CVX_POINT + op % 3)};
+    s->claim[s->claims] = (CkCvxClaim){.text = start, .problem = problem ? problem : start, .end = end,
+                                       .kind = problem ? CK_CVX_MEMBER : (CkCvxClaimKind)(CK_CVX_POINT + op % 3)};
     s->reader.input.at = end;
     CkNode *n = ck_node(CK_ATOM);
     n->value = s->claims++;
@@ -194254,13 +194278,18 @@ static void ck_cvx_open_problem(CkCvx *s, const CkCvxClaim *claim) {
     if (!set || !ck_la_take(in, "}")) { ck_unsupported("a problem is written \\min_{x \\in S}(f)"); return; }
     ck_cvx_apply(s, set, list, count, &order);
     if (ck_status != CK_ACCEPTED) return;
-    s->f = ck_la_take(in, "(") ? ck_cvx_expression(s) : NULL;
-    if (!s->f || !ck_la_take(in, ")")) { ck_unsupported("the function of a problem cannot be read"); return; }
+    /* L'obiettivo è un prodotto. Il segno di un fattore successivo può
+     * scambiare il massimo con il minimo: mai fermarsi dopo il primo. */
+    s->f = ck_la_parenthesis_length(in, 1) ? ck_sc_product_source(&s->reader) : NULL;
+    if (!s->f || !ck_sc_tree_room(s->work, s->f, 0)) { ck_unsupported("the function of a problem cannot be read"); return; }
     if (largest) s->f = ck_pair(CK_NEG, s->f, NULL);
     if (claim->kind == CK_CVX_MEMBER) {
+        ck_la_space(in);
+        if (in->at != claim->end) { ck_reject("the objective does not finish the optimizer membership"); return; }
         in->at = claim->text;
         ck_cvx_aim_point(s, list, count);
-        if (ck_status == CK_ACCEPTED && !ck_la_take(in, "\\in") && !ck_la_take(in, "\\notin")) ck_unsupported("the point of a problem cannot be read");
+        if (ck_status == CK_ACCEPTED && ((!ck_la_take(in, "\\in") && !ck_la_take(in, "\\notin")) || in->at != claim->problem))
+            ck_unsupported("the point of a problem cannot be read");
         return;
     }
     if (!ck_la_take(in, "=")) { ck_unsupported("a problem has no value after it"); return; }
@@ -194278,7 +194307,7 @@ static void ck_cvx_open_problem(CkCvx *s, const CkCvxClaim *claim) {
         }
     }
     ck_la_space(in);
-    if (ck_status == CK_ACCEPTED && *in->at && !strchr(")]", *in->at) && !ck_sc_connective(in->at)) ck_unsupported("something follows the value of a problem");
+    if (ck_status == CK_ACCEPTED && in->at != claim->end) ck_reject("something follows the value of a problem");
 }
 
 /* 560a. Legge l'appartenenza claim: le sue variabili, il dominio con le sue

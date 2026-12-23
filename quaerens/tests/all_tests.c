@@ -32029,6 +32029,9 @@ static int polynomial_integral_readback_checks(void) {
 /* 13.8c. Il grado e il numero delle celle dipendono dalla sorgente.
  * Si controllano anche orientamento, punti isolati, buchi e mutazioni. */
 static int test_polynomial_real_cells(void) {
+    /* Il segno successivo al prodotto chiude il campo della lettera. */
+    static const char *const parts[10] = {0};
+    if (test_checked_block("extremum_operand", "certificate polynomial-extremum\n", "UPPFPPFUUU", parts)) return 1;
     engine_init();const char *names[]={"polynomial_cells_true","polynomial_cells_false"};int expected[]={22,14},failed=0;
     for(int group=0;group<2;group++) {
         char *data=read_domain_file(names[group]);if(!data)return 1;const char *at=data,*item,*end;int n=0;
@@ -68880,6 +68883,7 @@ static int test_optimality_rules_cv(void) {
     static const char *const parts[sizeof outcomes] = {0};
     static const char weights[] = "PPPPPPPPPFFFFNFNFFF";
     static const char *const weighted[sizeof weights] = {0};
+    if (test_checked_block("optimizer_operand", "certificate curvature\n", "UPFPUPPFPPPP", parts)) return 1;
     if (test_checked_block_headers("weighted_extrema", "certificate curvature\n", weights, weighted, NULL, 0, NULL)) return 1;
     return test_checked_block_headers("optimality_rules", "certificate curvature\n", outcomes, parts, NULL, 0, NULL);
 }
@@ -150827,6 +150831,12 @@ static int test_curvature_certificates_cv(void) {
 #define THETA "letter A \\theta\n" RULES
 #define COMMON_MAXIMUM "\\operatorname{argmax}_{x \\in \\mathbb{R}^{+}}(\\log x-x) = "
     static const CurvatureCase cases[] = {
+        /* Il certificato del primo fattore non vale per il prodotto cambiato
+         * di segno, né per un'appartenenza con una seconda relazione. */
+        {1, "an entire minimum", "(0,0) \\in \\operatorname{argmin}_{(x,y) \\in " PLANE "}(x^2+y^2)", "true", "goal 1 bound\nwithin 0\nendgoal\n"},
+        {0, "a missing factor", "(0,0) \\in \\operatorname{argmin}_{(x,y) \\in " PLANE "}(x^2+y^2)\\cdot(-1)", "true", "goal 1 bound\nwithin 0\nendgoal\n"},
+        {0, "a second relation", "(0,0) \\in \\operatorname{argmin}_{(x,y) \\in " PLANE "}(x^2+y^2)=(1,1)", "true", "goal 1 bound\nwithin 0\nendgoal\n"},
+        {0, "a free occurrence", "(0,0) \\in \\operatorname{argmin}_{(x,y) \\in " PLANE "}(x^2+y^2)+x", "true", "goal 1 bound\nwithin 0\nendgoal\n"},
         {1, "a square", FN("x^{2}", "Convex", REAL), "true", RULES},
         {1, "a square, strictly", FN("x^{2}", "StrictlyConvex", REAL), "true", RULES},
         {0, "a square said to be concave", FN("x^{2}", "Concave", REAL), "true", RULES},
@@ -283688,6 +283698,24 @@ static int test_algebraic_root_witnesses(void) {
 /* 25.392. Prove costruite senza il produttore: radici mancanti,
  * segni, campioni, domini e valori stampati alterati non sono accettati. */
 static int test_polynomial_real_cells_certificates(void) {
+    /* Il polinomio nullo si ottiene lecitamente solo nel primo caso. I
+     * successivi legano una lettera dopo la fine del prodotto. */
+    const char *const source[] = {"\\sup_{x\\in[-2,1]}(x-x)=0", "\\sup_{x\\in[-2,1]}(x)-x=0", "\\min_{u\\in[0,2]}(-u)+u=0"};
+    for (size_t i = 0; i < sizeof source / sizeof *source; i++) {
+        char text[1024];
+        snprintf(text, sizeof text,
+                 "certificate polynomial-extremum\nversion 1\nsource-bytes %zu\n%s\n"
+                 "polynomial polynomial -1\npolynomial critical 0\nentry 1 1 0 1\n"
+                 "polynomial squarefree 0\nentry 1 1 0 1\npolynomial gcd 0\nentry 1 1 0 1\n"
+                 "polynomial derivative-quotient -1\npolynomial bezout-u 0\nentry 1 1 0 1\n"
+                 "polynomial bezout-v -1\nroots 0\nvalue\nentry 0 1 0 1\nresult true\nanswer-bytes 1\n0\nend\n",
+                 strlen(source[i]), source[i]);
+        const char *read = text, *reason = NULL;
+        if (ck_check(&read, &reason, 1000000) != (i ? CK_REJECTED : CK_ACCEPTED)) {
+            fprintf(stderr, "Unexpected operand scope for %s (%s)\n", source[i], reason ? reason : "accepted");
+            return 1;
+        }
+    }
     char *data=read_domain_file("tests/checker/polynomial_real_cells_certificates.tex"),*at=data;int count=0,failed=0;
     if(!data)return 1;
     while((at=strstr(at,"% CASE: "))!=NULL) {

@@ -645,6 +645,16 @@ that declares it, `\ast \colon S \times S \to S` (section 5.8), it is refused
 too: "\ast is an operation of a structure and is not declared here". A
 starred name such as `R^{*}` is a superscript and stays legal (rule 9m).
 
+**Indexed extrema.** The index of `\sup`, `\inf`, `\max`, `\min`,
+`\operatorname{argmin}` or `\operatorname{argmax}` binds occurrences
+in the following product, including its initial sign, powers and divisors.
+A binary plus or minus at the outer level ends the product. For example,
+`\sup_{x\in[-2,1]}(x)^{2}` is 4 and `\sup_{x\in[-2,1]}(x)\cdot(-1)` is 2.
+Put an additive objective in parentheses, as in `\sup_{x\in[0,1]}(x-x)`.
+The polynomial and optimality methods decline a further summand outside
+the objective. A point membership in an optimizer set ends after the entire
+objective. A second equality there is outside the grammar.
+
 Some writings are read in more than one way, or have no reading in LaTeX. They
 are refused in every domain and before any method (59a-3), with a reason that
 says what to write:

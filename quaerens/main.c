@@ -9243,11 +9243,19 @@ static Node *parse_term(void) {
     }
 }
 
+/* Un prodotto con segno iniziale, comune al primo addendo di una somma
+ * e all'operando di un estremo. Il segno non entra nella prima potenza. */
+static Node *parse_signed_term(void) {
+    int negative = is_char('-');
+    if (negative || is_char('+')) next_token();
+    Node *node = parse_term();
+    if (negative) { node = node_new(N_NEG, node, NULL); joins++; }
+    return node;
+}
+
 /* sum := ['-' | '+'] term { ('+' | '-') term } */
 static Node *parse_sum(void) {
-    Node *node;
-    if (is_char('-')) { next_token(); node = node_new(N_NEG, parse_term(), NULL); joins++; }
-    else { if (is_char('+')) next_token(); node = parse_term(); }
+    Node *node = parse_signed_term();
     for (;;) {
         if (is_char('+')) { next_token(); node = node_new(N_ADD, node, parse_term()); }
         else if (is_char('-')) { next_token(); node = node_new(N_SUB, node, parse_term()); }
@@ -10605,10 +10613,18 @@ static int parse_real_algebraic_request(const char *text,RfQuery *q) {
     return !syntax_error&&!failure&&token.kind==T_END;
 }
 
+/* Estremo di un polinomio nella lettera letter tra lower e upper inclusi.
+ * minimum distingue il minimo dal massimo, claim è il valore scritto o
+ * NULL per la richiesta. I quattro alberi restano nell'arena. */
 typedef struct {
     Node *lower,*upper,*polynomial,*claim;
     int minimum,letter;
 } PcExtremumSyntax;
+
+/* 9o. La lettera è legata nel solo prodotto che segue il pedice (4.4).
+ * Aggiungervi il termine successivo legherebbe occorrenze libere, fino a
+ * certificare zero per \sup_{x\in[0,1]}(x)-x. Si ammette una somma dentro
+ * le parentesi del prodotto e una somma completa a destra dell'uguaglianza. */
 static int parse_polynomial_extremum(const char *source,PcExtremumSyntax *out) {
     memset(out,0,sizeof *out);cursor=source;next_token();
     if(is_command("inf")||is_command("min"))out->minimum=1;
@@ -10620,7 +10636,11 @@ static int parse_polynomial_extremum(const char *source,PcExtremumSyntax *out) {
     next_token();if(!is_char('[')&&(token.kind!=T_OPEN||token.ch!='['))return 0;next_token();
     out->lower=parse_expr();if(!is_char(','))return 0;next_token();out->upper=parse_expr();
     if(!is_char(']')&&(token.kind!=T_CLOSE||token.ch!=']'))return 0;
-    next_token();if(!is_char('}'))return 0;next_token();out->polynomial=parse_expr();
+    next_token();if(!is_char('}'))return 0;next_token();
+    int outside=joins;joins=0;
+    out->polynomial=parse_signed_term();
+    joins=outside;
+    if(is_char('+')||is_char('-'))syntax("the extremum takes one product: put the whole objective in parentheses");
     if(is_char('=')){next_token();out->claim=parse_expr();}
     return token.kind==T_END&&!syntax_error;
 }
@@ -387837,9 +387857,9 @@ typedef struct { Node *node, *same, *at; int rule, order, fixed, signs; CvxShape
 /* Un'affermazione dell'enunciato, dal testo text: l'appartenenza a una classe,
  * oppure (560d di checker.c) che un punto è di minimo, che è il solo, quanto vale
  * il minimo o l'estremo inferiore. Per un problema problem è dove comincia \min,
- * o simili. */
+ * o simili, ed end il primo carattere fuori dall'affermazione. */
 typedef enum { CVX_CURVED, CVX_MEMBER, CVX_POINT, CVX_LEAST_VALUE, CVX_INFIMUM } CvxClaimKind;
-typedef struct { const char *text, *problem; CvxClaimKind kind; } CvxClaim;
+typedef struct { const char *text, *problem, *end; CvxClaimKind kind; } CvxClaim;
 
 /* Un obiettivo: dalle condizioni guard, con weak come in CvxCondition, segue
  * l'appartenenza claim, o la sua negazione se negated è 1. */
@@ -388250,7 +388270,8 @@ static const char *cvx_stop(const char *at, int term, int inside) {
     for (; *at; at++) {
         if (isspace((unsigned char)*at)) continue;
         if (!depth) {
-            for (size_t k = 0; k < sizeof ends / sizeof *ends; k++) if (cvx_at(at, ends[k])) return at;
+            if (!term || !cvx_at(at, "\\times"))
+                for (size_t k = 0; k < sizeof ends / sizeof *ends; k++) if (cvx_at(at, ends[k])) return at;
             if (strchr("<>=,", *at) || strchr(")]}", *at) || !strncmp(at, "\\}", 2)) return at;
             if (term && !bars && !factor && (strchr("+-", *at) || (inside && *at == '|'))) return at;
         }
@@ -388258,7 +388279,7 @@ static const char *cvx_stop(const char *at, int term, int inside) {
         if (*at == '|') bars = !bars;
         if (*at == '\\' && at[1] != '{' && at[1] != '}') {
             const char *command = at + 1;
-            factor = !depth && cvx_at(at, "\\cdot");
+            factor = !depth && (cvx_at(at, "\\cdot") || cvx_at(at, "\\times"));
             while (isalpha((unsigned char)at[1])) at++;
             if (at < command) at++;
             continue;
@@ -388284,7 +388305,7 @@ static int cvx_problem(const char *text) {
         if (!strncmp(next, "\\left", 5)) next += 5;
         if (*next != '(' || !(next = cvx_match(next))) continue;
         while (at > text && isspace((unsigned char)at[-1])) at--;
-        if (cvx_at(next, "=") || (at - text >= 3 && !strncmp(at - 3, "\\in", 3)) || (at - text >= 6 && !strncmp(at - 6, "\\notin", 6))) return 1;
+        if (cvx_at(cvx_stop(set, 1, 0), "=") || (at - text >= 3 && !strncmp(at - 3, "\\in", 3)) || (at - text >= 6 && !strncmp(at - 6, "\\notin", 6))) return 1;
         at = set;
     }
     return 0;
@@ -388475,9 +388496,10 @@ static Node *cvx_unwrap(Node *n) {
     return n;
 }
 
-/* Legge l'espressione che comincia in *at e porta *at alla sua fine. */
-static Node *cvx_expression(Cvx *s, const char **at) {
-    const char *end = cvx_stop(*at, 0, 0);
+/* Legge l'espressione che comincia in *at e porta *at alla sua fine.
+ * Con term si legge solo il primo prodotto, come nel corpo di una somma. */
+static Node *cvx_read_expression(Cvx *s, const char **at, int term) {
+    const char *end = cvx_stop(*at, term, 0);
     CvxOut *out = calloc(1, sizeof *out);
     Node *n = NULL;
     if (!out) return cvx_refuse(s, "not enough memory for a statement about convexity");
@@ -388488,6 +388510,11 @@ static Node *cvx_expression(Cvx *s, const char **at) {
     failure = syntax_error = NULL;
     *at = end;
     return n ? n : cvx_refuse(s, "an expression of a statement about convexity cannot be read");
+}
+
+/* Una somma completa fino al separatore della formula circostante. */
+static Node *cvx_expression(Cvx *s, const char **at) {
+    return cvx_read_expression(s, at, 0);
 }
 
 static const CvxSet *cvx_set(Cvx *s, const char **at);
@@ -388720,6 +388747,7 @@ static const CvxFormula *cvx_about(Cvx *s, const char **at, const char *start) {
     const char *end = start, *problem = NULL;
     int depth = 0, negated = 0;
     for (; *end; end++) {
+        if (*end == '\\' && !end[1]) { cvx_refuse(s, "incomplete command in an objective"); return NULL; }
         if (!depth && *end == '\\' && cvx_connective(end)) break;
         if (!depth && !problem && *end == '\\' && (cvx_at(end, "\\in") || (negated = cvx_at(end, "\\notin")))) problem = end + (negated ? 6 : 3);
         if (*end == '\\' && end[1] != '{' && end[1] != '}') { end++; continue; }
@@ -388731,7 +388759,7 @@ static const CvxFormula *cvx_about(Cvx *s, const char **at, const char *start) {
     int op = cvx_operator(&after);
     if (op < 0 || (problem && op % 3)) return NULL;
     if (s->claims == CVX_CLAIMS) { cvx_refuse(s, "a statement has too many claims about problems"); return NULL; }
-    s->claim[s->claims] = (CvxClaim){start, from, problem ? CVX_MEMBER : (CvxClaimKind)(CVX_POINT + op % 3)};
+    s->claim[s->claims] = (CvxClaim){start, from, end, problem ? CVX_MEMBER : (CvxClaimKind)(CVX_POINT + op % 3)};
     *at = end;
     const CvxFormula *n = cvx_node(s, (CvxFormula){.op = CVX_CLAIM, .claim = s->claims++});
     return negated && n ? cvx_node(s, (CvxFormula){.op = CVX_NOT, .left = n}) : n;
@@ -388963,13 +388991,17 @@ static void cvx_open_problem(Cvx *s, const CvxClaim *claim) {
     if (!set || !cvx_take(&at, "}")) { cvx_refuse(s, "a problem is written \\min_{x \\in S}(f)"); return; }
     cvx_apply(s, set, list, count, &order);
     if (s->why) return;
-    s->f = cvx_take(&at, "(") ? cvx_expression(s, &at) : NULL;
-    if (!s->f || !cvx_take(&at, ")")) { cvx_refuse(s, "the function of a problem cannot be read"); return; }
+    s->f = cvx_at(at, "(") ? cvx_read_expression(s, &at, 1) : NULL;
+    if (!s->f) { cvx_refuse(s, "the function of a problem cannot be read"); return; }
     if (largest) s->f = cvx_pair(CVX_NEG, s->f, NULL);
     if (claim->kind == CVX_MEMBER) {
+        /* Il punto precede il problema. Prima di tornare indietro bisogna
+         * avere letto tutta la funzione e tutta l'affermazione. */
+        if (at != claim->end) { cvx_refuse(s, "unexpected text after the objective in an optimizer membership"); return; }
         at = claim->text;
         cvx_aim_point(s, &at, list, count);
-        if (!cvx_take(&at, "\\in") && !cvx_take(&at, "\\notin")) cvx_refuse(s, "the point of a problem cannot be read");
+        if ((!cvx_take(&at, "\\in") && !cvx_take(&at, "\\notin")) || at != claim->problem)
+            cvx_refuse(s, "the point of a problem cannot be read");
         return;
     }
     if (!cvx_take(&at, "=")) { cvx_refuse(s, "a problem has no value after it"); return; }
@@ -388989,7 +389021,7 @@ static void cvx_open_problem(Cvx *s, const CvxClaim *claim) {
         }
     }
     at += strspn(at, " \t\r\n");
-    if (*at && !strchr(")]", *at) && !cvx_connective(at)) cvx_refuse(s, "something follows the value of a problem");
+    if (at != claim->end) cvx_refuse(s, "something follows the value of a problem");
 }
 
 /* 560b. Legge l'affermazione claim: di un'appartenenza le variabili, il dominio, la

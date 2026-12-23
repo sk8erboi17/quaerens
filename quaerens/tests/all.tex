@@ -30312,6 +30312,24 @@ Complete real-root partitions test polynomial extrema and oriented integrals of 
 \item $\displaystyle \int_{0}^{1}|2x-1|\,dx=1/2$
 \end{enumerate}
 
+% FILE: extremum_operand
+\subsection{The product governed by an indexed extremum}
+The first and last three inputs leave an occurrence of the variable outside
+the objective. Parentheses, a power and a signed product test the other
+boundary. The runner checks each proof, refutation or refusal.
+\begin{enumerate}
+\item $\displaystyle \sup_{x\in[-2,1]}(x) - x = 0$
+\item $\displaystyle \sup_{x\in[-2,1]}(x-x) = 0$
+\item $\displaystyle \max_{t\in[-2,1]}(t)^{2} = 4$
+\item $\displaystyle \max_{t\in[-2,1]}(t)^{2} = 1$
+\item $\displaystyle \inf_{u\in[0,2]}(u)\cdot(-1) = -2$
+\item $\displaystyle \min_{v\in[0,2]} -v^{2} = -4$
+\item $\displaystyle \min_{v\in[0,2]} -v^{2} = 0$
+\item $\displaystyle \min_{u\in[0,1]}(u)+u = 0$
+\item $\displaystyle \max_{u\in[0,1]}(u)+u$
+\item $\displaystyle \inf_{u\in[0,1]}(u)-u = 0$
+\end{enumerate}
+
 % FILE: polynomial_cells_false
 \subsection{Incorrect values and invalid polynomial domains}
 These wrong extrema, wrong integrals and domain holes must never be accepted as proved or solved.
@@ -107387,6 +107405,26 @@ changed. The last 5 stay without an answer: the search does not find a proof wit
 \item $\displaystyle \forall n \in \mathbb{N}\ \forall a \in \mathbb{R}^{n}\ \forall b \in \mathbb{R}\ \forall l \in \mathbb{R}\ (l \le 0 \land \sum_{i=1}^{n} a_{i}^{2} > 0 \implies \min_{x \in \{x \in \mathbb{R}^{n} \mid \sum_{i=1}^{n} a_{i}x_{i} \le b\}}(\sum_{i=1}^{n} la_{i}x_{i}) = lb)$
 \item $\displaystyle \operatorname{argmin}_{(x,y) \in \mathbb{R}^{2}}((x-1)^{2}+100(y-x^{2})^{2}) = (1,1)$
 \item $\displaystyle \forall a \in \mathbb{R}\ \forall b \in \mathbb{R}\ (a \ge b \implies \max_{(x,y) \in \{(x,y) \in \mathbb{R}^{2} \mid x \ge 0 \land y \ge 0 \land x+y \le 1\}}(ax+by) = \max(a,0))$
+\end{enumerate}
+
+% FILE: optimizer_operand
+\subsection{Optimizer memberships with complete objectives}
+The first and fifth items have extra text outside the objective. Changing a
+factor changes the minimizer or destroys it. The last item checks that a
+second objective starts a separate obligation.
+\begin{enumerate}
+\item $\displaystyle (0,0) \in \operatorname{argmin}_{(x,y) \in \mathbb{R}^{2}}(x^{2}+y^{2}) = (1,1)$
+\item $\displaystyle (0,0) \in \operatorname{argmin}_{(x,y) \in \mathbb{R}^{2}}(x^{2}+y^{2})$
+\item $\displaystyle (0,0) \in \operatorname{argmin}_{(x,y) \in \mathbb{R}^{2}}(x^{2}+y^{2})\cdot(-1)$
+\item $\displaystyle (0,0) \in \operatorname{argmax}_{(x,y) \in \mathbb{R}^{2}}(x^{2}+y^{2})\cdot(-1)$
+\item $\displaystyle (0,0) \in \operatorname{argmin}_{(x,y) \in \mathbb{R}^{2}}(x^{2}+y^{2}) + x$
+\item $\displaystyle (0,0) \notin \operatorname{argmin}_{(x,y) \in \mathbb{R}^{2}}(x^{2}+y^{2})\cdot(-1)$
+\item $\displaystyle 1 \in \operatorname{argmin}_{t \in \mathbb{R}}((t-1)^{2})\times 2$
+\item $\displaystyle 0 \in \operatorname{argmin}_{t \in \mathbb{R}}(t)(t-2)$
+\item $\displaystyle 1 \in \operatorname{argmin}_{t \in \mathbb{R}}(t)(t-2)$
+\item $\displaystyle 1 \in \operatorname{argmin}_{t \in \mathbb{R}}(t-1)^{2}$
+\item $\displaystyle \max_{(x,y) \in \mathbb{R}^{2}}(x^{2}+y^{2})\cdot(-1) = 0$
+\item $\displaystyle (0,0) \in \operatorname{argmin}_{(x,y) \in \mathbb{R}^{2}}(x^{2}+y^{2}) \land (0,0) \in \operatorname{argmax}_{(x,y) \in \mathbb{R}^{2}}(x^{2}+y^{2})\cdot(-1)$
 \end{enumerate}
 
 % FILE: optimality_naturals
