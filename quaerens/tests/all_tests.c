@@ -186,6 +186,7 @@
  *       7.26 test_values_at_points
  *       7.27 test_greek_readers
  *       7.28 test_normal_form_shape
+ *       7.28a test_half_open_intervals
  *       7.29 test_normal_form_logic
  *       7.30 test_normal_form_arithmetic
  *       7.31 test_normal_form_radius
@@ -14630,6 +14631,32 @@ static int test_normal_form_shape(void) {
     return failures ? 1 : 0;
 }
 
+
+/* 7.28a. [a, b) dove il testo vuole un insieme (59a-5). Per ogni enunciato del
+ * blocco: V se la forma è accettata, H se il motivo dice dove si legge un
+ * intervallo semiaperto, D se dice solo che le parentesi non si corrispondono. */
+static int test_half_open_intervals(void) {
+    static const char answers[] = "VVVVVVVVVVVVVVVVVVVVVV" "HHHHHHHHHHHHHHH" "DDDDD";
+    engine_init();
+    char *data = read_domain_file("half_open_intervals");
+    const char *position = data, *item, *end;
+    size_t i = 0;
+    for (; data && next_item(&position, &item, &end) && answers[i]; i++) {
+        Item parsed;
+        const char *problem = read_item(item, end, &parsed);
+        NormalShape shape = normal_shape_check(problem ? "" : parsed.formula);
+        char answer = shape.status == NF_SHAPE_VALID ? 'V' : !strstr(shape.reason, "does not match") ? '?' :
+                      strstr(shape.reason, "a half-open interval is read only where a set is due") ? 'H' : 'D';
+        if (answer != answers[i]) printf("  half_open_intervals item %zu: %c, %s\n", i + 1, answer, shape.reason);
+        check_statement(!problem && answer == answers[i], (int)i + 1, "a half-open interval is accepted where a set is due, and only there");
+        if (answer == 'V') continue;
+        Verdict v = prove_item(item, end);
+        check_statement(v.outcome == UNSUPPORTED && v.reason && !strcmp(v.reason, shape.reason), (int)i + 1, "the refusal is the reason of the answer");
+    }
+    check(i == strlen(answers) && !next_item(&position, &item, &end), "every statement of the block was read");
+    free(data);
+    return failures != 0;
+}
 
 /* 7.29. Le equivalenze logiche non cancellano i domini, non spostano
  * legami alternati e non complementano confronti non definiti. Le nuove
@@ -301806,6 +301833,7 @@ static const Test tests[] = {
     {"engine/test_values_at_points", WITH_ENGINE, IN_ENGINE(test_values_at_points)},
     {"engine/test_greek_readers", WITH_ENGINE, IN_ENGINE(test_greek_readers)},
     {"engine/test_normal_form_shape", WITH_ENGINE, IN_ENGINE(test_normal_form_shape)},
+    {"engine/test_half_open_intervals", WITH_ENGINE, IN_ENGINE(test_half_open_intervals)},
     {"engine/test_normal_form_logic", WITH_ENGINE, IN_ENGINE(test_normal_form_logic)},
     {"engine/test_normal_form_text", WITH_ENGINE, IN_ENGINE(test_normal_form_text)},
     {"engine/test_multiprecision_intervals", WITH_ENGINE, IN_ENGINE(test_multiprecision_intervals)},

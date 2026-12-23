@@ -320,6 +320,23 @@ its bounds, and a solution-set domain as additional conditions on the
 unknown. The certificates check the resulting real-number formula. For
 `--at`, a supplied point outside the declared interval is undecided.
 
+The two brackets of a half-open interval differ, as those of a misprinted
+pair do. A half-line, `[p,+\infty)` or `(-\infty,p]`, is read everywhere, and
+`[p,q)` or `(p,q]` only where a set is due:
+
+- after `\in`, `\subseteq`, `\colon` and `\to`;
+- beside `\cup`, `\cap`, `\setminus` or an inclusion:
+  `\mathbb{R} \setminus [0, 1)`;
+- alone in the parentheses of an argument or between bars: `C^{1}([0, 1))`,
+  `|(0, 1]|`;
+- in an equality whose other side is written with `\{ \}` or with one of those
+  operations: `\{x \in \mathbb{R} \mid 0 < x \le 1\} = (0, 1]`.
+
+Elsewhere, as in `p = (1, 2]` and `A = [0, 1)`, the text is refused, with this
+reason. The rule concerns the writing alone: no method decides an equality
+between sets of real numbers yet, so ask
+`\forall x \in \mathbb{R}\ (x \in [0, 1) \iff 0 \le x < 1)` instead.
+
 ### 4.2 Quantifiers and connectives
 
 | Written | Meaning |

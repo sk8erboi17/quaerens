@@ -41614,7 +41614,7 @@ static void mt_write_node(int n, void (*put)(const char *, ...)) {
  * i delimitatori con il loro contesto, i domini e il campo dei legami,
  * e infine una produzione intera. Un intervallo [a,b) non e' una coppia
  * mal chiusa; una coppia (a,b] non diventa invece un intervallo soltanto
- * perche' contiene una virgola. Le richieste, le dichiarazioni e i tipi
+ * perche' contiene una virgola (59a-5). Le richieste, le dichiarazioni e i tipi
  * induttivi hanno una grammatica propria. Nessun metodo di prova viene
  * chiamato da questa lettura.
  *
@@ -41643,7 +41643,8 @@ typedef struct {
 typedef enum { NF_NAME, NF_NUMBER, NF_COMMAND, NF_MARK, NF_OPEN, NF_CLOSE, NF_LAYOUT } NfTokenKind;
 typedef struct {
     NfTokenKind kind;
-    int ch, interval, comma;
+    int ch, interval;
+    int comma;      /* Di una parentesi aperta: le virgole che separano le sue voci. In 59a-4 conta altro. */
     int inner;      /* Di una barra: 1 se apre, -1 se chiude un valore assoluto che va fra parentesi (59a-2). */
     int opened, closed;  /* Le graffe tolte che si aprono subito prima e si chiudono subito dopo, quelle vuote a parte (59a-4). */
     int cut;             /* 1 se subito prima c'era una graffa tolta, anche vuota. */
@@ -41780,6 +41781,102 @@ static int nf_lex(NfReader *r) {
     }
     return 1;
 }
+static int nf_joint(const NfReader *r,size_t i) {
+    return nf_word(r,i,"land")||nf_word(r,i,"wedge")||nf_word(r,i,"lor")||nf_word(r,i,"vee")||
+        nf_word(r,i,"implies")||nf_word(r,i,"Rightarrow")||nf_word(r,i,"iff")||nf_word(r,i,"Leftrightarrow");
+}
+static int nf_relation(const NfReader *r,size_t i) {
+    return nf_char(r,i,'=')||nf_char(r,i,'<')||nf_char(r,i,'>')||nf_word(r,i,"le")||nf_word(r,i,"leq")||
+        nf_word(r,i,"ge")||nf_word(r,i,"geq")||nf_word(r,i,"ne")||nf_word(r,i,"neq")||nf_word(r,i,"in")||
+        nf_word(r,i,"notin")||nf_word(r,i,"subseteq")||nf_word(r,i,"supseteq")||nf_word(r,i,"sim");
+}
+/* 1 se il token i mette in relazione i termini ai suoi lati, o manda uno
+ * nell'altro come \to. */
+static int nf_order(const NfReader *r,size_t i) {
+    static const char *const names[]={"mid","to","rightarrow","longrightarrow","mapsto","subset","supset","subsetneq","supsetneq","succ","prec","succeq","preceq","trianglelefteq","equiv","cong"};
+    for(size_t k=0;k<sizeof names/sizeof *names;k++)if(nf_word(r,i,names[k]))return 1;
+    return nf_relation(r,i);
+}
+
+/* 1 se il token è una barra semplice o una di \left| e \right|. */
+static int nf_bar(const NfToken *t) { return t->ch==512+'|'||(t->kind==NF_MARK&&t->ch=='|'); }
+
+/* 59a-5. UN INTERVALLO SEMIAPERTO ACCANTO A UN INSIEME. [a, b) ha due parentesi
+ * diverse, e da solo non si distingue da una coppia chiusa male: in p = (1, 2] con
+ * p in \mathbb{R}^{2} è un errore. È un intervallo dove il testo vuole un insieme:
+ *   - dopo un segno di dominio (nf_domain_before());
+ *   - in un'unione, un'intersezione o una differenza, e accanto a un'inclusione;
+ *   - da solo fra le parentesi di un argomento, C^{1}([0, 1)), o fra due barre, ma
+ *     non fra le graffe di un indice, che può essere una coppia: V_{(1, 0)};
+ *   - in un'uguaglianza il cui altro lato è un insieme comunque si leggano le sue
+ *     lettere, \{x \in \mathbb{R} \mid 0 < x \le 1\} = (0, 1].
+ * Con un estremo infinito aperto, [0, +\infty), è sempre un intervallo: un punto non
+ * ha coordinate infinite. In ogni caso è un operando intero: f(0, 1] e (0, 1] + 1 no.
+ */
+
+/* 1 se il segno i sta fra insiemi: ne fa uno di altri, o dice che uno sta nell'altro. */
+static int nf_set_sign(const NfReader *r,size_t i) {
+    static const char *const signs[]={"cup","cap","setminus","triangle","bigcup","bigcap","subseteq","supseteq","subset","supset","subsetneq","supsetneq"};
+    for(size_t k=0;k<sizeof signs/sizeof *signs;k++)if(nf_word(r,i,signs[k]))return 1;
+    return 0;
+}
+
+/* 1 se chi cammina nella direzione step, 1 o -1, trova nel token i la fine di un lato: una relazione, un
+ * connettivo, una virgola, una cella, una barra, la parentesi o l'ambiente che contiene il lato, o la
+ * fine del testo. Prima del token 0 c'è (size_t)-1, che è oltre ogni token. A sinistra le parentesi
+ * sono già appaiate: la graffa di \begin{cases} si riconosce da lì. */
+static int nf_side_end(const NfReader *r,size_t i,int step) {
+    return i>=r->count||r->token[i].kind==(step>0?NF_CLOSE:NF_OPEN)||nf_bar(&r->token[i])||nf_joint(r,i)||nf_order(r,i)||
+        nf_char(r,i,',')||nf_char(r,i,'&')||nf_char(r,i,256+'\\')||nf_word(r,i,"end")||
+        (step<0&&r->token[i].ch=='}'&&nf_word(r,r->token[i].mate-1,"begin"));
+}
+
+/* Cammina dal token i nella direzione step fino alla fine del lato, e la ritorna. In *set va 1 se il
+ * lato è un insieme: ha un'unione, un'intersezione o una differenza fuori dalle sue parentesi,
+ * o è solo \{...\} o \emptyset. */
+static size_t nf_side(const NfReader *r,size_t i,int step,int *set) {
+    size_t pieces=0,sets=0,depth=0;
+    for(*set=0;i<r->count&&(depth||!nf_side_end(r,i,step));i+=(size_t)step) {
+        const NfToken *t=&r->token[i];
+        if(!depth) {
+            pieces++;
+            sets+=t->ch==256+'{'||t->ch==256+'}'||nf_word(r,i,"emptyset")||nf_word(r,i,"varnothing");
+            *set|=nf_set_sign(r,i);
+        }
+        if(t->kind==(step>0?NF_OPEN:NF_CLOSE))depth++;
+        else if(t->kind==NF_OPEN||t->kind==NF_CLOSE)depth--;
+    }
+    *set|=pieces==1&&sets;
+    return i;
+}
+
+/* 1 se le parentesi diverse dei token a e b, con una virgola sola fra due estremi, chiudono un intervallo. */
+static int nf_wants_set(const NfReader *r,size_t a,size_t b) {
+    /* Dopo A \setminus (0, 1] può stare il corpo di un quantificatore, senza parentesi. */
+    if(nf_set_sign(r,a-1))return 1;
+    if(!nf_side_end(r,a-1,-1)&&!nf_word(r,a-1,"times"))return 0;
+    if(nf_set_sign(r,b+1))return 1;
+    if(!nf_side_end(r,b+1,1)&&!nf_word(r,b+1,"times")&&!nf_char(r,b+1,'^'))return 0;
+
+    /* Una semiretta, con -\infty accanto alla tonda che apre o +\infty accanto a quella che chiude, o la
+     * coppia sola fra due parentesi o due barre. */
+    if(nf_word(r,r->token[a].ch=='('?a+2:b-1,"infty"))return 1;
+    if(a&&b+1<r->count) {
+        const NfToken *before=&r->token[a-1],*after=&r->token[b+1];
+        if(nf_bar(before)?nf_bar(after):before->kind==NF_OPEN&&before->ch=='('&&after->kind==NF_CLOSE)return 1;
+    }
+
+    /* Il resto del suo lato, l'inclusione dove finisce, e l'altro lato dell'uguaglianza. */
+    for(int step=-1;step<2;step+=2) {
+        int set,other=0;
+        size_t end=nf_side(r,step<0?a-1:b+1,step,&set);
+        if(nf_char(r,end,'=')||nf_word(r,end,"ne")||nf_word(r,end,"neq"))(void)nf_side(r,end+(size_t)step,step,&other);
+        if(set||other||nf_set_sign(r,end))return 1;
+    }
+    return 0;
+}
+
+/* 1 se il segno prima del token i vuole un dominio. */
 static int nf_domain_before(const NfReader *r, size_t i) {
     if (!i) return 0;
     /* Un pedice di dominio può contenere (a,b] o [a,b). Si
@@ -41815,7 +41912,7 @@ static int nf_delimiters(NfReader *r) {
     }
     for (size_t i = 0; i < r->count && r->shape.status == NF_SHAPE_VALID; i++) {
         NfToken *t = &r->token[i];
-        if (nf_char(r,i,',') && count) r->token[stack[count-1]].comma = 1;
+        if (nf_char(r,i,',') && count) r->token[stack[count-1]].comma++;
         /* ]a,b[ e' un intervallo soltanto dove si attende un dominio. */
         if (t->kind == NF_CLOSE && t->ch == ']' && nf_domain_before(r,i)) t->kind = NF_OPEN;
         if (t->kind == NF_OPEN && t->ch == '[' && count &&
@@ -41825,7 +41922,7 @@ static int nf_delimiters(NfReader *r) {
             t->interval = (t->ch == '(' || t->ch == '[' || t->ch == ']') && nf_domain_before(r,i);
             stack[count++] = i;
         } else if (t->kind == NF_CLOSE) {
-            char message[192];
+            char message[256];
             if (!count) {
                 snprintf(message,sizeof message,"the parentheses do not balance: one '%c' too many", t->ch < 256 ? t->ch : t->ch == 512+'|' ? '|' : t->ch-256);
                 nf_problem(r,NF_SHAPE_MALFORMED,t->at,t->end,(size_t)-1,"an opening delimiter",message); break;
@@ -41835,9 +41932,13 @@ static int nf_delimiters(NfReader *r) {
                 (open->ch=='{' && t->ch=='}') || (open->ch==256+'{' && t->ch==256+'}') ||
                 (open->ch>=512 && t->ch==open->ch);
             int interval = ((open->interval && open->comma) || (r->mixed && (open->ch=='(' || open->ch=='['))) && (t->ch==')' || t->ch==']' || t->ch=='[');
+            int half = (open->ch=='(' && t->ch==']') || (open->ch=='[' && t->ch==')');
+            half = half && open->comma==1 && !nf_char(r,stack[count-1]+1,',') && !nf_char(r,i-1,',');
+            if (half && !interval) open->interval = interval = nf_wants_set(r,stack[count-1],i);
             if (!ordinary && !interval) {
-                snprintf(message,sizeof message,"the closing delimiter '%c' does not match the opening delimiter at character %zu",
-                         t->ch<256?t->ch:t->ch==512+'|'?'|':t->ch-256,nf_character(r->text,open->at));
+                snprintf(message,sizeof message,"the closing delimiter '%c' does not match the opening delimiter at character %zu%s",
+                         t->ch<256?t->ch:t->ch==512+'|'?'|':t->ch-256,nf_character(r->text,open->at),
+                         half?"; a half-open interval is read only where a set is due, as in x \\in [0, 1) or \\{x \\in \\mathbb{R} \\mid 0 < x \\le 1\\} = (0, 1]":"");
                 nf_problem(r,NF_SHAPE_MALFORMED,t->at,t->end,open->at,"the matching closing delimiter",message); break;
             }
             t->mate = stack[--count]; open->mate = i;
@@ -41888,17 +41989,8 @@ static int nf_environment(NfReader *r) {
         nf_problem(r,NF_SHAPE_MALFORMED,r->length,r->length,r->token[stack[count-1]].at,"a matching end","the closing \\end of the environment is missing");
     free(stack); return r->shape.status==NF_SHAPE_VALID;
 }
-static int nf_joint(const NfReader *r,size_t i) {
-    return nf_word(r,i,"land")||nf_word(r,i,"wedge")||nf_word(r,i,"lor")||nf_word(r,i,"vee")||
-        nf_word(r,i,"implies")||nf_word(r,i,"Rightarrow")||nf_word(r,i,"iff")||nf_word(r,i,"Leftrightarrow");
-}
 static int nf_negation(const NfReader *r,size_t i) { return nf_word(r,i,"neg")||nf_word(r,i,"lnot"); }
 static int nf_quantifier(const NfReader *r,size_t i) { return nf_word(r,i,"forall")||nf_word(r,i,"exists"); }
-static int nf_relation(const NfReader *r,size_t i) {
-    return nf_char(r,i,'=')||nf_char(r,i,'<')||nf_char(r,i,'>')||nf_word(r,i,"le")||nf_word(r,i,"leq")||
-        nf_word(r,i,"ge")||nf_word(r,i,"geq")||nf_word(r,i,"ne")||nf_word(r,i,"neq")||nf_word(r,i,"in")||
-        nf_word(r,i,"notin")||nf_word(r,i,"subseteq")||nf_word(r,i,"supseteq")||nf_word(r,i,"sim");
-}
 static int nf_formula(NfReader *r,size_t from,size_t to,int depth);
 static int nf_expression(NfReader *r,size_t from,size_t to,int depth);
 static int nf_boolean_group(const NfReader *r,size_t from,size_t to) {
@@ -42174,13 +42266,6 @@ static int nf_formula(NfReader *r,size_t from,size_t to,int depth) {
  * argomenti, script e ambienti senza attribuire loro proprieta' matematiche.
  * Un simbolo non definito resta un simbolo: riconoscerne la scrittura non
  * e' una prova che sia una funzione totale o che il metodo lo sappia usare. */
-/* 1 se il token i mette in relazione i termini ai suoi lati, o manda uno
- * nell'altro come \to. */
-static int nf_order(const NfReader *r,size_t i) {
-    static const char *const names[]={"mid","to","rightarrow","longrightarrow","mapsto","subset","supset","subsetneq","supsetneq","succ","prec","succeq","preceq","trianglelefteq","equiv","cong"};
-    for(size_t k=0;k<sizeof names/sizeof *names;k++)if(nf_word(r,i,names[k]))return 1;
-    return nf_relation(r,i);
-}
 static int nf_binary(const NfReader *r,size_t i) {
     if(nf_order(r,i))return 1;
     if(r->token[i].kind==NF_MARK&&strchr("+-*/=<>:,;&",r->token[i].ch))return 1;
@@ -42659,9 +42744,6 @@ typedef struct {
     int script;     /* 1 se il prossimo pezzo è un indice o un esponente. */
     unsigned long long opened, closed;  /* Le letture senza difetti del tratto. */
 } NfBars;
-
-/* 1 se il token è una barra semplice o una di \left| e \right|. */
-static int nf_bar(const NfToken *t) { return t->ch==512+'|'||(t->kind==NF_MARK&&t->ch=='|'); }
 
 /* 1 se il token i separa due tratti: un valore assoluto non lo contiene. */
 static int nf_bars_apart(const NfReader *r,size_t i) {
