@@ -286002,6 +286002,24 @@ static int test_flow_refine(void) {
                          "nested-grid global estimates with dimensional scales and independent refusals");
 }
 
+/* Le due domande esatte del gruppo sono enclose e tangent. Si
+ * ricontrollano risposta e prova e si esclude qualunque certificato
+ * aggiuntivo per i casi di simulazione o per i dati incompleti. */
+static int mixed_flow_answer(const char *source, Verdict v, const char *answer) {
+    const char *proof = v.certificate, *why = NULL;
+    CkExpected expected = {source, answer};
+    return v.outcome == SOLVED && v.detail && !strcmp(v.detail, answer) && proof &&
+           ck_check_request(&proof, &why, 0, &expected) == CK_ACCEPTED && !*proof;
+}
+
+static int mixed_flow_certificates(FILE *cert) {
+    rewind(cert);
+    char line[256];
+    int total = 0;
+    while (fgets(line, sizeof line, cert)) if (!strcmp(line, "certificate physical-flow\n")) total++;
+    return total == 2;
+}
+
 /* P15a. Le leggi del secondo ordine ammettono termini non lineari
  * nelle velocità, le accelerazioni entrano invece in modo affine.
  * Verifica anche l'ordine del testo nel documento e sul percorso pubblico
@@ -286027,6 +286045,9 @@ static int test_flow_mixed(void) {
             ok &= ps_check_alone(forged) == CK_REJECTED;
             free(line);
             free(forged);
+        } else if (total == 26 || total == 27) {
+            ok = mixed_flow_answer(item.formula, v, total == 26 ?
+                    "x \\in [1,1], \\dot{x} \\in [2,2]" : "locally consistent, initial rates in SI = (0, 2)");
         } else {
             ok &= !strstr(s, "estimate at t");
             ok &= v.outcome == (total == 21 || total == 22 || total == 32 ? NOT_PROVED : UNSUPPORTED);
@@ -286052,7 +286073,8 @@ static int test_flow_mixed(void) {
         case 14: ok &= strstr(s, "one initial value per coordinate") != NULL; break;
         case 15: case 16: case 31: ok &= strstr(s, "initial derivative") != NULL; break;
         case 17: case 18: ok &= strstr(s, "incompatible physical dimensions") != NULL; break;
-        case 19: case 20: case 26: case 27: case 28: ok &= strstr(s, "derivative order") != NULL; break;
+        case 26: case 27: break;
+        case 19: case 20: case 28: ok &= strstr(s, "derivative order") != NULL; break;
         case 21: ok &= strstr(s, "singular") != NULL; break;
         case 22: case 32: ok &= strstr(s, "sampled law") != NULL; break;
         case 23: case 24: ok &= strstr(s, "one equation per declared coordinate") != NULL; break;
@@ -286067,7 +286089,7 @@ static int test_flow_mixed(void) {
 
     FILE *out = tmpfile(), *cert = tmpfile();
     Document d = {.tex = tmpfile()};
-    int empty = out && cert && d.tex && !phy_run(data, 1, out, cert, &d) && ftell(cert) == 0;
+    int exact = out && cert && d.tex && !phy_run(data, 1, out, cert, &d) && mixed_flow_certificates(cert);
     int ordered = 0;
     if (d.tex) {
         char line[4096];
@@ -286079,7 +286101,7 @@ static int test_flow_mixed(void) {
     if (out) fclose(out);
     if (cert) fclose(cert);
     free(data);
-    return !check_result(total == 32 && correct == total && empty && ordered == 1,
+    return !check_result(total == 32 && correct == total && exact && ordered == 1,
                          "mixed physical flows: ordered second-order states, initial rates, events and scope");
 }
 
@@ -286108,6 +286130,10 @@ static int test_flow_orders(void) {
             ok &= ps_check_alone(forged) == CK_REJECTED;
             free(line);
             free(forged);
+        } else if (total == 39 || total == 40) {
+            ok = mixed_flow_answer(item.formula, v, total == 39 ?
+                    "x \\in [0.999999999999999,1.000000000000001], \\dot{x} \\in [3,3], \\ddot{x} \\in [6,6]" :
+                    "locally consistent, initial rates in SI = (0, 0, 6)");
         } else ok &= !strstr(s, "estimate at t") && v.outcome == (total == 37 || total == 38 ? NOT_PROVED : UNSUPPORTED);
         switch (total) {
         case 1: ok &= strstr(s, "x = 1, \\dot{x} = 3 s^{-1}, \\ddot{x} = 6 s^{-2},") != NULL; break;
@@ -286148,7 +286174,8 @@ static int test_flow_orders(void) {
         case 33: case 34: case 35: case 51: ok &= strstr(s, "incompatible physical dimensions") != NULL; break;
         case 37: ok &= strstr(s, "sampled law") != NULL; break;
         case 38: ok &= strstr(s, "singular") != NULL; break;
-        case 39: case 40: case 41: case 42: case 43: case 44: case 52:
+        case 39: case 40: break;
+        case 41: case 42: case 43: case 44: case 52:
             ok &= strstr(s, "numbered derivatives require") != NULL; break;
         case 45: ok &= strstr(s, "bare coordinates") != NULL; break;
         case 48: ok &= strstr(s, "t = 0 s (event detected)") && strstr(s, "0 accepted"); break;
@@ -286166,7 +286193,7 @@ static int test_flow_orders(void) {
     }
     FILE *out = tmpfile(), *cert = tmpfile();
     Document d = {.tex = tmpfile()};
-    int empty = out && cert && d.tex && !phy_run(data, 1, out, cert, &d) && ftell(cert) == 0;
+    int exact = out && cert && d.tex && !phy_run(data, 1, out, cert, &d) && mixed_flow_certificates(cert);
     int ordered = 0;
     if (d.tex) {
         char line[4096];
@@ -286179,7 +286206,7 @@ static int test_flow_orders(void) {
     if (out) fclose(out);
     if (cert) fclose(cert);
     free(data);
-    return !check_result(total == 52 && correct == total && empty && ordered == 1,
+    return !check_result(total == 52 && correct == total && exact && ordered == 1,
                          "mixed derivative orders: state chains, event coordinates, limits and syntax");
 }
 
@@ -286215,7 +286242,7 @@ static int test_flow_dae(void) {
         free(wanted);
     }
     free(data);
-    check(count == 186 && solved == 112, "all DAE items and all their certificates were read");
+    check(count == 228 && solved == 133, "all DAE items and all their certificates were read");
     return failures != before;
 }
 
@@ -303649,6 +303676,70 @@ static void test_flow_dae_reduction_proofs(void) {
           "an exhausted checker cannot certify reduction on an interval");
 }
 
+/* 25.870a. Il tubo x in [-2,4], x' in [-1,3] verifica
+ * x''=2, x(0)=x'(0)=0. L'ordine della derivata, le unità dei dati
+ * e il secondo estremo di ogni intervallo sono parte della tesi. */
+static void test_flow_jet_certificates(void) {
+    const char *point = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon \\mathrm{m};\\ \\mathbf{laws}\\ "
+        "x^{(2)}=2\\,\\mathrm{m/s^2};\\ \\mathbf{initially}\\ x=0,\\dot{x}=0;\\ "
+        "\\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *range = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon \\mathrm{m};\\ \\mathbf{laws}\\ "
+        "\\ddot{x}=2\\,\\mathrm{m/s^2};\\ \\mathbf{initially}\\ x=0;\\ "
+        "\\mathbf{box}\\ x^{(1)}\\in[0,50\\,\\mathrm{cm/s}];\\ "
+        "\\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *unit = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon \\mathrm{m};\\ \\mathbf{laws}\\ "
+        "\\ddot{x}=2\\,\\mathrm{m/s^2};\\ \\mathbf{initially}\\ x=0;\\ "
+        "\\mathbf{box}\\ x^{(1)}\\in[0,50\\,\\mathrm{cm}];\\ "
+        "\\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *law = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon \\mathrm{m};\\ \\mathbf{laws}\\ "
+        "x^{(2)}=2\\,\\mathrm{m/s};\\ \\mathbf{initially}\\ x=0,\\dot{x}=0;\\ "
+        "\\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *wrong = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon \\mathrm{m};\\ \\mathbf{laws}\\ "
+        "x^{(2)}=2\\,\\mathrm{m/s^2};\\ \\mathbf{initially}\\ x=0,x^{(2)}=0;\\ "
+        "\\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *repeat = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon \\mathrm{m};\\ \\mathbf{laws}\\ "
+        "x^{(2)}=2\\,\\mathrm{m/s^2};\\ \\mathbf{initially}\\ x=0,\\dot{x}=0,x^{(1)}=0;\\ "
+        "\\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *digits = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon \\mathrm{m};\\ \\mathbf{laws}\\ "
+        "x^{(02)}=2\\,\\mathrm{m/s^2};\\ \\mathbf{initially}\\ x=0,\\dot{x}=0;\\ "
+        "\\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *third = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon \\mathrm{m};\\ \\mathbf{laws}\\ "
+        "x^{(3)}=2\\,\\mathrm{m/s^3};\\ \\mathbf{initially}\\ x=0,\\dot{x}=0,\\ddot{x}=0;\\ "
+        "\\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *local = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon \\mathrm{m};\\ \\mathbf{laws}\\ "
+        "x^{(2)}=2\\,\\mathrm{m/s^2};\\ \\mathbf{initially}\\ x=0,\\dot{x}=0;\\ \\mathbf{tangent}\\ t=0";
+    const char *answer = "x \\in [1,1], \\dot{x} \\in [2,2]";
+    const char *both = "x \\in [1,1.5], \\dot{x} \\in [2,2.5]";
+    const char *proof = "taylor 1\ntube -2 0 4 0 -1 0 3 0\n";
+    const char *rates = "locally consistent, initial rates in SI = (0, 2)";
+    const char *tangent = "pivot 1 2\npivot 2 1\ntangent\n";
+    const struct { const char *source, *answer, *proof; CkAnswer result; } cases[] = {
+        {point, answer, proof, CK_ACCEPTED},
+        {range, both, proof, CK_ACCEPTED},
+        {point, answer, "taylor 1\ntube -1 0 4 0 -1 0 3 0\n", CK_REJECTED},
+        {range, answer, proof, CK_REJECTED},
+        {unit, both, proof, CK_REJECTED},
+        {law, answer, proof, CK_REJECTED},
+        {wrong, answer, proof, CK_REJECTED},
+        {repeat, answer, proof, CK_REJECTED},
+        {digits, answer, proof, CK_REJECTED},
+        {third, answer, proof, CK_REJECTED},
+        {point, "x \\in [1,1], \\ddot{x} \\in [2,2]", proof, CK_REJECTED},
+        {point, "\\dot{x} \\in [1,1], x \\in [2,2]", proof, CK_REJECTED},
+        {point, "x \\in [1,1]", proof, CK_REJECTED},
+        {point, answer, "taylor 1\ntube -2 0 4 0\n", CK_REJECTED},
+        {local, rates, tangent, CK_ACCEPTED},
+        {local, "locally consistent, initial rates in SI = (2, 0)", tangent, CK_REJECTED},
+        {local, rates, "pivot 1 2\ntangent\n", CK_REJECTED},
+        {local, answer, proof, CK_REJECTED}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++)
+        check(matrix_system_fixture("physical-flow", cases[i].source, cases[i].answer, cases[i].proof, NULL, 0)
+              == cases[i].result, cases[i].source);
+    check(matrix_system_fixture("physical-flow", point, answer, proof, NULL, 1) == CK_UNSUPPORTED,
+          "an exhausted checker cannot certify derivative coordinates");
+}
+
 /* 25.871d. Il tubo della velocità è [1/2,3/2]. Contiene il polo
  * cancellato in 5/4 anche se la traiettoria rimane sulla retta V=1.
  * Un tubo più stretto, [7/8,9/8], permette la stessa conclusione. */
@@ -303702,6 +303793,7 @@ static int test_flow_dae_certificates(void) {
     test_flow_dae_enclosure_proofs();
     test_flow_dae_reduction_proofs();
     test_flow_dae_lift_proofs();
+    test_flow_jet_certificates();
     const char *regular = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "
                           "\\dot{x}=y\\,\\mathrm{Hz},x=t\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0,y=1;\\ \\mathbf{tangent}\\ t=0";
     const char *wrong = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "

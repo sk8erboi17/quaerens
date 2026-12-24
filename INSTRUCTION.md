@@ -22583,24 +22583,30 @@ field        := \dot{x}=R, ...
 assignments  := x=R, ...
 ```
 
-For `simulate`, write the time derivative of order `k` of a coordinate
+For `simulate`, `tangent` and direct `enclose`, write the time derivative of order `k` of a coordinate
 as `x^{(k)}`. Replace `k` with a decimal integer from 1 to 32, without
 a sign or leading zeros. The forms `\dot{x}` and `\ddot{x}` are aliases
 of `x^{(1)}` and `x^{(2)}`. Write `x^{3}` for the cube of `x` and
 `(x^{(3)})^2` for the square of its third derivative. The numbered
 derivative suffix attaches directly to a coordinate name, including a
-subscripted name such as `x_2^{(3)}`. It belongs only to `simulate`.
+subscripted name such as `x_2^{(3)}`.
 
-Supply one equation per declared coordinate. The highest derivative order
-of each coordinate in the laws determines its block of state entries.
+For mixed orders supply one equation per declared coordinate. The highest
+derivative order of each coordinate in the laws determines its block of state entries.
 For a coordinate of order `d` give its value and all derivatives of
-orders 1 through `d−1` exactly once in `initially`, in any order. The
+orders 1 through `d−1` exactly once, in any order. Use `initially` for
+point values. A direct `enclose` also accepts any of these entries in
+`box`, including derivative intervals such as
+`\dot{x}\in[0,50\,\mathrm{cm/s}]` for `x` measured in metres. The
 unit of derivative `k` is the coordinate unit divided by seconds to power
 `k`. The report lists each coordinate followed by its state derivatives
-in increasing order. These entries can appear on either side of an
-`until` equality. The expanded state has at most 32 entries in total.
+in increasing order. In `simulate` these entries can appear on either side of an
+`until` equality. The expanded state has at most 32 entries in total
+and at most 15 for `tangent` or repeated constraint differentiation.
 Laws may depend nonlinearly on the state and must be affine in the
-highest derivatives.
+highest derivatives. In [direct mixed-order questions](docs/PHYSICS_DAE.md#mixed-order-data)
+the endpoint answer lists the state entries. A determined tangent
+tuple lists the time derivatives of those entries in the same order.
 
 In the other flow questions use first derivatives in the laws. For
 higher orders introduce extra state coordinates and equations. Conditions

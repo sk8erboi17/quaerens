@@ -108238,13 +108238,13 @@ separation between numerical and certified questions.
 \end{enumerate}
 
 % FILE: flow_orders
-\subsection{Higher time derivatives in numerical flow requests}
+\subsection{Higher time derivatives in numerical and certified flow requests}
 The orders follow from the laws. The same coordinate can occur at several
 orders in a mass, a forcing, an initial value and an event. References come
 from polynomial motion, the exponential series, and integration after a
 change of variable in a scalar rate. The negative cases check the
 distinction between derivatives and powers, incomplete initial data,
-inconsistent units and the scope of numerical notation.
+inconsistent units and the scope of derivative notation.
 \begin{enumerate}
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ x^{(3)}=6\,\mathrm{Hz}^3;\ \mathbf{initially}\ x=0,x^{(1)}=0,x^{(2)}=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}$
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z,w\colon 1;\ \mathbf{laws}\ w^{(4)}=24\,\mathrm{Hz}^4,x^{(3)}=6\,\mathrm{Hz}^3,\ddot{z}=2\,\mathrm{Hz}^2,y^{(1)}=2\,\mathrm{Hz};\ \mathbf{initially}\ w=0,w^{(1)}=0,w^{(2)}=0,w^{(3)}=0,z=0,z^{(1)}=0,y=0,x=0,x^{(1)}=0,x^{(2)}=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}$
@@ -110755,6 +110755,98 @@ its square alone would leave the branch unresolved. Both row orders occur.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=v,x=t\,\mathrm{Hz}+\frac{1}{2}(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ v=1,x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{v}=3\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
 % EXPECT: NOT PROVED
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ x=3;\ \mathbf{branch}\ t=-1\,\mathrm{s};\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ -1\,\mathrm{s}\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\end{enumerate}
+
+\subsection{Mixed orders in certified direct questions}
+Each coordinate contributes its value followed by its derivatives
+below the highest order in the laws. Cases include hidden multipliers,
+kinematic links, implicit accelerations, uncertain initial speeds,
+unit conversions, both time directions and domain failures.
+\begin{enumerate}
+% EXPECT: x \in [0.999999999999999,1.000000000000001], \dot{x} \in [3.999999999999999,4.000000000000001], \ddot{x} \in [12,12], x^{(3)} \in [24,24]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{(4)}=24\,\mathrm{Hz}^4;\ \mathbf{initially}\ x=0,\dot{x}=0,\ddot{x}=0,x^{(3)}=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: locally consistent, initial rates in SI = (0, 0, 0, 24)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{(4)}=24\,\mathrm{Hz}^4;\ \mathbf{initially}\ x=0,\dot{x}=0,\ddot{x}=0,x^{(3)}=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: x \in [1,1], \dot{x} \in [-2,-2]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \ddot{x}=2\,\mathrm{Hz}^2;\ \mathbf{initially}\ x=0,\dot{x}=0;\ \mathbf{enclose}\ 0\ge t\ge -1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [-1.000000000000001,-0.999999999999999], \dot{x} \in [3,3], \ddot{x} \in [-6,-6]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{(3)}=6\,\mathrm{Hz}^3;\ \mathbf{initially}\ x=0,\dot{x}=0,\ddot{x}=0;\ \mathbf{enclose}\ 0\ge t\ge -1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [3,6], \dot{x} \in [1,4]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \ddot{x}=2\,\mathrm{Hz}^2;\ \mathbf{initially}\ x=3;\ \mathbf{box}\ \dot{x}\in [-1\,\mathrm{Hz},2\,\mathrm{Hz}];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [2,4], \dot{x} \in [2,3]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \ddot{x}=2\,\mathrm{Hz}^2;\ \mathbf{box}\ x\in [1,2], x^{(1)}\in [0,1\,\mathrm{Hz}];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 2\ \mathbf{cells}\ 4$
+% EXPECT: x \in [1.999999999999999,3.000000000000001], \dot{x} \in [3,5], \ddot{x} \in [6,8]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{(3)}=6\,\mathrm{Hz}^3;\ \mathbf{initially}\ x=1,x^{(1)}=0;\ \mathbf{box}\ \ddot{x}\in [0,2\,\mathrm{Hz^2}];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 2\ \mathbf{cells}\ 4$
+% EXPECT: x \in [2.5,2.5], \dot{x} \in [2.5,2.5]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon \mathrm{m};\ \mathbf{laws}\ x^{(2)}=2\,\mathrm{m/s^2};\ \mathbf{initially}\ \dot{x}=50\,\mathrm{cm/s},x=100\,\mathrm{cm};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [2,3], \dot{x} \in [2,3]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon \mathrm{m};\ \mathbf{laws}\ \ddot{x}=2\,\mathrm{m/s^2};\ \mathbf{initially}\ x=100\,\mathrm{cm};\ \mathbf{box}\ x^{(1)}\in [0,100\,\mathrm{cm/s}];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \ddot{x}=2\,\mathrm{Hz}^2;\ \mathbf{initially}\ x=1;\ \mathbf{box}\ \dot{x}\in [0,1\,\mathrm{s}];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{(3)}=6\,\mathrm{Hz}^3;\ \mathbf{initially}\ x=1;\ \mathbf{box}\ \dot{x}\in [0,1\,\mathrm{Hz}],\ddot{x}\in [1\,\mathrm{Hz},2\,\mathrm{Hz^2}];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \ddot{x}=2\,\mathrm{Hz}^2;\ \mathbf{initially}\ x=1;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{(3)}=6\,\mathrm{Hz}^3;\ \mathbf{initially}\ x=0,\dot{x}=0,\ddot{x}=0,x^{(2)}=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \ddot{x}=2\,\mathrm{Hz}^2;\ \mathbf{initially}\ x=0,x^{(2)}=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: y \in [6,6], x \in [2,2], \dot{x} \in [2,2]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ y,x \colon 1;\ \mathbf{laws}\ \ddot{x}=2\,\mathrm{Hz}^2,\dot{y}=\dot{x}+1\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=4,\dot{x}=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [1,1], \dot{x} \in [2,2], y \in [3,3]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \ddot{x}+\dot{y}\,\mathrm{Hz}=3\,\mathrm{Hz}^2,\ddot{x}-\dot{y}\,\mathrm{Hz}=1\,\mathrm{Hz}^2;\ \mathbf{initially}\ x=0,\dot{x}=0,y=2;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [1,1], \dot{x} \in [2,2], y \in [2,2]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \ddot{x}=y\,\mathrm{Hz^2},x=(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ x=0,\dot{x}=0,y=2;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \ddot{x}=y\,\mathrm{Hz^2},x=(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ x=0,\dot{x}=0,y=3;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: locally consistent, initial rates in SI = (0, 2, 0)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \ddot{x}=y\,\mathrm{Hz^2},x=(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ x=0,\dot{x}=0,y=2;\ \mathbf{tangent}\ t=0$
+% EXPECT: inconsistent initial data
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \ddot{x}=y\,\mathrm{Hz^2},x=(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ x=0,\dot{x}=0,y=3;\ \mathbf{tangent}\ t=0$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \ddot{x}=y\,\mathrm{Hz^2},x=(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ x=0,\dot{x}=0;\ \mathbf{box}\ y\in[2,3];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \ddot{x}=y\,\mathrm{Hz^2},x=(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ x=0,y=2;\ \mathbf{box}\ \dot{x}\in[0,1\,\mathrm{Hz}];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \ddot{x}=y\,\mathrm{Hz^2},x=(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ x=0,y=2;\ \mathbf{box}\ \dot{x}\in[0,1\,\mathrm{Hz}];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 2\ \mathbf{cells}\ 4$
+% EXPECT: locally consistent, initial rates in SI = (0, -1, 1, 0, 0)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,l \colon 1;\ \mathbf{laws}\ \ddot{x}=l x\,\mathrm{Hz^2},\ddot{y}=l y\,\mathrm{Hz^2},x^2+y^2=1;\ \mathbf{initially}\ x=1,y=0,l=-1,\dot{x}=0,\dot{y}=1\,\mathrm{Hz};\ \mathbf{tangent}\ t=0$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s}-1)^0\ddot{x}=2\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0,\dot{x}=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [1,1], \dot{x} \in [2,2], y \in [2,2]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \ddot{x}=2\,\mathrm{Hz^2},y=\dot{x}\,\mathrm{s};\ \mathbf{initially}\ x=0,\dot{x}=0,y=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\ddot{x})^2=4\,\mathrm{Hz}^4;\ \mathbf{initially}\ x=0,\dot{x}=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{(3)}=6\,\mathrm{Hz}^3;\ \mathbf{initially}\ x=0,\dot{x}=0,\ddot{x}=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \ddot{x}=2\,\mathrm{Hz}^2;\ \mathbf{initially}\ x=0,\dot{x}=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=0$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{(3)}=6\,\mathrm{Hz}^3;\ \mathbf{initially}\ x=0,\dot{x}=0,\ddot{x}=0;\ \mathbf{equilibrium}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \ddot{x}=2\,\mathrm{Hz}^2;\ \mathbf{initially}\ x=1;\ \mathbf{box}\ x^{(1)}\in [0,1\,\mathrm{Hz}];\ \mathbf{equilibrium}$
+% EXPECT: x \in [2,2]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{(1)}=2\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{(02)}=2\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0,\dot{x}=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}^{(2)}=2\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0,\dot{x}=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{(3.0)}=0;\ \mathbf{initially}\ x=0,\dot{x}=0,\ddot{x}=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{(33)}=0;\ \mathbf{initially}\ x=0,\dot{x}=0,\ddot{x}=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ x^{(3)}=0,\dot{y}=0;\ \mathbf{initially}\ x=0,\dot{x}=0,x^{(3)}=0,y=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [3,3], \dot{x} \in [3,3], \ddot{x} \in [2,2], x^{(3)} \in [0,0]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{(4)}=0;\ \mathbf{initially}\ x=1,x^{(3)}=0,x^{(1)}=1\,\mathrm{Hz},x^{(2)}=2\,\mathrm{Hz}^2;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: \theta \in [3,3], \dot{\theta} \in [3,3], \ddot{\theta} \in [2,2], \theta^{(3)} \in [0,0]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ \theta \colon 1;\ \mathbf{laws}\ \theta^{(4)}=0;\ \mathbf{initially}\ \theta=1,\theta^{(3)}=0,\theta^{(1)}=1\,\mathrm{Hz},\theta^{(2)}=2\,\mathrm{Hz}^2;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: q_{2} \in [3,3], \dot{q_{2}} \in [2,2], \ddot{q_{2}} \in [0,0]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ q_{2} \colon 1;\ \mathbf{laws}\ q_{2}^{(3)}=0;\ \mathbf{initially}\ q_{2}=1,\dot{q_{2}}=2\,\mathrm{Hz},\ddot{q_{2}}=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: locally consistent, initial rates in SI = (0, 2)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (1+(\dot{x}\,\mathrm{s})^2)\ddot{x}=2(1+(\dot{x}\,\mathrm{s})^2)\,\mathrm{Hz}^2;\ \mathbf{initially}\ x=0,\dot{x}=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ x^{(32)}=0,\dot{y}=0;\ \mathbf{initially}\ x=1,y=0,x^{(1)}=0,x^{(2)}=0,x^{(3)}=0,x^{(4)}=0,x^{(5)}=0,x^{(6)}=0,x^{(7)}=0,x^{(8)}=0,x^{(9)}=0,x^{(10)}=0,x^{(11)}=0,x^{(12)}=0,x^{(13)}=0,x^{(14)}=0,x^{(15)}=0,x^{(16)}=0,x^{(17)}=0,x^{(18)}=0,x^{(19)}=0,x^{(20)}=0,x^{(21)}=0,x^{(22)}=0,x^{(23)}=0,x^{(24)}=0,x^{(25)}=0,x^{(26)}=0,x^{(27)}=0,x^{(28)}=0,x^{(29)}=0,x^{(30)}=0,x^{(31)}=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
 \end{enumerate}
 
 % FILE: physical_hybrid

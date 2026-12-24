@@ -477379,7 +477379,7 @@ static int phy_read_derivative(PhyNode *x) {
     const char *p = phy_blank(phy_cursor);
     if (*p != '{' || *phy_blank(p+1) != '(') return 1;
     if (!phy.allow_order || x->order || x->parts != 1)
-        return phy_error("numbered derivatives require a bare coordinate in a simulation");
+        return phy_error("numbered derivatives require a bare flow coordinate");
     phy_next();
     if (!phy_need_char('{') || !phy_need_char('(')) return 0;
     if (phy_token.kind != PHY_T_NUMBER || *phy_token.at == '0' ||
@@ -478547,12 +478547,15 @@ static int phy_read_model(const char *const *catalogue, const char *source) {
     if (!phy_take_word(PHY_T_KEYWORD, "system")) return phy_expected("\\mathbf{class}, \\mathbf{port} or \\mathbf{system}");
     /* La domanda segue le dichiarazioni. Fino a quel punto la nuova
      * scrittura si ammette con riserva, mai nelle classi del catalogo.
-     * Soltanto simulate può conservarla anche nei propri eventi. */
+     * La scatola viene prima della domanda: P15a dovrà accertare
+     * che la destinazione effettiva sia enclose. */
     phy.allow_order = 1;
     for (int read; (read = phy_read_system_section()) != -1;)
         if (!read || !phy_need_char(';')) return 0;
-    phy.allow_order = phy_is_word(PHY_T_KEYWORD, "simulate");
-    if (phy.read_order && !phy.allow_order) return phy_error("numbered derivatives require a simulation");
+    phy.allow_order = phy_is_word(PHY_T_KEYWORD, "simulate") || phy_is_word(PHY_T_KEYWORD, "enclose") ||
+                      phy_is_word(PHY_T_KEYWORD, "box") || phy_is_word(PHY_T_KEYWORD, "tangent");
+    if (phy.read_order && !phy.allow_order)
+        return phy_error("numbered derivatives require simulate, tangent or a direct enclosure");
     if (!phy_check_class(&phy.system)) return 0;
     for (int i = 0; i < phy.initials; i++) if (!phy_homogeneous(&phy.system, &phy.initial[i], 1)) return 0;
     for (int i = 0; i < phy.forced; i++) {
@@ -487106,6 +487109,7 @@ static struct {
     int sample_top, sample_bottom;   /* P13: eventuale istante positivo della smentita in secondi */
     int coordinates;                 /* P16: stato dopo la riduzione al primo ordine */
     const PhyVariable *state;         /* nomi ordinati, comprese le derivate introdotte */
+    int derivative[32];               /* ordine entro il blocco di uno stato ampliato */
     const char *initial, *intervals; /* P18: campi distinti della risposta riletta */
     const char *proof;    /* P15: soli passi accettati, nell'arena della voce */
 } phy_found;
@@ -487467,7 +487471,13 @@ static int phy_flow_tree(const PhyFlow *f, const PhyNode *x, int order, int dept
  *
  * L'ordine si determina dalle leggi, prima dei dati e degli eventi.
  * Un'incognita priva di derivate ha comunque un posto nello stato:
- * l'assenza del suo tasso rende singolare la matrice di P16. */
+ * l'assenza del suo tasso rende singolare la matrice di P16. Per
+ * tangent ed enclose il vincolo può invece determinare i tassi tramite
+ * P17 o P18. Kunkel e Mehrmann, es. 8.1.1, pp. 471–472: le posizioni
+ * e le velocità figurano nello stesso sistema del primo ordine. Qui
+ * x di ordine d produce z_j=x^(j), j=0,...,d-1. Le relazioni
+ * z_j'=z_(j+1) ricostruiscono una x di classe C^d da uno stato C¹.
+ * Reciprocamente ogni tale soluzione dà lo stato C¹ corrispondente. */
 static int phy_flow_orders(const PhyFlow *f, const PhyNode *x, int *orders) {
     if (!x) return 1;
     if (!qa_work(1)) return 0;
@@ -487529,8 +487539,8 @@ static int phy_flow_expand(PhyFlow *f) {
         if (!phy_flow_orders(f, f->law[k].left, orders) || !phy_flow_orders(f, f->law[k].right, orders)) return 0;
     for (int i = 0; i < f->declared; i++) n += orders[i];
     if (n == f->declared) return 1;
-    if (n > PHY_FLOW_STATES) return phy_error("a simulation admits at most 32 states including initial derivatives");
-    if (f->laws != f->declared) return phy_error("simulation needs one equation per declared coordinate");
+    if (n > PHY_FLOW_STATES) return phy_error("a flow admits at most 32 states including initial derivatives");
+    if (f->laws != f->declared) return phy_error("an expanded flow needs one equation per declared coordinate");
     PhyVariable *state = arena_alloc((size_t)n * sizeof *state);
     PhyLaw *laws = arena_alloc((size_t)n * sizeof *laws);
     if (!state || !laws) return 0;
@@ -488102,12 +488112,15 @@ static int phy_flow_read(PhyFlow *f, const char *source) {
     *f = (PhyFlow){.source = source, .n = c->variables, .declared = c->variables,
                    .var = c->variable, .laws = c->laws, .law = c->law,
                    .start = frac_int(0), .end = frac_int(0), .accuracy = frac_int(0)};
-    int simulation = phy_is_word(PHY_T_KEYWORD, "simulate"), order = simulation ? PHY_FLOW_STATES : 1;
+    int order = phy.allow_order ? PHY_FLOW_STATES : 1;
     for (int k = 0; k < f->laws; k++)
         if (!phy_flow_tree(f, f->law[k].left, order, 0) || !phy_flow_tree(f, f->law[k].right, order, 0)) return 0;
-    if (simulation && !phy_flow_expand(f)) return 0;
+    if (phy.allow_order && !phy_flow_expand(f)) return 0;
     int box;
     if (!phy_flow_data(f, &box)) return 0;
+    if (box && (phy.read_order || f->n > f->declared) && !phy_is_word(PHY_T_KEYWORD, "enclose"))
+        return phy_error("higher derivative data in a box require a direct enclosure");
+    phy.allow_order = phy_is_word(PHY_T_KEYWORD, "simulate");
     if (phy_take_word(PHY_T_KEYWORD, "enclose")) {
         f->kind = PHY_ENCLOSE;
         if (!phy_flow_span(f)) return 0;
@@ -493137,6 +493150,14 @@ static Verdict phy_flow_decide(const char *source) {
     phy_found.reachable = f.reachable;
     phy_found.branch = f.branch;
     phy_found.initialize = f.initialize;
+    if (f.n > f.declared && f.declared && f.kind != PHY_SIMULATE && !f.output) {
+        phy_found.state = f.var;
+        phy_found.coordinates = f.n;
+        for (int j = 0, first = 0; j < f.n; j++) {
+            if (f.chain[j]) first = j;
+            phy_found.derivative[j] = j-first;
+        }
+    }
     Verdict v;
     switch (f.kind) {
     case PHY_SIMULATE: v = phy_flow_rk(&f); break;
@@ -493884,6 +493905,12 @@ static void phy_doc_flow(PhyText *t) {
     if (phy_found.observed)
         phy_put(t, "Use the reference fragments. Derive the state equations from the component and connection laws. "
                    "Reconstruct every dependent quantity and check the initial data. ");
+    if (phy_found.state && phy_found.kind != PHY_SIMULATE) {
+        phy_put(t, "Use a first-order state with each lower derivative as a coordinate, in the order $(");
+        for (int i = 0; i < phy_found.coordinates; i++)
+            phy_put(t, "%s%s", i ? ", " : "", phy_name_text[phy_found.state[i].name]);
+        phy_put(t, ")$. Each coordinate below the last in its block has the next entry as its time derivative. ");
+    }
     const char *line = phy_found.proof, *end;
     while (*line && !failure && (end = strchr(line, '\n'))) {
         int i, j;
@@ -493895,8 +493922,10 @@ static void phy_doc_flow(PhyText *t) {
         else if (sscanf(line, "pivot %d %d", &i, &j) == 2) {
             int acceleration = phy_found.branch && phy_found.kind == PHY_ENCLOSE && j > phy.system.variables;
             int k = j-1-(acceleration ? phy.system.variables : 0);
-            phy_put(t, "Use row %d to eliminate $\\%s{%s}$ from the remaining rows. ", i,
-                    acceleration ? "ddot" : "dot", phy_name_text[phy.system.variable[k].name]);
+            int d = phy_found.state ? phy_found.derivative[k] : 0;
+            int base = phy_found.state ? phy_found.state[k-d].name : phy.system.variable[k].name;
+            phy_put(t, "Use row %d to eliminate $%s$ from the remaining rows. ", i,
+                    phy_flow_label(phy_name_text[base], d+1+acceleration));
         } else if (sscanf(line, "eliminate %d %d", &i, &j) == 2)
             phy_put(t, "Combine row %d with the other laws to eliminate $\\dot{%s}$ without division. ", i,
                     phy_name_text[phy.system.variable[j-1].name]);

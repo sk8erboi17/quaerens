@@ -49,6 +49,10 @@
  * In initialize seguito da enclose si verificano l'unicità dello stato
  * ammissibile e l'inclusione al tempo finale a partire proprio da quello
  * stato. L'esistenza locale da sola non copre l'intervallo richiesto.
+ * Per tangent ed enclose diretti con ordini misti vale la stessa
+ * conclusione nella classe C^d per ogni coordinata di ordine d, con
+ * d almeno 1. I valori iniziali e finali includono le derivate fino
+ * a d-1 in ordine crescente, con dimensione divisa per s a ogni passo.
  * La domanda branch riguarda solo lo stato e i tassi assegnati insieme.
  * Se segue enclose, si certificano la continuazione unica di classe C²
  * per quel getto e gli intervalli finali delle coordinate e dei tassi.
@@ -244644,6 +244648,7 @@ struct CkNet {
     const char *spot;               /* il punto di cui parla un messaggio, NULL se è il gettone corrente */
     int nesting;
     int asking;                     /* si legge una domanda: c.v(t) */
+    int flow_order;                 /* 870: 1 abilita il suffisso, 2 ne registra l'uso */
     int marking;                    /* si legge la voce: i nomi si segnano usati */
     int line;                       /* la riga corrente del certificato, e ciò che ne resta */
     const char *row, *row_end;
@@ -245514,6 +245519,44 @@ static int ck_net_high_order(CkNet *q) {
     return order;
 }
 
+/* Solo per le coordinate della domanda 870. Il suffisso ^{(k)}
+ * richiede una variabile semplice senza accenti e un ordine positivo
+ * in cifre, senza zeri iniziali. Una potenza ordinaria resta di 845c.
+ * Il valore 2 ricorda che il suffisso va autorizzato dalla domanda. */
+static void ck_net_flow_order(CkNet *q, CkNetNode *node) {
+    if (!q->flow_order || !ck_net_is(q, "^")) return;
+    const char *saved = q->at;
+    ck_net_space(q);
+    int derivative = ck_net_at(q, q->at, "{");
+    if (derivative) {
+        q->at++;
+        ck_net_space(q);
+        derivative = ck_net_at(q, q->at, "(");
+    }
+    q->at = saved;
+    if (!derivative) return;
+    if (node->power || node->path->names != 1) {
+        ck_net_reject(q, "expected a bare coordinate before the derivative order");
+        return;
+    }
+    q->flow_order = 2;
+    ck_net_next(q);
+    ck_net_expect(q, "{");
+    ck_net_expect(q, "(");
+    const char *s = q->now.from;
+    if (q->now.kind != CK_NET_T_NUMBER || *s == '0' || q->now.to-s > 2 ||
+        ck_net_run(q, s, isdigit) != (size_t)(q->now.to-s)) {
+        ck_net_reject(q, "expected a derivative order in decimal digits");
+        return;
+    }
+    for (; s < q->now.to; s++) node->power = 10*node->power+(*s-'0');
+    if (node->power < 1 || node->power > 32) ck_net_reject(q, "derivative order outside 1 to 32");
+    ck_net_next(q);
+    ck_net_expect(q, ")");
+    ck_net_expect(q, "}");
+    if (ck_net_is(q, "^")) ck_net_reject(q, "an exponent after a derivative suffix requires parentheses");
+}
+
 /* Legge una base (845c). */
 static CkNetNode *ck_net_base(CkNet *q) {
     static const struct { const char *name; CkNetKind kind; } function[] = {
@@ -245572,6 +245615,7 @@ static CkNetNode *ck_net_base(CkNet *q) {
         int braces = node->power && ck_net_take(q, "{");
         node->path = ck_net_path(q);
         if (braces) ck_net_expect(q, "}");
+        if (ck_net_fine()) ck_net_flow_order(q, node);
 
         /* Nella voce i nomi si cercano quando la classe è letta tutta (846).
          * Una riga del certificato la segue, e una domanda ne ha bisogno. */
@@ -250613,6 +250657,7 @@ typedef struct {
     int n, laws;                         /* da 1 a 32 coordinate, almeno una legge */
     const CkNetSlot *var;                /* n coordinate, in ordine di dichiarazione */
     const CkNetLaw *law;                 /* laws uguaglianze del sistema */
+    int declared, first[33];             /* posti dei blocchi di derivate consecutive */
     int branch;                          /* test del getto iniziale */
     int initialize, given[32];           /* dati parziali espliciti */
     CkNum rate[32];                      /* tassi del getto in unità coerenti */
@@ -250683,6 +250728,118 @@ static void ck_flow_names(const CkFlow *f, const CkNetNode *x, int order) {
     }
 }
 
+/* 870a. Kunkel e Mehrmann, es. 8.1.1, pp. 471–472. Come per le
+ * posizioni e velocità in (8.1.1), le equazioni del primo ordine
+ * includono anche i legami tra derivate consecutive.
+ *
+ * Insegnante. Indicato con d l'ordine massimo di una coordinata x
+ * (almeno 1), costruiamo z_0,...,z_(d-1). La curva C¹ che soddisfa
+ * z_j'=z_(j+1) ha z_0 di classe C^d e z_j=z_0^(j), per induzione.
+ * La derivata massima è z_(d-1)'. Viceversa una x di classe C^d
+ * fornisce tali z_j di classe C¹. Si ha dunque una corrispondenza
+ * biunivoca di soluzioni, anche con leggi implicite o algebriche.
+ * Ogni estremo del dato iniziale usa le unità della sorgente. Ogni
+ * legge, sia trasformata sia aggiunta, si controlla anche nelle nuove
+ * dimensioni. Il certificato non sceglie né l'ordine né le etichette.
+ *
+ * Prima visita: raccoglie gli ordini. Seconda visita: identifica ogni
+ * foglia con uno stato o con il tasso dell'ultimo stato del suo blocco.
+ * Questi alberi appartengono alla sola rilettura della sorgente. */
+static int ck_flow_jet_terms(const CkFlow *f, CkNetNode *term, int *orders) {
+    for (; term && ck_net_work(1); term = term->next) {
+        if (term->kind == CK_NET_NAME) {
+            CkNetPath *path = term->path;
+            int k = path->index, d = term->power;
+            if (k < 0 || k >= f->declared || d < 0 || d > 32 || path->parameter ||
+                path->names != 1 || path->parts || path->time || path->forever) return 0;
+            if (orders) {
+                if (d > orders[k]) orders[k] = d;
+            } else {
+                int target = f->first[k]+d;
+                if (target > f->first[k+1]) return 0;
+                term->power = target == f->first[k+1];
+                path->index = target-term->power;
+                path->name[0] = f->var[path->index].name;
+            }
+        }
+        if (term->child && !ck_flow_jet_terms(f, term->child, orders)) return 0;
+    }
+    return ck_net_fine();
+}
+
+/* Le etichette dei nuovi posti non sono identificatori dichiarabili.
+ * Gli ordini 1 e 2 usano sempre gli accenti, anche quando il dato è
+ * stato scritto con un suffisso numerico. */
+static int ck_flow_jet_label(CkNet *q, int base, int order) {
+    const char *name = q->word[base].text;
+    size_t room = strlen(name)+16;
+    char *label = ck_net_array(room, 1);
+    if (!label) return -1;
+    int length = order == 1 ? snprintf(label, room, "\\dot{%s}", name) :
+                 order == 2 ? snprintf(label, room, "\\ddot{%s}", name) :
+                              snprintf(label, room, "%s^{(%d)}", name, order);
+    if (length < 0 || (size_t)length >= room) return -1;
+    return ck_net_intern(q, label, (size_t)length, NULL, 0);
+}
+
+/* Una voce del collegamento z_j'=z_(j+1). */
+static CkNetNode *ck_flow_jet_entry(CkFlow *f, int index, int derivative) {
+    CkNetNode *term = ck_net_node(f->q, CK_NET_NAME);
+    term->path = ck_net_array(1, sizeof *term->path);
+    if (!term->path) return NULL;
+    term->path->names = 1;
+    term->path->name[0] = f->var[index].name;
+    term->power = derivative;
+    return term;
+}
+
+/* Le prime righe sono le leggi scritte, seguono i collegamenti in
+ * ordine di dichiarazione. first ha un estremo sentinella a destra:
+ * nessun dato può passare nel blocco di una coordinata successiva. */
+static int ck_flow_expand(CkFlow *f, CkNetClass *c) {
+    CkNet *q = f->q;
+    int order[32] = {0};
+    for (int i = 0; i < c->laws && ck_net_fine(); i++)
+        if (!ck_flow_jet_terms(f, c->law[i].left, order) || !ck_flow_jet_terms(f, c->law[i].right, order)) return 0;
+    if (!ck_net_fine()) return 0;
+    f->first[0] = 0;
+    for (int i = 0; i < c->slots; i++) f->first[i+1] = f->first[i]+(order[i] ? order[i] : 1);
+    const int n = f->first[c->slots];
+    if (n == c->slots) return 1;
+    if (n > 32 || c->laws != c->slots) return 0;
+    CkNetSlot *state = ck_net_array(n, sizeof *state);
+    CkNetLaw *rows = ck_net_array(n, sizeof *rows);
+    if (!state || !rows) return 0;
+    f->n = n;
+    f->var = state;
+    int k = c->laws;
+    for (int i = 0; i < c->slots; i++) {
+        int base = f->first[i];
+        state[base] = c->slot[i];
+        for (int j = base+1; j < f->first[i+1]; j++) {
+            state[j] = state[j-1];
+            state[j].dim[2]--;
+            state[j].name = ck_flow_jet_label(q, state[base].name, j-base);
+            if (state[j].name < 0 || !ck_net_fine()) return 0;
+            CkNetNode *left = ck_flow_jet_entry(f, j-1, 1), *right = ck_flow_jet_entry(f, j, 0);
+            if (!left || !right) return 0;
+            rows[k] = (CkNetLaw){.left=left, .right=right, .relation=CK_NET_ZERO, .phenomenon=-1, .number=k+1};
+            k++;
+        }
+    }
+    if (k != n) return 0;
+    for (int i = 0; i < c->laws; i++) {
+        rows[i] = c->law[i];
+        if (!ck_flow_jet_terms(f, rows[i].left, NULL) || !ck_flow_jet_terms(f, rows[i].right, NULL)) return 0;
+    }
+    CkNetClass expanded = {.name=-1, .slots=n, .slot=state, .laws=n, .law=rows};
+    CkNetScope scope = {&expanded, -1, 0, 1, 1};
+    for (int i = 0; i < n && ck_net_fine(); i++) ck_net_measure_law(q, &scope, &rows[i]);
+    f->law = rows;
+    f->laws = n;
+    return ck_net_fine();
+}
+
 /* Una coordinata riceve esattamente un dato. Verifica le dimensioni con
  * entrambi gli estremi: un confronto con zero non basta per dedurle. */
 static void ck_flow_given(CkFlow *f, const CkNetScope *body, int *seen, CkNetNode *x, CkNetNode *a, CkNetNode *b) {
@@ -250692,12 +250849,18 @@ static void ck_flow_given(CkFlow *f, const CkNetScope *body, int *seen, CkNetNod
     law.right = b;
     if (a != b) ck_net_measure_law(f->q, body, &law);
     if (!ck_net_fine()) return;
-    if (x->kind != CK_NET_NAME || x->power || x->path->names != 1) {
+    if (x->kind != CK_NET_NAME || x->path->names != 1 || x->path->parameter ||
+        x->path->time || x->path->forever) {
         ck_reject("expected a coordinate as the initial target");
         return;
     }
-    int i = x->path->index;
-    if (i < 0 || i >= f->n || seen[i]) { ck_reject("duplicate or unknown initial coordinate"); return; }
+    int base = x->path->index;
+    if (base < 0 || base >= f->declared || x->power < 0 || x->power >= f->first[base+1]-f->first[base]) {
+        ck_reject("an initial derivative must be below its coordinate order");
+        return;
+    }
+    int i = f->first[base]+x->power;
+    if (i >= f->n || seen[i]) { ck_reject("duplicate or unknown initial coordinate"); return; }
     seen[i] = 1;
     f->lo[i] = ck_flow_scalar(a);
     f->hi[i] = a == b ? f->lo[i] : ck_flow_scalar(b);
@@ -250817,22 +250980,20 @@ static int ck_flow_read(CkFlow *f, const char *source) {
     q->item = source;
     q->marking = 1;
     ck_net_open(q, "source", source, source, source + strlen(source));
+    q->flow_order = 1;
     ck_net_expect(q, "\\mathbf{system}");
     while (ck_net_is(q, "\\mathbf{variables}") || ck_net_is(q, "\\mathbf{laws}") || ck_net_is(q, "\\mathbf{initially}")) {
         if (!ck_net_section(q, c, -1, 0) && !ck_net_system_section(q, c)) return 0;
         ck_net_expect(q, ";");
     }
     if (!ck_net_fine() || !c->slots || c->slots > 32 || !c->laws) return 0;
-    f->n = c->slots;
+    f->declared = f->n = c->slots;
     f->var = c->slot;
     f->laws = c->laws;
     f->law = c->law;
     f->start = f->end = ck_num_int(0);
     ck_net_check_class(q, c, (CkNetInherited){0});
-    for (int i = 0; i < c->laws && ck_net_fine(); i++) {
-        ck_flow_names(f, c->law[i].left, 1);
-        ck_flow_names(f, c->law[i].right, 1);
-    }
+    if (!ck_net_fine() || !ck_flow_expand(f, c)) return 0;
     for (int i = 0; i < q->starts && ck_net_fine(); i++)
         ck_flow_given(f, &body, seen, q->start[i].left, q->start[i].right, q->start[i].right);
     if (!ck_net_fine()) return 0;
@@ -250850,8 +251011,11 @@ static int ck_flow_read(CkFlow *f, const char *source) {
         } while (ck_net_take(q, ","));
         ck_net_expect(q, ";");
     }
+    if ((q->flow_order == 2 || f->n != f->declared) && !ck_net_is(q, "\\mathbf{enclose}") &&
+        (box || !ck_net_is(q, "\\mathbf{tangent}"))) return 0;
+    q->flow_order = 0;
     f->initialize = !box && ck_net_is(q, "\\mathbf{initialize}");
-    for (int i = 0; i < c->slots; i++) {
+    for (int i = 0; i < f->n; i++) {
         f->given[i] = seen[i];
         if (!seen[i] && !f->initialize) return 0;
     }
