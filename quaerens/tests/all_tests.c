@@ -296784,7 +296784,42 @@ static int test_exponential_tangents(void) {
         {"exponential_tangents_20", 1, REFUTED, NULL},
         {"exponential_tangents_21", 1, REFUTED, NULL},
     };
-    return !check_book_chapter("exponential_tangents", cases, sizeof cases / sizeof *cases);
+
+    /* La scomposizione del quoziente esponenziale può interrompersi
+     * tra due prodotti. Variamo la quota su tutto il blocco: ogni
+     * decisione deve conservare il certificato e il verso previsti,
+     * ogni esaurimento deve lasciare la richiesta aperta. */
+    char *data=read_domain_file("exponential_tangents");
+    if (!data) return 1;
+    const char *at=data,*a,*b;
+    unsigned long long saved=qa_search_limit;
+    size_t index=0, count=sizeof cases / sizeof *cases;
+    int interrupted=0, sound=1;
+    while (index<count && next_item(&at,&a,&b)) {
+        Item input;
+        if (read_item(a,b,&input)) { sound=0; break; }
+        for (unsigned budget=1;budget<=128;budget++) {
+            qa_search_limit=budget;
+            Verdict v=phy_decide(input.formula);
+            if (qa_last_stopped) {
+                interrupted++;
+                if (v.outcome!=NOT_PROVED || v.certificate) sound=0;
+            } else if (v.outcome==cases[index].outcome) {
+                if (!v.certificate || checker_answer(v.certificate)!=CK_ACCEPTED) sound=0;
+            } else if (v.outcome!=NOT_PROVED || v.certificate) sound=0;
+            if (!sound) {
+                printf("Unexpected exponential comparison at item %zu with budget %u\n",index+1,budget);
+                break;
+            }
+        }
+        if (!sound) break;
+        index++;
+    }
+    qa_search_limit=saved;
+    free(data);
+    if (!check_result(index==count && interrupted>0 && sound,
+                      "interrupted exponential comparisons leave no proof")) return 1;
+    return !check_book_chapter("exponential_tangents", cases, count);
 }
 
 /* Una firma diversa o una famiglia non supportata non determina il risultato. */

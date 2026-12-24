@@ -305657,6 +305657,10 @@ static int peq_exp_split(PclInput *p,Rat x,Rat *weight,Rat *argument) {
         if (!frac_is_zero(k)) {
             *argument=rat_add(*argument,rat_mul(rat_frac(k),p->arg[j]),0);
             x=rat_mul(x,rat_pow_int(rat_atom(atom),-(int)frac_num(k)));
+            /* Il quoziente resta monomiale solo se il prodotto riesce.
+             * Esaurito il lavoro, la frazione di ripiego può non avere
+             * alcun termine da cui leggere l'esponente successivo. */
+            if (failure || qa_stopped || x.num.count!=1 || x.den.count!=1) return 0;
         }
     }
     *weight=x;
