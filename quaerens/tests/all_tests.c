@@ -285324,7 +285324,10 @@ static int test_flow_box(void) {
         {NOT_PROVED, NULL}, {SOLVED, "x \\in [0.29289"}, {SOLVED, "z \\in [0.666666666666666,0.666666666666667]"},
         {NOT_PROVED, NULL}, {SOLVED, "x \\in [-1,1]"}, {SOLVED, "v \\in [1.3862"},
         {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {SOLVED, "y \\in [0.9999"},
-        {SOLVED, "y \\in [0.49999"}, {SOLVED, "x \\in [0,0], y \\in [0,0]"}, {NOT_PROVED, NULL}
+        {SOLVED, "y \\in [0.49999"}, {SOLVED, "x \\in [0,0], y \\in [0,0]"}, {NOT_PROVED, NULL},
+        {SOLVED, "x_{16} \\in [1.777777777777777,1.777777777777778]"},
+        {SOLVED, "x_{32} \\in [0.111111111111111,0.111111111111112]"},
+        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {UNSUPPORTED, NULL}
     };
     char *data = read_domain_file("flow_box");
     if (!data) return 1;
@@ -302683,6 +302686,28 @@ static int test_flow_box_certificates(void) {
     const char *swap = "taylor 1\ntube -2 0 2 0 -3 0 6 0\nsolve 2 1\n";
     const char *mixed = "taylor 1\ntube -2 0 2 0 -5 0 6 0\nsolve 1 2\n";
     const char *both = "x \\in [1,1], y \\in [1,1]";
+    /* Oltre la capienza dei polinomi in stati e tassi, la prima
+     * coordinata deve essere nota esattamente nella legge della sedicesima.
+     * La differenza di 10^-60 non è rilevabile dal solo intervallo. */
+    const char *wide_form = "\\mathbf{system}\\ \\mathbf{variables}\\ "
+        "a,b,c,d,h,k,m,n,o,p,r,u,v,x,y,z\\colon 1;\\ \\mathbf{laws}\\ "
+        "\\dot{a}=0,\\dot{b}=0,\\dot{c}=0,\\dot{d}=0,\\dot{h}=0,\\dot{k}=0,"
+        "\\dot{m}=0,\\dot{n}=0,\\dot{o}=0,\\dot{p}=0,\\dot{r}=0,\\dot{u}=0,"
+        "\\dot{v}=0,\\dot{x}=0,\\dot{y}=0,z=a^2%s;\\ \\mathbf{initially}\\ "
+        "b=0,c=0,d=0,h=0,k=0,m=0,n=0,o=0,p=0,r=0,u=0,v=0,x=0,y=0,z=\\frac{1}{9};"
+        "\\ \\mathbf{box}\\ a\\in[\\frac{1}{3},\\frac{%d}{3}];"
+        "\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    char wide[1024], varied[1024], shifted[1024];
+    snprintf(wide, sizeof wide, wide_form, "", 1);
+    snprintf(varied, sizeof varied, wide_form, "", 2);
+    snprintf(shifted, sizeof shifted, wide_form, "+\\frac{1}{10^{30}\\cdot 10^{30}}", 1);
+    const char *wide_answer = "a \\in [0,1], b \\in [0,1], c \\in [0,1], d \\in [0,1], "
+        "h \\in [0,1], k \\in [0,1], m \\in [0,1], n \\in [0,1], o \\in [0,1], p \\in [0,1], "
+        "r \\in [0,1], u \\in [0,1], v \\in [0,1], x \\in [0,1], y \\in [0,1], z \\in [0,1]";
+    const char *wide_proof = "taylor 1\ntube"
+        " -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0"
+        " -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0"
+        "\nsolve 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16\n";
     const char *two = "x \\in [1,1], y \\in [2,2]", *full = "x \\in [0,2], y \\in [1,3]";
     const char *matrix = "krawczyk 1\nmatrix 1 -1 1 -1\nmatrix 1 -1 -1 -1\n";
     const char *singular = "krawczyk 1\nmatrix 0 0 0 0\nmatrix 0 0 0 0\n";
@@ -302725,6 +302750,9 @@ static int test_flow_box_certificates(void) {
         {many, full, singular, 0},
         {many, full, matrix, 0},
         {absent, two, matrix, 0},
+        {wide, wide_answer, wide_proof, 1},
+        {varied, wide_answer, wide_proof, 0},
+        {shifted, wide_answer, wide_proof, 0},
         {mass, point, simple, 1},
         {mass, point, line, 0},
         {mass, point, "taylor 1\ntube 0 0 4 0\nsolve 0\n", 0},

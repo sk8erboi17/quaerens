@@ -486501,19 +486501,29 @@ static int phy_flow_index(const PhyFlow *f, const PhyNode *x) {
     return -1;
 }
 
-/* Riduce un dato costante in unità coerenti. La dimensione si controlla
- * prima di chiamare questa funzione. Anche gli operandi di u^0 si leggono. */
-static int phy_flow_constant(const PhyNode *x, Frac *v, int depth) {
+/* Valore razionale esatto in unità coerenti. Con f nullo ammette
+ * soltanto costanti. Con f assegnato si possono anche valutare un
+ * vincolo al tempo iniziale e le sole coordinate puntuali che vi
+ * compaiono. Le dimensioni sono già state controllate. Si leggono
+ * entrambi gli operandi di ogni prodotto e anche la base di u^0. */
+static int phy_flow_fixed(const PhyFlow *f, const PhyNode *x, Frac *v, int depth) {
     if (!x || failure || !qa_work(1) || depth > PHY_NESTING) return 0;
     if (x->kind == PHY_N_NUMBER) { *v = x->value; return 1; }
+    if (f && x->kind == PHY_N_TIME) { *v = f->start; return 1; }
+    if (f && x->kind == PHY_N_PATH) {
+        int i = phy_flow_index(f, x);
+        if (x->order || i < 0 || !frac_same(f->lo[i], f->hi[i])) return 0;
+        *v = f->lo[i];
+        return 1;
+    }
     Frac a, b;
-    if (!phy_flow_constant(x->a, &a, depth + 1)) return 0;
+    if (!phy_flow_fixed(f, x->a, &a, depth + 1)) return 0;
     if (x->kind == PHY_N_NEG) *v = frac_neg(a);
     else if (x->kind == PHY_N_POWER) {
         if (x->order <= 0 && frac_is_zero(a)) return 0;
         *v = frac_integer_power(a, frac_int(x->order));
     } else {
-        if (!phy_flow_constant(x->b, &b, depth + 1)) return 0;
+        if (!phy_flow_fixed(f, x->b, &b, depth + 1)) return 0;
         switch (x->kind) {
         case PHY_N_ADD: *v = frac_add(a, b); break;
         case PHY_N_SUB: *v = frac_add(a, frac_neg(b)); break;
@@ -486523,6 +486533,11 @@ static int phy_flow_constant(const PhyNode *x, Frac *v, int depth) {
         }
     }
     return !failure;
+}
+
+/* Durante la lettura nessuna coordinata può entrare in un dato. */
+static int phy_flow_constant(const PhyNode *x, Frac *v, int depth) {
+    return phy_flow_fixed(NULL, x, v, depth);
 }
 
 /* Ogni foglia deve avere un posto nella base di stato. I vincoli di
@@ -488417,7 +488432,16 @@ static int phy_box_consistent(PhyBox *b) {
     for (int i = 0; i < n; i++) if (b->constraint[i]) {
         if (!phy_box_law(b, i, &t, b->state, 0, 0, &v)) return 0;
         if (mb_is_zero(&v)) continue;
-        if (mb_sign(&v) || n > PHY_DAE_VARS) return 0;
+        if (mb_sign(&v)) return 0;
+        /* P17 rappresenta insieme stati, tassi e tempo. Oltre quella
+         * capienza, una legge che usa solo coordinate puntuali può
+         * ancora essere verificata senza introdurre indeterminate. */
+        if (n > PHY_DAE_VARS) {
+            Frac left, right;
+            if (!phy_flow_fixed(f, f->law[i].left, &left, 0) ||
+                !phy_flow_fixed(f, f->law[i].right, &right, 0) || !frac_same(left, right)) return 0;
+            continue;
+        }
         if (!exact) {
             qp_order_reset();
             qp_work = qp_exhausted = 0;

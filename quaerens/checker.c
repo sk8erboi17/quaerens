@@ -249614,13 +249614,25 @@ typedef struct {
 
 /* I segni e le divisioni appartengono agli archi della somma o del
  * prodotto: in particolare il segno del primo addendo non va perso. */
-static CkNum ck_flow_scalar(const CkNetNode *node) {
+static CkNum ck_flow_fixed(const CkFlow *f, const CkNetNode *node) {
     CkNum zero = ck_num_int(0);
     if (!ck_net_work(1)) return zero;
     if (!node) { ck_reject("missing physical datum"); return zero; }
     if (node->kind == CK_NET_NUMBER) return node->value.scale;
+    /* Solo per un vincolo iniziale già letto si possono sostituire
+     * il tempo e le coordinate di ampiezza nulla. Un estremo scelto
+     * arbitrariamente non proverebbe l'identità nella scatola. */
+    if (f && node->kind == CK_NET_TIME) return f->start;
+    if (f && node->kind == CK_NET_NAME) {
+        int i = node->path->index;
+        if (node->power || i < 0 || i >= f->n || !ck_num_same(f->lo[i], f->hi[i])) {
+            ck_reject("expected a fixed coordinate in the initial constraint");
+            return zero;
+        }
+        return f->lo[i];
+    }
     if (node->kind == CK_NET_POWER) {
-        CkNum x = ck_flow_scalar(node->child);
+        CkNum x = ck_flow_fixed(f, node->child);
         if (node->power <= 0 && ck_num_is_zero(x)) { ck_reject("undefined power in physical datum"); return zero; }
         return ck_num_integer_power(x, ck_num_int(node->power));
     }
@@ -249631,7 +249643,7 @@ static CkNum ck_flow_scalar(const CkNetNode *node) {
     int sum = node->kind == CK_NET_SUM;
     CkNum result = ck_num_int(!sum);
     for (const CkNetNode *k = node->child; k && ck_net_fine(); k = k->next) {
-        CkNum x = ck_flow_scalar(k);
+        CkNum x = ck_flow_fixed(f, k);
         if (sum) result = ck_num_add(result, k->flag ? ck_num_neg(x) : x);
         else {
             if (k->flag && ck_num_is_zero(x)) { ck_reject("zero divisor in physical datum"); return zero; }
@@ -249639,6 +249651,11 @@ static CkNum ck_flow_scalar(const CkNetNode *node) {
         }
     }
     return result;
+}
+
+/* La lettura dei dati non sostituisce mai un valore di stato. */
+static CkNum ck_flow_scalar(const CkNetNode *node) {
+    return ck_flow_fixed(NULL, node);
 }
 
 /* Nel sistema piatto ck_net_measure ha già risolto tutti i nomi. I posti
@@ -250519,7 +250536,15 @@ static int ck_box_constraints(CkFlowBox *b) {
         CkIv value;
         if (!ck_box_forcing(b, i, &t, b->y, 0, &value)) return 0;
         if (ck_iv_zero(&value)) continue;
-        if (ck_iv_sign(&value) || n > (CK_MAX_VARS-1)/2) return 0;
+        if (ck_iv_sign(&value)) return 0;
+        /* Se le 2n+1 colonne di 871 non entrano nella base, ogni nome
+         * della riga deve avere un valore iniziale esatto e unico. */
+        if (n > (CK_MAX_VARS-1)/2) {
+            CkNum left = ck_flow_fixed(f, f->law[i].left);
+            CkNum right = ck_flow_fixed(f, f->law[i].right);
+            if (!ck_net_fine() || !ck_num_same(left, right)) return 0;
+            continue;
+        }
         CkNum at[CK_MAX_VARS];
         for (int j = 0; j < n; j++) { at[j] = f->lo[j]; at[n+j] = ck_num_int(0); }
         at[2*n] = f->start;

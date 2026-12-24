@@ -181,8 +181,12 @@ An interval evaluation equal to $[0,0]$ suffices. For rational expressions
 in up to 15 coordinates, P17 and checker chapter 871 can also establish
 the identity by substituting the initial time and all singleton coordinates
 into the residual numerator and checking for the zero polynomial in the
-remaining variables. Both routes require every original divisor to be
-defined before cancellation.
+remaining variables. For systems with 16 through 32 coordinates, an
+exact rational evaluation at the initial time also suffices if each
+coordinate occurring in the constraint is fixed. Other coordinates may
+remain uncertain. This evaluation cannot use an endpoint as the value
+of an uncertain coordinate. All routes require every original divisor
+to be defined before cancellation.
 
 Differentiating each constraint once gives a square system for the rates,
 
@@ -286,15 +290,16 @@ For example, the checker limits tube exponents to $[-4096,4096]$ and
 decimal bounds to 35 digits. No assertion about a singularity follows
 from a failed tube search.
 
-`physics/test_flow_box` covers 80 queries in the `flow_box` block of
+`physics/test_flow_box` covers 85 queries in the `flow_box` block of
 `quaerens/tests/all.tex`, including refinement, SI conversion, uncertain
 data, a finite-time pole, an invalid root domain and dishonest answer
 bindings. It also exercises variable mass matrices, geometric constraints
-and consistent initial boxes. `checker/test_flow_box_certificates` tests
-54 handcrafted certificates including a tube touching the boundary,
-an omitted step,
-a singular preconditioner, an image outside the original box, false
-row permutations, interior poles, rank loss and inconsistent constraints.
+and consistent initial boxes, including a 32-coordinate system and a
+constraint discrepancy of $10^{-60}$ below the working precision.
+`checker/test_flow_box_certificates` tests 57 handcrafted certificates
+including a tube touching the boundary, an omitted step, a singular
+preconditioner, an image outside the original box, false row permutations,
+interior poles, rank loss and inconsistent constraints.
 The separate generative check compares exact rational extrema and root
 brackets against the public CLI and changes each accepted certificate
 twice. Run it from the repository root with binaries and a work directory
@@ -304,4 +309,5 @@ outside the source tree.
 python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 1152 73249 "$WORK/scalar"
 python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 1152 83251 "$WORK/vector" vector
 python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 1152 94213 "$WORK/mass" mass
+python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 512 94241 "$WORK/wide" wide
 ```

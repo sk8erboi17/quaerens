@@ -1,6 +1,6 @@
 r"""Controlli indipendenti di propagazione intervallare, equilibri e testimoni falsi.
 
-Uso: python3 -I tools/fuzz/fuzz_flow_box.py PROGRAM CHECKER COUNT SEED FOLDER [vector|mass]
+Uso: python3 -I tools/fuzz/fuzz_flow_box.py PROGRAM CHECKER COUNT SEED FOLDER [vector|mass|wide]
 
 Ogni traiettoria positiva segue da una primitiva o da una formula razionale
 verificabile per derivazione. Gli estremi esatti delle immagini sono calcolati
@@ -183,11 +183,50 @@ def generate_mass(rng):
     return source, names, bounds, None
 
 
+def generate_wide(rng):
+    """Vincoli puntuali razionali su righe di un sistema a più di 15 stati."""
+    n = rng.randint(16, 32)
+    names = [f"x_{{{i}}}" for i in range(1, n+1)]
+    first, last, other = rng.sample(range(n), 3)
+    a = rng.choice((-8, -5, -2, 1, 4, 7))
+    shape = rng.randrange(4)
+    t0 = Fraction(1, 3)
+    x0 = Fraction(a, 3)
+    laws, boxes, bounds = [], [], []
+    for i, x in enumerate(names):
+        if i == last:
+            # La soluzione soddisfa z=(x0+t)^2. Uno scarto più piccolo
+            # dell'errore di conversione richiede il controllo razionale.
+            extra = r"+\frac{1}{10^{30}\cdot 10^{30}}" if shape == 3 else ""
+            laws.append(rf"{x}=({names[first]}+t\,\mathrm{{Hz}})^2{extra}")
+            z = (x0+t0+1)**2
+            bounds.append((z, z))
+            boxes.append(rf"{x}\in[\frac{{{(a+1)**2}}}{{9}},\frac{{{(a+1)**2}}}{{9}}]")
+        else:
+            laws.append(rf"\dot{{{x}}}=0")
+            if i == first:
+                # Quando la scatola non è puntuale l'uguaglianza vale
+                # all'estremo sinistro, ma non su tutta la scatola.
+                boxes.append(rf"{x}\in[\frac{{{a}}}{{3}},\frac{{{a+int(shape==2)}}}{{3}}]")
+                bounds.append((x0, x0))
+            else:
+                lo = rng.randint(-2, 2)
+                hi = lo + int(i == other and shape == 1)
+                boxes.append(rf"{x}\in[{lo},{hi}]")
+                bounds.append((lo, hi))
+    rng.shuffle(laws)
+    rng.shuffle(boxes)
+    source = (rf"\displaystyle \mathbf{{system}}\ \mathbf{{variables}}\ {','.join(names)}\colon 1;"
+              rf"\ \mathbf{{laws}}\ {','.join(laws)};\ \mathbf{{box}}\ {','.join(boxes)};"
+              r"\ \mathbf{enclose}\ \frac{1}{3}\,\mathrm{s}\le t\le \frac{4}{3}\,\mathrm{s}\ \mathbf{steps}\ 1")
+    return source, names, bounds if shape < 2 else None, None
+
+
 def parse_answer(answer, names):
     """Rilegge gli intervalli finali, compreso l'ordine delle coordinate."""
     values = []
     for field in answer.split(", "):
-        match = re.fullmatch(r"([a-z]) \\in \[(-?[0-9.]+),(-?[0-9.]+)\]", field)
+        match = re.fullmatch(r"([a-z](?:_\{[0-9]+\})?) \\in \[(-?[0-9.]+),(-?[0-9.]+)\]", field)
         if not match or match[1] != names[len(values)]:
             raise ValueError(f"unreadable interval answer {answer}")
         values.append((Fraction(match[2]), Fraction(match[3])))
@@ -277,7 +316,7 @@ def main(program, checker, count, seed, folder, factory):
 
 if __name__ == "__main__":
     _, program, checker, count, seed, folder, *mode = sys.argv
-    families = {(): generate, ("vector",): generate_vector, ("mass",): generate_mass}
+    families = {(): generate, ("vector",): generate_vector, ("mass",): generate_mass, ("wide",): generate_wide}
     if tuple(mode) not in families:
-        raise ValueError("expected vector or mass")
+        raise ValueError("expected vector, mass or wide")
     sys.exit(main(program, checker, int(count), int(seed), Path(folder), families[tuple(mode)]))
