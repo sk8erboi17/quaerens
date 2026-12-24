@@ -285792,7 +285792,7 @@ static int test_flow_dl(void) {
         free(wanted);
     }
     free(data);
-    check(count == 64, "all hybrid items were checked");
+    check(count == 94, "all hybrid items were checked");
     return failures != before;
 }
 
@@ -303004,6 +303004,28 @@ static int test_flow_dl_certificates(void) {
         "\\ \\mathbf{domain}\\ x^{2}>0;\\ \\mathbf{reachable}\\ x=1";
     const char *dome = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
         "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ 5x-x^{2}<\\frac{25}{4};\\ \\mathbf{reachable}\\ x=5";
+    /* I campi coincidono e i salti hanno lo stesso effetto. Alterare un
+     * indice lascia il bersaglio raggiunto ma viola il suggerimento. */
+    const char *guided = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{mode}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{reset}\\ x=x+1;\\ \\mathbf{reset}\\ x=x+1;\\ \\mathbf{reachable}\\ x>0;"
+        "\\ \\mathbf{via}\\ \\mathbf{move}(2,500\\,\\mathrm{ms}),\\mathbf{jump}(2)";
+    const char *guided_pair = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{reachable}\\ x=3;\\ \\mathbf{via}\\ \\mathbf{move}(1,1\\,\\mathrm{s}),\\mathbf{move}(1,2\\,\\mathrm{s})";
+    const char *guided_hole = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=-1;\\ \\mathbf{domain}\\ x^{2}>0;\\ \\mathbf{reachable}\\ x=1;\\ \\mathbf{via}\\ \\mathbf{move}(1,2\\,\\mathrm{s})";
+    const char *guided_guard = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;"
+        "\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{guard}\\ x<0;\\ \\mathbf{reset}\\ x=0;\\ \\mathbf{invariant}\\ x>0;\\ \\mathbf{via}\\ \\mathbf{jump}(1)";
+    const char *guided_loop = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;"
+        "\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{guard}\\ x<0;\\ \\mathbf{reset}\\ x=0;\\ \\mathbf{invariant}\\ x\\ge 0;\\ \\mathbf{via}\\ \\mathbf{jump}(1)";
+    const char *bad_mode = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;"
+        "\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{invariant}\\ x>0;\\ \\mathbf{via}\\ \\mathbf{move}(2,1\\,\\mathrm{s})";
+    const char *bad_unit = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;"
+        "\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{invariant}\\ x>0;\\ \\mathbf{via}\\ \\mathbf{move}(1,1\\,\\mathrm{m})";
+    const char *bad_time = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;"
+        "\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{invariant}\\ x>0;\\ \\mathbf{via}\\ \\mathbf{move}(1,0\\,\\mathrm{s})";
+    const char *bad_hint = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;"
+        "\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{invariant}\\ x>0;\\ \\mathbf{via}\\ \\mathbf{move}(1,1\\,\\mathrm{s}),";
     const char *right = "answer 4 74727565\nloop\ngoal 1 ghost 1\nterm -1 1 2 0\n";
     const char *family = "physical-flow";
     CkExpected request = {ghost, "true"};
@@ -303061,6 +303083,25 @@ static int test_flow_dl_certificates(void) {
         {touch, "answer 4 74727565\ntrace\nmode 2\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n", "a valid segment touching the boundary at both ends", 1},
         {gap, "answer 4 74727565\ntrace\nmode 2\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n", "an isolated excluded point inside a second domain", 0},
         {dome, "answer 4 74727565\ntrace\nmove 1 5 1\naxis 1 1\naxis 1 1\ndone\n", "a forbidden internal maximum at a rational time", 0},
+        {guided, "answer 4 74727565\ntrace\nmode 2\nmove 1 1 2\naxis 1 1\naxis 1 1\njump 2\ndone\n", "a requested path with SI conversion", 1},
+        {guided, "answer 4 74727565\ntrace\nmode 2\nmove 1 500 1000\naxis 1 1\naxis 1 1\njump 2\ndone\n", "the same duration as an equivalent fraction", 1},
+        {guided, "answer 4 74727565\ntrace\nmode 1\nmove 1 1 2\naxis 1 1\naxis 1 1\njump 2\ndone\n", "another mode with the same field", 0},
+        {guided, "answer 4 74727565\ntrace\nmode 2\nmove 1 1 2\naxis 1 1\naxis 1 1\njump 1\ndone\n", "another jump with the same effect", 0},
+        {guided, "answer 4 74727565\ntrace\nmode 2\nmove 1 1 3\naxis 1 1\naxis 1 1\njump 2\ndone\n", "a different admissible duration", 0},
+        {guided, "answer 4 74727565\ntrace\nmode 2\nmove 1 1 2\naxis 1 1\naxis 1 1\ndone\n", "stopping as soon as the goal holds", 0},
+        {guided, "answer 4 74727565\ntrace\nmode 2\nmove 1 1 2\naxis 1 1\naxis 1 1\njump 2\njump 2\ndone\n", "an unrequested extra step", 0},
+        {guided, "answer 4 74727565\ntrace\njump 2\nmode 2\nmove 1 1 2\naxis 1 1\naxis 1 1\ndone\n", "reversing the requested steps", 0},
+        {guided, "answer 4 74727565\ntrace\nmode 2\nmove 1 1 2\naxis 2 1\naxis 1 1\njump 2\ndone\n", "following the choices with an incorrect curve", 0},
+        {guided_pair, "answer 4 74727565\ntrace\nmove 1 1 1\naxis 1 1\naxis 1 1\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n", "two adjacent moves with the same field", 1},
+        {guided_pair, "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\nmove 1 1 1\naxis 1 1\naxis 1 1\ndone\n", "each duration is checked even when the sum agrees", 0},
+        {guided_pair, "answer 4 74727565\ntrace\nmove 1 3 1\naxis 1 1\naxis 1 1\ndone\n", "combining two requested moves", 0},
+        {guided_hole, "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n", "a suggestion cannot waive the domain", 0},
+        {guided_guard, "answer 5 66616c7365\ntrace\njump\ndone\n", "a suggestion cannot waive the guard", 0},
+        {guided_loop, "answer 4 74727565\nloop\ngoal 1 induct\nreset\n", "induction is independent of a disabled suggestion", 1},
+        {bad_mode, "answer 4 74727565\nloop\ngoal 1 induct\n", "induction still needs a well formed mode index", 0},
+        {bad_unit, "answer 4 74727565\nloop\ngoal 1 induct\n", "a length cannot specify the duration of a move", 0},
+        {bad_time, "answer 4 74727565\nloop\ngoal 1 induct\n", "a zero duration in a suggested move", 0},
+        {bad_hint, "answer 4 74727565\nloop\ngoal 1 induct\n", "a missing final suggested step", 0},
         {hole, "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n", "an inadmissible intermediate point", 0},
         {hole, "answer 5 66616c7365\ntrace\ndone\n", "failure of one execution cannot refute reachability", 0}
     };

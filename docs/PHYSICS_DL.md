@@ -100,6 +100,58 @@ The upper bound on $x$ follows from the first domain and the lower bound
 from its positive rate. In the second mode the roles of the bounds reverse.
 Both jumps preserve the bounds.
 
+## Suggested executions
+
+An optional suffix after the last comparison gives P19 a finite sequence
+of choices to try. It works for reachability and for finding a violation
+of an invariant.
+
+~~~text
+suffix := ; \mathbf{via}\ step {, step}
+step   := \mathbf{move}(modeIndex, duration) | \mathbf{jump}(resetIndex)
+~~~
+
+Each index is a positive integer written in decimal digits. The first
+field has index 1. Count resets separately from 1, in source order.
+Write the index even when only one choice exists. A duration is a strictly
+positive rational constant with time units. For example, `500\,\mathrm{ms}`
+and `\frac{1}{2}\,\mathrm{s}` denote the same duration. A move advances
+the clock by that duration from the current state.
+
+~~~tex
+\mathbf{system}\ \mathbf{variables}\ x,y\colon 1;
+\ \mathbf{laws}\ \dot{x}=2\,\mathrm{Hz},\dot{y}=0;
+\ \mathbf{initially}\ x=0,y=0;
+\ \mathbf{domain}\ x\le 3;
+\ \mathbf{guard}\ x=3;
+\ \mathbf{reset}\ x=0,y=y+1;
+\ \mathbf{reachable}\ x=1,y=4,t=\frac{13}{2}\,\mathrm{s};
+\ \mathbf{via}\ \mathbf{move}(1,\frac{3}{2}\,\mathrm{s}),\mathbf{jump}(1),
+\mathbf{move}(1,\frac{3}{2}\,\mathrm{s}),\mathbf{jump}(1),
+\mathbf{move}(1,\frac{3}{2}\,\mathrm{s}),\mathbf{jump}(1),
+\mathbf{move}(1,\frac{3}{2}\,\mathrm{s}),\mathbf{jump}(1),
+\mathbf{move}(1,0.5\,\mathrm{s})
+~~~
+
+Each of the first four moves takes $x$ from zero to three. Every
+subsequent jump returns $x$ to zero and adds one to $y$. The fifth
+move ends at $x=1$ after a total of $13/2$ seconds. The question
+`\mathbf{invariant}\ y<4` with the same suffix has a counterexample
+at the same final point.
+
+A suggested route supplies no assumption about the dynamics. The engine
+still derives the polynomial solutions and checks each guard, reset,
+domain and time. It tests the requested formula at the end of the entire
+route. To select a shorter witness, give just that prefix. An inapplicable
+route or a missed target leaves the trace attempt open. Omit the suffix
+to use automatic witness search.
+
+An invariant always concerns all finite executions. Its induction proof
+still covers every field and every reset, even when the suggested route
+never visits them. A well-formed route with a disabled jump cannot block
+a valid induction proof. Both readers validate the complete syntax,
+indices and units before considering either kind of proof.
+
 ## Rules and their source
 
 References use printed pages in André Platzer, *Logical Foundations of
@@ -111,6 +163,7 @@ search and certificate encodings are Quaerens adaptations.
 | Definitions 3.2 and 3.3, pp. 79–80, §4.4.2, p. 112 | P19a and 873 give tests, assignments, choice, composition, repetition, flows and the two modalities the semantics above. Simultaneous assignment is equivalent to saving the old values in fresh variables before the updates. |
 | Exercise 3.18, pp. 91–92, especially parts 3–6 | The optional location encoding uses a state coordinate with zero rate and distinct rational values for locations. Guards restrict edges and resets update the location. Without a location coordinate the choices are unrestricted except for the stated guards and domains. |
 | §5.3, Lemmas 5.1, 5.2, 5.5 and 5.6, pp. 144–153 | A universal proof covers every branch. Each reset uses only its own precondition and all right-hand sides read the old state. A witness identifies one enabled branch at each step. |
+| Definitions 3.2(5–6) and 3.3, pp. 79–80, Lemmas 5.6–5.8, pp. 153–157 | The `via` extension uses relational composition and finite iteration. The last state of each transition supplies the initial state of the next. A witness for the negated safety predicate refutes the universal claim. The suggested sequence and its replay format are local adaptations. |
 | §7.3.3, Lemma 7.3, p. 221 | P19b and `ck_dl_induction` prove the conjunction of all cuts and goals initially and preserve it across each branch. The conjunction entails the safety formula. |
 | §10.3, pp. 295–307 | For every comparison $p\bowtie0$ compute the Lie derivative $L_fp=\partial_t p+\sum_i f_i\partial_{x_i}p$. The solver differentiates monomials by the product rule. The checker constructs each partial derivative separately. |
 | §10.3, Lemma 10.4, p. 305 | On either side of a stationary point a quadratic has a derivative of fixed sign. The segment test uses the mean-value theorem to bound it by its values at the endpoints and any interior vertex. This rational procedure is a local adaptation. |
@@ -212,6 +265,15 @@ higher-degree test can be inconclusive. The checker substitutes $h$ to get
 the next point. A jump reevaluates the guard and all assignments. The
 final test evaluates exactly the conjunction in the question.
 
+A `trace` certificate for a query with `via` uses the same rows as
+an automatically discovered execution. Chapter 873 reads the suffix
+independently. It requires the same number, order and kind of steps,
+the same field or reset at each step, and an equal rational duration
+in seconds for every move. For a single field or a single reset the
+corresponding implicit certificate index is 1. Even an alternative
+execution reaching the same target fails this comparison. A `loop`
+certificate verifies universal safety independently of any route.
+
 ## Limits and regression evidence
 
 * The model needs 1–31 real state coordinates plus the clock, one explicit
@@ -224,7 +286,7 @@ final test evaluates exactly the conjunction in the question.
   cuts and goals.
   Duplicate targets within a reset, a guard without a reset and cuts on
   a reachability query are unsupported.
-* The generator tries the empty path and up to three polynomial solution
+* Automatic search tries the empty path and up to three polynomial solution
   segments of degree at most four. Each segment may be preceded and
   followed by at most eight consecutive jumps. Breadth-first exploration
   keeps up to 128 distinct exact states per jump sequence search. The
@@ -240,6 +302,10 @@ final test evaluates exactly the conjunction in the question.
   a switch requiring $11<x<12$ can occur at $23/2$ even though neither
   boundary permits it. The checker accepts arbitrary finite concatenations
   within its work, exponent and memory limits.
+* With `via` the solver processes the steps in order without the depth
+  or branching limits of automatic search. It still needs exact polynomial
+  curves of degree at most four and a verified domain on every move.
+  Input, work and memory limits remain in force in both executables.
 * Invariant proofs cover every finite execution. They imply neither
   termination nor existence for all future times. Failed induction, a
   false cut, missed witnesses and exhausted resources never imply a
@@ -248,23 +314,28 @@ final test evaluates exactly the conjunction in the question.
 * `physics/test_flow_dl` and `checker/test_flow_dl_certificates` cover
   exact executions, polynomial conservation, ghost and cut conditions,
   mode switching with and without resets, domain and guard scope, quadratic
-  extrema, simultaneous swaps, open questions, forged proofs and
+  extrema, simultaneous swaps, long suggested routes, incorrect durations,
+  disabled jumps, open questions, forged proofs and
   exhausted budgets. The source group is `physical_hybrid` in
   `quaerens/tests/all.tex`.
 * The independent oracles in `tools/fuzz/fuzz_physical_hybrid.py` use
   separable flows, guarded threshold crossings, rotations, uniform
   acceleration, finite counters, ordered integrals, repeated resets and
   quadratic crossings, finite transition graphs, overlapping guards,
-  switched fields and open domains. With seed 220732 all 6,000
-  verdicts across 16 families matched the oracles. Of these, 5,113
-  were proved and 887 refuted. The standalone checker accepted all
-  6,000 proofs, rejected all 6,000 inverted answers and rejected 2,264
-  proofs with a missing or invalid mode index. For a separate set of
-  6,000 traces generated without the engine, it accepted 3,003 and
-  rejected 2,997 as expected. Their quadratic domain tests use squares
-  centered at half-integers. An independent oracle enumerates a grid
-  containing both endpoints and every interior extremum.
+  switched fields, open domains and long suggested routes. With seed
+  225412 all 6,000 verdicts across 20 families matched the oracles.
+  Of these, 5,149 were proved and 851 refuted. The run included 1,191
+  queries with suggested routes. The checker accepted all 6,000 proofs,
+  rejected all 6,000 inverted answers and rejected 2,299 proofs with
+  a missing or invalid mode index. Another 891 mutations selected a
+  different admissible field, reset or duration. These executions
+  still reached the target but violated the proposed route. The
+  checker rejected all 891. For a separate set of 6,000 traces
+  generated without the engine, it accepted 2,958 and rejected 3,042
+  as expected. Their quadratic domain tests use squares centered
+  at half-integers. An independent oracle enumerates a grid containing
+  both endpoints and every interior extremum.
 
 ~~~sh
-python3 -I tools/fuzz/fuzz_physical_hybrid.py ./mathresearcher ./checker 6000 220732 "$workdir"
+python3 -I tools/fuzz/fuzz_physical_hybrid.py ./mathresearcher ./checker 6000 225412 "$workdir"
 ~~~

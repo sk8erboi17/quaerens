@@ -22471,6 +22471,8 @@ flowQuestion := \mathbf{simulate}\ directedSpan \mathbf{accuracy}\ eps [\mathbf{
                 { [\mathbf{guard}\ comparisons;] \mathbf{reset}\ assignments; }
                 [\mathbf{cut}\ comparisons;]
                 (\mathbf{invariant}\ comparisons | \mathbf{reachable}\ comparisons)
+                [; \mathbf{via}\ step {, step}]
+step         := \mathbf{move}(modeIndex, duration) | \mathbf{jump}(resetIndex)
 box          := \mathbf{box}\ x\in [l,u], ...;
 span         := a \le t \le b
 directedSpan := span | a \ge t \ge b
@@ -22553,6 +22555,17 @@ program can choose any enabled branch without priority. All assignments read
 the pre-jump state and leave unassigned coordinates and the clock unchanged.
 A cut on an invariant must be proved. It adds no assumption to the input.
 A failed search for a finite execution cannot establish unreachability.
+
+Use the optional `via` suffix to supply a nonempty finite execution
+in place of automatic witness search. Number the modes and resets
+separately in declaration order, starting at 1. Always write the index
+in decimal digits, even when there is one choice. Give each move a
+strictly positive rational duration with time units. The checker
+reconstructs the chosen dynamics and checks the final state after
+the full sequence. A valid trace establishes reachability or refutes
+an invariant. A malformed route invalidates the question. A well-formed
+route leaves the scope of an induction proof unchanged, including modes
+and resets absent from the route. See the [examples](docs/PHYSICS_DL.md).
 
 `--certificates` writes `physical-flow` version 1 for verified flow results.
 The source selects the proof language. The envelope contains the original

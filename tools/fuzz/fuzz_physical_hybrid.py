@@ -9,6 +9,7 @@ separati. Il calcolo della risposta non consulta nessuno dei due.
 """
 
 from collections import Counter
+from fractions import Fraction
 from pathlib import Path
 import random
 import re
@@ -16,12 +17,17 @@ import subprocess
 import sys
 
 
+def rational(value):
+    """Scrive in forma esatta una coordinata calcolata dall'oracolo."""
+    return rf"\frac{{{value.numerator}}}{{{value.denominator}}}"
+
+
 def example(rng):
     """Sceglie prima il problema e poi ne calcola l'esito con una formula
     chiusa o con una piccola esecuzione esatta del solo programma discreto."""
     x, y = rng.sample("abcfghijkmnpqrsuvwxyz", 2)
     a, b, c, k = (rng.randint(1, 25) for _ in range(4))
-    family = rng.randrange(16)
+    family = rng.randrange(20)
     point = f"{x}={b}"
     names = x
     if family == 0:
@@ -163,6 +169,66 @@ def example(rng):
         query = (rf"\mathbf{{mode}}\ \dot{{{y}}}={c}\,\mathrm{{Hz}},\dot{{{x}}}=0;\ "
                  rf"\mathbf{{domain}}\ {b}<{x}<\frac{{{b*k+1}}}{{{k}}};\ \mathbf{{reachable}}\ {y}={k}")
         true = True
+    elif family == 16:
+        # Un ciclo richiede b/a secondi, riporta x all'origine e aggiunge
+        # c a y. Si prescrivono più di tre cicli completi.
+        n = rng.randint(4, 12)
+        names, point = f"{x},{y}", f"{x}=0,{y}=0"
+        laws = rf"\dot{{{x}}}={a}\,\mathrm{{Hz}},\dot{{{y}}}=0"
+        query = (rf"\mathbf{{domain}}\ {x}\le {b};\ \mathbf{{guard}}\ {x}={b};\ "
+                 rf"\mathbf{{reset}}\ {x}=0,{y}={y}+{c};\ ")
+        true = bool(rng.randrange(2))
+        if true:
+            query += rf"\mathbf{{reachable}}\ {x}=0,{y}={c*n},t=\frac{{{b*n}}}{{{a}}}\,\mathrm{{s}}"
+        else:
+            query += rf"\mathbf{{invariant}}\ {y}<{c*n}"
+        step = rf"\mathbf{{move}}(1,\frac{{{b}}}{{{a}}}\,\mathrm{{s}}),\mathbf{{jump}}(1)"
+        query += r";\ \mathbf{via}\ " + ",".join([step]*n)
+    elif family == 17:
+        # Nel primo campo l'integrale di 2at tra due istanti è la
+        # differenza delle primitive at². Nel secondo si trasla x.
+        # Il salto scambia i valori e poi li trasla simultaneamente.
+        names, point = f"{x},{y}", f"{x}={b},{y}={c}"
+        laws = rf"\dot{{{x}}}=\frac{{{2*a}t}}{{1\,\mathrm{{s^{{2}}}}}},\dot{{{y}}}=0"
+        query = (rf"\mathbf{{mode}}\ \dot{{{x}}}=-{k}\,\mathrm{{Hz}},\dot{{{y}}}=0;\ "
+                 rf"\mathbf{{reset}}\ {x}={y}+{a},{y}={x}-{b};\ ")
+        u, v, t = Fraction(b), Fraction(c), Fraction(0)
+        route = []
+        for _ in range(rng.randint(4, 10)):
+            j = rng.choice((1, 2))
+            dt = Fraction(rng.randint(1, 12), 4)
+            u += a*((t+dt)**2 - t**2) if j == 1 else -k*dt
+            t += dt
+            route.append(rf"\mathbf{{move}}({j},{rational(dt)}\,\mathrm{{s}})")
+            if rng.randrange(2):
+                u, v = v+a, u-b
+                route.append(r"\mathbf{jump}(1)")
+        query += (rf"\mathbf{{reachable}}\ {x}={rational(u)},{y}={rational(v)},t={rational(t)}\,\mathrm{{s}}"
+                  + r";\ \mathbf{via}\ " + ",".join(route))
+        true = True
+    elif family == 18:
+        # Due campi identici e due salti di pari effetto. Ogni durata
+        # positiva mantiene x positivo. Una diversa scelta di indice o
+        # di durata conserva l'esito, ma viola la traccia prescritta.
+        laws = rf"\dot{{{x}}}={a}\,\mathrm{{Hz}}"
+        query = (rf"\mathbf{{mode}}\ {laws};\ \mathbf{{reset}}\ {x}={x}+{k};\ "
+                 rf"\mathbf{{reset}}\ {x}={x}+{k};\ \mathbf{{reachable}}\ {x}>0;\ \mathbf{{via}}\ ")
+        route = []
+        for _ in range(rng.randint(4, 8)):
+            route.append(rf"\mathbf{{move}}({rng.randint(1,2)},{rng.randint(1,1000)}\,\mathrm{{ms}})")
+            route.append(rf"\mathbf{{jump}}({rng.randint(1,2)})")
+        query += ",".join(route)
+        true = True
+    elif family == 19:
+        # Una successione di traslazioni positive supera il limite
+        # automatico di otto salti. La somma ne dà l'estremo esatto.
+        laws = rf"\dot{{{x}}}=0"
+        jumps = [rng.randint(1, 2) for _ in range(rng.randint(9, 25))]
+        target = b + a*jumps.count(1) + c*jumps.count(2)
+        query = (rf"\mathbf{{reset}}\ {x}={x}+{a};\ \mathbf{{reset}}\ {x}={x}+{c};\ "
+                 rf"\mathbf{{reachable}}\ {x}={target};\ \mathbf{{via}}\ ")
+        query += ",".join(rf"\mathbf{{jump}}({j})" for j in jumps)
+        true = True
     else:
         # Per ogni t>=0, y=c+kb t+ka t²/2 >= c.
         names, point = f"{x},{y}", f"{y}={c},{x}={b}"
@@ -234,10 +300,22 @@ def run(program, checker, count, seed, folder):
     bad = [re.sub(r"^mode \d+\n", rng.choice(("", "mode 0\n", "mode 33\n")), proof, count=1, flags=re.M)
            for proof in proofs if "\nmode " in proof]
     damaged.write_text("".join(bad))
+    # Le tre mutazioni sono esecuzioni semanticamente valide: solo la
+    # corrispondenza passo per passo con via deve farle rifiutare.
+    routes = folder / "hybrid-via.cert"
+    changed = []
+    for proof, (_, _, family) in zip(proofs, cases):
+        if family != 18:
+            continue
+        for kind in ("mode", "jump"):
+            changed.append(re.sub(rf"^{kind} ([12])$", lambda m: f"{kind} {3-int(m[1])}", proof, count=1, flags=re.M))
+        changed.append(re.sub(r"^move 1 (\d+) ", lambda m: f"move 1 {int(m[1])+1} ", proof, count=1, flags=re.M))
+    routes.write_text("".join(changed))
     segments = folder / "hybrid-domains.cert"
     probes = [crossing(rng) for _ in range(count)]
     segments.write_text("".join(proof for proof, _ in probes))
-    for file, expected in [(damaged, ["REJECTED"]*len(bad)), (segments, [result for _, result in probes])]:
+    for file, expected in [(damaged, ["REJECTED"]*len(bad)), (routes, ["REJECTED"]*len(changed)),
+                           (segments, [result for _, result in probes])]:
         if not expected:
             continue
         proc = subprocess.run([checker, file], capture_output=True, text=True)

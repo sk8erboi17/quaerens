@@ -249968,6 +249968,12 @@ typedef struct {
     const CkNetLaw *guard, *reset;
 } CkFlowChoice;
 
+/* Il suggerimento conserva gli indici a partire da uno come nel testo. */
+typedef struct {
+    int jump, index;
+    CkNum seconds;
+} CkFlowHint;
+
 /* Il problema ricostruito dal lettore 845, con le scale delle unità già
  * assorbite nei numeri. Le liste puntano all'arena di questa verifica. */
 typedef struct {
@@ -249984,6 +249990,8 @@ typedef struct {
     const CkNetLaw *cut, *goal;
     CkFlowMode mode[CK_DL_MODES];         /* il campo della dichiarazione apre la lista */
     CkFlowChoice choice[CK_DL_CHOICES];   /* ordine delle alternative nella fonte */
+    int hints;                            /* numero di passi richiesti nella traccia */
+    CkFlowHint *via;                      /* nullo se non è indicata una traccia */
 } CkFlow;
 
 /* I segni e le divisioni appartengono agli archi della somma o del
@@ -250132,6 +250140,38 @@ static int ck_flow_span(CkFlow *f, const CkNetScope *still) {
     return ck_net_fine();
 }
 
+/* Anche per una prova universale si legge tutta la traccia facoltativa.
+ * Il numero di ramo è una sequenza di cifre decimali. La misura di ogni
+ * durata segue le regole dei limiti temporali di 845, con una restrizione
+ * alle costanti razionali strettamente positive. */
+static int ck_flow_via(CkFlow *f, const CkNetScope *still) {
+    CkNet *q = f->q;
+    if (!ck_net_take(q, "\\mathbf{via}")) return 0;
+    do {
+        if (!ck_net_work(1)) return 0;
+        CkFlowHint h = {.jump = ck_net_take(q, "\\mathbf{jump}")};
+        if (!h.jump && !ck_net_take(q, "\\mathbf{move}")) return 0;
+        if (!ck_net_take(q, "(") || q->now.kind != CK_NET_T_NUMBER) return 0;
+        for (const char *p = q->now.from; p < q->now.to; p++) {
+            if (!isdigit((unsigned char)*p)) return 0;
+            h.index = 10 * h.index + (*p - '0');
+            if (h.index > (h.jump ? f->choices : f->modes)) return 0;
+        }
+        if (!h.index) return 0;
+        ck_net_next(q);
+        if (!h.jump) {
+            if (!ck_net_take(q, ",")) return 0;
+            const CkNetNode *d = ck_net_read_edge(q, still);
+            if (!ck_net_fine()) return 0;
+            h.seconds = ck_flow_scalar(d);
+            if (!ck_net_fine() || ck_num_sign(h.seconds) <= 0) return 0;
+        }
+        if (!ck_net_take(q, ")")) return 0;
+        *(CkFlowHint *)ck_net_push(&f->via, &f->hints, sizeof h) = h;
+    } while (ck_net_fine() && ck_net_take(q, ","));
+    return ck_net_fine();
+}
+
 /* La domanda si determina dal testo fino all'ultimo gettone. Un salto
  * non può nascondersi in un problema di evoluzione puramente continua. */
 static int ck_flow_read(CkFlow *f, const char *source) {
@@ -250251,6 +250291,7 @@ static int ck_flow_read(CkFlow *f, const char *source) {
         f->reachable = ck_net_take(q, "\\mathbf{reachable}");
         if (!f->reachable && !ck_net_take(q, "\\mathbf{invariant}")) return 0;
         f->goal = ck_flow_list(f, &f->goals, 0);
+        if (ck_net_take(q, ";") && !ck_flow_via(f, &still)) return 0;
     }
     ck_net_finished(q);
     q->place = NULL;
@@ -251651,10 +251692,11 @@ static int ck_dl_inside(CkPoly p, CkNum h, int wanted) {
 /* Un tratto dimostra l'esistenza esibendo le coordinate come polinomi in s,
  * tempo trascorso. I termini costanti vengono dallo stato precedente. Anche
  * l'orologio deve avere derivata uno. L'identità delle derivate è completa. */
-static int ck_dl_move(const CkFlow *f, const CkDl *d, int mode, CkPoly *state) {
+static int ck_dl_move(const CkFlow *f, const CkDl *d, int mode, CkPoly *state, const CkFlowHint *hint) {
     int degree;
     CkNum h;
     if (!ck_tr_int(&degree, 1, CK_MAX_EXPONENT) || !ck_dl_number(&h) || ck_num_sign(h) <= 0 || !ck_tr_line()) return 0;
+    if (hint && (hint->jump || hint->index != mode + 1 || !ck_num_same(h, hint->seconds))) return 0;
     CkPoly x[CK_MAX_VARS];
     for (int i = 0; i < d->n && ck_net_fine(); i++) {
         if (!ck_word("axis")) return 0;
@@ -251682,13 +251724,19 @@ static int ck_dl_move(const CkFlow *f, const CkDl *d, int mode, CkPoly *state) {
 
 /* Composizione dei passi. Un salto verifica prima la guardia e poi calcola
  * tutte le nuove coordinate nello stesso stato precedente. La traccia vuota
- * è un'esecuzione della stella. Un taglio non fa parte del bersaglio. */
+ * è un'esecuzione della stella. Un taglio non fa parte del bersaglio.
+ * Se via è presente si richiede una corrispondenza passo per passo,
+ * oltre alla piena validità della traccia secondo la semantica. */
 static int ck_dl_execution(const CkFlow *f, CkDl *d) {
     CkPoly *state = d->start;
+    int used = 0;
     while (ck_net_work(1) && !ck_word("done")) {
+        if (f->hints && used >= f->hints) return 0;
+        const CkFlowHint *hint = f->hints ? &f->via[used++] : NULL;
         if (ck_word("jump")) {
             int index = 1;
             if (!f->choices || (f->choices > 1 && !ck_tr_int(&index, 1, f->choices)) || !ck_tr_line()) return 0;
+            if (hint && (!hint->jump || hint->index != index)) return 0;
             int j = index - 1;
             if (!ck_dl_test(d->guard[j], f->choice[j].guards, state, d->n)) return 0;
             CkPoly next[CK_MAX_VARS];
@@ -251697,10 +251745,11 @@ static int ck_dl_execution(const CkFlow *f, CkDl *d) {
         } else {
             int mode = 1;
             if (f->modes > 1 && (!ck_word("mode") || !ck_tr_int(&mode, 1, f->modes) || !ck_tr_line())) return 0;
-            if (!ck_word("move") || !ck_dl_move(f, d, mode - 1, state)) return 0;
+            if (!ck_word("move") || !ck_dl_move(f, d, mode - 1, state, hint)) return 0;
         }
     }
-    return ck_tr_line() && ck_dl_test(d->inv + f->cuts, f->goals, state, d->n) == f->reachable && ck_net_fine();
+    return used == f->hints && ck_tr_line() &&
+           ck_dl_test(d->inv + f->cuts, f->goals, state, d->n) == f->reachable && ck_net_fine();
 }
 
 /* Il verso della conclusione è vincolato tanto alla domanda quanto alla prova. */

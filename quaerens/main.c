@@ -486852,6 +486852,13 @@ typedef struct {
     const PhyLaw *guard, *reset;
 } PhyFlowChoice;
 
+/* Un passo suggerito. index conta da zero nel rispettivo elenco.
+ * La durata in secondi accompagna solo un tratto continuo. */
+typedef struct {
+    int jump, index;
+    Frac duration;
+} PhyFlowHint;
+
 /* Una voce del lettore, valida fino al riuso dell'arena. Le leggi puntano
  * agli alberi di P4. Un dato puntuale è un intervallo con estremi uguali. */
 typedef struct {
@@ -486875,6 +486882,8 @@ typedef struct {
     const PhyLaw *cut, *goal;             /* annotazioni e tesi */
     PhyFlowMode mode[PHY_DL_MODES];       /* campi in ordine di lettura */
     PhyFlowChoice choice[PHY_DL_CHOICES]; /* alternative discrete in ordine di lettura */
+    int hints;                            /* zero per la ricerca automatica */
+    PhyFlowHint *via;                     /* hints suggerimenti nell'ordine della fonte */
 } PhyFlow;
 
 /* Indice di una coordinata o della sua derivata, -1 per ogni altro nodo. */
@@ -487125,6 +487134,38 @@ static int phy_flow_conditions(const PhyFlow *f, const PhyLaw **list, int *count
     return 1;
 }
 
+/* Un suffisso via richiede una lista non vuota di mosse e salti.
+ * L'indice parte da uno anche per un'unica scelta. La durata è una
+ * costante razionale positiva con la dimensione di un tempo. Questa
+ * lettura è necessaria anche se si proverà l'invariante per induzione. */
+static int phy_flow_via(PhyFlow *f) {
+    if (!phy_take_word(PHY_T_KEYWORD, "via")) return phy_expected("a via clause after the hybrid question");
+    do {
+        if (!qa_work(1)) return 0;
+        PhyFlowHint h = {.jump = phy_take_word(PHY_T_KEYWORD, "jump")};
+        if (!h.jump && !phy_take_word(PHY_T_KEYWORD, "move")) return phy_expected("move or jump");
+        if (!phy_need_char('(')) return 0;
+        int n = h.jump ? f->choices : f->modes;
+        if (phy_token.kind != PHY_T_NUMBER || frac_sign(phy_token.value) <= 0 ||
+            frac_cmp(phy_token.value, frac_int(n)) > 0 || !frac_is_int(phy_token.value) ||
+            memchr(phy_token.at, '.', (size_t)(phy_cursor - phy_token.at)))
+            return phy_expected(h.jump ? "an existing reset index" : "an existing mode index");
+        h.index = (int)frac_num(phy_token.value) - 1;
+        phy_next();
+        if (!h.jump) {
+            if (!phy_need_char(',')) return 0;
+            const PhyNode *d = phy_read_sum(0);
+            PhyDim unit;
+            if (!d || !phy_dimension(&phy.system, d, phy_body, 1, &unit) || !phy_dim_same(unit, phy_time_dim) ||
+                !phy_flow_constant(d, &h.duration, 0) || frac_sign(h.duration) <= 0)
+                return phy_error("expected a positive constant time for a hybrid move");
+        }
+        if (!phy_need_char(')')) return 0;
+        PHY_ADD(f->via, f->hints, h);
+    } while (!failure && phy_take_char(','));
+    return !failure && !syntax_error;
+}
+
 /* Le annotazioni, nell'ordine del manuale, e la proprietà da decidere.
  * Il dominio limita soltanto l'evoluzione continua. */
 static int phy_flow_program(PhyFlow *f) {
@@ -487154,7 +487195,8 @@ static int phy_flow_program(PhyFlow *f) {
     f->reachable = phy_take_word(PHY_T_KEYWORD, "reachable");
     if (!f->reachable && !phy_take_word(PHY_T_KEYWORD, "invariant"))
         return phy_expected("a physical flow question");
-    return phy_flow_conditions(f, &f->goal, &f->goals, 0);
+    if (!phy_flow_conditions(f, &f->goal, &f->goals, 0)) return 0;
+    return !phy_take_char(';') || phy_flow_via(f);
 }
 
 /* Per simulate ed enclose il primo estremo è l'istante dei dati.
@@ -489900,6 +489942,79 @@ static int phy_dl_path(const PhyFlow *f, const PhyDl *m, const Frac *start,
     return 0;
 }
 
+/* Entrambe le vie di ricerca scrivono una prova con lo stesso formato.
+ * Se esiste una sola alternativa il suo indice è implicito. */
+static void phy_dl_write_jump(const PhyFlow *f, int index, PhyText *s) {
+    if (f->choices == 1) phy_put(s, "jump\n");
+    else phy_put(s, "jump %d\n", index + 1);
+}
+
+/* L'orologio occupa l'ultima riga. I termini costanti si ricavano dal
+ * punto d'arrivo del passo precedente, anche dopo un salto. */
+static void phy_dl_write_move(const PhyFlow *f, const PhyDlLeg *leg, PhyText *s) {
+    if (f->modes > 1) phy_put(s, "mode %d\n", leg->mode + 1);
+    phy_put(s, "move %d", leg->degree);
+    phy_dl_fraction(s, leg->duration);
+    phy_put(s, "\n");
+    for (int i = 0; i <= f->n; i++) {
+        phy_put(s, "axis");
+        for (int d = 1; d <= leg->degree; d++) phy_dl_fraction(s, phy_dl_coef(leg->axis[i], d));
+        phy_put(s, "\n");
+    }
+}
+
+/* Platzer, definizioni 3.2 e 3.3. Nella composizione di relazioni il punto
+ * d'arrivo di ogni passo deve essere il punto di partenza del successivo.
+ * via propone le scelte e i tempi, mai la soluzione o la verità delle
+ * guardie. Si controlla l'intero elenco, senza troncarlo al primo punto
+ * in cui la tesi vale. Non si applicano i limiti di profondità della
+ * ricerca automatica, restano quelli di lavoro e di memoria. */
+static int phy_dl_guided(const PhyFlow *f, const PhyDl *m, PhyText *s, const char **why) {
+    Frac point[QP_VARS];
+    memcpy(point, m->initial, (size_t)m->n * sizeof *point);
+    phy_put(s, "trace\n");
+    for (int k = 0; k < f->hints; k++) {
+        if (failure || qp_exhausted || !qa_work(1)) return 0;
+        const PhyFlowHint *h = &f->via[k];
+        int j = h->index;
+        if (h->jump) {
+            if (!phy_dl_holds(m->guard + m->first[j], f->choice[j].guards, point)) {
+                *why = phy_say("the guard of reset %d failed at step %d", j + 1, k + 1);
+                return 0;
+            }
+            Frac next[QP_VARS];
+            for (int i = 0; i < m->n; i++) next[i] = qp_eval(m->jump[j][i], point);
+            memcpy(point, next, (size_t)m->n * sizeof *point);
+            phy_dl_write_jump(f, j, s);
+        } else {
+            PhyDlLeg leg = {.mode = j, .duration = h->duration};
+            leg.degree = phy_dl_curve(m, j, point, leg.axis);
+            if (!leg.degree || failure || qp_exhausted) {
+                *why = phy_say("no exact polynomial solution found at step %d", k + 1);
+                return 0;
+            }
+            for (int i = 0; i < f->mode[j].domains; i++) {
+                PhyDlRegion r = m->domain[m->offset[j] + i];
+                r.p = phy_dl_image(r.p, leg.axis, m->n);
+                if (failure || qp_exhausted || !phy_dl_span(r, h->duration)) {
+                    *why = phy_say("domain condition %d of mode %d could not be verified at step %d", i + 1, j + 1, k + 1);
+                    return 0;
+                }
+            }
+            Frac at[QP_VARS] = {h->duration};
+            for (int i = 0; i < m->n; i++) point[i] = qp_eval(leg.axis[i], at);
+            phy_dl_write_move(f, &leg, s);
+        }
+    }
+    if (phy_dl_holds(m->claim + f->cuts, f->goals, point) != f->reachable) {
+        *why = f->reachable ? "the proposed execution misses the target" :
+                              "the proposed execution ends without violating the invariant";
+        return 0;
+    }
+    phy_put(s, "done\n");
+    return !failure && !qp_exhausted && !qa_stopped;
+}
+
 /* Si scrive soltanto il cammino riuscito. Il verificatore riceve durate
  * e coefficienti: non ripete la ricerca né le sue scelte di profondità. */
 static int phy_dl_trace(const PhyFlow *f, const PhyDl *m, PhyText *s) {
@@ -489914,20 +490029,8 @@ static int phy_dl_trace(const PhyFlow *f, const PhyDl *m, PhyText *s) {
         phy_put(s, "trace\n");
         for (int k = 0; k <= moves && !failure; k++) {
             const PhyDlLeg *leg = path + k;
-            for (int i = 0; i < leg->jumps; i++) {
-                if (f->choices == 1) phy_put(s, "jump\n");
-                else phy_put(s, "jump %d\n", leg->choice[i] + 1);
-            }
-            if (k == moves) break;
-            if (f->modes > 1) phy_put(s, "mode %d\n", leg->mode + 1);
-            phy_put(s, "move %d", leg->degree);
-            phy_dl_fraction(s, leg->duration);
-            phy_put(s, "\n");
-            for (int i = 0; i < m->n; i++) {
-                phy_put(s, "axis");
-                for (int d = 1; d <= leg->degree; d++) phy_dl_fraction(s, phy_dl_coef(leg->axis[i], d));
-                phy_put(s, "\n");
-            }
+            for (int i = 0; i < leg->jumps; i++) phy_dl_write_jump(f, leg->choice[i], s);
+            if (k < moves) phy_dl_write_move(f, leg, s);
         }
         phy_put(s, "done\n");
         return !failure && !qp_exhausted && !qa_stopped;
@@ -489949,10 +490052,12 @@ static Verdict phy_flow_dl(const PhyFlow *f) {
     if (!f->reachable && phy_dl_loop(f, &m, &s) && !qa_stopped)
         return phy_flow_checked(f, PROVED, "by hybrid loop induction", "true", s.text);
     s = (PhyText){0};
-    if (!failure && !qp_exhausted && !qa_stopped && phy_dl_trace(f, &m, &s))
+    const char *why = "no checked induction or exact hybrid witness";
+    if (!failure && !qp_exhausted && !qa_stopped &&
+        (f->hints ? phy_dl_guided(f, &m, &s, &why) : phy_dl_trace(f, &m, &s)))
         return phy_flow_checked(f, f->reachable ? PROVED : REFUTED, "by an exact hybrid execution", f->reachable ? "true" : "false", s.text);
     return (Verdict){.outcome = NOT_PROVED, .reason = failure ? failure : qp_exhausted || qa_stopped ?
-                     "hybrid verification work exhausted" : "no checked induction or exact hybrid witness"};
+                     "hybrid verification work exhausted" : why};
 }
 
 /* Sceglie il contratto dopo aver letto tutta la voce. Un tentativo a
