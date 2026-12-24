@@ -26,7 +26,7 @@ def reduce_rows(rows, p):
     """Le righe a scala {pivot: riga}, su Q se p è zero."""
     steps = {}
     for row in rows:
-        row = {k: v % p if p else Fraction(v) for k, v in row.items()}
+        row = {k: v.numerator * pow(v.denominator, -1, p) % p if p else Fraction(v) for k, v in row.items()}
         row = {k: v for k, v in row.items() if v}
         while row:
             k = min(row)
@@ -118,6 +118,9 @@ def cycle(facets, p):
     """I segni delle facce massime, o None se non sono un ciclo che genera gli altri."""
     faces = closure(facets)
     n = max(map(len, faces)) - 1
+    # Un punto è una varietà chiusa di dimensione zero, e il suo ciclo è 1; con due punti H_0 non ha un solo generatore.
+    if not n:
+        return [1] if len(faces) == 1 else None
     top, sign, around = orientation(faces, n)
     if closure(top) != faces or any(len(near) != 2 for near in around.values()):
         return None
@@ -264,7 +267,7 @@ def space(rng, base):
         facets.remove(rng.choice(facets))
         if rng.random() < 0.3 and len(facets) > 1:
             facets.remove(rng.choice(facets))
-    elif harm < 0.45:
+    elif harm < 0.45 and len(set().union(*facets)) > 1:
         a, b = rng.sample(sorted({v for f in facets for v in f}), 2)
         facets = [{a if v == b else v for v in f} for f in facets]
     elif harm < 0.55:
@@ -313,10 +316,11 @@ def main():
         contract(product(sphere(2), sphere(2)), rng, 9)]
     questions, wanted = [], []
     while len(questions) < args.count:
-        facets = space(rng, base)
+        # Le etichette si ordinano come testo, come dice il manuale: 10 viene prima di 2.
+        facets = [set(map(str, f)) for f in space(rng, base)]
         if len(facets) > 90:
             continue
-        listed = show_set([show_set(map(str, sorted(f))) for f in facets])
+        listed = show_set([show_set(sorted(f)) for f in facets])
         n, p = max(map(len, facets)) - 1, rng.choice([0, 0, 2, 3, 5])
         field = r"\mathbb{F}_{%d}" % p if p else r"\mathbb{Q}"
         value = invariants(facets, p)

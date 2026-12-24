@@ -21915,9 +21915,11 @@ orientation exchanges p and q, and p−q is the signature.
 `\operatorname{FundamentalCycle}_{R}(K)` and
 `\operatorname{PoincarePairing}_{F}(p,K)` keep the meaning described for
 surfaces and accept a closed connected complex of any dimension. The cycle
-requires that every codimension-one face lies in two facets. The pairing
-also requires a homology manifold over F, and its rows and columns are the
-certified cohomology bases of degrees p and n−p.
+requires that every codimension-one face lies in two facets. Its rows follow
+the order of the facets described for the inertia, so `\{0,1,10\}` precedes
+`\{0,1,2\}`, and the first row is 1. The pairing also requires a homology
+manifold over F, and its rows and columns are the certified cohomology bases
+of degrees p and n−p.
 
 ```latex
 \operatorname{ManifoldInvariants}_{\mathbb{F}_{2}}(\{\{0,1,2,3\}\})

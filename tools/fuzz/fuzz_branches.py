@@ -7,6 +7,9 @@ Per la frequenza a lungo andare trova le classi ricorrenti della catena di
 quegli stati, le loro distribuzioni stazionarie e le probabilità di finirci.
 Per le letture segue la strada giusta un salto alla volta: ogni previsione
 rilegge da capo il registro delle scritture avvenute nei cicli precedenti.
+A volte la sorgente tace alcune righe del programma: se il processore ne legge
+una entro il prefisso chiesto, la risposta non è determinata e deve restare
+aperta, anche nel verificatore.
 """
 
 import argparse
@@ -178,7 +181,7 @@ def show(value):
 
 
 def question(rng):
-    """Una sorgente e la sua risposta."""
+    """Una sorgente, la sua risposta e se la sorgente la determina."""
     size = rng.randrange(1, 5)
     rule = tuple((rng.randrange(2), rng.randrange(size), rng.randrange(size)) for _ in range(size))
     if rng.random() < 0.4:
@@ -199,7 +202,7 @@ def question(rng):
         listed = show(trace)
         if kind == 2:
             answer = long_run((table, history), trace, rule, rows, bits)
-            return r"\operatorname{MispredictionRate}_{(%d,%d)}(%s%s)" % (rows, bits, start, listed), answer
+            return r"\operatorname{MispredictionRate}_{(%d,%d)}(%s%s)" % (rows, bits, start, listed), answer, True
         times = rng.randrange(1, 5) if kind == 0 else 1
         dist, errors, guesses = {(table, history): Fraction(1)}, Fraction(0), []
         for branch in trace * times:
@@ -207,17 +210,21 @@ def question(rng):
             errors += more
             guesses.append(guess)
         if kind == 0:
-            return r"\operatorname{Mispredictions}_{(%d,%d)}(%s%d,%s)" % (rows, bits, start, times, listed), errors
-        return r"\operatorname{Predictions}_{(%d,%d)}(%s%s)" % (rows, bits, start, listed), guesses
+            return r"\operatorname{Mispredictions}_{(%d,%d)}(%s%d,%s)" % (rows, bits, start, times, listed), errors, True
+        return r"\operatorname{Predictions}_{(%d,%d)}(%s%s)" % (rows, bits, start, listed), guesses, True
     length = rng.randrange(4, 9)
     program = {a: (rng.randrange(1, length), [rng.randrange(2) for _ in range(rng.choice([1, 1, 2, 3]))]) if rng.random() < 0.4 else None for a in range(1, length)}
     resolve = rng.randrange(1, 6)
     predict, early, wanted = rng.randrange(resolve), rng.randrange(2), rng.randrange(1, 12)
     program[length] = (1, [1])
     program.update({a: None for a in range(length + 1, length + resolve + 2)})
-    listed = "(" + ",".join("(%d)" % a if x is None else "(%d,%d,%s)" % (a, x[0], show(x[1]) if len(x[1]) > 1 or rng.random() < 0.3 else x[1][0]) for a, x in program.items()) + ")"
-    answer = front_end(program, predict, resolve, rule, rows, bits, early, history, table, wanted)[kind - 3]
-    return r"\operatorname{%s}_{(%d,%d,%d,%d,%d)}(%s%d,%s)" % (("FetchRows", "PredictorRows", "FetchCounts")[kind - 3], predict, resolve, rows, bits, early, start, wanted, listed), answer
+    silent = set()
+    if rng.random() < 0.4:
+        silent = {a for a in program if a > length + rng.randrange(resolve + 1)} if rng.random() < 0.5 else {rng.randrange(2, length + resolve + 2)}
+    listed = "(" + ",".join("(%d)" % a if x is None else "(%d,%d,%s)" % (a, x[0], show(x[1]) if len(x[1]) > 1 or rng.random() < 0.3 else x[1][0]) for a, x in program.items() if a not in silent) + ")"
+    replies = front_end(program, predict, resolve, rule, rows, bits, early, history, table, wanted)
+    answer, given = replies[kind - 3], not any(address in silent for _, address, _ in replies[0])
+    return r"\operatorname{%s}_{(%d,%d,%d,%d,%d)}(%s%d,%s)" % (("FetchRows", "PredictorRows", "FetchCounts")[kind - 3], predict, resolve, rows, bits, early, start, wanted, listed), answer, given
 
 
 def main():
@@ -234,10 +241,10 @@ def main():
         parser.error("use a positive count and an output directory outside the repository")
     work.mkdir(parents=True, exist_ok=True)
     rng = random.Random(args.seed)
-    questions, wanted, skipped = [], [], 0
+    questions, wanted, forged, skipped = [], [], [], 0
     while len(questions) < args.count:
         try:
-            source, answer = question(rng)
+            source, answer, given = question(rng)
         except Skip:
             skipped += 1
             continue
@@ -245,7 +252,10 @@ def main():
         if len(shown) > 1500:
             continue
         questions.append(source)
-        wanted.append(shown)
+        wanted.append(shown if given else None)
+        if not given:
+            forged.append("certificate speculative-fetch\nversion 1\nsource %d %s\nanswer %d %s\nend\n" % (len(source), source.encode().hex(), len(shown), shown.encode().hex()))
+            continue
         if isinstance(answer, Fraction):
             bound = answer + rng.choice([0, 0, Fraction(1, 7), Fraction(-1, 7)])
             sign, truth = rng.choice([("=", answer == bound), (r"\ne", answer != bound), ("<", answer < bound), (">", answer > bound), (r"\le", answer <= bound), (r"\ge", answer >= bound)])
@@ -270,17 +280,17 @@ def main():
         raise SystemExit(f"Incomplete output: {len(results)} of {len(questions)}")
     errors = 0
     for i, (source, want, (index, verdict, tail)) in enumerate(zip(questions, wanted, results), 1):
-        good = verdict == ("PROVED" if want else "FALSE") if isinstance(want, bool) else verdict == "SOLVED" and tail.split("checked: ")[-1].strip() == want
+        good = verdict == "NOT PROVED" if want is None else verdict == ("PROVED" if want else "FALSE") if isinstance(want, bool) else verdict == "SOLVED" and tail.split("checked: ")[-1].strip() == want
         if int(index) != i or not good:
             print(f"BUG {i} {source}: got {verdict} {tail}, wanted {want}")
             errors += 1
     replayed = subprocess.run([args.checker.resolve(), cert], cwd=work, text=True, capture_output=True)
     accepted = len(re.findall(r"^\s*\d+\. ACCEPTED$", replayed.stdout, re.M))
-    if replayed.returncode or accepted != len(questions):
-        raise SystemExit(f"Standalone checked {accepted} certificates, expected {len(questions)}")
+    decided = sum(want is not None for want in wanted)
+    if replayed.returncode or accepted != decided:
+        raise SystemExit(f"Standalone checked {accepted} certificates, expected {decided}")
 
     # Falsi: un numero cambiato nella risposta, e uno in una riga dei vettori di lungo periodo.
-    forged = []
     for text in re.findall(r"^certificate (?:branch-predictor|speculative-fetch)\n.*?^end\n", cert.read_text(), re.M | re.S):
         head, length, body, tail = re.fullmatch(r"(.*^answer )(\d+) ([0-9a-f]*)(\n.*)", text, re.M | re.S).groups()
         answer = bytes.fromhex(body).decode()
@@ -300,7 +310,7 @@ def main():
     if rejected != len(forged):
         print(f"BUG the checker rejected {rejected} of {len(forged)} forged certificates")
         errors += 1
-    print(f"Seed {args.seed}: {len(questions)} requests, {skipped} skipped, {accepted} certificates, {rejected} forgeries rejected, {errors} discrepancies")
+    print(f"Seed {args.seed}: {len(questions)} requests, {skipped} skipped, {len(questions) - decided} left open, {accepted} certificates, {rejected} forgeries rejected, {errors} discrepancies")
     return int(bool(errors))
 
 
