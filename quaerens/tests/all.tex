@@ -109936,6 +109936,41 @@ strict sign of a very small difference.
 \item $\displaystyle \mathbf{system}\ \operatorname{Battery}\ b(E = 6\,\mathrm{V});\ \operatorname{Switch}\ k;\ \operatorname{Resistor}\ r(R = 3\,\mathrm{\Omega});\ \operatorname{Inductor}\ l(L = 1\,\mathrm{H});\ \operatorname{Ground}\ g;\ \mathbf{connect}\ b.p, k.p;\ \mathbf{connect}\ k.n, r.p;\ \mathbf{connect}\ r.n, l.p;\ \mathbf{connect}\ l.n, b.n, g.p;\ \mathbf{model}\ k.\mathit{position} = \begin{cases} \mathit{closed} & 0 \le t < \frac{1}{10000000000000000000000000000000000}\,\mathrm{s} \\ \mathit{open} & t \ge \frac{1}{10000000000000000000000000000000000}\,\mathrm{s} \end{cases};\ \mathbf{initially}\ l.i = 0;\ \mathbf{find}\ l.i(t)$
 \end{enumerate}
 
+% FILE: component_trajectories
+\subsection{Finite observations after component elimination}
+Each observation uses the original connections, derivations and initial
+conditions. The two electrical and thermal networks ask for different
+orders of dependent quantities. The nonlinear field admits a finite escape.
+The remaining requests test the domain, time origin and event semantics.
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz}, y=2x;\ \mathbf{initially}\ x=1;\ \mathbf{observe}\ x,y;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \operatorname{Mass}\ b(m = 2\,\mathrm{kg});\ \operatorname{Spring}\ k(k = 50\,\mathrm{N/m}, l_0 = 0);\ \operatorname{Fixed}\ w(s_0 = 0);\ \mathbf{connect}\ b.p, k.b;\ \mathbf{connect}\ k.a, w.p;\ \mathbf{initially}\ b.v = 0, b.s = 0.1\,\mathrm{m};\ \mathbf{observe}\ b.s, b.v, b.p.f;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 64$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=z\,\mathrm{Hz},\dot{z}=(x+y-2)\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=0,z=0;\ \mathbf{observe}\ x,y,z;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=x^2\,\mathrm{Hz},y=x^2;\ \mathbf{initially}\ x=1;\ \mathbf{observe}\ y;\ \mathbf{enclose}\ 0\le t\le 0.5\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \operatorname{Mass}\ b(m = 2\,\mathrm{kg});\ \operatorname{Spring}\ k(k = 50\,\mathrm{N/m}, l_0 = 0);\ \operatorname{Fixed}\ w(s_0 = 0);\ \mathbf{connect}\ b.p, k.b;\ \mathbf{connect}\ k.a, w.p;\ \mathbf{initially}\ b.v = 0, b.s = 0.1\,\mathrm{m};\ \mathbf{observe}\ b.s, b.v, b.p.f;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ b.s=0$
+\item $\displaystyle \mathbf{system}\ \operatorname{VoltageSource}\ s(V = 12\,\mathrm{V});\ \operatorname{Resistor}\ r(R = 2\,\mathrm{\Omega});\ \operatorname{Capacitor}\ c(C = 3\,\mathrm{F});\ \operatorname{ThermalBody}\ b(C=10\,\mathrm{J/K});\ \operatorname{Ground}\ g;\ \mathbf{connect}\ s.p, r.p;\ \mathbf{connect}\ r.n, c.p;\ \mathbf{connect}\ c.n, s.n, g.p;\ \mathbf{connect}\ r.h,b.p;\ \mathbf{initially}\ c.v=0, b.T=300\,\mathrm{K};\ \mathbf{observe}\ b.T, r.h.Q, \dot{b.T},r.i,c.v,\dot{c.v},s.i;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 16$
+\item $\displaystyle \mathbf{system}\ \operatorname{VoltageSource}\ s(V = 12\,\mathrm{V});\ \operatorname{Resistor}\ r(R = 2\,\mathrm{\Omega});\ \operatorname{Capacitor}\ c(C = 3\,\mathrm{F});\ \operatorname{ThermalBody}\ b(C=10\,\mathrm{J/K});\ \operatorname{Ground}\ g;\ \mathbf{connect}\ s.p, r.p;\ \mathbf{connect}\ r.n, c.p;\ \mathbf{connect}\ c.n, s.n, g.p;\ \mathbf{connect}\ r.h,b.p;\ \mathbf{initially}\ c.v=0, b.T=300\,\mathrm{K};\ \mathbf{observe}\ c.v, b.T, r.i\cdot c.v;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 16$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz}, y=2x;\ \mathbf{initially}\ x=1;\ \mathbf{observe}\ x^2, 2y+x,\dot{x};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=\sqrt{2}\,\mathrm{Hz}, y=2x;\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x,y;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=\pi\,\mathrm{Hz}, y=2x;\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x,y;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz}, y=2x;\ \mathbf{initially}\ x=1;\ \mathbf{observe}\ 2^0,x;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=x^2\,\mathrm{Hz},y=x^2;\ \mathbf{initially}\ x=1;\ \mathbf{observe}\ y;\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz}, y=2x;\ \mathbf{initially}\ x=1,x=2;\ \mathbf{observe}\ x,y;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz}, y=2x;\ \mathbf{observe}\ x,y;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz}, y=2x;\ \mathbf{initially}\ x=1;\ \mathbf{observe}\ x(0),y;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz}, y=2x;\ \mathbf{initially}\ x=1;\ \mathbf{observe}\ x,y;\ \mathbf{enclose}\ 1\,\mathrm{ms}\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz}, y=2x;\ \mathbf{initially}\ x=1;\ \mathbf{observe}\ x+t;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz}, y=2x;\ \mathbf{initially}\ x=1;\ \mathbf{observe}\ x^0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz}, y=2x;\ \mathbf{initially}\ x=1;\ \mathbf{observe}\ 0^0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \operatorname{Mass}\ b(m = 2\,\mathrm{kg});\ \operatorname{Spring}\ k(k = 50\,\mathrm{N/m}, l_0 = 0);\ \operatorname{Fixed}\ w(s_0 = 0);\ \mathbf{connect}\ b.p, k.b;\ \mathbf{connect}\ k.a, w.p;\ \mathbf{initially}\ b.v = 0, b.s = 0.1\,\mathrm{m};\ \mathbf{observe}\ b.s, b.v, b.p.f;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ b.s(0)=0$
+\item $\displaystyle \mathbf{system}\ \operatorname{Mass}\ b(m = 2\,\mathrm{kg});\ \operatorname{Spring}\ k(k = 50\,\mathrm{N/m}, l_0 = 0);\ \operatorname{Fixed}\ w(s_0 = 0);\ \mathbf{connect}\ b.p, k.b;\ \mathbf{connect}\ k.a, w.p;\ \mathbf{initially}\ b.v = 0, b.s = 0.1\,\mathrm{m};\ \mathbf{observe}\ b.s, b.v, b.p.f;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ b.s^0=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz}, y=2x;\ \mathbf{initially}\ x=1;\ \mathbf{observe}\ x,y;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=\cos(t\,\mathrm{Hz})\,\mathrm{Hz}, y=2x;\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x,y;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \operatorname{Mass}\ f(m=3000\,\mathrm{g});\ \operatorname{Fixed}\ k(s_0=0.54\,\mathrm{m});\ \operatorname{Spring}\ p(k=0.003\,\mathrm{N/mm}, l_0=46.00\,\mathrm{cm});\ \mathbf{connect}\ p.a, k.p;\ \mathbf{connect}\ f.p, p.b;\ \mathbf{initially}\ f.s=127.00\,\mathrm{cm}, f.v=0\,\mathrm{cm/s};\ \mathbf{observe}\ f.s, f.p.f f.v, \dot{f.v}, f.p.f, \pi f.p.f, p.a.f;\ \mathbf{simulate}\ 0\le t\le 2000\,\mathrm{ms}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ t=1960.00\,\mathrm{ms}, p.f=0$
+\item $\displaystyle \mathbf{system}\ \operatorname{ThermalBody}\ a(C=2\,\mathrm{J/K});\ \operatorname{HeatSource}\ b(P=2\,\mathrm{W} \pi(1-t\,\mathrm{Hz}));\ \mathbf{connect}\ a.p,b.p;\ \mathbf{initially}\ a.T=300\,\mathrm{K};\ \mathbf{observe}\ a.T, b.p.Q, \dot{a.T};\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ \pi(1-x);\ \mathbf{simulate}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ \pi x=\pi$
+\end{enumerate}
+
 % FILE: physical_modes
 \subsection{Which modes survive the initial values and the forcing}
 A cubic factor can disappear from the entire response. Changing one
@@ -1143606,6 +1143641,215 @@ end
 end
 
 % FILE: physical_system_certificates
+case accepted component-tube
+version 4
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1
+answer-text x \in [1,1]
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 0
+trajectory
+taylor 1
+tube -1 0 2 0
+end
+case rejected component-time
+version 4
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x;\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 1
+answer-text x \in [1,1]
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 0
+trajectory
+taylor 1
+tube -1 0 2 0
+end
+case rejected component-source
+version 4
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=2\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1
+answer-text x \in [1,1]
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 0
+trajectory
+taylor 1
+tube -1 0 2 0
+end
+case rejected component-answer
+version 4
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1
+answer-text x \in [0,0]
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 0
+trajectory
+taylor 1
+tube -1 0 2 0
+end
+case rejected component-label
+version 4
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1
+answer-text y \in [1,1]
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 0
+trajectory
+taylor 1
+tube -1 0 2 0
+end
+case rejected component-observation
+version 4
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ 2x;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1
+answer-text x \in [1,1]
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 0
+trajectory
+taylor 1
+tube -1 0 2 0
+end
+case rejected component-initial
+version 4
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1
+answer-text x \in [1,1]
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 1
+trajectory
+taylor 1
+tube -1 0 2 0
+end
+case rejected component-tube
+version 4
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1
+answer-text x \in [1,1]
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 0
+trajectory
+taylor 1
+tube 0 0 1 0
+end
+case rejected component-derivation
+version 4
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1
+answer-text x \in [1,1]
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 2
+given 1 1
+start x 0
+trajectory
+taylor 1
+tube -1 0 2 0
+end
+case rejected component-hypothesis
+version 4
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1
+answer-text x \in [1,1]
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 0
+start x 0
+trajectory
+taylor 1
+tube -1 0 2 0
+end
+case rejected component-simulation
+version 4
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1
+answer-text x \in [1,1]
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 0
+trajectory
+taylor 1
+tube -1 0 2 0
+end
+case rejected component-let
+version 4
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1
+answer-text x \in [1,1]
+model reference
+block
+state x
+let \dot{x} 1
+given 1 1
+start x 0
+trajectory
+taylor 1
+tube -1 0 2 0
+end
+case rejected component-future
+version 4
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x(0);\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1
+answer-text x \in [1,1]
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 0
+trajectory
+taylor 1
+tube -1 0 2 0
+end
+case rejected component-panels
+version 4
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 2
+answer-text x \in [1,1]
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} 1
+given 1 1
+start x 0
+trajectory
+taylor 1
+tube -1 0 2 0
+end
 case accepted chain-forward
 version 3
 source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=x\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x\ge 1+t\,\mathrm{Hz}

@@ -22455,6 +22455,34 @@ right minus left. The checker recomputes derivatives through order `K`
 (1–16), checks every required initial sign and verifies a global bound
 at order `K`. A refutation can only supply a witness.
 
+### Finite observations of a component system
+
+Use the reference-model declarations and connections above. After the
+initial conditions, ask for a comma-separated list of one to 32 expressions
+at a common endpoint. Close the list with a semicolon. Choose one of the
+following endings.
+
+~~~tex
+\mathbf{observe}\ b.s, b.p.f, \dot{b.v};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 64
+\mathbf{observe}\ b.s, b.v;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ b.s=0
+~~~
+
+Both windows start at zero and end at a positive rational time. Use the
+step count and accuracy rules of the next section. A simulation may end
+at an earlier detected event. Write instantaneous quantities without
+evaluation parentheses, including in event equalities. Use explicit
+multiplication before parentheses. Expressions may combine algebraic and
+differential quantities in compatible dimensions. Results follow the
+observation order in coherent SI units.
+
+The selected reference model needs a determined initial vector of
+1–32 rational states and an explicit reduced field. Active validity
+conditions, prescribed switches, free system parameters and system-level
+hypotheses are outside this query. An enclosure needs a version 4
+`physical-system` certificate for the model and the complete trajectory.
+An estimate stays `NOT PROVED`. See the [examples and proof
+conditions](docs/PHYSICS_NETWORKS.md).
+
 ### Evolution from a specified state
 
 Use `--physics` with the same document syntax. A flow item begins with

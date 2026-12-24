@@ -1539,6 +1539,7 @@
  *       30.P13 test_physical_claims, tesi sul modello di riferimento
  *       30.P13b test_physical_monotone, confronti per derivazione
  *       30.P11e test_physical_jumps, continuità al cambio di fase
+ *       30.P15b test_component_trajectories, osservazioni sulle reti
  *       30.P9c test_physical_modes, cancellazione dei modi non eccitati
  *       30.P13a test_physical_observations, misure in più istanti
  *       30.P15 test_flow_contracts, significato delle domande
@@ -285139,6 +285140,58 @@ static int test_physical_jumps(void) {
     return failures != before;
 }
 
+/* P15b. Le leggi originali e le uscite vengono rilette dal verificatore.
+ * Il ramo numerico e le richieste fuori dominio non danno certificati. */
+static int test_component_trajectories(void) {
+    engine_init();
+    const Outcome expected[] = {
+        SOLVED, SOLVED, SOLVED, SOLVED, NOT_PROVED, SOLVED, SOLVED, SOLVED,
+        SOLVED, SOLVED, SOLVED, NOT_PROVED, NOT_PROVED, UNSUPPORTED, UNSUPPORTED,
+        UNSUPPORTED, UNSUPPORTED, NOT_PROVED, NOT_PROVED, UNSUPPORTED, NOT_PROVED,
+        UNSUPPORTED, SOLVED, NOT_PROVED, NOT_PROVED, NOT_PROVED
+    };
+    char *data = read_domain_file("component_trajectories");
+    if (!data) return 1;
+    const char *position = data, *start, *end;
+    size_t i = 0, n = sizeof expected / sizeof *expected;
+    int before = failures;
+    while (i < n && next_item(&position, &start, &end)) {
+        Item item;
+        if (read_item(start, end, &item)) break;
+        Verdict v = phy_decide(item.formula);
+        check(v.outcome == expected[i], "component trajectory status");
+        if (expected[i] == SOLVED) {
+            const char *cursor = v.certificate, *why = NULL;
+            CkExpected bound = {item.formula, v.detail ? v.detail : ""};
+            check(cursor && strstr(cursor, "\nversion 4\n") &&
+                  ck_check_request(&cursor, &why, 0, &bound) == CK_ACCEPTED && !*cursor,
+                  "the observed interval follows from the original component source");
+            char *bad = v.certificate ? ps_replace_line(v.certificate, "trajectory", "end") : NULL;
+            check(bad && ps_check_alone(bad) != CK_ACCEPTED, "a missing trajectory is rejected");
+            free(bad);
+            if (!i) check(v.detail && !strcmp(v.detail, "x \\in [2,2], y \\in [4,4]"),
+                          "an algebraic output is reconstructed at the endpoint");
+            if (i == 7) check(v.detail && strstr(v.detail, "2y+x \\in [10,10]"),
+                              "the field also determines composite observations");
+        } else {
+            check(!v.certificate, "an estimate or a failure has no proof");
+            if (i == 4) check(v.reason && strstr(v.reason, "event detected") && strstr(v.reason, "0.31415"),
+                              "an observed port stops the simulation near the first crossing");
+            if (i == 24) check(v.reason && strstr(v.reason, "a.T = 301.57079") && strstr(v.reason, "b.p.Q = 0 W"),
+                               "a vanishing slope is reconstructed at a stage time");
+            if (i == 25) check(v.reason && strstr(v.reason, "1 s (event detected)") && strstr(v.reason, "(1-x) = 0"),
+                               "a common irrational factor can cancel at a numerical event");
+            if (i == 23) check(v.reason && strstr(v.reason, "\\pi f.p.f = 0 N"),
+                               "exact substitution cancels a shared irrational factor at the sampled state");
+            if (i == 11) check(v.reason && strstr(v.reason, "tube"), "a finite escape blocks validation");
+        }
+        i++;
+    }
+    check(i == n && !next_item(&position, &start, &end), "every component trajectory was read");
+    free(data);
+    return failures != before;
+}
+
 /* P9c-0. La risposta completa deve soddisfare ogni riga originale,
  * anche se nessuna radice del cubico compare nel certificato. */
 static int test_physical_modes(void) {
@@ -303852,7 +303905,7 @@ static int test_physical_system_certificates(void) {
         free(answer);
     }
     free(data);
-    check(cases == 568 && counted[0] == 111 && counted[1] == 393 && counted[2] == 64, "every hand-written physical-system certificate was read");
+    check(cases == 582 && counted[0] == 112 && counted[1] == 406 && counted[2] == 64, "every hand-written physical-system certificate was read");
     return failures != before;
 }
 #endif
@@ -304207,6 +304260,7 @@ static const Test tests[] = {
     {"physics/test_physical_claims", WITH_ENGINE, IN_ENGINE(test_physical_claims)},
     {"physics/test_physical_monotone", WITH_ENGINE, IN_ENGINE(test_physical_monotone)},
     {"physics/test_physical_jumps", WITH_ENGINE, IN_ENGINE(test_physical_jumps)},
+    {"physics/test_component_trajectories", WITH_ENGINE, IN_ENGINE(test_component_trajectories)},
     {"physics/test_physical_modes", WITH_ENGINE, IN_ENGINE(test_physical_modes)},
     {"physics/test_physical_observations", WITH_ENGINE, IN_ENGINE(test_physical_observations)},
     {"physics/test_flow_rk", WITH_ENGINE, IN_ENGINE(test_flow_rk)},
