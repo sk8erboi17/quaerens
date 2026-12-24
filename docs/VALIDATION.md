@@ -1,5 +1,67 @@
 # Validation evidence
 
+## 24 December 2026, projected observables and verified events
+
+The engine, independent checker and test executable at `069df12`
+built with Apple Clang 21.0.0 on arm64 using
+`-std=c11 -O2 -Wall -Wextra -Werror`. All **1,990 of 1,990 groups** passed
+in 20 minutes and 2 seconds with nine workers, including
+96 Physics and 664 checker groups. The standalone checker build
+passed. The two sources and the two fixtures had the same hashes
+before and after the unfiltered run.
+
+### Existing diagnostic in a passing group
+
+The group `compositional_search/test_and_or_covers_b` reports zero
+lost decisions across 72 inputs. Its helper also prints 63 failed
+checks that the group does not include in its exit status. It applies
+the expected certificate type for three integrals and a proof-only
+condition to other input families, including solution requests.
+The complete group output up to the timing line matches `c9c2010`
+byte for byte. The helper is unchanged. The group count above follows
+the runner's exit statuses. These 63 diagnostics remain unresolved.
+
+### Integrated results
+
+The paired component test used `fuzz_physical_systems.py` with seed
+2412713 and the natural profile. Of 750 networks, the oracle found
+answers for 688. The preceding implementation at `c9c2010` returned
+628 checked answers. The reviewed implementation returned **653**.
+The other 35 answerable cases remain open. Both implementations
+declined all 62 cases that the oracle also declined. This is coverage
+on a fixed sample. A numerical comparison alone cannot establish
+a theorem.
+
+Ten formerly open regression questions now have exact matrix
+exponential answers. The standalone checker accepted all ten
+`physical-system` version 5 certificates and the independent oracle
+confirmed the printed values. The [certificate specification](../INSTRUCTION.md#exact-matrix-exponentials-for-a-reference-model)
+describes the hypotheses. The test corpus adds 23 hand-written checks,
+including 20 invalid records. These alter the equations, derivative
+rows, time, operations, initial data, units and selection of coordinates.
+
+### Focused checks on the component revisions
+
+* [Runge–Kutta](PHYSICS_RK.md) uses dense output and optional grid
+  refinement. In the 40-case barrier group, the solver withheld
+  estimates for 24 obstructed paths and retained 16 regular paths.
+  All simulations remain uncertified.
+* [Constrained dynamics](PHYSICS_DAE.md) includes continuation from a
+  prescribed regular jet and direct mixed-order enclosures. The
+  mixed-order generator verified 2,400 answers and the checker
+  rejected 12,000 altered records.
+* [Interval propagation](PHYSICS_BOX.md) transports initial differences
+  and checks first events. Of 4,608 generated event requests, 3,377
+  produced verified enclosures and 1,231 remained open as expected.
+  All 16,562 altered certificates failed.
+* [Hybrid proofs](PHYSICS_DL.md) include coupled invariants and exact
+  algebraic durations. In 4,000 duration cases, 2,956 proofs and 1,044
+  exact refutations passed replay. All 6,970 changes to the isolating
+  brackets failed.
+* Separately, [partial map domains](UPGRADE_SCOPE.md#partial-map-domains-p0-11)
+  in Math had 4,096 generated formulas and 4,096 rejected mutations.
+  This change uses the Math handoff sources.
+
 ## 24 December 2026, connected models and repeated differentiation
 
 The reviewed code at `c9c2010` passed **1,983 of 1,983 groups** in
