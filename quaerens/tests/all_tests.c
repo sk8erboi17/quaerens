@@ -227,6 +227,7 @@
  *       7.39a test_other_forms_open
  *       7.39b test_other_forms_memory
  *       7.40 test_declared_names
+ *       7.41 test_substitution
  *   8. Equazioni e disequazioni
  *       8.1 test_equations_inequalities
  *       8.2 test_irrational_equations
@@ -17836,6 +17837,166 @@ static int test_declared_names(void) {
     quick &= names_long("(\\forall x \\in S\\ (x = x)) \\land 0 = 0", " + x", "", 10 * LONG, "the letter x is used outside");
     return check_result(quick, "long texts are read to the end") && passed ? 0 : 1;
 }
+
+/* -----------------------------------------------------------------------------
+ * 7.41 test_substitution
+ * -----------------------------------------------------------------------------
+ *
+ * Mettere un'espressione al posto di una lettera (17j-1 di main.c), controllato
+ * contro ciò che vuol dire. Se \sigma mette \sigma(x) al posto di x, per ogni
+ * espressione T e ogni valore delle lettere vale il lemma di sostituzione:
+ *
+ *     T\sigma vale quanto T, con ogni x di \sigma che vale quanto \sigma(x).
+ *
+ * Il valore lo calcolano substitution_value() e substitution_truth(), scritte qui
+ * senza nulla del motore. Gli estremi di una somma si riducono a numeri piccoli, i
+ * valori si calcolano modulo un primo, e i quantificatori parlano di 0, 1 e 2: il lemma
+ * vale per ogni significato composto pezzo per pezzo, e questo si calcola tutto.
+ *
+ *   1. alberi a caso, con somme e prodotti uno dentro l'altro e tre lettere sole, così
+ *      che i nomi si ripetano, e una o due lettere sostituite insieme;
+ *   2. le stesse espressioni dentro formule con i quantificatori;
+ *   3. la sostituzione sbagliata, che lascia catturare le lettere, dà spesso un altro
+ *      valore: senza questo il controllo non vedrebbe l'errore che cerca;
+ *   4. quando nessuna lettera è libera per il nuovo nome la copia non ha valore.
+ */
+
+#define SUBSTITUTION_PRIME 1000003
+#define SUBSTITUTION_CASES 60000
+
+/* Il prossimo numero a caso, da 0 a below - 1: sempre la stessa successione. */
+static unsigned substitution_next(unsigned long long *seed, unsigned below) {
+    *seed = *seed * 6364136223846793005ULL + 1442695040888963407ULL;
+    return (unsigned)(*seed >> 33) % below;
+}
+
+/* Un'espressione a caso nelle lettere j, k, x, alta al più depth. */
+static Node *substitution_tree(unsigned long long *seed, int depth) {
+    unsigned kind = substitution_next(seed, depth ? 8 : 3);
+    if (kind == 0) return node_num(substitution_next(seed, 4));
+    if (kind < 3) return letter_node("jkx"[substitution_next(seed, 3)]);
+    Node *a = substitution_tree(seed, depth - 1), *b = substitution_tree(seed, depth - 1);
+    if (kind < 5) return node_new(kind == 3 ? N_ADD : N_MUL, a, b);
+    Node *big = node_new(N_BIGOP, a, b);
+    big->name = "jkx"[substitution_next(seed, 3)];
+    big->op = kind == 7;
+    big->c = substitution_tree(seed, depth - 1);
+    return big;
+}
+
+/* Il valore di t quando la lettera c vale at[c]. */
+static long long substitution_value(const Node *t, const long long *at) {
+    if (t->kind == N_NUM) return t->value;
+    if (t->kind == N_VAR) return at[t->name];
+    long long a = substitution_value(t->a, at), b = substitution_value(t->b, at);
+    if (t->kind == N_ADD) return (a + b) % SUBSTITUTION_PRIME;
+    if (t->kind == N_MUL) return a * b % SUBSTITUTION_PRIME;
+    long long inner[128], total = t->op;
+    memcpy(inner, at, sizeof inner);
+    for (inner[t->name] = a % 3; inner[t->name] <= b % 4; inner[t->name]++) {
+        long long term = substitution_value(t->c, inner);
+        total = (t->op ? total * term : total + term) % SUBSTITUTION_PRIME;
+    }
+    return total;
+}
+
+/* Una formula a caso con quelle espressioni, alta al più depth. */
+static Formula *substitution_formula(unsigned long long *seed, int depth) {
+    unsigned kind = substitution_next(seed, depth ? 7 : 2);
+    Formula *a = kind < 2 ? NULL : substitution_formula(seed, depth - 1), *b = kind < 2 || kind > 4 ? NULL : substitution_formula(seed, depth - 1);
+    Formula *f = formula_node((FormulaKind[]){F_EQUAL, F_LESS_EQ, F_AND, F_OR, F_IMPLIES, F_FORALL, F_EXISTS}[kind], a, b, NULL);
+    if (kind < 2) {
+        f->left = substitution_tree(seed, 1);
+        f->right = substitution_tree(seed, 2);
+    } else if (kind > 4) f->variable = "jkx"[substitution_next(seed, 3)];
+    return f;
+}
+
+/* Vero se f vale quando la lettera c vale at[c]. */
+static int substitution_truth(const Formula *f, const long long *at) {
+    if (f->kind == F_EQUAL || f->kind == F_LESS_EQ) {
+        long long gap = substitution_value(f->left, at) % 5 - substitution_value(f->right, at) % 5;
+        return f->kind == F_EQUAL ? gap == 0 : gap <= 0;
+    }
+    if (f->kind == F_AND || f->kind == F_OR || f->kind == F_IMPLIES) {
+        int a = substitution_truth(f->a, at), b = substitution_truth(f->b, at);
+        return f->kind == F_AND ? a && b : f->kind == F_OR ? a || b : !a || b;
+    }
+    long long inner[128];
+    memcpy(inner, at, sizeof inner);
+    int all = 1, some = 0;
+    for (inner[f->variable] = 0; inner[f->variable] < 3; inner[f->variable]++) {
+        int holds = substitution_truth(f->a, inner);
+        all &= holds;
+        some |= holds;
+    }
+    return f->kind == F_FORALL ? all : some;
+}
+
+/* La sostituzione sbagliata del punto 3: rispetta le lettere legate, e non guarda se
+ * catturano quelle di to. */
+static Node *substitution_capturing(const Node *t, int from, Node *to) {
+    if (!t) return NULL;
+    if (t->kind == N_VAR && t->name == from) return to;
+    Node *copy = node_new(t->kind, substitution_capturing(t->a, from, to), substitution_capturing(t->b, from, to));
+    copy->value = t->value;
+    copy->op = t->op;
+    copy->name = t->name;
+    copy->c = t->kind == N_BIGOP && t->name == from ? t->c : substitution_capturing(t->c, from, to);
+    return copy;
+}
+
+static int test_substitution(void) {
+    unsigned long long seed = 17;
+    int wrong = 0, captures = 0;
+    engine_init();
+    for (int n = 0; n < SUBSTITUTION_CASES; n++) {
+        size_t kept = arena_used;
+        int from[2] = {"jkx"[substitution_next(&seed, 3)], 0}, count = 1 + (int)substitution_next(&seed, 2);
+        from[1] = from[0] == 'x' ? 'k' : 'x';
+        const Node *to[2] = {substitution_tree(&seed, 2), substitution_tree(&seed, 2)};
+        long long at[128] = {0}, moved[128];
+        for (const char *c = "jkx"; *c; c++) at[(int)*c] = substitution_next(&seed, 5);
+        memcpy(moved, at, sizeof moved);
+        for (int i = 0; i < count; i++) moved[from[i]] = substitution_value(to[i], at);
+
+        /* 1, 3. Un'espressione. */
+        Node *tree = substitution_tree(&seed, 3);
+        long long value = substitution_value(tree, moved);
+        int right = substitution_value(node_substitute(tree, from, to, count), at) == value;
+        if (count == 1) captures += substitution_value(substitution_capturing(tree, from[0], (Node *)to[0]), at) != value;
+
+        /* 2. Una formula. */
+        Formula *f = substitution_formula(&seed, 3);
+        right &= substitution_truth(formula_substitute(f, from, to, count), at) == substitution_truth(f, moved);
+        if (!right && ++wrong <= 5) printf("  case %d: a substituted expression or formula has another value\n", n);
+        arena_used = kept;
+    }
+    check(!wrong && !failure, "a substituted expression or formula has the value that the substitution lemma gives");
+    check(captures > SUBSTITUTION_CASES / 100, "the cases contain letters that a careless substitution captures");
+
+    /* 4. Il corpo della somma usa ogni lettera che potrebbe servire da nome nuovo. */
+    Node *body = letter_node('x');
+    for (int c = 'A'; c <= 'z'; c++) if (isalpha(c)) body = node_new(N_ADD, body, letter_node(c));
+    Node *big = node_new(N_BIGOP, node_num(1), node_num(2));
+    big->name = 'k';
+    big->c = body;
+    const int from[1] = {'x'};
+    const Node *const to[1] = {letter_node('k')};
+    Node *none = node_substitute(big, from, to, 1);
+    check(failure && none->kind == N_DIV && none->b->kind == N_NUM && !none->b->value, "without a letter left the copy has no value");
+    failure = NULL;
+    Formula *equal = formula_node(F_EQUAL, NULL, NULL, NULL), *every = formula_node(F_FORALL, equal, NULL, NULL);
+    equal->left = equal->right = body;
+    every->variable = 'k';
+    Formula *nothing = formula_substitute(every, from, to, 1);
+    check(failure && nothing->kind == F_EQUAL && nothing->left->kind == N_DIV, "without a letter left the copy of a formula has no value");
+    failure = NULL;
+    printf("%s: %d substitutions, %d of them with a letter that could be captured\n", failures ? "FAIL" : "PASS", SUBSTITUTION_CASES, captures);
+    return failures ? 1 : 0;
+}
+#undef SUBSTITUTION_PRIME
+#undef SUBSTITUTION_CASES
 
 #endif
 
@@ -44309,6 +44470,14 @@ static int test_normal_partitions(void) {
  *  23. il verdetto e la dimostrazione scritta dicono che cosa abbrevia la
  *      scrittura, sia quando l'enunciato è dimostrato sia quando è falso.
  *
+ *  24. una funzione dichiarata calcolata in un'espressione, f(x + h),
+ *      f(g(x)), f_x(y, x): ogni enunciato di declared_compositions.tex viene
+ *      dimostrato con il certificato, e quelli alterati non sono accettati;
+ *      nessun enunciato di false_declared_compositions.tex viene dimostrato,
+ *      e tutti vengono dichiarati falsi: le letture sbagliate di f_x(y, x),
+ *      le coordinate messe una alla volta, l'argomento catturato dall'indice
+ *      di una somma.
+ *
  * Gli enunciati sono dati: il motore non ne conosce nessuno in anticipo. Che
  * siano veri e falsi l'ha controllato anche l'oracolo indipendente di
  * tools/fuzz/fuzz_multivariable.py (modalità check), che per le richieste
@@ -44328,6 +44497,8 @@ static int test_normal_partitions(void) {
 #define FALSE_CONSTRAINED_FILE "tests/multivariable_calculus/false_constrained_extrema.tex"
 #define DEFINITE_FILE "tests/multivariable_calculus/definite_hessians.tex"
 #define FALSE_DEFINITE_FILE "tests/multivariable_calculus/false_definite_hessians.tex"
+#define COMPOSED_FILE "tests/multivariable_calculus/declared_compositions.tex"
+#define FALSE_COMPOSED_FILE "tests/multivariable_calculus/false_declared_compositions.tex"
 
 /* Ogni enunciato vero, incluse le derivate di x^y e i punti con
  * radicali dipendenti, deve avere un certificato accettato. */
@@ -44639,6 +44810,24 @@ static const MultivariableExpected multivariable_expected[] = {
      * ogni punto di prova, e lo ferma solo l'algebra esatta. */
     {"f(x, y) = x^{2} y \\implies f_{x} = 2xy + \\frac{1}{10^{30}}", NOT_PROVED, "does not reduce to zero"},
 
+    /* Una coordinata è un'espressione, e deve avere un valore: senza, il
+     * punto non c'è, anche se la funzione non la usa. La somma di valori
+     * f(k) la decide un altro metodo, che legge la regola di f. */
+    {"f(x, y) = x^{2} y \\implies f_{x}(y, x) = 2xy", PROVED, NULL},
+    {"f(x) = \\frac{1}{x} \\implies f(x - x) = 1", NOT_PROVED, "at the point written"},
+    {"f(x) = 1 \\implies f(\\arcsin(2)) = 1", NOT_PROVED, "at the point written"},
+    {"f(x) = 1 \\implies f(\\ln(-1)) = 0", NOT_PROVED, "at the point written"},
+    {"f(x,y) = x \\implies f(1,\\frac{1}{y-y}) = 0", NOT_PROVED, "at the point written"},
+    {"f(x) = 1, g(x) = f(\\ln x) \\implies g(-1) = 1", NOT_PROVED, "at the point written"},
+    {"f(x) = 1, g(x) = f(\\ln x) \\implies g(-1) = 0", NOT_PROVED, "at the point written"},
+    {"f(x) = 1, g(x) = f(\\ln x) \\implies g(1) = 1", PROVED, NULL},
+    {"f(x) = x+1, g(x) = f(2x) \\implies g(3) = 7", PROVED, NULL},
+    {"f(x) = 0 \\cdot x \\implies f(\\ln(-1)) = 0", NOT_PROVED, "at the point written"},
+    {"f(x) = 0 \\cdot \\ln x \\implies f(-x^{2}) = 0", NOT_PROVED, "at the point written"},
+    {"g(x) = \\frac{1}{x}, f(x) = x - x \\implies f(g(0)) = 0", NOT_PROVED, "at the point written"},
+    {"f(x) = \\sum_{k=1}^{3} kx \\implies \\sum_{k=1}^{2} f(k) = 18", PROVED, NULL},
+    {"f(x) = \\sum_{k=1}^{3} kx \\implies \\sum_{k=1}^{2} f(k) = 28", REFUTED, NULL},
+
     /* Come frazione di lettere, \partial f / \partial x sarebbe f / x. */
     {"f(x, y) = x^{2} \\implies \\frac{\\partial f}{\\partial x} = x", REFUTED, NULL},
     {"\\frac{\\partial}{\\partial x}\\left( x^{2} \\right) = x", REFUTED, NULL},
@@ -44661,7 +44850,6 @@ static const MultivariableExpected multivariable_expected[] = {
     {"f(x, y) = x^{2} y \\implies \\frac{\\partial^{2} f}{\\partial x} = 2y", UNSUPPORTED, "the same order above and below"},
     {"f(x, y) = x^{2} y \\implies \\frac{\\partial^{5} f}{\\partial x^{5}} = 0", UNSUPPORTED, "at most 4"},
     {"f(x, y) = x^{2} y \\implies f_{x}(1) = 2", UNSUPPORTED, "a value for each of its variables"},
-    {"f(x, y) = x^{2} y \\implies f_{x}(y, x) = 2xy", UNSUPPORTED, "cannot contain the variables"},
     {"f(x, y) = x^{2} y \\implies \\nabla f = (2xy, x^{2}, 0)", UNSUPPORTED, "one component per variable"},
     {"f(x, y) = x^{2} y \\implies \\nabla f = 2xy", UNSUPPORTED, "one component per variable"},
     {"f(x, y) = x^{2} y \\implies \\nabla f + 1 = (2xy, x^{2})", UNSUPPORTED, "unexpected text"},
@@ -45472,6 +45660,12 @@ static int test_multivariable_calculus(void) {
     passed &= check_negated_comparisons(DEFINITE_FILE, 250);
     passed &= multivariable_check_outcomes(FALSE_DEFINITE_FILE, PROVED, REFUTED, 0);
     passed &= check_definiteness();
+
+    /* Controllo 24: una funzione dichiarata calcolata in un'espressione. */
+    passed &= check_all_proved(COMPOSED_FILE);
+    passed &= multivariable_check_certificates(COMPOSED_FILE, 0);
+    passed &= check_plus_one(COMPOSED_FILE, 20);
+    passed &= multivariable_check_outcomes(FALSE_COMPOSED_FILE, PROVED, REFUTED, 0);
 
     /* Controllo 23: che cosa abbrevia la scrittura lo dicono la nota del
      * verdetto, dimostrato o falso, e l'inizio della dimostrazione scritta.
@@ -85694,6 +85888,13 @@ static int test_order_interval(void) {
  *     un'uguaglianza né un confronto, troppe lettere di derivazione. Non
  *     devono mai diventare un "accettato".
  *
+ * Le composizioni, con la parola compose al posto di at (f(x + h), f_x(y, x)):
+ * un'uguaglianza vale dove i termini esistono, un confronto vuole che
+ * esistano per ogni valore delle lettere. Le coordinate si mettono tutte
+ * insieme, e ognuna deve avere un valore: con at e con compose la
+ * coordinata ln(-1) è respinta anche se la funzione non la usa, e prima
+ * dell'aggiunta di compose era accettata.
+ *
  * I confronti tra numeri (<, <= e neq: le condizioni del secondo ordine in
  * un punto critico):
  *
@@ -85744,6 +85945,7 @@ typedef struct {
  * termine A e una sola tesi. */
 #define TERM(name, of, by, is) "term " name "\nof " of "\nby" by "\nis " is "\n"
 #define TERM_AT(name, of, by, is, at) "term " name "\nof " of "\nby" by "\nis " is "\nat " at "\n"
+#define COMPOSED(name, of, by, is, at) "term " name "\nof " of "\nby" by "\nis " is "\ncompose " at "\n"
 #define AXIS_AT(of, by, is, at) "term A\nof " of "\naxis " by "\nis " is "\nat " at "\n"
 #define VALUE_AT(of, is, at) "term A\nof " of "\nvalue\nis " is "\nat " at "\n"
 #define PARTIAL(terms, claims) "certificate partial\n" terms claims "end\n"
@@ -85960,6 +86162,63 @@ static const PartialCase partial_cases[] = {
     {"a thesis that is neither an equality nor a comparison", CK_UNSUPPORTED, "equality",
      PARTIAL(TERM("A", "(* (^ x 2) y)", " x", "(* (* 2 x) y)"), "statement (and (= A 0) (= A 0))\n")},
 
+    /* Le composizioni. */
+    {"an odd function", CK_ACCEPTED, "",
+     PARTIAL(COMPOSED("A", "(/ x (+ 1 (^ x 2)))", "", "(/ x (+ 1 (^ x 2)))", "x (neg x)") TERM("B", "(/ x (+ 1 (^ x 2)))", "", "(/ x (+ 1 (^ x 2)))"), CLAIM("A", "(neg B)"))},
+    {"an odd function called even", CK_REJECTED, "two sides",
+     PARTIAL(COMPOSED("A", "(/ x (+ 1 (^ x 2)))", "", "(/ x (+ 1 (^ x 2)))", "x (neg x)") TERM("B", "(/ x (+ 1 (^ x 2)))", "", "(/ x (+ 1 (^ x 2)))"), CLAIM("A", "B"))},
+    {"an odd function, with a point in place of a composition", CK_UNSUPPORTED, "at a point",
+     PARTIAL(TERM_AT("A", "(/ x (+ 1 (^ x 2)))", "", "(/ x (+ 1 (^ x 2)))", "x (neg x)") TERM("B", "(/ x (+ 1 (^ x 2)))", "", "(/ x (+ 1 (^ x 2)))"), CLAIM("A", "(neg B)"))},
+    {"two coordinates exchanged", CK_ACCEPTED, "", PARTIAL(COMPOSED("A", "(- x y)", "", "(- x y)", "x y y x"), CLAIM("A", "(- y x)"))},
+    {"two coordinates put one after the other", CK_REJECTED, "two sides", PARTIAL(COMPOSED("A", "(- x y)", "", "(- x y)", "x y y x"), CLAIM("A", "0"))},
+    {"a derivative computed at exchanged coordinates", CK_ACCEPTED, "",
+     PARTIAL(COMPOSED("A", "(* (^ x 3) y)", " x", "(* 3 (* (^ x 2) y))", "x y y x"), CLAIM("A", "(* 3 (* x (^ y 2)))"))},
+    {"the derivative of the composition in its place", CK_REJECTED, "two sides",
+     PARTIAL(COMPOSED("A", "(* (^ x 3) y)", " x", "(* 3 (* (^ x 2) y))", "x y y x"), CLAIM("A", "(^ y 3)"))},
+    {"the formula of the composition in place of the derivative", CK_REJECTED, "is not the formula of the certificate",
+     PARTIAL(COMPOSED("A", "(* (^ x 3) y)", " x", "(^ y 3)", "x y y x"), CLAIM("A", "(^ y 3)"))},
+    {"a composition with an earlier term", CK_ACCEPTED, "",
+     PARTIAL(TERM("A", "(^ x 2)", "", "(^ x 2)") COMPOSED("B", "(+ (* 2 x) 1)", "", "(+ (* 2 x) 1)", "x A"), CLAIM("B", "(+ (* 2 (^ x 2)) 1)"))},
+    {"the logarithm of a square", CK_ACCEPTED, "",
+     PARTIAL(COMPOSED("A", "(ln x)", "", "(ln x)", "x (^ x 2)") TERM("B", "(ln x)", "", "(ln x)"), CLAIM("A", "(* 2 B)"))},
+    {"the logarithm of a square, one time too many", CK_UNSUPPORTED, "transcendental functions",
+     PARTIAL(COMPOSED("A", "(ln x)", "", "(ln x)", "x (^ x 2)") TERM("B", "(ln x)", "", "(ln x)"), CLAIM("A", "(* 3 B)"))},
+    {"a parameter in a composition", CK_ACCEPTED, "", PARTIAL(COMPOSED("A", "(ln (* x y))", " x", "(/ 1 x)", "x a y 1"), CLAIM("A", "(/ 1 a)"))},
+    {"a composition that is a number", CK_ACCEPTED, "", PARTIAL(COMPOSED("A", "(^ x 2)", "", "(^ x 2)", "x 3"), COMPARE("<", "8", "A"))},
+    {"a comparison with a composition that exists everywhere", CK_ACCEPTED, "",
+     PARTIAL(COMPOSED("A", "(+ (* 0 x) 1)", "", "1", "x (^ y 2)"), COMPARE("<", "0", "A"))},
+    {"a comparison with a composition that may not exist", CK_UNSUPPORTED, "may not exist",
+     PARTIAL(COMPOSED("A", "(* 0 x)", "", "0", "x (/ 1 y)"), COMPARE("<=", "A", "0"))},
+    {"a comparison with a coordinate that may not exist", CK_UNSUPPORTED, "at a point",
+     PARTIAL(TERM_AT("A", "(* 0 x)", "", "0", "x (/ 1 y)"), COMPARE("<=", "A", "0"))},
+    {"a comparison with a coordinate that names a term with a condition", CK_UNSUPPORTED, "may not exist",
+     PARTIAL(TERM("A", "(ln x)", "", "(ln x)") COMPOSED("B", "(* 0 x)", "", "0", "x A"), COMPARE("<=", "B", "0"))},
+    {"a coordinate without a value", CK_REJECTED, "at a point", PARTIAL(TERM_AT("A", "(* 0 x)", "", "0", "x (ln -1)"), CLAIM("A", "0"))},
+    {"a coordinate without a value, and a comparison", CK_REJECTED, "at a point", PARTIAL(TERM_AT("A", "(* 0 x)", "", "0", "x (ln -1)"), COMPARE("<=", "A", "0"))},
+    {"a composition with a coordinate without a value", CK_REJECTED, "at a point", PARTIAL(COMPOSED("A", "(- x x)", "", "0", "x (ln -1)"), CLAIM("A", "0"))},
+    {"a composition that divides by zero everywhere", CK_REJECTED, "at a point", PARTIAL(COMPOSED("A", "(/ 1 x)", "", "(/ 1 x)", "x (- y y)"), CLAIM("A", "1"))},
+    {"a composition where the function never exists", CK_REJECTED, "at a point",
+     PARTIAL(COMPOSED("A", "(* 0 (ln x))", "", "0", "x (- (- y y) 1)"), CLAIM("A", "0"))},
+    {"a composition with a number of unknown sign", CK_UNSUPPORTED, "at a point",
+     PARTIAL(COMPOSED("A", "(* y (ln x))", "", "(* y (ln x))", "x (- (root 2 2) 1)"), CLAIM("A", "(* y (ln (- (root 2 2) 1)))"))},
+    {"a composition with two values for one letter", CK_REJECTED, "two values",
+     PARTIAL(COMPOSED("A", "(* (^ x 2) y)", " x", "(* (* 2 x) y)", "x (+ x 1) x 2"), CLAIM("A", "(* 4 y)"))},
+    {"a strict point cannot inherit an open coordinate", CK_UNSUPPORTED, "at a point",
+     PARTIAL(COMPOSED("A", "(ln x)", "", "(ln x)", "x y") TERM_AT("B", "1", "", "1", "x A"), CLAIM("B", "1"))},
+    {"a composed point preserves an open coordinate", CK_ACCEPTED, "",
+     PARTIAL(COMPOSED("A", "(ln x)", "", "(ln x)", "x y") COMPOSED("B", "1", "", "1", "x A"), CLAIM("B", "1"))},
+    {"an unused coordinate inside a call outside its domain", CK_REJECTED, "at a point",
+     PARTIAL(COMPOSED("A", "1", "", "1", "x (ln x)") TERM_AT("B", "A", "", "1", "x -1"), CLAIM("B", "1"))},
+    {"an unused coordinate inside a call in its domain", CK_ACCEPTED, "",
+     PARTIAL(COMPOSED("A", "1", "", "1", "x (ln x)") TERM_AT("B", "A", "", "1", "x 1"), CLAIM("B", "1"))},
+    {"a symbolic coordinate under an axis entry", CK_REJECTED, "compose requires",
+     PARTIAL("term A\nof x\naxis x\nis 1\ncompose x y\n", CLAIM("A", "1"))},
+    {"a symbolic coordinate under a value entry", CK_REJECTED, "compose requires",
+     PARTIAL("term A\nof x\nvalue\nis 0\ncompose x y\n", CLAIM("A", "0"))},
+    {"a composition in an indexed certificate", CK_REJECTED, "compose requires",
+     PARTIAL("scoped\n" COMPOSED("A", "x", "", "x", "x y"), CLAIM("A", "y"))},
+    {"a composition without coordinates", CK_REJECTED, "without coordinates", "certificate partial\nterm A\nof (^ x 2)\nby x\nis (* 2 x)\ncompose\nend\n"},
+
     /* Confronti tra numeri: le condizioni del secondo ordine in un punto. */
     {"the second-order conditions of a minimum", CK_ACCEPTED, "", PARTIAL(HESSIAN(CUBIC, "(* 6 x)", "-3", "(* 6 y)", "x 1 y 1"), COMPARE("<", "0", DET) COMPARE("<", "0", "C"))},
     {"the determinant of a saddle point", CK_ACCEPTED, "", PARTIAL(HESSIAN(CUBIC, "(* 6 x)", "-3", "(* 6 y)", "x 0 y 0"), COMPARE("<", DET, "0"))},
@@ -86097,6 +86356,7 @@ static int test_partial(void) {
 
 #undef TERM
 #undef TERM_AT
+#undef COMPOSED
 #undef AXIS_AT
 #undef VALUE_AT
 #undef PARTIAL
@@ -306604,6 +306864,7 @@ static const Test tests[] = {
     {"engine/test_other_forms_open", WITH_ENGINE, IN_ENGINE(test_other_forms_open)},
     {"engine/test_other_forms_memory", WITH_ENGINE, IN_ENGINE(test_other_forms_memory)},
     {"engine/test_declared_names", WITH_ENGINE, IN_ENGINE(test_declared_names)},
+    {"engine/test_substitution", WITH_ENGINE, IN_ENGINE(test_substitution)},
     {"equations_inequalities/test_equations_inequalities", WITH_ENGINE, IN_ENGINE(test_equations_inequalities)},
     {"equations_inequalities/test_irrational_equations", WITH_ENGINE, IN_ENGINE(test_irrational_equations)},
     {"equations_inequalities/test_root_radicals", WITH_ENGINE, IN_ENGINE(test_root_radicals)},

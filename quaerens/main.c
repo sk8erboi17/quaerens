@@ -12896,43 +12896,143 @@ static int member_is_plain(const Node *argument, const NumberSet *numbers, int *
  * lettere da riconoscere dentro un comando.
  */
 
-/* Ritorna una copia dell'espressione node in cui ogni variabile from[i], per
- * i < count, è sostituita dall'albero to[i]. L'indice di una somma che è una
- * delle from[i] prende il nome della variabile to[i]: è il modo di
- * rinominare una lettera legata. Gli alberi to[i] non vengono copiati: gli
- * alberi non si modificano mai. */
-static Node *node_substitute(const Node *node, const int *from, const Node *const *to, int count) {
+/* 17j-1. METTERE UN'ESPRESSIONE AL POSTO DI UNA LETTERA
+ *
+ * Con f(x) = \sum_{k=1}^{3} kx, f(k) vale 6k. Scrivere k al posto di x dentro
+ * la somma darebbe \sum_{k=1}^{3} k^{2} = 14: la k di chi chiede f(k) è
+ * finita sotto l'indice della somma, che ha solo lo stesso nome. Un enunciato
+ * vero, f(k) = 6k, risultava falso.
+ *
+ * La regola è quella di Nederpelt e Geuvers, Type Theory and Formal Proof,
+ * definizione 1.6.1 (p. 12), qui per tutto ciò che lega una lettera: l'indice
+ * di una somma o di un prodotto, che non lega i suoi estremi, e la lettera di
+ * un quantificatore.
+ *
+ *   s1. Si sostituiscono solo le occorrenze libere. In k + \sum_{k=1}^{3} k
+ *       il 5 al posto di k dà 5 + 6: la k della somma è un'altra.
+ *   s2. Le lettere si sostituiscono tutte insieme: con x e y al posto di y e
+ *       x, x - y diventa y - x, mentre una alla volta darebbe x - x.
+ *   s3. Se un'espressione che entra sotto un legame ne contiene la lettera, è
+ *       la lettera legata che cambia nome: \sum_{j=1}^{3} jk. Il nome nuovo
+ *       non compare né nel corpo né nelle espressioni che entrano, quindi non
+ *       cattura e non è catturato. Dove non serve nessun nome cambia, e
+ *       l'espressione resta scritta come nell'enunciato.
+ *
+ * Diverso è riempire un posto vuoto, dove la lettera deve finire sotto il
+ * legame che lo circonda: lo fanno node_replaced() e partial_placed(). */
+
+/* Un legame incontrato scendendo: name è la lettera com'è scritta, written
+ * quella che prende nella copia, outer il legame che lo contiene. Vive nel
+ * frame ricorsivo che lo possiede, come NameScope. */
+typedef struct BoundScope BoundScope;
+struct BoundScope { int name, written; const BoundScope *outer; };
+
+/* Una sostituzione: l'espressione to[i] al posto della lettera from[i], per
+ * i < count. Gli array sono di chi la chiede. */
+typedef struct { const int *from; const Node *const *to; int count; } Substitution;
+
+static int formula_uses_letter(const Formula *f, int name);
+
+/* Ritorna 1 se la formula f lega, in f->a, la lettera f->variable. */
+static int formula_binds(const Formula *f) {
+    return f->kind == F_FORALL || f->kind == F_EXISTS || f->kind == F_SOLVE;
+}
+
+/* Ritorna 1 se nella formula f compare, libera, la lettera name. */
+static int formula_uses_free_letter(const Formula *f, int name) {
+    if (!f || (formula_binds(f) && f->variable == name)) return 0;
+    return uses_free_letter(f->left, name, NULL) || uses_free_letter(f->right, name, NULL) ||
+           formula_uses_free_letter(f->a, name) || formula_uses_free_letter(f->b, name);
+}
+
+/* s3. Ritorna il nome che la lettera legata name prende nella copia. Il corpo
+ * del legame è body, oppure la formula inside; outer sono i legami che lo
+ * contengono. Ritorna 0, e lo dice fail(), se i nomi sono finiti. */
+static int bound_written(int name, const Node *body, const Formula *inside, const Substitution *with, const BoundScope *outer) {
+    int caught = 0;
+    for (int i = 0; i < with->count && !caught; i++) {
+        if (with->from[i] == name || !uses_free_letter(with->to[i], name, NULL)) continue;
+        int hidden = 0;
+        for (const BoundScope *s = outer; s && !hidden; s = s->outer) hidden = s->name == with->from[i];
+        caught = !hidden && (uses_free_letter(body, with->from[i], NULL) || formula_uses_free_letter(inside, with->from[i]));
+    }
+    if (!caught) return name;
+
+    for (const char *c = "jkmnhpqrstuvwxyzabcfgABCDFGHJKLMNPQRSTUVWXYZ"; *c; c++) {
+        int used = *c == name || node_uses_letter(body, *c) || formula_uses_letter(inside, *c);
+        for (int i = 0; i < with->count && !used; i++) used = with->from[i] == *c || node_uses_letter(with->to[i], *c);
+        for (const BoundScope *s = outer; s && !used; s = s->outer) used = s->written == *c;
+        if (!used) return *c;
+    }
+    fail("no letter is left to rename a bound one");
+    return 0;
+}
+
+/* Ritorna l'espressione che prende il posto di una copia che non si può
+ * scrivere, 1/0: chi non guardasse fail() troverebbe un termine senza
+ * valore, e non una copia con una lettera catturata. */
+static Node *node_unwritable(void) {
+    return node_new(N_DIV, node_num(1), node_num(0));
+}
+
+/* Ritorna una copia di node con la sostituzione with; scope sono i legami
+ * che contengono node. */
+static Node *node_substituted(const Node *node, const Substitution *with, const BoundScope *scope) {
     if (!node) return NULL;
-    for (int i = 0; i < count && node->kind == N_VAR; i++)
-        if (node->name == from[i]) return (Node *)to[i];
-    Node *copy = node_new(node->kind, node_substitute(node->a, from, to, count), node_substitute(node->b, from, to, count));
-    copy->c = node_substitute(node->c, from, to, count);
+    BoundScope inner = {node->name, node->name, scope};
+    if (node->kind == N_VAR) {
+        while (scope && scope->name != node->name) scope = scope->outer;
+        for (int i = 0; i < with->count && !scope; i++)
+            if (node->name == with->from[i]) return (Node *)with->to[i];
+        if (scope) inner.written = scope->written;
+    }
+    int binds = node->kind == N_BIGOP;
+    if (binds && !(inner.written = bound_written(node->name, node->c, NULL, with, scope))) return node_unwritable();
+    Node *copy = node_new(node->kind, node_substituted(node->a, with, scope), node_substituted(node->b, with, scope));
+    copy->c = node_substituted(node->c, with, binds ? &inner : scope);
     copy->value = node->value;
     copy->op = node->op;
-    copy->name = node->name;
-    for (int i = 0; i < count && node->kind == N_BIGOP; i++)
-        if (node->name == from[i] && to[i]->kind == N_VAR) copy->name = to[i]->name;
+    copy->name = inner.written;
     return copy;
 }
 
-/* Ritorna una copia della formula f con la stessa sostituzione di
- * node_substitute() in ogni sua espressione; la lettera di un quantificatore
- * che è una delle from[i] prende il nome della variabile to[i]. Tutto il
- * resto della formula (il testo da cui viene, l'insieme di un
- * quantificatore) passa alla copia com'è. Serve anche al motore, per
- * mettere un numero al posto di un parametro (18t). */
-static Formula *formula_substitute(const Formula *f, const int *from, const Node *const *to, int count) {
+/* Ritorna una copia dell'espressione node in cui ogni variabile from[i], per
+ * i < count, dove è libera, è sostituita dall'albero to[i]: tutte insieme, e
+ * senza catturare le lettere di to[i] (17j-1). Gli alberi to[i] non vengono
+ * copiati: gli alberi non si modificano mai. */
+static Node *node_substitute(const Node *node, const int *from, const Node *const *to, int count) {
+    return node_substituted(node, &(Substitution){from, to, count}, NULL);
+}
+
+/* Ritorna una copia della formula f con la sostituzione with in ogni sua
+ * espressione; scope sono i legami che contengono f. */
+static Formula *formula_substituted(const Formula *f, const Substitution *with, const BoundScope *scope) {
     if (!f) return NULL;
-    Formula *a = formula_substitute(f->a, from, to, count), *b = formula_substitute(f->b, from, to, count);
+    BoundScope inner = {f->variable, f->variable, scope};
+    int binds = formula_binds(f);
+    if (binds && !(inner.written = bound_written(f->variable, NULL, f->a, with, scope))) {
+        Formula *none = formula_node(F_EQUAL, NULL, NULL, f->start);
+        none->left = none->right = node_unwritable();
+        return none;
+    }
+    Formula *a = formula_substituted(f->a, with, binds ? &inner : scope), *b = formula_substituted(f->b, with, scope);
     Formula *copy = formula_node(f->kind, a, b, f->start);
     *copy = *f;
     copy->a = a;
     copy->b = b;
-    copy->left = node_substitute(f->left, from, to, count);
-    copy->right = node_substitute(f->right, from, to, count);
-    for (int i = 0; i < count; i++)
-        if (f->variable == from[i] && to[i]->kind == N_VAR) copy->variable = to[i]->name;
+    copy->left = node_substituted(f->left, with, scope);
+    copy->right = node_substituted(f->right, with, scope);
+    copy->variable = inner.written;
     return copy;
+}
+
+/* Ritorna una copia della formula f con la stessa sostituzione di
+ * node_substitute() in ogni sua espressione. Tutto il resto della formula
+ * (il testo da cui viene, l'insieme di un quantificatore) passa alla copia
+ * com'è. Serve anche al motore, per mettere un numero al posto di un
+ * parametro (18t). */
+static Formula *formula_substitute(const Formula *f, const int *from, const Node *const *to, int count) {
+    return formula_substituted(f, &(Substitution){from, to, count}, NULL);
 }
 
 /* Una corrispondenza di nomi legati, usata solo per l'alfa-equivalenza:
@@ -21588,8 +21688,10 @@ static void notation_hints(Hint *h, const char *from, const char *to, int progra
  *   - Dopo una funzione dichiarata, o una sua derivata, una parentesi è il
  *     punto in cui la si calcola, non un fattore: f_{x}(1, 2) è il valore di
  *     f_x in (1, 2). Deve contenere un valore per ogni variabile della
- *     funzione; con le variabili stesse, f(x, y), è la funzione. Le
- *     coordinate non contengono le variabili della funzione.
+ *     funzione; con le variabili stesse, f(x, y), è la funzione. Una
+ *     coordinata può contenere le variabili della funzione: f(x + h) e
+ *     f(y, x) sono valori della regola di f con quelle espressioni al posto
+ *     delle sue lettere, tutte insieme (17j-1).
  *   - Il gradiente è la lista delle derivate prime, nell'ordine delle
  *     variabili della definizione; "= 0" vuol dire che sono tutte zero.
  *     L'hessiana H_{f} ha nella riga r e nella colonna c la derivata
@@ -21783,7 +21885,7 @@ static Node *partial_operand(int function, Node *body, const int *by, int order,
  * derivata. Ritorna 1 e mette le coordinate in point[] se c'è un punto;
  * ritorna 0 se non c'è la parentesi, o se contiene le variabili stesse della
  * funzione, f(x, y), che è un altro modo di scrivere f. */
-static int parse_point(const DeclaredFunction *f, Node **point, int application) {
+static int parse_point(const DeclaredFunction *f, Node **point) {
     const char *shape = "after a declared function the parentheses contain a value for each of its variables, separated by commas";
     int same = 1;
     if (token.kind != T_OPEN) return 0;
@@ -21794,15 +21896,7 @@ static int parse_point(const DeclaredFunction *f, Node **point, int application)
         same = same && point[i]->kind == N_VAR && point[i]->name == f->variable[i];
     }
     if (token.kind == T_CLOSE) next_token(); else syntax(shape);
-    if (same) return 0;
-
-    /* Le composizioni f(y,x), f(x+1,y) sono applicazioni (35c-2).
-     * Il punto di una derivata mantiene invece il vincolo precedente. */
-    if (application) return 1;
-    for (int i = 0; i < f->variables; i++)
-        for (int j = 0; j < f->variables; j++)
-            if (node_uses_letter_parser(point[i], f->variable[j])) syntax("the coordinates of a point cannot contain the variables of the function");
-    return 1;
+    return !same;
 }
 
 /* Ritorna 1 se text comincia con una frazione che ha \partial sopra: il
@@ -21885,7 +21979,7 @@ static Node *parse_partial_fraction(void) {
                    "it could be read inside or outside the derivative, and must be written before the sign");
         return partial_operand(-1, body, by, order, NULL);
     }
-    int at = parse_point(&partial_statement->function[function], point, !order);
+    int at = parse_point(&partial_statement->function[function], point);
     return partial_operand(function, NULL, by, order, at ? point : NULL);
 }
 
@@ -22082,7 +22176,7 @@ static Node *parse_partial_determinant(void) {
     int function = bars ? -1 : parse_hessian_name();
     if (function >= 0) {
         const DeclaredFunction *f = &partial_statement->function[function];
-        int at = parse_point(f, point, 0);
+        int at = parse_point(f, point);
         partial_components(function, 1, at ? point : NULL, entry);
         return partial_minor(entry, f->variables, 0, 0);
     }
@@ -22129,7 +22223,7 @@ static Node *parse_partial_piece(void) {
         if (braces) expect_char('}', subscript);
         if (order == 0) { syntax(subscript); return node_num(0); }
     }
-    int at = parse_point(&partial_statement->function[function], point, !order);
+    int at = parse_point(&partial_statement->function[function], point);
     return partial_operand(function, NULL, by, order, at ? point : NULL);
 }
 
@@ -22266,7 +22360,7 @@ static void parse_partial_claim(PartialStatement *out) {
     /* Il primo membro: un'espressione, o le componenti di un gradiente o di
      * un'hessiana. */
     if (function >= 0) {
-        int at = parse_point(&out->function[function], point, 0);
+        int at = parse_point(&out->function[function], point);
         columns = out->function[function].variables;
         count = partial_components(function, shape == ASKED_HESSIAN, at ? point : NULL, left);
     } else {
@@ -22374,7 +22468,7 @@ static void parse_critical(PartialStatement *out) {
     if (function < 0) { syntax("after \\nabla a declared function is needed, as in f(x, y) = ... \\implies \\{(x, y) \\mid \\nabla f(x, y) = (0, 0)\\}"); return; }
     const DeclaredFunction *f = &out->function[function];
     next_token();
-    int same = letters == f->variables && !parse_point(f, point, 0);
+    int same = letters == f->variables && !parse_point(f, point);
     for (int i = 0; same && i < letters; i++) same = letter[i] == f->variable[i];
     if (!same) { if (!syntax_error) syntax(shape); return; }
     partial_components(function, 0, NULL, left);
@@ -42274,10 +42368,15 @@ static int nf_lex(NfReader *r) {
     }
     return 1;
 }
+/* Ritorna 1 se il token i congiunge due enunciati: e, o, implica, equivale.
+ * È il segno a cui finisce un confronto. */
 static int nf_joint(const NfReader *r,size_t i) {
     return nf_word(r,i,"land")||nf_word(r,i,"wedge")||nf_word(r,i,"lor")||nf_word(r,i,"vee")||
         nf_word(r,i,"implies")||nf_word(r,i,"Rightarrow")||nf_word(r,i,"iff")||nf_word(r,i,"Leftrightarrow");
 }
+/* Ritorna 1 se il token i è il segno di un confronto, di un'appartenenza,
+ * di un'inclusione o di una legge (X \sim L): ciò che sta ai suoi lati è un
+ * termine. */
 static int nf_relation(const NfReader *r,size_t i) {
     return nf_char(r,i,'=')||nf_char(r,i,'<')||nf_char(r,i,'>')||nf_word(r,i,"le")||nf_word(r,i,"leq")||
         nf_word(r,i,"ge")||nf_word(r,i,"geq")||nf_word(r,i,"ne")||nf_word(r,i,"neq")||nf_word(r,i,"in")||
@@ -64414,7 +64513,7 @@ static int establish(Formula *f, int negated);
  * dentro un'espressione. */
 static int formula_uses_letter(const Formula *f, int name) {
     if (!f) return 0;
-    if ((f->kind == F_FORALL || f->kind == F_EXISTS) && f->variable == name) return 1;
+    if (formula_binds(f) && f->variable == name) return 1;
     return node_uses_letter(f->left, name) || node_uses_letter(f->right, name) ||
            formula_uses_letter(f->a, name) || formula_uses_letter(f->b, name);
 }
@@ -126659,21 +126758,11 @@ static int finite_comparison(const char *formula, int variable, long long base, 
 static const char *const FOREIGN_TERM = "a term of the sequence has an index that the recurrence does not handle";
 
 /* Ritorna una copia di tree in cui la variabile name, dove è libera, è
- * sostituita dall'albero value, che non viene copiato. L'indice di una somma
- * nasconde, nel corpo, una variabile con lo stesso nome.
- *
- * Warning: value non deve contenere lettere che in tree sono indici di
- * somme, o verrebbero catturate. Qui value è un numero, n + j, oppure
- * un'espressione nella lettera di una successione. */
+ * sostituita dall'albero value, che non viene copiato: node_substitute() con
+ * una lettera sola. */
 static Node *node_replace(const Node *tree, int name, Node *value) {
-    if (!tree) return NULL;
-    if (tree->kind == N_VAR && tree->name == name) return value;
-    Node *copy = node_new(tree->kind, node_replace(tree->a, name, value), node_replace(tree->b, name, value));
-    copy->value = tree->value;
-    copy->name = tree->name;
-    copy->op = tree->op;
-    copy->c = tree->kind == N_BIGOP && tree->name == name ? tree->c : node_replace(tree->c, name, value);
-    return copy;
+    const Node *const to[1] = {value};
+    return node_substitute(tree, &name, to, 1);
 }
 
 /* Ritorna una copia di tree in cui ogni termine s_{n + j} della successione
@@ -191763,7 +191852,9 @@ static int limit_squeeze_statement(const char *formula, int known, Frac candidat
  *        gli operandi precedenti già al loro posto, si deriva con derive()
  *        rispetto alle lettere scritte, una dopo l'altra; il risultato si
  *        scrive in ordine (partial_tidy()), e se c'è un punto vi si mettono le
- *        coordinate al posto delle variabili.
+ *        coordinate al posto delle variabili, tutte insieme: una coordinata è
+ *        un'espressione qualsiasi, e in f(x + h) o f_x(y, x) contiene le
+ *        lettere della funzione stessa (17j-1).
  *   35b. Il controllo indipendente: ogni derivata delle regole si confronta
  *        con quella letta dalle serie di Taylor della funzione lungo delle
  *        rette, con gli intervalli (vedi "Le derivate miste lungo le rette",
@@ -191813,7 +191904,9 @@ static int limit_squeeze_statement(const char *formula, int known, Frac candidat
  * devono essere regolari le funzioni degli operandi che la funzione nomina
  * (partial_regular_at()), e ogni potenza con l'esponente non intero deve
  * avere la base positiva (partial_powers_defined()): due cose che le serie
- * da sole non vedono.
+ * da sole non vedono. Se nel punto restano delle lettere, come in f(1/x), ciò
+ * che si afferma vale per i valori delle lettere per cui il valore esiste, e
+ * di nuovo i numeri assicurano che ce n'è almeno uno.
  *
  * Che cosa non c'è, e dove andrebbe: un confronto in cui restano delle
  * lettere (f_xx > 0 ovunque: una disequazione in più variabili, da
@@ -191853,17 +191946,18 @@ static const Frac partial_points[PARTIAL_POINTS][PARTIAL_COLUMNS] = {
  * alberi stanno nell'arena, e nessuno contiene il posto di un operando. */
 typedef struct {
     Node *body;                    /* la funzione da derivare, con gli operandi precedenti al loro posto */
-    Node *domain;                  /* body, con le coordinate al posto delle variabili se c'è un punto: definita dove l'operando esiste */
+    Node *domain;                  /* somma della funzione e delle condizioni di dominio trasportate nel punto corrente */
     Node *slope;                   /* la derivata data dalle regole, come funzione delle lettere, scritta in ordine */
     Node *value;                   /* ciò che l'operando vale: slope, con le coordinate al posto delle variabili se c'è un punto */
+    int composed;                  /* con un punto: 1 se nelle coordinate, o nella funzione in quel punto, resta una lettera */
     int axis;                      /* 35b-1: la derivata al punto è il limite dei due rapporti incrementali */
     int evaluation;                /* 35b-1: valutazione esatta del solo valore nel punto */
     Frac negative_section;         /* coefficiente di h in f(P-h e_i) */
     Range taylor[PARTIAL_POINTS];  /* [p]: la derivata dalle serie di Taylor, dal limite di 35b-1 oppure "non so" */
     unsigned agree;                /* il bit p è acceso se nel punto di prova p value coincide con taylor[p]
                                       (numbers_agree() = 1) */
-    unsigned needs;                /* il bit j è acceso se l'operando dipende dall'operando j: lui stesso, quelli scritti
-                                      nella sua funzione o nel suo punto, e quelli da cui dipendono loro */
+    unsigned needs;                /* operandi da controllare nelle stesse lettere libere, incluso questo.
+                                      Quelli interni a una chiamata si controllano nelle coordinate della chiamata. */
 } PartialValue;
 
 static PartialValue partial_value[MAX_OPERANDS];
@@ -191894,6 +191988,13 @@ static void partial_letters(const PartialStatement *st) {
         for (int i = 0; i < st->claims; i++) used |= node_has_variable(st->claim[i].lhs, letter) || node_has_variable(st->claim[i].rhs, letter);
         if (used) partial_letter[partial_letter_count++] = letter;
     }
+}
+
+/* Ritorna 1 se in tree compare una lettera di partial_letter[]. */
+static int partial_has_letters(const Node *tree) {
+    for (int i = 0; i < partial_letter_count; i++)
+        if (node_has_variable(tree, partial_letter[i])) return 1;
+    return 0;
 }
 
 /* Ritorna il valore, nel punto di prova p, della lettera di posto rank in
@@ -191934,14 +192035,18 @@ static Range partial_range(const Node *tree, int p) {
     return value;
 }
 
-/* Ritorna tree con gli operandi di numero minore di count sostituiti dal
- * loro valore (35a). I valori non contengono posti di operandi, quindi basta
- * un passaggio. */
+/* Ritorna tree con il posto di ogni operando di numero minore di count
+ * riempito con il suo valore (35a). I valori non contengono posti di
+ * operandi, quindi basta un passaggio.
+ *
+ * Non è la sostituzione di 17j-1: in \sum_{k=1}^{2} f(k) il posto di f(k) sta
+ * sotto la somma, e la k del suo valore è l'indice. Rinominarlo per non
+ * catturarla la staccherebbe dalla somma in cui è stata letta. */
 static Node *partial_placed(const Node *tree, int count) {
-    Node *copy = (Node *)tree;
-    for (int k = 0; k < count; k++)
-        if (node_has_variable(copy, VAR_OPERAND + k)) copy = node_replace(copy, VAR_OPERAND + k, partial_value[k].value);
-    return copy;
+    if (!tree) return NULL;
+    if (tree->kind == N_VAR && tree->name >= VAR_OPERAND && tree->name < VAR_OPERAND + count) return partial_value[tree->name - VAR_OPERAND].value;
+    Node *a = partial_placed(tree->a, count), *b = partial_placed(tree->b, count), *c = partial_placed(tree->c, count);
+    return node_rebuilt(tree, a, b, c);
 }
 
 /* Ritorna l'insieme, un bit per operando, degli operandi di numero minore di
@@ -192038,31 +192143,31 @@ static Range partial_taylor(const PartialOperand *operand, const DeclaredFunctio
     Range total = {0, 0};
     for (unsigned subset = operand->order > 0; subset < 1u << operand->order; subset++) {
         size_t kept = arena_used;
-        Node *line = (Node *)body, *step = node_new(N_VAR, NULL, NULL);
-        int chosen = 0;
-        step->name = VAR_LINE;
+        int from[MAX_FUNCTION_VARIABLES + MAX_PARTIAL_ORDER], letters = 0, chosen = 0;
+        const Node *to[MAX_FUNCTION_VARIABLES + MAX_PARTIAL_ORDER];
 
-        /* Ogni lettera rispetto a cui si deriva diventa w + m t. Una
-         * lettera scritta più volte si tratta alla sua prima occorrenza. */
-        for (int i = 0; i < operand->order; i++) {
-            int times = 0, first = 1;
-            for (int j = 0; j < operand->order; j++) {
-                if (operand->by[j] != operand->by[i]) continue;
-                if (j < i) first = 0;
-                times += subset >> j & 1;
-            }
-            chosen += subset >> i & 1;
-            if (!first || !times) continue;
-            Node *letter = node_new(N_VAR, NULL, NULL);
-            letter->name = operand->by[i];
-            line = node_replace(line, operand->by[i], node_new(N_ADD, letter, node_new(N_MUL, node_num(times), step)));
+        /* Ogni variabile della funzione prende la sua coordinata. */
+        for (; operand->at && letters < f->variables; letters++) {
+            from[letters] = f->variable[letters];
+            to[letters] = coordinate[letters];
         }
 
-        /* Poi le variabili della funzione prendono le coordinate del punto,
-         * che non le contengono: l'ordine conta, perché una coordinata può
-         * contenere un parametro rispetto a cui si deriva, e quello non deve
-         * muoversi con t. */
-        for (int i = 0; operand->at && i < f->variables; i++) line = node_replace(line, f->variable[i], coordinate[i]);
+        /* Ogni lettera rispetto a cui si deriva si muove poi di m t, dalla
+         * sua coordinata se è una variabile della funzione. Tutto insieme:
+         * una coordinata può contenere la lettera rispetto a cui si deriva,
+         * e quella non deve muoversi con t. */
+        for (int i = 0; i < operand->order; i++) {
+            if (!(subset >> i & 1)) continue;
+            chosen++;
+            int slot = 0;
+            while (slot < letters && from[slot] != operand->by[i]) slot++;
+            if (slot == letters) {
+                from[letters] = operand->by[i];
+                to[letters++] = letter_node(operand->by[i]);
+            }
+            to[slot] = node_new(N_ADD, (Node *)to[slot], letter_node(VAR_LINE));
+        }
+        Node *line = node_substitute(body, from, to, letters);
         Jet series = jet_eval(partial_sample(line, p), VAR_LINE, range_ratio(0, 1), operand->order);
         arena_used = kept;
         total = (operand->order - chosen) % 2 ? range_sub(total, series.c[operand->order]) : range_add(total, series.c[operand->order]);
@@ -192082,9 +192187,9 @@ static int partial_regular_at(const Node *tree, const DeclaredFunction *f, Node 
     int regular = 1;
     for (int axis = 0; axis < f->variables && regular; axis++) {
         size_t kept = arena_used;
-        Node *line = (Node *)tree, *step = node_new(N_VAR, NULL, NULL);
-        step->name = VAR_LINE;
-        for (int i = 0; i < f->variables; i++) line = node_replace(line, f->variable[i], i == axis ? node_new(N_ADD, coordinate[i], step) : coordinate[i]);
+        const Node *to[MAX_FUNCTION_VARIABLES];
+        for (int i = 0; i < f->variables; i++) to[i] = i == axis ? node_new(N_ADD, coordinate[i], letter_node(VAR_LINE)) : coordinate[i];
+        Node *line = node_substitute(tree, f->variable, to, f->variables);
         regular = range_known(jet_eval(partial_sample(line, p), VAR_LINE, range_ratio(0, 1), 1).c[1]);
         arena_used = kept;
     }
@@ -192136,8 +192241,7 @@ static int partial_point_powers(const Node *tree, const DeclaredFunction *f, Nod
         for (int j=0;j<f->variables;j++) real|=node_uses_letter(tree->b,f->variable[j]);
         if (real) {
             size_t kept=arena_used;
-            Node *base=tree->a;
-            for (int j=0;j<f->variables;j++) base=node_replace(base,f->variable[j],coordinate[j]);
+            Node *base=node_substitute(tree->a,f->variable,(const Node *const *)coordinate,f->variables);
             int undefined=0;
             Range value=node_range(base,VAR_LINE,range_none(),&undefined);
             arena_used=kept;
@@ -192316,21 +192420,35 @@ static const char *partial_resolve(const PartialStatement *st, int k, Outcome *o
      * sbagliata senza che nulla lo segnali. Il lettore non lo permette
      * (capitolo 34), e qui lo si controlla. */
     v->body = v->domain = partial_placed(f ? f->body : operand->body, k);
-    v->needs = 1u << k | partial_needs(f ? f->body : operand->body, k);
+    unsigned within = partial_needs(f ? f->body : operand->body, k);
+    unsigned arguments = 0;
     int pending = partial_pending(v->body);
     for (int i = 0; operand->at && i < f->variables; i++) {
         coordinate[i] = partial_placed(operand->point[i], k);
-        v->needs |= partial_needs(operand->point[i], k);
+        arguments |= partial_needs(operand->point[i], k);
         pending |= partial_pending(coordinate[i]);
-        for (int j = 0; j < f->variables; j++)
-            if (node_has_variable(coordinate[i], f->variable[j])) return "the coordinates of a point cannot contain the variables of the function";
     }
     if (pending) return "a partial derivative uses an operand read after it";
-    if (operand->at && !partial_point_powers(v->body,f,coordinate)) {
-        *outcome=NOT_PROVED;
-        return "a real exponent in the defining expression requires a strictly positive base at the requested point";
+    v->needs = (1u << k) | (operand->at ? arguments : within);
+    if (operand->at) {
+        /* Se g(x) usa f(ln x), il dominio della chiamata interna va
+         * riletto in x = a per g(a), anche quando f restituisce una
+         * costante. Le coordinate esterne, invece, restano libere.
+         * La somma serve solo a conservare tutti i domini (35c). */
+        for (int j = 0; j < k; j++)
+            if (within >> j & 1) v->domain = node_new(N_ADD, v->domain, partial_value[j].domain);
+        if (!partial_point_powers(v->domain, f, coordinate)) {
+            *outcome = NOT_PROVED;
+            return "a real exponent in the defining expression requires a strictly positive base at the requested point";
+        }
+        v->domain = node_substitute(v->domain, f->variable, (const Node *const *)coordinate, f->variables);
+        for (int i = 0; i < f->variables; i++) v->domain = node_new(N_ADD, v->domain, coordinate[i]);
+        if (failure) return failure;
+        if (node_count(v->domain) > MAX_DERIVATIVE_NODES) return "the domain of a composed function is too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
+        v->composed = partial_has_letters(v->domain);
+        for (int j = 0; j < k; j++)
+            if (arguments >> j & 1) v->composed |= partial_value[j].composed;
     }
-    for (int i = 0; operand->at && i < f->variables; i++) v->domain = node_replace(v->domain, f->variable[i], coordinate[i]);
 
     /* Le regole, una lettera dopo l'altra. */
     Node *slope = v->body;
@@ -192340,8 +192458,7 @@ static const char *partial_resolve(const PartialStatement *st, int k, Outcome *o
     }
     if (failure) return failure;
     v->slope = v->value = partial_tidy(slope);
-    for (int i = 0; operand->at && i < f->variables; i++) v->value = node_replace(v->value, f->variable[i], coordinate[i]);
-    if (operand->at) v->value = partial_tidy(v->value);
+    if (operand->at) v->value = partial_tidy(node_substitute(v->value, f->variable, (const Node *const *)coordinate, f->variables));
 
     /* 35b. Le regole contro le serie di Taylor, in ogni punto di prova. */
     *outcome = NOT_PROVED;
@@ -192364,10 +192481,18 @@ static const char *partial_resolve(const PartialStatement *st, int k, Outcome *o
          * risultava DIMOSTRATO, senza certificato perché l'arcoseno non ha
          * la sua parola; in (-1, 0) la funzione f non esiste. Con un
          * certificato controllabile lo fermava il verificatore, che queste
-         * condizioni le annota. Ora è un test. */
+         * condizioni le annota. Ora è un test.
+         *
+         * Gli operandi scritti nelle coordinate, come g(x) in f(g(x)), devono
+         * invece esistere nel punto di prova: la x di g(x) è la lettera
+         * dell'enunciato, non la variabile di f. */
         int exists = agreement > 0;
-        for (int j = 0; operand->at && j < k && exists; j++)
-            if (v->needs >> j & 1) exists = partial_regular_at(partial_value[j].domain, f, coordinate, p);
+        for (int i = 0; operand->at && i < f->variables && exists; i++)
+            exists = range_known(partial_range(coordinate[i], p));
+        for (int j = 0; operand->at && j < k && exists; j++) {
+            if (within >> j & 1) exists = partial_regular_at(partial_value[j].domain, f, coordinate, p);
+            if (arguments >> j & 1) exists &= partial_value[j].agree >> p & 1;
+        }
 
         /* E nel punto ogni potenza con l'esponente non intero, della
          * funzione e della formula della derivata, deve avere la base
@@ -192378,13 +192503,13 @@ static const char *partial_resolve(const PartialStatement *st, int k, Outcome *o
     if (failure) return failure;
     /* Un valore in una cuspide può esistere anche senza regolarità.
      * La sezione costante non usa altre derivate come premesse. */
-    if (v->agree && operand->at && !operand->order && v->needs == (1u << k) && node_has_abs(v->body)) {
+    if (v->agree && operand->at && !operand->order && !within && !arguments && node_has_abs(v->body)) {
         partial_axis_value(f, coordinate, 0, v);
         if (failure) return failure;
     }
     /* Nei punti regolari conserviamo la formula ordinaria, necessaria
      * anche a sostenere gli enunciati misti sul secondo ordine. */
-    if (operand->at && operand->order == 1 && v->needs == (1u << k) &&
+    if (operand->at && operand->order == 1 && !within && !arguments &&
         (!v->agree || (node_has_abs(v->body) && !partial_regular_at(v->body, f, coordinate, 0)))) {
         int proved = partial_axis_value(f, coordinate, operand->by[0], v);
         if (failure) return failure;
@@ -192495,7 +192620,9 @@ static Node *partial_named(const Node *tree, const char *name, int count) {
  * maiuscola che l'enunciato non usa), la funzione (of), in cui gli operandi
  * precedenti compaiono con il loro nome, le lettere rispetto a cui si
  * deriva nell'ordine in cui si deriva (by), la derivata delle regole (is),
- * e il punto, se c'è (at). Poi una voce statement per tesi, con i nomi al
+ * e il punto, se c'è: at se è fatto di numeri, compose se vi resta una
+ * lettera, come in f(x + h), e allora il termine può esistere solo per
+ * alcuni valori delle lettere. Poi una voce statement per tesi, con i nomi al
  * posto degli operandi: (= L R) per un'uguaglianza, (< L R), (<= L R) e
  * (neq L R) per un confronto (35g). Il verificatore deriva la funzione da
  * sé, controlla che il risultato sia la formula di is, che nel punto la
@@ -192539,7 +192666,7 @@ static const char *partial_certificate(const PartialStatement *st, int scoped) {
         cert_add("\nis ");
         cert_node(scoped ? partial_named(f->body,name,k) : partial_value[k].evaluation ? partial_value[k].value : partial_value[k].slope);
         for (int i = 0; (operand->at || scoped) && i < f->variables; i++) {
-            cert_add(i ? " %c " : "\nat %c ", f->variable[i]);
+            cert_add(i ? " %c " : !scoped && partial_value[k].composed ? "\ncompose %c " : "\nat %c ", f->variable[i]);
             cert_node(operand->at ? partial_named(operand->point[i], name, k) : node_letter(f->variable[i]));
         }
     }
@@ -192768,14 +192895,6 @@ static const char *definite_note(int kinds, const char *before, char *note) {
  * (partial_number()). */
 #define MAX_COMPARED_POWER 64
 
-/* Ritorna 1 se in tree compare una lettera dell'enunciato in corso
- * (partial_letter[]): allora tree non è un numero. */
-static int partial_has_letters(const Node *tree) {
-    for (int i = 0; i < partial_letter_count; i++)
-        if (node_has_variable(tree, partial_letter[i])) return 1;
-    return 0;
-}
-
 /* 35c-1. Dopo la sostituzione del punto riproviamo le identità tra
  * numeri con gli angoli esatti del paragrafo 12e. Non si assegna mai un
  * valore a una lettera libera. L'originale resta nel certificato e nella
@@ -192977,7 +193096,6 @@ static int partial_requires_scope(const PartialStatement *st) {
         for (int j=0;j<f->variables;j++) {
             if (indexed && (partial_pending(op->point[j]) || (!op->order && partial_has_letters(op->point[j])))) return 1;
             if (partial_crosses_index(st,op->point[j])) return 1;
-            for (int h=0;h<f->variables;h++) if (node_has_variable(op->point[j],f->variable[h])) return 1;
         }
     }
     return 0;
@@ -426834,19 +426952,6 @@ static int cp_monotone_sums(const char *text, int depth, int limit, int real) {
     return found;
 }
 
-/* 217b. Una copia della lettura f con la lettera from[0] sostituita dal nodo
- * to[0] in ogni membro (node_substitute()), nell'arena della lettura. */
-static Formula *cp_formula_substitute(const Formula *f, const int *from, const Node *const *to) {
-    if (!f) return NULL;
-    Formula *copy = formula_node(f->kind, cp_formula_substitute(f->a, from, to), cp_formula_substitute(f->b, from, to), f->start);
-    Formula *a = copy->a, *b = copy->b;
-    *copy = *f;
-    copy->a = a, copy->b = b;
-    copy->left = f->left ? node_substitute(f->left, from, to, 1) : NULL;
-    copy->right = f->right ? node_substitute(f->right, from, to, 1) : NULL;
-    return copy;
-}
-
 /* 217b. IL TESTIMONE INTERO. G = \exists n \in D\ B, con D un insieme di
  * interi. Ogni candidato c crea un iperarco con un solo obbligo, B(c), che
  * viene deciso e composto come qualsiasi altro obiettivo. La colla porta
@@ -426925,7 +427030,7 @@ static int cp_witness_integer(const char *text, long long value, int depth, int 
     if (set) {
         int from[1] = {n};
         const Node *to[1] = {semantic_integer(value)};
-        Formula *copy = cp_formula_substitute(f->a, from, to);
+        Formula *copy = formula_substitute(f->a, from, to, 1);
         c = cp_tree_node(to[0], CP_MODE_NONE, 0);
         if (copy && cp_shallow(copy, 0)) {
             size_t start = proof_length;

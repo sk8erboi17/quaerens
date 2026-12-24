@@ -1535,6 +1535,8 @@
  *     con un punto e by, lì la funzione è regolare e il termine è il
  *     numero G(P). La potenza con una lettera reale nell'esponente
  *     mantiene la condizione di base positiva dopo la valutazione in P.
+ *     Con compose la stessa conclusione vale per le lettere che danno
+ *     coordinate definite e soddisfano i vincoli del punto.
  *     Con axis il solo limite dei due rapporti incrementali
  *     lungo l'asse in P esiste ed è G. Con value si certifica soltanto
  *     F(P)=G. Ogni tesi L = R vale dove i termini che nomina esistono e i due
@@ -21867,7 +21869,11 @@ static void ck_check_matrices(void) {
  * allora il termine è la funzione), una formula G (is) e, se c'è, un punto
  * P (at: una lettera e la sua coordinata, per le lettere che si vogliono,
  * ognuna una volta sola; le coordinate si calcolano prima di legare le
- * lettere, quindi tutte insieme).
+ * lettere, quindi tutte insieme). Con la parola compose al posto di at le
+ * coordinate sono espressioni nelle lettere: f_x(y, x) si scrive
+ *
+ *     compose x y y x
+ *
  * Una voce statement è un'uguaglianza tra due espressioni, in cui i nomi dei
  * termini stanno per i termini, oppure un confronto tra due numeri, con le
  * parole <, <= e neq:
@@ -21892,11 +21898,21 @@ static void ck_check_matrices(void) {
  *   - term, senza punto: in ogni punto in cui il termine esiste, la derivata
  *     parziale di F rispetto alle lettere di by, una dopo l'altra, esiste e
  *     vale G. È questo il valore del termine, in quel punto.
- *   - term, con il punto P: il termine esiste in P (con le coordinate di P
- *     al posto delle loro lettere), quindi lì la derivata esiste, e il
- *     termine vale il numero G(P). Se una coordinata o una condizione di
- *     esistenza non è un numero di cui si sa il segno (un razionale, o
- *     c_0 + c_1 pi + c_2 e), il certificato non è controllabile.
+ *   - term, con il punto P: le coordinate di P sono definite, e il termine
+ *     esiste in P (con le coordinate al posto delle loro lettere), quindi lì
+ *     la derivata esiste, e il termine vale il numero G(P). Se una
+ *     condizione di esistenza non è un numero di cui si sa il segno (un
+ *     razionale, o c_0 + c_1 pi + c_2 e), il certificato non è controllabile.
+ *   - term, con compose al posto di at: le coordinate sono espressioni nelle
+ *     lettere, come in f(x + h), f(-x) o f(g(x)). Il termine esiste per i
+ *     valori delle lettere per cui le coordinate sono definite e la funzione
+ *     è regolare, e la formula definita, nel punto che esse danno: lì la
+ *     derivata in quel punto esiste, e il termine vale G(P). Così f_x(y, x)
+ *     è la derivata f_x calcolata in (y, x), non la derivata di f(y, x). Una
+ *     condizione di esistenza che è un numero si decide come con at; una che
+ *     contiene una lettera, come 1 - y > 0 per f(-y) con f = ln(1 + x), non
+ *     si decide: il termine è aperto, cioè può non esistere per qualche
+ *     valore delle lettere.
  *   - term, con axis al posto di by: una sola derivata, un punto
  *     razionale e un numero G. La funzione è definita in P e su un
  *     segmento aperto dell'asse attorno a P. La derivata parziale
@@ -21909,12 +21925,13 @@ static void ck_check_matrices(void) {
  *     valutato nell'ambiente della singola occorrenza (18t), G coincide
  *     con F e non ci sono derivate. Il teorema riguarda le uguaglianze
  *     scritte, per ogni valore delle lettere rimaste libere.
- *   - statement (= L R): in ogni punto in cui esistono i termini senza punto
- *     che L e R nominano, e L e R sono definiti, vale L = R.
+ *   - statement (= L R): in ogni punto in cui esistono i termini che L e R
+ *     nominano, e L e R sono definiti, vale L = R.
  *   - statement (< L R), (<= L R), (neq L R): per ogni valore delle lettere
- *     i termini senza punto che L e R nominano esistono, L e R sono
- *     definiti, e vale L < R (L <= R, L diverso da R). Di solito L e R sono
- *     numeri: i loro termini hanno tutti un punto.
+ *     i termini che L e R nominano esistono, L e R sono definiti, e vale
+ *     L < R (L <= R, L diverso da R). Di solito L e R sono numeri: i loro
+ *     termini hanno tutti un punto. Con un termine aperto un confronto non
+ *     è controllabile.
  *
  * PERCHÉ. La derivata parziale rispetto a x è, per definizione, la derivata
  * della funzione della sola x che si ottiene tenendo ferme le altre lettere:
@@ -21927,12 +21944,19 @@ static void ck_check_matrices(void) {
  * calcolate una dopo l'altra. Se la differenza dalla formula G è zero dove
  * le due sono definite (13d), G vale la derivata dove il termine esiste.
  *
- * In un punto il conto è finito e completo: con le coordinate al posto delle
- * lettere ogni condizione di esistenza annotata calcolando F e G (un
- * divisore, l'argomento di un logaritmo, un radicando) è un numero, e il suo
- * segno si legge dal numero stesso o dal suo intervallo razionale
- * (ck_endpoint()). Se sono tutte dalla parte giusta il termine esiste in P,
- * e il primo teorema dà il valore.
+ * In un punto il conto è finito e completo: si annotano le condizioni di
+ * esistenza (un divisore, l'argomento di un logaritmo, un radicando)
+ * calcolando le coordinate, e poi F e G con le coordinate al posto delle
+ * lettere. Di quelle che sono numeri il segno si legge dal numero stesso o
+ * dal suo intervallo razionale (ck_endpoint()). Se sono tutte dalla parte
+ * giusta il termine esiste in P, e il primo teorema dà il valore. Con
+ * compose lo dà per i valori delle lettere che soddisfano quelle rimaste
+ * aperte: il teorema vale in ogni punto in cui il termine esiste, e P è uno
+ * di quei punti.
+ *
+ * Una coordinata senza valore si vedeva solo in parte: con F = 0 x e il
+ * punto x = ln(-1), o x = 1/y con un confronto, il certificato era
+ * accettato, anche se F(P) non esiste. Sono tra i certificati dei test.
  *
  * Una tesi è una differenza che deve valere zero, come nel capitolo 13: i
  * nomi dei termini vi valgono le loro formule (o i numeri, con un punto),
@@ -21983,6 +22007,8 @@ typedef struct {
     int at;                                  /* quante lettere ha il punto; 0 se non c'è */
     char letter[CK_MAX_POINT];               /* le lettere del punto */
     const CkNode *coordinate[CK_MAX_POINT];  /* le loro coordinate */
+    int composed;                            /* 1 se il punto è scritto con compose: le sue coordinate sono espressioni nelle lettere */
+    int open;                                /* con composed: 1 se una condizione di esistenza contiene una lettera */
     CkRat value;                             /* con un punto: G(P) */
 } CkPartial;
 
@@ -22148,12 +22174,18 @@ static void ck_axis_term(CkPartial *t) {
     t->value = ck_rat_poly(ck_poly_number(claimed));
 }
 
+/* Una coordinata può nominare un termine precedente e una funzione può
+ * usare quel termine nelle proprie variabili. La ricorsione fra le due
+ * valutazioni scende sempre a un indice minore. */
+static CkRat ck_partial_place(int i);
+
 /* Ritorna il valore di node, in cui i nomi dei primi count termini valgono
  * i termini: il numero G(P) per un termine con un punto, altrimenti la sua
  * formula G calcolata nel contesto in corso (se le lettere di un punto sono
  * legate, lì). Con ck_recording acceso annota anche le condizioni perché
- * ogni termine senza punto nominato esista nel contesto: calcola la sua
- * funzione, che a sua volta nomina solo termini precedenti. */
+ * ogni termine nominato esista nel contesto. Con nuove lettere legate
+ * occorre ricalcolarne anche il punto: se F ignora il suo argomento,
+ * F(ln x) non esiste comunque quando la nuova x vale -1. */
 static CkRat ck_partial_eval(const CkNode *node, int count) {
     int kept = ck_env_count;
     for (int i = 0; i < count && ck_status == CK_ACCEPTED; i++) {
@@ -22163,6 +22195,10 @@ static CkRat ck_partial_eval(const CkNode *node, int count) {
         if (!t->at) {
             if (ck_recording) ck_partial_eval(t->of, i);
             value = ck_eval(t->is);
+        } else if (ck_recording && (kept || t->open) && !t->axis && !t->evaluation) {
+            /* Anche senza nuove lettere, un punto rigoroso deve
+             * verificare le condizioni lasciate aperte da compose. */
+            value = ck_partial_place(i);
         }
         if (ck_env_count == CK_MAX_ENV) { ck_unsupported("too many terms in a single expression"); break; }
         ck_env[ck_env_count++] = (CkBinding){t->name, value};
@@ -22170,6 +22206,25 @@ static CkRat ck_partial_eval(const CkNode *node, int count) {
     CkRat result = ck_eval(node);
     ck_env_count = kept;
     return result;
+}
+
+/* Prima tutte le coordinate nell'ambiente esterno, poi F e G nel
+ * nuovo ambiente. Si conservano anche le condizioni delle coordinate
+ * che non compaiono nel risultato. */
+static CkRat ck_partial_place(int i) {
+    const CkPartial *t = &ck_partials[i];
+    CkRat coordinate[CK_MAX_POINT];
+    if (ck_env_count + t->at > CK_MAX_ENV) { ck_unsupported("too many coordinates"); return ck_rat_int(0); }
+    if (!ck_finite_step()) return ck_rat_int(0);
+    int previous = ck_partial_at_point;
+    ck_partial_at_point = 1;
+    for (int j = 0; j < t->at; j++) coordinate[j] = ck_partial_eval(t->coordinate[j], i);
+    for (int j = 0; j < t->at; j++) ck_env[ck_env_count++] = (CkBinding){t->letter[j], coordinate[j]};
+    ck_partial_eval(t->of, i);
+    CkRat value = ck_eval(t->is);
+    ck_env_count -= t->at;
+    ck_partial_at_point = previous;
+    return value;
 }
 
 /* 18s. IL SEGNO DI UN NUMERO
@@ -22228,21 +22283,37 @@ static int ck_partial_poly_sign(CkPoly p, int *sign) {
     return 1;
 }
 
+/* Ritorna 1 se p, che è un polinomio nelle lettere del capitolo 13, dipende
+ * da una lettera del certificato: ne è una, o lo è l'argomento di una sua
+ * funzione. Le stesse basi possono comparire in più argomenti:
+ * basta visitare ogni indeterminata una sola volta per condizione. */
+static int ck_partial_lettered(CkPoly p, unsigned char *seen) {
+    for (int v = 0; v < ck_var_count; v++) {
+        if (seen[v] || !ck_poly_uses(p, v)) continue;
+        seen[v] = 1;
+        const CkVar *x = &ck_vars[v];
+        if (x->kind == CK_VAR_LETTER || ck_partial_lettered(x->base, seen) || ck_partial_lettered(x->below, seen)) return 1;
+    }
+    return 0;
+}
+
 /* Controlla che le condizioni di esistenza annotate dall'ultima valutazione
  * (ck_divisors[] e ck_conditions[]) siano numeri dalla parte giusta: il
  * segno di ognuna si legge come in 18s. Una condizione di sicuro violata
  * respinge il certificato, con il motivo wrong; una di cui non si sa il
- * segno, o che non è un numero, lo rende non controllabile, con il motivo
- * unknown.
+ * segno lo rende non controllabile, con il motivo unknown. Se open non è
+ * NULL, una condizione che contiene una lettera, e di cui non si sa il
+ * segno, si lascia invece aperta: *open diventa 1.
  *
  * Chi annota le condizioni (capitolo 13) dà motivi che parlano di integrali
  * e di intervalli: qui ciò che non va è in un punto o in un confronto, e il
  * motivo lo dice. Va chiamata con l'esito "accettato": ogni altro esito, al
  * ritorno, viene da qui o da chi ha annotato. */
-static void ck_partial_conditions(const char *wrong, const char *unknown) {
+static void ck_partial_conditions(const char *wrong, const char *unknown, int *open) {
     for (int c = 0; c < ck_divisor_count + ck_condition_count && ck_status == CK_ACCEPTED; c++) {
         CkCondition condition = c < ck_divisor_count ? (CkCondition){ck_divisors[c].value, 0, 1} : ck_conditions[c - ck_divisor_count];
         int sign = 0;
+        if (open && ck_partial_lettered(ck_reduce(condition.p, 0), (unsigned char[CK_MAX_VARS]){0})) { *open = 1; continue; }
         if (!ck_partial_poly_sign(condition.p, &sign)) { ck_unsupported(unknown); break; }
         if (sign > 0 || (sign < 0 && !condition.positive)) continue;
         if (condition.certain) ck_reject(wrong);
@@ -22274,26 +22345,19 @@ static void ck_partial_term(int i, int final) {
     }
 
     /* Il punto: le coordinate, poi F e G con le lettere legate, annotando
-     * le condizioni di esistenza. Una costante la decide subito chi la
-     * annota (ck_condition(), ck_rat_div()); le altre restano annotate. */
+     * le condizioni di esistenza di tutte. Una costante la decide subito chi
+     * la annota (ck_condition(), ck_rat_div()); le altre restano annotate. */
     static const char *const irregular = "at a point the function is not regular, or the formula of the derivative is not defined";
     static const char *const unknown = "cannot establish that at a point the function is regular and the formula of the derivative is defined";
-    CkRat coordinate[CK_MAX_POINT];
-    for (int j = 0; j < t->at; j++) coordinate[j] = ck_partial_eval(t->coordinate[j], i);
-    if (ck_env_count + t->at > CK_MAX_ENV) { ck_unsupported("too many coordinates"); return; }
-    for (int j = 0; j < t->at; j++) ck_env[ck_env_count++] = (CkBinding){t->letter[j], coordinate[j]};
     ck_divisor_count = ck_condition_count = 0;
     ck_recording = 1;
-    ck_partial_at_point = 1;
-    ck_partial_eval(t->of, i);
-    t->value = ck_eval(t->is);
-    ck_partial_at_point = 0;
+    t->value = ck_partial_place(i);
     ck_recording = 0;
-    ck_env_count -= t->at;
 
     /* Le condizioni rimaste. All'ingresso di questo paragrafo l'esito era
      * "accettato". */
-    ck_partial_conditions(irregular, ck_abs_count ? "cannot establish regularity or strict absolute value signs at a point" : unknown);
+    t->open = 0;
+    ck_partial_conditions(irregular, ck_abs_count ? "cannot establish regularity or strict absolute value signs at a point" : unknown, t->composed ? &t->open : NULL);
 }
 
 /* Controlla la tesi claim, un confronto (<, <= o neq): vedi "Un confronto"
@@ -22305,6 +22369,10 @@ static void ck_partial_compare(const CkNode *claim) {
     static const char *const undefined = "a side of a comparison is not defined";
     static const char *const unknown = "cannot establish that both sides of a comparison are defined";
     int top = 0, bottom = 0;
+    for (int j = 0; j < ck_partial_count; j++) if (ck_partials[j].open) {
+        ck_unsupported("a comparison in a certificate with a term that may not exist for some values of the letters");
+        return;
+    }
     if (ck_abs_count) {
         int symbolic = ck_has_abs(claim);
         for (int j = 0; j < ck_partial_count; j++) if (!ck_partials[j].at)
@@ -22323,7 +22391,7 @@ static void ck_partial_compare(const CkNode *claim) {
      * logaritmo di un numero non positivo): il motivo, qui, è lo stesso. */
     if (ck_status == CK_REJECTED) ck_reason = undefined;
     if (ck_status != CK_ACCEPTED) return;
-    ck_partial_conditions(undefined, unknown);
+    ck_partial_conditions(undefined, unknown, NULL);
     if (ck_status != CK_ACCEPTED) return;
 
     /* Il segno della differenza, e il confronto. Se ck_endpoint() ha già
@@ -22487,7 +22555,11 @@ static void ck_check_partial(void) {
         }
         t->is = ck_read_voice("is");
         ck_next_line();
-        if (ck_word("at")) {
+        t->composed = ck_word("compose");
+        if (t->composed && (scoped || t->axis || t->evaluation)) {
+            ck_reject("compose requires an ordinary term with by"); return;
+        }
+        if (t->composed || ck_word("at")) {
             for (ck_skip(); isalpha((unsigned char)*ck_cursor) && ck_status == CK_ACCEPTED; ck_skip()) {
                 if (t->at == CK_MAX_POINT) { ck_unsupported("too many coordinates in a point"); return; }
                 t->letter[t->at] = *ck_cursor++;

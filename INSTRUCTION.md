@@ -2978,6 +2978,8 @@ rules do not give it is not answered yet.
 f(x, y) = x^{2} y + (3x + 5y)^{2} \implies f_{x} = 2xy + 18x + 30y \land f_{y} = x^{2} + 30x + 50y
 f(x, y) = x^{3} + y^{3} + xy \implies \nabla f(0, 0) = (0, 0) \land \det H_{f}(0, 0) < 0
 f(x, y, z) = x^{2} + y^{2} + z^{2} \implies \{(x, y, z) \mid \nabla f(x, y, z) = (0, 0, 0)\}   % solved: the critical points
+f(x) = x^{2} \implies \frac{f(x + h) - f(x)}{h} = 2x + h                  % f computed at an expression
+f(x, y) = x^{3} y \implies f_{x}(y, x) = 3xy^{2}                           % the derivative f_x, computed at (y, x)
 \lim_{(x, y) \to (0, 0)} \frac{xy}{x^{2} + y^{2}}                          % solved: the limit does not exist
 \lim_{(x, y) \to (1, 2)} (x^{2} + y) = 3
 ```
@@ -3036,6 +3038,35 @@ The coordinate tuple may state its ambient space explicitly, as in
 The dimension must equal the number of coordinates in declaration
 order. This notation does not restrict the search to a subset of the
 function's real domain.
+
+Chapter 35 evaluates a declared function or derivative at one expression
+per variable. Calls may include shifts such as `f(x + h)`, nested evaluations
+such as `f(g(x))` and permutations such as `f(y, x)`.
+
+- Substitution is simultaneous. If `f(x, y) = x - y` then `f(y, x) = y - x`.
+- Differentiation precedes evaluation. For `f(x, y) = x^{3} y`, the value
+  `f_{x}(y, x)` is `3xy^{2}`. Differentiating the composite expression
+  `f(y, x)` with respect to `x` gives `y^{3}`.
+- An index binds only the summand or factor in its own scope. If
+  `f(x) = \sum_{k=1}^{3} kx` then `f(k) = 6k`. The free `k` in the
+  argument keeps its meaning.
+- Every argument must be defined, even when the result ignores it.
+  With `f(x) = 1` and `g(x) = f(\ln x)`, both `f(\ln(-1))` and `g(-1)`
+  are undefined.
+- An equality holds on the common domain of its terms. For instance,
+  `f(x) = \ln x \implies f(x^{2}) = 2f(x)` holds for `x > 0`.
+- A critical point query still requires the variables in declaration
+  order. For `f(x, y)` the reader declines
+  `\{(x, y) \mid \nabla f(y, x) = 0\}`.
+
+In an ordinary `partial` certificate the checker evaluates the coordinates
+together, then checks the function and derivative formula at that point.
+It repeats this check for inner calls in the enclosing coordinates.
+An `at` entry requires the checker to settle every domain condition.
+For a `by` entry with `compose`, a symbolic condition may stay open.
+An accepted equality then applies wherever the terms exist. Comparisons
+(`<`, `\le`, `\neq`) require all domain conditions to be settled.
+The checker rejects `compose` in `scoped`, `axis` and `value` entries.
 
 At a regular point, the `partial` checker first verifies the derivative
 formula under every choice of absolute-value signs. It then determines
