@@ -108395,6 +108395,52 @@ the correct endpoint, rank loss, poles and malformed time bounds.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{enclose}\ 1000\,\mathrm{ms}\ge t\ge 0\ \mathbf{steps}\ 1$
 \end{enumerate}
 
+% FILE: flow_transport
+\subsection{Propagation of uncertain data and coverage of the entire initial set}
+The initial rotations include a segment and a square. The exact widths
+at time eight depend on sine and cosine of eight. Other cases include
+a varying coefficient, uncertain forcing, dissipation, a triangular
+time-dependent system with noncommuting matrices, implicit rates and
+algebraic constraints. Invalid domains include poles on a shared face
+and inside a child. A parameter in a denominator can require subdivision
+even when an unrelated uncertain coordinate is wider.
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=-x\,\mathrm{Hz};\ \mathbf{initially}\ y=0;\ \mathbf{box}\ x\in[-1,1];\ \mathbf{enclose}\ 0\le t\le 8\,\mathrm{s}\ \mathbf{steps}\ 64$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=-x\,\mathrm{Hz};\ \mathbf{initially}\ y=0;\ \mathbf{box}\ x\in[-1,1];\ \mathbf{enclose}\ 0\ge t\ge -4\,\mathrm{s}\ \mathbf{steps}\ 32$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=-x\,\mathrm{Hz};\ \mathbf{box}\ x\in[-1,1],y\in[-1,1];\ \mathbf{enclose}\ 0\le t\le 8\,\mathrm{s}\ \mathbf{steps}\ 64$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=-x\,\mathrm{Hz};\ \mathbf{box}\ x\in[1,2];\ \mathbf{enclose}\ 0\le t\le 8\,\mathrm{s}\ \mathbf{steps}\ 64$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,p\colon 1;\ \mathbf{laws}\ \dot{x}=(y+p)\,\mathrm{Hz},\dot{y}=-x\,\mathrm{Hz},\dot{p}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{box}\ p\in[-1,1];\ \mathbf{enclose}\ 0\le t\le 4\,\mathrm{s}\ \mathbf{steps}\ 32$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=-x^2\,\mathrm{Hz};\ \mathbf{box}\ x\in[1,2];\ \mathbf{enclose}\ 0\le t\le 4\,\mathrm{s}\ \mathbf{steps}\ 32$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(t\,\mathrm{Hz})y\,\mathrm{Hz},\dot{y}=-(t\,\mathrm{Hz})x\,\mathrm{Hz};\ \mathbf{initially}\ y=0;\ \mathbf{box}\ x\in[-1,1];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 32$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,p\colon 1;\ \mathbf{laws}\ \dot{x}=p y\,\mathrm{Hz},\dot{y}=-p x\,\mathrm{Hz},\dot{p}=0;\ \mathbf{initially}\ x=1,y=0;\ \mathbf{box}\ p\in[0.9,1.1];\ \mathbf{enclose}\ 0\le t\le 4\,\mathrm{s}\ \mathbf{steps}\ 32\ \mathbf{cells}\ 8$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=-x^2\,\mathrm{Hz};\ \mathbf{box}\ x\in[1,2];\ \mathbf{enclose}\ 0\le t\le 4\,\mathrm{s}\ \mathbf{steps}\ 32\ \mathbf{cells}\ 8$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,p\colon 1;\ \mathbf{laws}\ \dot{x}=\frac{1}{p-p+1}\,\mathrm{Hz},\dot{p}=0;\ \mathbf{initially}\ x=0;\ \mathbf{box}\ p\in[-1,1];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{cells}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,p\colon 1;\ \mathbf{laws}\ (p-p+1)\dot{x}=1\,\mathrm{Hz},\dot{p}=0;\ \mathbf{initially}\ x=0;\ \mathbf{box}\ p\in[-1,1];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{cells}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,p\colon 1;\ \mathbf{laws}\ \dot{x}=\frac{1}{p}\,\mathrm{Hz},\dot{p}=0;\ \mathbf{initially}\ x=0;\ \mathbf{box}\ p\in[-1,1];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{cells}\ 8$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(t\,\mathrm{Hz})y\,\mathrm{Hz},\dot{y}=-(t\,\mathrm{Hz})x\,\mathrm{Hz};\ \mathbf{initially}\ y=0;\ \mathbf{box}\ x\in[-1,1];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 32\ \mathbf{cells}\ 3$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,p\colon 1;\ \mathbf{laws}\ \dot{x}=\frac{2}{p-p+1}\,\mathrm{Hz},\dot{p}=0;\ \mathbf{box}\ x\in[-2,3],p\in[-2,2];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{cells}\ 8$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,p\colon 1;\ \mathbf{laws}\ \dot{x}=\frac{2}{p-\frac{1}{3}}\,\mathrm{Hz},\dot{p}=0;\ \mathbf{box}\ x\in[-2,3],p\in[-2,2];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{cells}\ 8$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,p\colon 1;\ \mathbf{laws}\ p\dot{x}=2\,\mathrm{Hz},\dot{p}=0;\ \mathbf{box}\ x\in[-2,3],p\in[-2,2];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{cells}\ 8$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,p\colon 1;\ \mathbf{laws}\ \dot{x}=\frac{2}{3t\,\mathrm{Hz}-1}\,\mathrm{Hz},\dot{p}=0;\ \mathbf{box}\ x\in[-2,3],p\in[-2,2];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{cells}\ 2$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,p\colon 1;\ \mathbf{laws}\ \dot{x}=p^2\,\mathrm{Hz},\dot{p}=0;\ \mathbf{box}\ x\in[1,2],p\in[-2,3];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{cells}\ 3$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,p\colon 1;\ \mathbf{laws}\ \dot{x}=p\,\mathrm{Hz},\dot{p}=0;\ \mathbf{box}\ x\in[1,2],p\in[-2,3];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{cells}\ 64$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,p\colon 1;\ \mathbf{laws}\ \dot{x}=p\,\mathrm{Hz},\dot{p}=0;\ \mathbf{box}\ x\in[1,2],p\in[-2,3];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{cells}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,p\colon 1;\ \mathbf{laws}\ \dot{x}=p\,\mathrm{Hz},y=2x,\dot{p}=0;\ \mathbf{box}\ x\in[1,1],p\in[-2,3],y\in[2,2];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 2\ \mathbf{cells}\ 3$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,p\colon 1;\ \mathbf{laws}\ \dot{x}=p\,\mathrm{Hz},y=2x,\dot{p}=0;\ \mathbf{box}\ x\in[1,1],p\in[-2,3],y\in[1,1];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 2\ \mathbf{cells}\ 3$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,p\colon 1;\ \mathbf{laws}\ \dot{x}=(t\,\mathrm{Hz})y\,\mathrm{Hz},\dot{y}=(1-t\,\mathrm{Hz})p\,\mathrm{Hz},\dot{p}=0;\ \mathbf{box}\ x\in[0,0],p\in[-1,1],y\in[0,0];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 4\ \mathbf{cells}\ 2$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{box}\ x\in[1,2];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{cells}\ 0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{box}\ x\in[1,2];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{cells}\ -1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{box}\ x\in[1,2];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{cells}\ 1.5$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{box}\ x\in[1,2];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{cells}\ 65$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{box}\ x\in[1,2];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{cells}\ 2\ \mathbf{cells}\ 2$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{box}\ x\in[1,1];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{cells}\ 2$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=100y\,\mathrm{Hz},\dot{y}=0;\ \mathbf{box}\ x\in[0,0],y\in[1,2];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=-x\,\mathrm{Hz};\ \mathbf{box}\ x\in[\frac{1}{3},\frac{2}{3}];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 6\ \mathbf{cells}\ 5$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=-x\,\mathrm{Hz};\ \mathbf{box}\ x\in[-1,1],y\in[0,0];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{cells}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=x^2\,\mathrm{Hz};\ \mathbf{box}\ x\in[1,2];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{cells}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=-x^2\,\mathrm{Hz};\ \mathbf{box}\ x\in[1,2];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{cells}\ 4$
+\end{enumerate}
+
 % FILE: flow_isolation
 \subsection{Certified enumeration of equilibria on closed boxes}
 The first cases include several distinct roots, repeated scalar roots,

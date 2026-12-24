@@ -1550,6 +1550,7 @@
  *       30.P17 test_flow_dae, dati compatibili e derivate iniziali
  *       30.P18 test_flow_box, inclusioni ed equilibri
  *       30.P18c test_flow_isolation, copertura e separazione degli zeri
+ *       30.P18d-e test_flow_transport, scarti e copertura dei dati iniziali
  *       30.P19 test_flow_dl, invarianti e tracce esatte
  *       25.871-873 prove indipendenti di P17, P18 e P19
  *   30a. test_closure_algebra e test_manetti. Esercizi di fisica e topologia per capitolo e obiettivi facoltativi
@@ -285264,6 +285265,20 @@ static int test_component_trajectories(void) {
             free(bad);
             if (!i) check(v.detail && !strcmp(v.detail, "x \\in [2,2], y \\in [4,4]"),
                           "an algebraic output is reconstructed at the endpoint");
+            if (!i && v.certificate) {
+                /* Le reti non hanno una scatola di dati dichiarata. */
+                const char *suffix = "\\ \\mathbf{cells}\\ 2";
+                size_t size = strlen(item.formula)+strlen(suffix)+1;
+                char *changed = malloc(size);
+                if (!changed) { free(data); return 1; }
+                snprintf(changed, size, "%s%s", item.formula, suffix);
+                char *line = ps_hex_line("source", changed);
+                char *proof = line ? ps_replace_line(v.certificate, "source ", line) : NULL;
+                check(proof && ps_check_alone(proof) == CK_REJECTED, "a network rejects an unchecked cells suffix");
+                free(changed);
+                free(line);
+                free(proof);
+            }
             if (!i) {
                 PhyText report = {0};
                 phy_doc_guarantee(&report, &v);
@@ -286036,6 +286051,63 @@ static int test_flow_dae(void) {
     return failures != before;
 }
 
+/* P18d-e. Il segno di h, i parametri e i prodotti non commutativi
+ * compaiono anche negli oracoli analitici separati. Qui si vincola
+ * l'ampiezza dove la variante diretta allargava il dato di tre ordini. */
+static int test_flow_transport(void) {
+    engine_init();
+    const struct { Outcome outcome; const char *part; } cases[] = {
+        {SOLVED, "x \\in [-0.14550003381"}, {SOLVED, "y \\in [-0.75680249530"},
+        {SOLVED, "x \\in [-1.1348582804"}, {SOLVED, "x \\in [0.000335"},
+        {SOLVED, "y \\in [-1.6536436208"}, {SOLVED, NULL}, {SOLVED, NULL},
+        {SOLVED, NULL}, {SOLVED, "x \\in [0.19"}, {SOLVED, "x \\in [1,1]"},
+        {SOLVED, "p \\in [-1,1]"}, {NOT_PROVED, NULL}, {SOLVED, NULL},
+        {SOLVED, "x \\in [0,5], p \\in [-2,2]"},
+        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL},
+        {SOLVED, "x \\in [1,11]"}, {SOLVED, "x \\in [-1,5]"}, {SOLVED, "x \\in [-1,5]"},
+        {SOLVED, "x \\in [-1,4], y \\in [-2,8], p \\in [-2,3]"}, {NOT_PROVED, NULL},
+        {SOLVED, "p \\in [-1,1]"},
+        {UNSUPPORTED, NULL}, {UNSUPPORTED, NULL}, {UNSUPPORTED, NULL},
+        {UNSUPPORTED, NULL}, {UNSUPPORTED, NULL}, {NOT_PROVED, NULL},
+        {SOLVED, "x \\in [100,200]"}, {SOLVED, "x \\in [0.12262"},
+        {SOLVED, "x \\in [-0.5403023058"}, {NOT_PROVED, NULL}, {SOLVED, NULL}
+    };
+    char *data = read_domain_file("flow_transport");
+    if (!data) return 1;
+    const char *position = data, *start, *end;
+    size_t i = 0, n = sizeof cases / sizeof *cases;
+    int before = failures;
+    while (i < n && next_item(&position, &start, &end)) {
+        Item item;
+        if (read_item(start, end, &item)) break;
+        Verdict v = phy_decide(item.formula);
+        int ok = v.outcome == cases[i].outcome;
+        if (ok && v.outcome == SOLVED) {
+            CkExpected expected = {item.formula, v.detail};
+            const char *cursor = v.certificate, *why = NULL;
+            ok = cursor && v.detail && (!cases[i].part || strstr(v.detail, cases[i].part)) &&
+                 ck_check_request(&cursor, &why, 0, &expected) == CK_ACCEPTED && !*cursor;
+            if (ok && i < 7) ok = strstr(v.certificate, "\ntransport ") && strstr(v.certificate, "\nbase ");
+            if (ok && i == 29) ok = strstr(v.certificate, "\ntaylor ") != NULL;
+            if (ok && i == 13) ok = strstr(v.certificate, "\npartition 8\nsplit 2\n") != NULL;
+            if (ok && (i == 0 || i == 18 || i == 20)) {
+                PhyText report = {0};
+                phy_doc_flow(&report);
+                ok = report.text && strstr(report.text, i == 0 ? "initial differences" :
+                                            i == 18 ? "64 closed cells" : "rate matrix invertible");
+            }
+            cursor = v.certificate;
+            ok = ok && ck_check_request(&cursor, &why, 1, NULL) != CK_ACCEPTED;
+        } else ok = ok && !v.certificate;
+        if (!ok) printf("  flow transport %zu: %s\n", i+1, v.detail ? v.detail : v.reason ? v.reason : "?");
+        check(ok, "flow transport, full coverage, interval width and source replay");
+        i++;
+    }
+    check(i == n && !next_item(&position, &start, &end), "every transport question was read");
+    free(data);
+    return failures != before;
+}
+
 /* P18. L'oracolo sui casi chiusi controlla anche la conversione in SI,
  * il segno negli arrotondamenti e l'intera scatola di dati. Nei casi con
  * resto non nullo richiediamo la prova e un prefisso di precisione, senza
@@ -286134,7 +286206,10 @@ static int test_flow_box(void) {
                 ok = ok && strstr(v.certificate, count == 85 ? "\nsolve 2 1\n" : "\nsolve 1 2\n") &&
                      report.text && strstr(report.text, "rate matrix invertible");
             }
-            if (count == 33) ok = ok && strstr(v.certificate, "\ntaylor 2\n");
+            /* Il primo tubo non chiude. Anche col trasporto il controllo
+             * sul raffinamento resta di due intervalli temporali. */
+            if (count == 33) ok = ok && strstr(v.certificate, "\ntransport 2\n") &&
+                                        strstr(v.certificate, "\nbase 13 0\n");
         } else ok = ok && !v.certificate;
         if (!ok) printf("  flow box %zu: %s\n", count+1, v.detail ? v.detail : v.reason ? v.reason : "?");
         check(ok, "interval flow answer, expected source and independent proof replay");
@@ -303982,6 +304057,77 @@ static int test_flow_box_certificates(void) {
     return failures != before;
 }
 
+/* 872d-e. Lo stesso dominio può ammettere più partizioni, ma ogni
+ * dichiarazione va verificata per intero. Il punto di riferimento può
+ * differire dal centro: la correzione è essenziale per la validità. */
+static int test_flow_transport_certificates(void) {
+    const char *line = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=2\\,\\mathrm{Hz};\\ \\mathbf{box}\\ x\\in[0,2];"
+        "\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    char split[512], triple[512], invalid[512];
+    snprintf(split, sizeof split, "%s\\ \\mathbf{cells}\\ 2", line);
+    snprintf(triple, sizeof triple, "%s\\ \\mathbf{cells}\\ 3", line);
+    snprintf(invalid, sizeof invalid, "%s\\ \\mathbf{cells}\\ 0", line);
+    const char *answer = "x \\in [2,4]", *part = "x \\in [2,3]";
+    const char *one = "transport 1\ntube -1 0 5 0\nbase 1 0\n";
+    const char *offset = "transport 1\ntube -1 0 5 0\nbase 0 0\n";
+    const char *both = "partition 2\nsplit 1\ntransport 1\ntube -1 0 4 0\nbase 1 -1\n"
+                       "taylor 1\ntube 0 0 5 0\n";
+    const char *three = "partition 3\nsplit 1\ntaylor 1\ntube -1 0 4 0\nsplit 1\n"
+                        "transport 1\ntube 0 0 5 0\nbase 1 0\ntaylor 1\ntube 1 0 5 0\n";
+    const char *pole = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=\\frac{1}{x-1}\\,\\mathrm{Hz};\\ \\mathbf{box}\\ x\\in[0,2];"
+        "\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{cells}\\ 2";
+    const char *wide = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=6y\\,\\mathrm{Hz},\\dot{y}=0;\\ \\mathbf{box}\\ x\\in[0,2],y\\in[-1,1];"
+        "\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *big = "x \\in [-12,12], y \\in [-1,1]";
+    const struct { const char *source, *answer, *proof; int valid; } cases[] = {
+        {line, answer, one, 1},
+        {line, answer, offset, 1},
+        {line, "x \\in [1,3]", offset, 0},
+        {line, part, one, 0},
+        {line, answer, "transport 1\ntube -1 0 5 0\n", 0},
+        {line, answer, "transport 1\ntube -1 0 5 0\nbase 3 0\n", 0},
+        {line, answer, "transport 1\ntube -1 0 5 0\nbase 1 4097\n", 0},
+        {line, answer, "transport 1\ntube 0 0 5 0\nbase 1 0\n", 0},
+        {line, answer, both, 0},
+        {split, answer, both, 1},
+        {split, part, both, 0},
+        {split, "x \\in [3,4]", both, 0},
+        {split, answer, one, 0},
+        {split, answer, three, 0},
+        {split, answer, "partition 2\nsplit 2\ntaylor 1\ntube -1 0 4 0\ntaylor 1\ntube 0 0 5 0\n", 0},
+        {split, answer, "partition 2\nsplit 1\ntaylor 1\ntube -1 0 4 0\n", 0},
+        {split, answer, "partition 2\nsplit 1\ntaylor 1\ntube -1 0 4 0\ntaylor 1\ntube -1 0 4 0\n", 0},
+        {triple, answer, three, 1},
+        {triple, answer, both, 0},
+        {invalid, answer, one, 0},
+        {pole, answer, both, 0},
+        {wide, big, "taylor 1\ntube -14 0 16 0 -2 0 2 0\n", 1},
+        {wide, big, "transport 1\ntube -14 0 16 0 -2 0 2 0\nbase 1 0 0 0\n", 0}
+    };
+    int before = failures;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const char *source = cases[i].source, *answer = cases[i].answer;
+        size_t size = 4096;
+        char *cert = malloc(size);
+        if (!cert) return 1;
+        size_t used = (size_t)snprintf(cert, size, "certificate physical-flow\nversion 1\n");
+        if (!pc_add_field(&cert, &used, &size, "source", source, strlen(source), 0) ||
+            !pc_add_field(&cert, &used, &size, "answer", answer, strlen(answer), 0)) { free(cert); return 1; }
+        snprintf(cert + used, size - used, "%send\n", cases[i].proof);
+        const char *cursor = cert, *why = NULL;
+        CkAnswer result = ck_check_request(&cursor, &why, 0, NULL);
+        if (result != (cases[i].valid ? CK_ACCEPTED : CK_REJECTED) || (cases[i].valid && *cursor)) {
+            printf("  flow transport certificate %zu: %s\n", i+1, why ? why : "?");
+            check(0, "independent verification of initial coverage, references and propagation");
+        }
+        free(cert);
+    }
+    return failures != before;
+}
+
 /* 872c. Anche se tutte le radici indicate sono vere, la mancanza di
  * un figlio o una duplicazione sul bordo deve invalidare la risposta. */
 static int test_flow_isolation_certificates(void) {
@@ -304509,6 +304655,8 @@ static const Test tests[] = {
     {"physics/test_physical_quantities", WITH_ENGINE, IN_ENGINE(test_physical_quantities)},
     {"physics/test_flow_box", WITH_ENGINE, IN_ENGINE(test_flow_box)},
     {"checker/test_flow_box_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_box_certificates)},
+    {"physics/test_flow_transport", WITH_ENGINE, IN_ENGINE(test_flow_transport)},
+    {"checker/test_flow_transport_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_transport_certificates)},
     {"physics/test_flow_isolation", WITH_ENGINE, IN_ENGINE(test_flow_isolation)},
     {"checker/test_flow_isolation_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_isolation_certificates)},
     {"physics/test_physical_systems", WITH_ENGINE, IN_ENGINE(test_physical_systems)},

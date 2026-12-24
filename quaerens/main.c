@@ -487312,6 +487312,7 @@ typedef struct {
     const char *initial_answer, *initial_proof; /* stato unico di P17e e relativi passi per P18 */
     Frac rate[32];                       /* derivate SI solo per branch */
     Frac start, end, accuracy;           /* istanti in secondi, tolleranza pura */
+    int cells;                           /* numero di foglie per l'insieme dei dati */
     int steps, equilibrium, reachable;   /* passi richiesti (0 automatico), due varianti logiche */
     int stops;                          /* numero di uguaglianze di arresto */
     const PhyLaw *stop;                  /* alternative in ordine di lettura */
@@ -488018,6 +488019,14 @@ static int phy_flow_read(PhyFlow *f, const char *source) {
     if (phy_take_word(PHY_T_KEYWORD, "enclose")) {
         f->kind = PHY_ENCLOSE;
         if (!phy_flow_span(f)) return 0;
+        /* La partizione riguarda solo i dati della domanda diretta. */
+        if (phy_take_word(PHY_T_KEYWORD, "cells")) {
+            Frac k = phy_token.value;
+            if (phy_token.kind != PHY_T_NUMBER || !frac_is_int(k) || frac_sign(k) < 1 || frac_cmp(k, frac_int(64)) > 0)
+                return phy_expected("an initial cell count from 1 to 64");
+            f->cells = (int)frac_num(k);
+            phy_next();
+        }
     } else if (phy_take_word(PHY_T_KEYWORD, "equilibrium")) {
         f->kind = PHY_ENCLOSE;
         f->equilibrium = 1;
@@ -490093,6 +490102,9 @@ typedef struct {
     const PhyFlow *f;
     const PhyNode *rhs[32], *sub[32];
     MbJet *state, *tube, *temp;
+    int centered;                    /* trasporto delle differenze su campi espliciti */
+    MbJet *moving;                    /* getti dal punto di riferimento */
+    Mb *spread;                       /* scarti iniziali e operatori intervallari */
     Mb *lu;                          /* fattori e colonna di lavoro per le leggi implicite */
     int implicit, constraint[32], row[32], seed;
     QpPoly *triangle;                /* righe di P17f, solo per integrazione ridotta */
@@ -490528,6 +490540,181 @@ static int phy_box_derive(PhyBox *b, const Mb *t, MbJet *y, int order) {
     return 1;
 }
 
+/* P18d. Scarti dal centro. Moore, Kearfott e Cloud, (6.25), (7.2),
+ * (9.13), §§10.1-2, p. 155. L'inclusione matriciale seguente è una
+ * nostra applicazione di queste formule. Per due soluzioni nello stesso
+ * tubo convesso la differenza z soddisfa z'=A(t)z, con A media dello
+ * jacobiano sul segmento fra i due stati. Ponendo s=(t-t0)/h si ha
+ * dz/ds = B(s)z, B(s) in D=h J(T,tubo), anche per h negativo.
+ *
+ * Il prodotto ordinato di k fattori è contenuto in D^k, e il volume
+ * del simplesso è 1/k!. Sommiamo separatamente le potenze intervallari
+ * divise per k!. Se ||D||_inf <= 5, la coda dopo la decima potenza è
+ * dominata riga per riga dalla somma dei moduli di D^10/10!: i rapporti
+ * successivi sono al più 5/11. Non si presume che i fattori commutino
+ * o che gli integrali di ordini diversi abbiano un fattore comune.
+ * Si conserva il prodotto degli operatori sui dati INIZIALI, senza
+ * sostituire le sue colonne con una scatola dopo ogni passo. */
+enum { PHY_SPREAD_DIM = 8, PHY_SPREAD_ORDER = 10 };
+
+/* Prodotto semplice oppure AB/k per la ricorrenza degli integrali. */
+static int phy_spread_product(Mb *out, const Mb *a, const Mb *b, int n, int k) {
+    Mb divisor;
+    mb_set_ll(&divisor, k);
+    for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) {
+        Mb *z = out+i*n+j;
+        mb_set_ll(z, 0);
+        if (!qa_work(n)) return 0;
+        for (int r = 0; r < n; r++) {
+            Mb term;
+            if (mb_is_zero(a+i*n+r) || mb_is_zero(b+r*n+j)) continue;
+            if (!mb_mul(&term, a+i*n+r, b+r*n+j, PHY_BOX_BITS) ||
+                !mb_add(z, z, &term, 1, PHY_BOX_BITS)) return 0;
+        }
+        if (k && !mb_div(z, z, &divisor, PHY_BOX_BITS)) return 0;
+        if (!phy_box_regular(z)) return 0;
+    }
+    return 1;
+}
+
+/* Memoria riusata fra passi e foglie. Il centro esatto appartiene alla
+ * scatola iniziale. Il vettore degli scarti è fisso per tutto il calcolo. */
+static int phy_spread_start(PhyBox *b) {
+    int n = b->f->n;
+    if (b->implicit || n > PHY_SPREAD_DIM) return 0;
+    if (!b->moving) b->moving = arena_alloc((size_t)n*sizeof *b->moving);
+    if (!b->spread) b->spread = arena_alloc((size_t)n*(5*n+3)*sizeof *b->spread);
+    if (!b->moving || !b->spread) return 0;
+    Mb *center = b->spread, *delta = center+n, *total = delta+2*n;
+    for (int i = 0; i < n; i++) {
+        Frac m = frac_div(frac_add(b->f->lo[i], b->f->hi[i]), frac_int(2));
+        if (!ln_mb_fraction(&b->work, m, PHY_BOX_BITS, center+i) ||
+            !mb_add(delta+i, b->state[i].c, center+i, -1, PHY_BOX_BITS)) return 0;
+        for (int j = 0; j < n; j++) mb_set_ll(total+i*n+j, i == j);
+    }
+    return !failure;
+}
+
+/* La riga i di D si ottiene con getti rispetto alle coordinate e tempo
+ * fisso. Non differenziamo la sola traiettoria che parte dal centro. */
+static int phy_spread_jacobian(PhyBox *b, const Mb *span, const Mb *h, Mb *d) {
+    const int n = b->f->n;
+    Mf limit;
+    mf_set_ll(&limit, 5);
+    for (int i = 0; i < n; i++) {
+        Mf norm;
+        mf_zero(&norm);
+        for (int j = 0; j < n; j++) {
+            Mb *v = d+i*n+j;
+            b->seed = -j-1;
+            int ok = phy_box_eval(b, b->rhs[i], span, b->tube, 1, 0);
+            b->seed = 0;
+            if (!ok || !mb_mul(v, b->temp->c+1, h, PHY_BOX_BITS) || !phy_box_regular(v)) return 0;
+            Mf mag;
+            mf_copy(&mag, &v->lo);
+            mag.sign = -mag.sign;
+            if (mf_cmp(&mag, &v->hi) < 0) mf_copy(&mag, &v->hi);
+            if (!mf_add(&norm, &norm, &mag, 1, PHY_BOX_BITS, 1) || mf_cmp(&norm, &limit) > 0) return 0;
+        }
+    }
+    return 1;
+}
+
+/* Al nuovo passo il centro reale c è noto solo in un intervallo C.
+ * Scegliamo p diadico e dimostriamo che anche la soluzione da p resta
+ * nel tubo. Allora flusso(c) è in flusso(p)+P(C-p), con la stessa
+ * inclusione matriciale P valida per ogni coppia. Se f(T,p)=0, p
+ * stesso è una soluzione esatta. Altrimenti usiamo Taylor col resto
+ * sul tubo comune. Lo scarto fra p e C non viene mai ignorato. */
+static int phy_spread_base(PhyBox *b, const Mb *t, const Mb *span, const Mb *h, PhyText *proof) {
+    const int n = b->f->n, bits = PHY_BOX_BITS;
+    Mb elapsed;
+    mb_copy(&elapsed, h);
+    mf_zero(mb_sign(h) > 0 ? &elapsed.lo : &elapsed.hi);
+    phy_put(proof, "base");
+    int fixed = 1;
+    for (int i = 0; i < n; i++) {
+        const Mb *c = b->spread+i, *tube = b->tube[i].c;
+        Mb *p = b->moving[i].c, step, range;
+        Mf m;
+        if (!mf_add(&m, &c->lo, &c->hi, 1, 48, -1)) return 0;
+        if (m.sign) m.e--;
+        mb_set_mf(p, &m);
+        if (!phy_box_regular(p) || mf_bitlen(&m) > 48 ||
+            !mb_add(b->spread+2*n+i, c, p, -1, bits) ||
+            !mb_mul(&step, &elapsed, tube+1, bits) || !mb_add(&range, p, &step, 1, bits) ||
+            !phy_box_regular(&range) || mf_cmp(&range.lo, &tube->lo) <= 0 ||
+            mf_cmp(&range.hi, &tube->hi) >= 0) return 0;
+        phy_put(proof, " %lld %lld", m.n ? m.sign*(long long)m.d[0] : 0, m.n ? m.e : 0);
+    }
+    phy_put(proof, "\n");
+    for (int i = 0; i < n; i++) {
+        if (!phy_box_eval(b, b->rhs[i], span, b->moving, 0, 0)) return 0;
+        if (!mb_is_zero(b->temp->c)) { fixed = 0; break; }
+    }
+    if (fixed) return !failure;
+    if (!phy_box_derive(b, t, b->moving, PHY_BOX_ORDER-1)) return 0;
+    for (int i = 0; i < n; i++) {
+        Mb v;
+        mb_copy(&v, b->tube[i].c+PHY_BOX_ORDER);
+        for (int k = PHY_BOX_ORDER-1; k >= 0; k--)
+            if (!mb_mul(&v, &v, h, bits) || !mb_add(&v, &v, b->moving[i].c+k, 1, bits)) return 0;
+        if (!phy_box_regular(&v)) return 0;
+        mb_copy(b->moving[i].c, &v);
+    }
+    return !failure;
+}
+
+/* P riguarda il solo passo, total gli scarti dall'istante iniziale.
+ * Ogni intersezione è tra intervalli che racchiudono la medesima
+ * quantità: il centro è una delle soluzioni della domanda. */
+static int phy_spread_step(PhyBox *b, const Mb *t, const Mb *span, const Mb *h, PhyText *proof) {
+    const int n = b->f->n, bits = PHY_BOX_BITS;
+    Mb *center = b->spread, *delta = center+n, *shift = delta+n;
+    Mb *total = shift+n, *d = total+n*n, *p = d+n*n, *tmp = p+n*n;
+    if (!phy_spread_base(b, t, span, h, proof) || !phy_spread_jacobian(b, span, h, d)) return 0;
+    Mb *power = tmp+n*n;
+    for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) {
+        mb_set_ll(power+i*n+j, i == j);
+        mb_set_ll(p+i*n+j, i == j);
+    }
+    for (int k = 1; k <= PHY_SPREAD_ORDER; k++) {
+        if (!phy_spread_product(tmp, d, power, n, k)) return 0;
+        Mb *old = power; power = tmp; tmp = old;
+        for (int i = 0; i < n*n; i++) if (!mb_add(p+i, p+i, power+i, 1, bits)) return 0;
+    }
+    for (int i = 0; i < n; i++) {
+        Mb tail, unit;
+        mb_set_ll(&tail, 0);
+        mb_set_ll(&unit, -1);
+        mf_set_ll(&unit.hi, 1);
+        for (int j = 0; j < n; j++) {
+            Mb term;
+            if (!mb_mul(&term, power+i*n+j, &unit, bits) || !mb_add(&tail, &tail, &term, 1, bits)) return 0;
+        }
+        for (int j = 0; j < n; j++)
+            if (!mb_add(p+i*n+j, p+i*n+j, &tail, 1, bits) || !phy_box_regular(p+i*n+j)) return 0;
+    }
+    if (!phy_spread_product(tmp, p, total, n, 0)) return 0;
+    for (int i = 0; i < n; i++) {
+        Mb term, y;
+        Mb *x = b->state[i].c;
+        mb_copy(center+i, b->moving[i].c);
+        for (int j = 0; j < n; j++) {
+            if (!mb_mul(&term, p+i*n+j, shift+j, bits) ||
+                !mb_add(center+i, center+i, &term, 1, bits)) return 0;
+            mb_copy(total+i*n+j, tmp+i*n+j);
+        }
+        if (!phy_box_regular(center+i) || !mb_clip(center+i, &x->lo, &x->hi)) return 0;
+        mb_copy(&y, center+i);
+        for (int j = 0; j < n; j++)
+            if (!mb_mul(&term, total+i*n+j, delta+j, bits) ||
+                !mb_add(&y, &y, &term, 1, bits)) return 0;
+        if (!phy_box_regular(&y) || !mb_clip(x, &y.lo, &y.hi)) return 0;
+    }
+    return !failure;
+}
+
 /* Applica l'inclusione di Taylor (9.21) su una partizione uniforme. Ogni
  * passo riparte dalla scatola ottenuta, non dal suo centro (§10.2, p. 155).
  * Il tempo iniziale e il passo sono intervalli contenenti i valori esatti.
@@ -490541,7 +490728,8 @@ static int phy_box_integrate(PhyBox *b, int steps, PhyText *proof) {
         !ln_mb_fraction(&b->work, delta, PHY_BOX_BITS, &h) ||
         !ln_mb_fraction(&b->work, f->start, PHY_BOX_BITS, &t) ||
         !phy_box_regular(&h) || mb_sign(&h) != frac_sign(delta) || !phy_box_regular(&t)) return 0;
-    phy_put(proof, "taylor %d\n", steps);
+    if (b->centered && !phy_spread_start(b)) return 0;
+    phy_put(proof, "%s %d\n", b->centered ? "transport" : "taylor", steps);
     for (int j = 0; j < steps; j++) {
         if (!mb_add(&next, &t, &h, 1, PHY_BOX_BITS)) return 0;
         mb_hull(&span, &t, &next);
@@ -490562,6 +490750,7 @@ static int phy_box_integrate(PhyBox *b, int steps, PhyText *proof) {
             if (!mb_clip(&v, &b->tube[i].c->lo, &b->tube[i].c->hi)) return 0;
             mb_copy(b->state[i].c, &v);
         }
+        if (b->centered && !phy_spread_step(b, &t, &span, &h, proof)) return 0;
         mb_copy(&t, &next);
     }
     return !failure;
@@ -491104,6 +491293,99 @@ static Verdict phy_box_isolate(PhyBox *b) {
                             "no equilibrium in the search box", s.count ? s.answer.text : "\\varnothing", proof.text);
 }
 
+/* P18e. Partizione della scatola iniziale (Moore, Kearfott e Cloud,
+ * §6.2 e algoritmo 11.1). Ogni foglia ha la sua partizione temporale.
+ * Se il trasporto non è applicabile si ritenta con l'inclusione diretta,
+ * anche con matrici di massa e vincoli. Un tentativo fallito non deve
+ * cancellare la prova dei fratelli già chiusi. */
+static int phy_box_piece(PhyBox *b, PhyText *proof) {
+    const PhyFlow *f = b->f;
+    const size_t mark = proof->used;
+    int minimum = f->steps ? f->steps : 8;
+    int limit = minimum <= 128 ? 32 * minimum : 4096;
+    int uncertain = 0;
+    for (int i = 0; i < f->n; i++) uncertain |= !frac_same(f->lo[i], f->hi[i]);
+    for (int steps = minimum; ; steps *= 2) {
+        proof->used = mark;
+        b->centered = uncertain && !b->implicit && !f->output && f->n <= PHY_SPREAD_DIM && steps <= 256;
+        if (b->centered && phy_box_integrate(b, steps, proof)) return 1;
+        proof->used = mark;
+        b->centered = 0;
+        if (phy_box_integrate(b, steps, proof)) return 1;
+        if (failure || qa_stopped || b->work.error[0] || steps > limit/2) return 0;
+    }
+}
+
+/* Priorità agli stati da cui dipendono le leggi. Un valore incerto
+ * che compare solo come dato e mai come argomento del campo non aiuta
+ * a restringere un denominatore o una matrice dei tassi. */
+static int phy_box_inputs(const PhyFlow *f, const PhyNode *x, int *active) {
+    if (!x) return 1;
+    if (!qa_work(1)) return 0;
+    if (x->kind == PHY_N_PATH && !x->order) {
+        int j = phy_flow_index(f, x);
+        if (j < 0 || j >= f->n) return 0;
+        active[j] = 1;
+    }
+    return phy_box_inputs(f, x->a, active) && phy_box_inputs(f, x->b, active);
+}
+
+/* La scelta dell'asse usa la frazione di larghezza rimasta rispetto
+ * al dominio di partenza: non si confrontano grandezze di unità diverse.
+ * Le foglie sono esattamente L, anche se L non è una potenza di due. */
+static int phy_box_cover(PhyBox *b, PhyFlow *x, const PhyFlow *domain, int leaves,
+                         const int *active, Mb *merged, int first, PhyText *proof) {
+    if (!qa_work(x->n)) return 0;
+    if (leaves == 1) {
+        if (!phy_box_piece(b, proof)) return 0;
+        for (int i = 0; i < x->n; i++) {
+            if (first) mb_copy(merged+i, b->state[i].c);
+            else mb_hull(merged+i, merged+i, b->state[i].c);
+        }
+        return !failure;
+    }
+    int axis = -1;
+    Frac best = frac_int(0);
+    for (int j = 0; j < x->n; j++) {
+        if (frac_same(domain->lo[j], domain->hi[j])) continue;
+        Frac width = frac_add(x->hi[j], frac_neg(x->lo[j]));
+        Frac original = frac_add(domain->hi[j], frac_neg(domain->lo[j]));
+        Frac ratio = frac_div(width, original);
+        if (axis < 0 || active[j] > active[axis] ||
+            (active[j] == active[axis] && frac_cmp(ratio, best) > 0)) { axis = j; best = ratio; }
+    }
+    if (axis < 0 || failure) return 0;
+    Frac lo = x->lo[axis], hi = x->hi[axis], m = phy_iso_mid(lo, hi);
+    if (failure || frac_cmp(lo, m) >= 0 || frac_cmp(m, hi) >= 0) return 0;
+    phy_put(proof, "split %d\n", axis+1);
+    x->hi[axis] = m;
+    if (!phy_box_cover(b, x, domain, leaves/2, active, merged, first, proof)) return 0;
+    x->lo[axis] = m;
+    x->hi[axis] = hi;
+    if (!phy_box_cover(b, x, domain, leaves-leaves/2, active, merged, 0, proof)) return 0;
+    x->lo[axis] = lo;
+    return !failure;
+}
+
+/* Si pubblica l'inviluppo della riunione soltanto dopo tutte le foglie. */
+static int phy_box_partition(PhyBox *b, PhyText *proof) {
+    const PhyFlow *f = b->f;
+    if (!f->cells) return phy_box_piece(b, proof);
+    int active[32] = {0};
+    for (int i = 0; i < f->laws; i++)
+        if (!phy_box_inputs(f, f->law[i].left, active) || !phy_box_inputs(f, f->law[i].right, active)) return 0;
+    PhyFlow *x = arena_alloc(sizeof *x);
+    Mb *merged = arena_alloc((size_t)f->n*sizeof *merged);
+    if (!x || !merged) return 0;
+    *x = *f;
+    b->f = x;
+    phy_put(proof, "partition %d\n", f->cells);
+    int ok = phy_box_cover(b, x, f, f->cells, active, merged, 1, proof);
+    b->f = f;
+    if (ok) for (int i = 0; i < f->n; i++) mb_copy(b->state[i].c, merged+i);
+    return ok;
+}
+
 /* P18 entra dalla domanda formale. La ricerca di una partizione più fine
  * consuma la quota di lavoro; la quota non decide alcun risultato. */
 static Verdict phy_flow_box(const PhyFlow *f) {
@@ -491146,25 +491428,22 @@ static Verdict phy_flow_box(const PhyFlow *f) {
             Mb t;
             if (!ln_mb_fraction(&b.work, f->start, PHY_BOX_BITS, &t) || !phy_box_regular(&t))
                 return (Verdict){.outcome=NOT_PROVED, .reason="initial time outside the interval representation"};
-            if (!phy_box_factor(&b, &t, b.state, 1)) {
+            /* In una partizione una matrice regolare può ammettere
+             * perni verificabili solo nei singoli figli. Per le righe
+             * algebriche resta disponibile la riduzione di P17. */
+            int constrained = 0;
+            for (int i = 0; i < f->n; i++) constrained |= b.constraint[i];
+            if ((!f->cells || constrained) && !phy_box_factor(&b, &t, b.state, 1)) {
                 if (failure || qa_stopped || b.work.error[0] || !(b.triangle = phy_dae_triangle(f, &reduction)))
                     return (Verdict){.outcome=NOT_PROVED, .reason="no verified regular rate system for the initial box"};
                 memset(b.constraint, 0, sizeof b.constraint);
             }
         }
-        /* Su un pannello troppo lungo l'inclusione può essere impossibile
-         * anche se la soluzione esiste. Si dimezza ogni pannello e si
-         * ricomincia dai dati esatti: si certifica la partizione usata. */
-        int minimum = f->steps ? f->steps : 8;
-        int limit = minimum <= 128 ? 32 * minimum : 4096;
-        for (int steps = minimum; ; steps *= 2) {
-            proof.used = 0;
-            if (phy_box_integrate(&b, steps, &proof)) break;
-            if (failure || qa_stopped || b.work.error[0] || steps > limit/2)
-                return (Verdict){.outcome=NOT_PROVED, .reason=b.implicit ?
-                                 "no verified regular rate matrix and Taylor tube on the whole time interval" :
-                                 "no regular tube and Taylor enclosure on the whole time interval"};
-        }
+        if (!phy_box_partition(&b, &proof))
+            return (Verdict){.outcome=NOT_PROVED, .reason=f->cells ?
+                "could not validate the trajectory on every requested initial cell" : b.implicit ?
+                "no verified regular rate matrix and Taylor tube on the whole time interval" :
+                "no regular tube and Taylor enclosure on the whole time interval"};
     }
     for (int i = 0; i < (f->output ? phy.goals : f->n); i++) {
         const PhyFlow *source = b.branch_source ? b.branch_source : f;
@@ -492695,6 +492974,18 @@ static void phy_doc_flow(PhyText *t) {
         else if (sscanf(line, "isolate %d", &i) == 1) {
             phy_put(t, "Cover the search box by closed cells. Exclude cells whose residual or interval image rules out a zero. "
                        "Each remaining cell lies in a verified uniqueness region. The checker counted %d distinct equilibria. ", i);
+            break;
+        } else if (sscanf(line, "partition %d", &i) == 1) {
+            phy_put(t, "Cover the initial box by %d closed cells. Validate every time step on every cell. "
+                       "Take the coordinatewise hull of the final boxes. ", i);
+            if (strstr(line, "\ntransport "))
+                phy_put(t, "Transport differences from the initial midpoint using interval Jacobians on entire tubes. ");
+            if (strstr(line, "\nsolve "))
+                phy_put(t, "The verified pivots keep the rate matrix invertible on every tube. ");
+            break;
+        } else if (sscanf(line, "transport %d", &i) == 1) {
+            phy_put(t, "Use %d signed Taylor steps. Bound each step's Jacobian on the whole tube. "
+                       "Transport the initial differences from the midpoint and intersect with the direct Taylor enclosure. ", i);
             break;
         } else if (sscanf(line, "taylor %d", &i) == 1) {
             if (i == 1) phy_put(t, "Use a single step over the entire interval. ");

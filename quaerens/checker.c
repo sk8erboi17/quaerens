@@ -54,6 +54,9 @@
  * per quel getto e gli intervalli finali delle coordinate e dei tassi.
  * Non si escludono soluzioni che partono con altre velocità.
  * Una inclusione copre al tempo finale tutti i dati della scatola iniziale.
+ * Per una ripartizione è obbligatorio coprire entrambi i figli di ogni
+ * taglio. Il trasporto degli scarti dal centro usa lo jacobiano sul tubo
+ * intero e un resto maggiorato, anche per coefficienti variabili.
  * Se occorrono più derivazioni, ogni vincolo deve valere inizialmente
  * su tutta la scatola. Le leggi originali e quelle ridotte sono equivalenti
  * sui tratti verificati, con tutti i divisori e i perni regolari.
@@ -2654,7 +2657,7 @@
  *       condizioni valid, il segno delle osservazioni e delle derivate, le tolleranze, gli eventi.
  *  870. Dinamica in coordinate: sorgente, dati e tipo della domanda.
  *  871. Equazioni differenziali e algebriche, coerenza locale e completamento dei dati.
- *  872. Inclusioni, contrazione intervallare e isolamento di tutti gli zeri.
+ *  872. Inclusioni, scarti, partizioni dei dati e isolamento di tutti gli zeri.
  *  872d. Proiezioni di reti con tubi verificati.
  *  873. Programmi ibridi e invarianti differenziali.
  *   16. main
@@ -250328,6 +250331,7 @@ typedef struct {
     int initialize, given[32];           /* dati parziali espliciti */
     CkNum rate[32];                      /* tassi del getto in unità coerenti */
     CkNum lo[32], hi[32], start, end;   /* estremi iniziali SI, tempi in secondi */
+    int cells;                            /* foglie richieste per la scatola iniziale */
     int steps, equilibrium, reachable;    /* numero di passi o 0, varianti della domanda */
     int modes, domains, guards, choices, cuts, goals; /* domains e guards sono totali */
     const CkNetLaw *cut, *goal;
@@ -250575,6 +250579,13 @@ static int ck_flow_read(CkFlow *f, const char *source) {
     int rule = 872;
     if (ck_net_take(q, "\\mathbf{enclose}")) {
         if (!ck_flow_span(f, &still)) return 0;
+        if (ck_net_take(q, "\\mathbf{cells}")) {
+            CkNum k = q->now.value.scale;
+            if (q->now.kind != CK_NET_T_NUMBER || !ck_num_is_int(k) || k.den128 != 1 ||
+                ck_num_sign(k) < 1 || ck_num_cmp(k, ck_num_int(64)) > 0) return 0;
+            f->cells = (int)k.num128;
+            ck_net_next(q);
+        }
     } else if (ck_net_take(q, "\\mathbf{equilibrium}")) f->equilibrium = 1;
     else if (ck_net_take(q, "\\mathbf{isolate}")) f->equilibrium = 2;
     else if (box) return 0;
@@ -251257,7 +251268,8 @@ static int ck_dae_lift(const CkFlow *source, CkFlow *augmented, CkPoly *triangle
  *
  * Si usano soltanto le leggi della voce controllate dimensionalmente da
  * 870. I getti sono quelli del capitolo 40, con arrotondamento esterno.
- * Riferimento: Moore, Kearfott e Cloud, §§5.4, 6.4, 7.4, 8.1–3, 9.3, 10.1–2 e 11.2.1.
+ * Riferimento: Moore, Kearfott e Cloud, §§5.4, 6.2, 6.4, 7.1, 7.4,
+ * 8.1–3, 9.2–3, 10.1–2 e 11.2.1.
  */
 enum { CK_BOX_BITS = 144, CK_BOX_ORDER = 5, CK_BOX_DEPTH = 200 };
 
@@ -251269,6 +251281,9 @@ typedef struct {
     const CkNetNode *rhs[32], *minus[32];
     CkJt *stack, *y, *tube, *rates;
     CkIv *matrix;                 /* fattori triangolari e termine noto */
+    int centered;                 /* inclusione con differenze trasportate */
+    CkJt *moving;                 /* punto testimone per il singolo passo */
+    CkIv *spread;                 /* operatori sugli scarti iniziali */
     int implicit, constraint[32], row[32], partial;
     CkPoly *triangle;             /* perni di 871 nell'ordine di scelta */
     const CkFlow *branch_source;  /* sorgente originale di 871d */
@@ -251565,6 +251580,189 @@ static int ck_box_tube(CkIv *v) {
     return ck_dy_cmp(&v->lo, &v->hi) < 0;
 }
 
+/* 872d. Trasporto delle differenze, derivato da Moore, Kearfott e Cloud,
+ * (6.25), (7.2), (9.13), §§10.1-2. Due soluzioni nel tubo convesso
+ * hanno differenza z. Sul tempo normalizzato s in [0,1] si ha
+ * dz/ds = B(s)z, dove B è h volte la media dello jacobiano sul
+ * segmento fra gli stati a tempo fissato. Dunque B(s) appartiene alla
+ * stessa matrice intervallare D per tutto il passo, anche se h < 0.
+ *
+ * Integrando ripetutamente, il coefficiente che moltiplica z(0) è I
+ * più gli integrali ordinati di B(s1)...B(sk), 1>=s1>=...>=sk>=0.
+ * Il resto dopo k sostituzioni ha norma <= max||z|| * 5^k/k!, che
+ * tende a zero. La media del prodotto sul simplesso di volume 1/k!
+ * sta nel prodotto intervallare D^k. Si sommano questi intervalli
+ * separatamente: non è lecito estrarre un fattore comune da integrali
+ * pesati diversamente. Per k=10+j i dieci fattori di sinistra danno
+ * un prodotto in D^10 e gli altri hanno norma del prodotto <= 5^j.
+ * Nella riga i la coda è quindi dominata dalla somma dei moduli di
+ * (D^10/10!)_ir per somma su j>=1 di 5^j 10!/(10+j)!, minore di
+ * somma (5/11)^j < 1. La stima vale anche quando A varia nel tempo.
+ */
+enum { CK_SPREAD_DIM = 8, CK_SPREAD_ORDER = 10 };
+
+static int ck_spread_start(CkFlowBox *b) {
+    const CkFlow *f = b->flow;
+    int n = f->n;
+    /* Il percorso delle reti non contiene la scatola esplicita di 870. */
+    if (!f->law || !f->var || b->implicit || n > CK_SPREAD_DIM) return 0;
+    if (!b->moving) b->moving = ck_net_array(n, sizeof *b->moving);
+    if (!b->spread) b->spread = ck_net_array((size_t)n*(3*n+5), sizeof *b->spread);
+    if (!b->moving || !b->spread) return 0;
+    CkIv *c = b->spread, *offset = c+n, *transport = c+5*n;
+    for (int j = 0; j < n; j++) {
+        CkNum m = ck_num_mul(ck_num_add(f->lo[j], f->hi[j]), ck_num_make(1,2));
+        if (!ck_rd_span(m, m, CK_BOX_BITS, c+j) || !ck_box_bounded(c+j) ||
+            !ck_iv_add(offset+j, b->y[j].c, c+j, 1, CK_BOX_BITS)) return 0;
+        for (int i = 0; i < n; i++) ck_iv_int(transport+i*n+j, i == j);
+    }
+    return ck_net_fine();
+}
+
+/* Il punto proposto è solo un riferimento. Deve dare a sua volta
+ * una soluzione nel tubo e lo scarto dal centro va conservato. */
+static int ck_spread_base(CkFlowBox *b, const CkIv *t, const CkIv *span,
+                          const CkIv *dt, const CkIv *elapsed) {
+    const int n = b->flow->n, bits = CK_BOX_BITS;
+    if (!ck_word("base")) return 0;
+    for (int j = 0; j < n; j++) {
+        long long a, e;
+        CkDy m;
+        CkIv range, *point = b->moving[j].c, *tube = b->tube[j].c;
+        if (!ck_tr_ll(&a, -(1LL<<48), (1LL<<48)) || !ck_tr_ll(&e, -4096, 4096)) return 0;
+        ck_dy_set(&m, a);
+        if (a) m.e = e;
+        ck_iv_point(point, &m);
+        if (!ck_iv_add(b->spread+2*n+j, b->spread+j, point, 1, bits) ||
+            !ck_iv_mul(&range, tube+1, elapsed, bits) || !ck_iv_add(&range, &range, point, 0, bits) ||
+            !ck_box_bounded(&range) || ck_dy_cmp(&tube->lo, &range.lo) >= 0 ||
+            ck_dy_cmp(&range.hi, &tube->hi) >= 0) return 0;
+    }
+    if (!ck_tr_line()) return 0;
+    int constant = 1;
+    for (int j = 0; j < n; j++) {
+        if (!ck_box_term(b, b->rhs[j], span, b->moving, 0, 0)) return 0;
+        if (!ck_iv_zero(b->stack->c)) constant = 0;
+    }
+    if (constant) return 1;
+    for (int r = 1; r < CK_BOX_ORDER; r++) {
+        CkIv divisor;
+        ck_iv_int(&divisor, r);
+        for (int i = 0; i < n; i++)
+            if (!ck_box_term(b, b->rhs[i], t, b->moving, r-1, 0) ||
+                !ck_iv_div(b->moving[i].c+r, b->stack->c+r-1, &divisor, bits)) return 0;
+    }
+    for (int i = 0; i < n; i++) {
+        CkIv value;
+        ck_iv_copy(&value, b->tube[i].c+CK_BOX_ORDER);
+        for (int j = CK_BOX_ORDER; j > 0; j--)
+            if (!ck_iv_mul(&value, &value, dt, bits) ||
+                !ck_iv_add(&value, &value, b->moving[i].c+j-1, 0, bits)) return 0;
+        if (!ck_box_bounded(&value)) return 0;
+        ck_iv_copy(b->moving[i].c, &value);
+    }
+    return ck_net_fine();
+}
+
+/* Calcolo dello jacobiano fissando il tempo sull'intero intervallo.
+ * Solo dopo Taylor si può riusare il primo coefficiente di ciascun getto. */
+static int ck_spread_matrix(CkFlowBox *b, CkIv *d, const CkIv *t, const CkIv *dt) {
+    const int n = b->flow->n, bits = CK_BOX_BITS;
+    b->partial = 1;
+    for (int j = 0; j < n; j++) {
+        for (int k = 0; k < n; k++) ck_iv_int(b->tube[k].c+1, k == j);
+        for (int i = 0; i < n; i++)
+            if (!ck_box_term(b, b->rhs[i], t, b->tube, 1, 0) ||
+                !ck_iv_mul(d+i*n+j, dt, b->stack->c+1, bits) || !ck_box_bounded(d+i*n+j)) return 0;
+    }
+    b->partial = 0;
+    CkDy limit;
+    ck_dy_set(&limit, 5);
+    for (int i = 0; i < n; i++) {
+        CkDy row;
+        ck_dy_set(&row, 0);
+        for (int j = 0; j < n; j++) {
+            CkDy a;
+            ck_iv_magnitude(&a, d+i*n+j);
+            if (!ck_dy_add(&row, &row, &a, 0, bits, 1)) return 0;
+        }
+        if (ck_dy_cmp(&row, &limit) > 0) return 0;
+    }
+    return 1;
+}
+
+/* Un prodotto riga per colonna, con passo fra coefficienti della colonna. */
+static int ck_spread_dot(CkIv *z, const CkIv *row, const CkIv *column, int n, int stride) {
+    ck_iv_int(z, 0);
+    if (!ck_net_work(n)) return 0;
+    for (int k = 0; k < n; k++) {
+        CkIv v;
+        if (ck_iv_zero(row+k) || ck_iv_zero(column+k*stride)) continue;
+        if (!ck_iv_mul(&v, row+k, column+k*stride, CK_BOX_BITS) ||
+            !ck_iv_add(z, z, &v, 0, CK_BOX_BITS)) return 0;
+    }
+    return ck_box_bounded(z);
+}
+
+/* Contrazione con un'altra inclusione dello stesso risultato. */
+static int ck_spread_clip(CkIv *z, const CkIv *box) {
+    if (!ck_box_bounded(z) || !ck_box_bounded(box)) return 0;
+    if (ck_dy_cmp(&z->lo, &box->lo) < 0) ck_dy_copy(&z->lo, &box->lo);
+    if (ck_dy_cmp(&z->hi, &box->hi) > 0) ck_dy_copy(&z->hi, &box->hi);
+    return ck_dy_cmp(&z->lo, &z->hi) <= 0;
+}
+
+/* Le colonne del propagatore P del singolo passo sono calcolate una
+ * per volta. Con G propagatore cumulativo, il nuovo è P G, mentre
+ * c' appartiene a flusso(p) + P(c-p) per il punto p esibito. */
+static int ck_spread_step(CkFlowBox *b, const CkIv *t, const CkIv *span,
+                          const CkIv *dt, const CkIv *elapsed) {
+    const int n = b->flow->n, bits = CK_BOX_BITS;
+    CkIv *c = b->spread, *offset = c+n, *shift = offset+n, *col = shift+n, *next = col+n;
+    CkIv *transport = c+5*n, *d = transport+n*n, *p = d+n*n;
+    if (!ck_spread_base(b, t, span, dt, elapsed) || !ck_spread_matrix(b, d, span, dt)) return 0;
+    CkDy tail[CK_SPREAD_DIM];
+    for (int i = 0; i < n; i++) ck_dy_set(tail+i, 0);
+    for (int j = 0; j < n; j++) {
+        for (int i = 0; i < n; i++) {
+            ck_iv_int(col+i, i == j);
+            ck_iv_int(p+i*n+j, i == j);
+        }
+        for (int k = 1; k <= CK_SPREAD_ORDER; k++) {
+            CkIv scale;
+            ck_iv_int(&scale, k);
+            for (int i = 0; i < n; i++)
+                if (!ck_spread_dot(next+i, d+i*n, col, n, 1) ||
+                    !ck_iv_div(next+i, next+i, &scale, bits) || !ck_box_bounded(next+i) ||
+                    !ck_iv_add(p+i*n+j, p+i*n+j, next+i, 0, bits)) return 0;
+            CkIv *old = col; col = next; next = old;
+        }
+        for (int i = 0; i < n; i++) {
+            CkDy a;
+            ck_iv_magnitude(&a, col+i);
+            if (!ck_dy_add(tail+i, tail+i, &a, 0, bits, 1)) return 0;
+        }
+    }
+    for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) {
+        CkIv *v = p+i*n+j;
+        if (!ck_dy_add(&v->lo, &v->lo, tail+i, 1, bits, -1) ||
+            !ck_dy_add(&v->hi, &v->hi, tail+i, 0, bits, 1) || !ck_box_bounded(v)) return 0;
+    }
+    for (int j = 0; j < n; j++) {
+        for (int i = 0; i < n; i++)
+            if (!ck_spread_dot(next+i, p+i*n, transport+j, n, n)) return 0;
+        for (int i = 0; i < n; i++) ck_iv_copy(transport+i*n+j, next+i);
+    }
+    for (int i = 0; i < n; i++) {
+        CkIv v;
+        if (!ck_spread_dot(&v, p+i*n, shift, n, 1) ||
+            !ck_iv_add(c+i, b->moving[i].c, &v, 0, bits) || !ck_spread_clip(c+i, b->y[i].c) ||
+            !ck_spread_dot(&v, transport+i*n, offset, n, 1) ||
+            !ck_iv_add(&v, &v, c+i, 0, bits) || !ck_spread_clip(b->y[i].c, &v)) return 0;
+    }
+    return ck_net_fine();
+}
+
 /* Verifica di un passo. Su T×B il campo regolare è localmente lipschitziano
  * nello stato. Per H inviluppo di 0 e h, l'inclusione di Y+H F(T,B)
  * nell'interno di B impedisce l'uscita in entrambi i versi. Per h<0 si
@@ -251632,7 +251830,7 @@ static int ck_box_step(CkFlowBox *b, const CkIv *start, const CkIv *dt) {
         if (ck_dy_cmp(&result.lo, &result.hi) > 0) return 0;
         ck_iv_copy(b->y[i].c, &result);
     }
-    return ck_net_fine();
+    return (!b->centered || ck_spread_step(b, start, &span, dt, &elapsed)) && ck_net_fine();
 }
 
 /* Ogni passo deve coprire la sua parte della partizione. L'istante k si
@@ -251640,8 +251838,9 @@ static int ck_box_step(CkFlowBox *b, const CkIv *start, const CkIv *dt) {
 static int ck_box_trajectory(CkFlowBox *b) {
     const CkFlow *f = b->flow;
     int count;
-    if (!ck_word("taylor") || !ck_tr_int(&count, 1, 4096) || !ck_tr_line() ||
-        ck_num_same(f->start, f->end)) return 0;
+    b->centered = ck_word("transport");
+    if ((!b->centered && !ck_word("taylor")) || !ck_tr_int(&count, 1, 4096) || !ck_tr_line() ||
+        ck_num_same(f->start, f->end) || (b->centered && !ck_spread_start(b))) return 0;
     if (f->steps) {
         int ratio = count / f->steps;
         if (count % f->steps || !ratio || (ratio & (ratio-1))) return 0;
@@ -252086,6 +252285,57 @@ static int ck_box_isolate(CkFlowBox *b, const char *answer) {
     return ck_box_iso_tree(&s, &x, 0) && ck_net_fine() && s.count == s.total && (!s.total || !*s.answer);
 }
 
+/* 872e. Ripartizione dei dati incerti (§6.2). Dato il numero L della
+ * sorgente si leggono esattamente L foglie. A ogni taglio la coordinata
+ * cambia su un lato solo e si ricostruisce il punto medio razionale.
+ * I due figli chiusi coprono il padre, compresa la faccia comune.
+ * La verifica di ciascuna foglia ricomincia dal nuovo dato, per tutto
+ * il tempo richiesto. Per induzione il rettangolo riunito racchiude
+ * tutti gli esiti, anche se cambiano passi o testimoni da un ramo all'altro. */
+static int ck_box_cover(CkFlowBox *b, CkFlow *x, int leaves, CkIv *merged, int first) {
+    if (!ck_net_work(x->n)) return 0;
+    if (leaves > 1) {
+        int i;
+        if (!ck_word("split") || !ck_tr_int(&i, 1, x->n) || !ck_tr_line()) return 0;
+        --i;
+        CkNum l = x->lo[i], u = x->hi[i], m = ck_box_iso_mid(l, u);
+        if (ck_num_cmp(l, m) >= 0 || ck_num_cmp(m, u) >= 0 || !ck_net_fine()) return 0;
+        x->hi[i] = m;
+        if (!ck_box_cover(b, x, leaves/2, merged, first)) return 0;
+        x->hi[i] = u;
+        x->lo[i] = m;
+        if (!ck_box_cover(b, x, leaves-leaves/2, merged, 0)) return 0;
+        x->lo[i] = l;
+        return ck_net_fine();
+    }
+    for (int j = 0; j < x->n; j++)
+        if (!ck_rd_span(x->lo[j], x->hi[j], CK_BOX_BITS, b->y[j].c) || !ck_box_bounded(b->y[j].c)) return 0;
+    if (!ck_box_trajectory(b)) return 0;
+    for (int j = 0; j < x->n; j++) {
+        CkIv result;
+        if (first) ck_iv_copy(&result, b->y[j].c);
+        else ck_iv_hull(&result, merged+j, b->y[j].c);
+        ck_iv_copy(merged+j, &result);
+    }
+    return ck_net_fine();
+}
+
+static int ck_box_partition(CkFlowBox *b) {
+    const CkFlow *f = b->flow;
+    if (!f->cells) return ck_box_trajectory(b);
+    int count;
+    if (!ck_word("partition") || !ck_tr_int(&count, 1, 64) || count != f->cells || !ck_tr_line()) return 0;
+    CkFlow *x = ck_net_array(1, sizeof *x);
+    CkIv *merged = ck_net_array(f->n, sizeof *merged);
+    if (!x || !merged) return 0;
+    *x = *f;
+    b->flow = x;
+    int ok = ck_box_cover(b, x, count, merged, 1);
+    b->flow = f;
+    if (ok) for (int i = 0; i < f->n; i++) ck_iv_copy(b->y[i].c, merged+i);
+    return ok && ck_net_fine();
+}
+
 /* Si richiede un sistema quadrato con residui da annullare o tassi
  * affini, eventualmente dopo l'aumento di stato di 871d. Legge le
  * coordinate SI nell'ordine dichiarato, poi i tassi nel caso aumentato,
@@ -252156,7 +252406,7 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
         }
     }
     if (f->equilibrium == 2) return ck_box_isolate(&b, answer);
-    if (!f->equilibrium && !ck_box_trajectory(&b)) return 0;
+    if (!f->equilibrium && !ck_box_partition(&b)) return 0;
     if (f->equilibrium && f->n > 1 && !ck_box_krawczyk(&b, 0, 0)) return 0;
     const CkFlow *source = b.branch_source ? b.branch_source : f;
     for (int i = 0; i < f->n; i++) {

@@ -114,6 +114,50 @@ This is the system and initial box of Example 8.4, pp. 117–118.
 The two variables are coupled. The positive coordinates satisfy
 $x^2+x=1$ and $y^2=x$, which also provide independent checks.
 
+## Uncertain trajectories
+
+The initial box can include several states and parameters. The program
+automatically tries to track differences from the initial midpoint in
+small explicit systems. This helps when repeatedly enclosing the states
+independently would introduce combinations that no trajectory can reach.
+
+```tex
+\mathbf{system}\ \mathbf{variables}\ x,y\colon 1;
+\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=-x\,\mathrm{Hz};
+\ \mathbf{initially}\ y=0;
+\ \mathbf{box}\ x\in[-1,1];
+\ \mathbf{enclose}\ 0\le t\le 8\,\mathrm{s}\ \mathbf{steps}\ 64
+```
+
+At time eight, $(x,y)=x_0(\cos 8,-\sin 8)$. Both components depend
+on the same unknown $x_0$. With 64 signed Taylor steps the previous
+direct calculation gave a radius of 1490.482261 for $x$ and 1490.481905
+for $y$ (rounded up). Including the transported differences gives
+`x \in [-0.145500033811852,0.145500033811852]` and
+`y \in [-0.98935824662662,0.98935824662662]`.
+
+For a direct `enclose` question, optional `\mathbf{cells}\ L` follows
+the optional step count. It requests exactly $1\le L\le64$ closed cells
+covering the initial box. More than one cell needs a nonzero initial
+width. This option also works with implicit rates. The component network
+and the questions that construct an initial state or a local branch use
+their own syntax.
+
+```tex
+\mathbf{system}\ \mathbf{variables}\ x\colon 1;
+\ \mathbf{laws}\ \dot{x}=-x^2\,\mathrm{Hz};
+\ \mathbf{box}\ x\in[1,2];
+\ \mathbf{enclose}\ 0\le t\le 4\,\mathrm{s}\ \mathbf{steps}\ 32\ \mathbf{cells}\ 8
+```
+
+Here the exact final range is $[1/5,2/9]$ by $x(t)=x_0/(1+tx_0)$
+with $t$ in seconds. On the full initial box the original direct method
+failed to certify this span. The transport method alone gives
+`[0.117737491264041,0.310828369166511]`. With eight cells it gives
+`[0.198904866704057,0.223354044688539]`. Both results received
+independent checks. More cells can increase cost and need not improve
+every bound.
+
 ## Complete isolation
 
 Use `\mathbf{isolate}` to ask for **every** equilibrium in the original
@@ -155,7 +199,8 @@ Page references are to the printed pages of Moore, Kearfott and Cloud,
 | Source | Application |
 | --- | --- |
 | §2.3, pp. 10–14, §3.2, Definition 3.1, p. 22, §5.4, (5.24), pp. 45–47 | Interval operations, directed rounding, inclusion for rational expressions |
-| §6.2, pp. 53–56 | Subdivision to sharpen the enclosure of a derivative |
+| §6.2, pp. 53–56 | Subdivision of the initial set or a derivative domain |
+| §6.4, (6.25), pp. 68–69, §7.1, (7.2), p. 85, §9.2, (9.13), p. 133 | Differences between solutions, row norm and inclusion for ordered integrals |
 | §7.4, Theorem 7.1, pp. 89–91 | Full rank and solution bounds for all coefficient matrices in an interval matrix by direct interval elimination |
 | §6.4, (6.25), pp. 68–69 | Mean value exclusion for any residual row, including when the Jacobian is singular |
 | §8.1, Theorem 8.1, (8.7)–(8.8), p. 106 | Scalar interval Newton contraction |
@@ -220,6 +265,98 @@ The requested step count is a minimum. The engine starts with that count
 (default 8) and can double it up to five times, with an absolute maximum
 of 4096. The checker validates binary refinement of any explicit count.
 Inflating candidate tubes and selecting a partition are search heuristics.
+
+### Transport of initial differences
+
+The following construction applies the book's interval mean value,
+matrix norm and integral rules to the wrapping problem discussed on
+p. 155. The finite matrix expansion, bounds and certificate are specific
+to this implementation.
+
+Take any two solutions $u,v$ in the same validated tube $B$ of an
+explicit smooth field $f$. Normalize time by $t=t_j+hs$, $0\le s\le1$,
+including backward steps. Convexity puts the whole segment from $v$ to
+$u$ inside $B$. Integrating the derivative along this segment gives
+
+$$
+z'=A(s)z,\qquad z=u-v,\qquad
+A(s)=h\int_0^1 f_x(t,v+\theta z)\,d\theta \in D=hJ(T,B).
+$$
+
+The prime here means differentiation in $s$. The checker obtains every
+column of $J(T,B)$ by seeding one state derivative and freezing the time
+derivative. It requires the maximum row sum of entry magnitudes of $D$
+to be at most five. For the integral equation
+$z(s)=z(0)+\int_0^s A(r)z(r)\,dr$, repeated substitution produces
+ordered products $A(s_1)\cdots A(s_k)$ with
+$1\ge s_1\ge\cdots\ge s_k\ge0$. The simplex has volume $1/k!$.
+The remainder containing $z(s_k)$ tends to zero because its maximum
+norm is bounded by $5^k\max_s\|z(s)\|_\infty/k!$.
+
+Compute interval matrices $P_0=I$ and $P_k=D P_{k-1}/k$ for
+$k=1,\ldots,10$. Every ordered product lies in the corresponding
+interval product, so its integral belongs to $P_k$. The program adds
+these intervals separately. Terms of different orders need not share
+a common matrix factor. This is important when the field varies with
+time and the matrices do not commute.
+
+For order $10+j$, bound the leftmost ten factors by $10!P_{10}$
+and the remaining product in maximum row norm by $5^j$. Each entry
+in row $i$ of the tail after order ten therefore has absolute value
+at most
+
+$$
+\left(\sum_r \operatorname{mag}(P_{10,ir})\right)
+\sum_{j\ge1}\frac{10!\,5^j}{(10+j)!}
+\le \left(\sum_r\operatorname{mag}(P_{10,ir})\right)
+\sum_{j\ge1}(5/11)^j.
+$$
+
+Here $\operatorname{mag}$ is the largest absolute endpoint. The last
+series sums to $5/6$. Adding the full symmetric row bound to each entry
+of $\sum_{k=0}^{10}P_k$ gives a matrix enclosure $P$ with
+$z(1)\in Pz(0)$. This proof allows each factor to vary independently
+over the same interval matrix.
+
+Let $C$ enclose the trajectory from the exact initial midpoint $m$,
+let $\Delta=X_0-m$ and initialize $G=I$. For each step the
+`transport N` proof supplies the usual `tube` and a `base` line with
+one dyadic pair per coordinate for a reference point $p$. The same
+strict tube test must hold for $p$ separately. Evaluate the endpoint
+$\Phi(p)$ by Taylor with the full tube remainder, or use $p$ exactly
+when every component of $f(T,p)$ is identically zero by interval
+evaluation. With $Y$ the direct Taylor endpoint enclosure, update
+
+$$
+C^+=(\Phi(p)+P(C-p))\cap Y,\qquad
+G^+=PG,\qquad Y^+=Y\cap(C^++G^+\Delta).
+$$
+
+The first pair of solutions starts from the actual current centre
+and the supplied reference point. The second pair starts from any
+admissible initial state and its original midpoint. The corresponding
+real matrices can differ. The enclosure $P$ holds for both pairs.
+Keeping $C-p$ includes all reference error. Keeping the full product
+$G$ retains the dependence on the original data across steps. A failed
+transport attempt can fall back to the direct proof.
+
+### Cover of the initial data
+
+The `partition L` proof must match the source. When $L>1$,
+`split i` specifies a coordinate of positive width. Its exact rational
+midpoint defines two closed children. The checker requires
+$\lfloor L/2\rfloor$ leaves on the left and the remaining leaves on
+the right. Every leaf supplies its own `taylor` or `transport` proof
+for the entire time span and satisfies the same step count rule.
+These checks imply complete coverage by induction. Shared faces are
+included, so a pole on a splitting face cannot be skipped.
+
+The engine prioritizes uncertain arguments of the laws. Within the
+same priority it chooses a widest coordinate relative to the original
+width of that coordinate. The checker accepts any valid split. It
+combines the verified endpoints by the componentwise interval hull.
+The result can include unattained combinations of final coordinates.
+A single unverified leaf keeps the full question open.
 
 ### Implicit laws and constraints
 
@@ -419,6 +556,34 @@ step limits, finite precision, representation limits or the work budget.
 For example, the checker limits tube exponents to $[-4096,4096]$ and
 decimal bounds to 35 digits. No assertion about a singularity follows
 from a failed tube search.
+
+The engine tries transport automatically for direct explicit fields
+with uncertain data, up to 8 states and up to 256 steps per leaf.
+Implicit or larger systems retain direct Taylor integration. Partition
+depth is at most 6. The extra working storage is reused across leaves.
+For $n$ states the engine uses $5n^2+3n$ additional intervals and $n$
+Taylor jets. The checker uses $3n^2+5n$ additional intervals, $n$
+jets and up to eight row magnitudes. Partitioning uses one additional
+flow record and $n$ intervals for the hull. The certificate stores all
+tubes, row permutations when needed and reference points on transport
+steps. Certificate size grows with the sum of step counts across leaves.
+Each transport step includes $O(n^3)$ interval matrix work and Jacobian
+evaluation.
+
+`physics/test_flow_transport` and
+`checker/test_flow_transport_certificates` cover forward and backward
+steps, a changing Jacobian, variable parameters, shared and interior
+poles, misplaced references, an omitted child, false endpoint bounds,
+and failure of the norm test. The component tests reject a `cells`
+suffix in a version 4 network certificate. The independent generator
+uses rational formulas or scalar series with a rational tail bound.
+The optional final argument names a baseline program. That comparison
+uses identical laws, data and step request and omits the new `cells`
+option from the baseline input.
+
+```sh
+python3 -I tools/fuzz/fuzz_flow_transport.py "$PROGRAM" "$CHECKER" 1152 265589 "$WORK/transport" "$BASE"
+```
 
 Isolation allows at most 128 distinct roots, 4,095 tree nodes and
 48 splits along any branch. Singular systems may resist contraction.
