@@ -221369,7 +221369,7 @@ static DtTerm *dt_premises(DtTerm *f) {
  * in forma (dt_settle()), riscritta con le uguaglianze delle ipotesi e con
  * le premesse semplificate. */
 static DtTerm *dt_leaf_formula(DtTerm *const *hyps, int count, DtTerm *goal) {
-    DtTerm *from[DT_HYPOTHESES], *to[DT_HYPOTHESES], *all = NULL;
+    DtTerm *from[DT_HYPOTHESES + DT_SPLIT_DEPTH], *to[DT_HYPOTHESES + DT_SPLIT_DEPTH], *all = NULL;
     int rules = 0;
     for (int i = 0; i < count; i++) {
         DtTerm *h = dt_settle(hyps[i]);
@@ -221904,19 +221904,30 @@ typedef struct {
  * DtClaim.var della lettera dell'induzione, o -1 senza induzione; fields le
  * lettere dei campi del caso dell'induzione. I casi distinti dopo
  * l'induzione sono la sostituzione split_var[k] := split_term[k], applicata
- * nell'ordine (sigma); goal è l'enunciato del caso, con sigma già applicata. */
+ * nell'ordine (sigma); quelli sul valore di una chiamata sono le uguaglianze
+ * value[], ognuna con il numero delle sostituzioni fatte prima di lei. goal è
+ * l'enunciato del caso, con sigma già applicata. */
 typedef struct {
     int claim, induction;
     int fields[DT_ARITY], field_count;
     int split_var[DT_SPLIT_DEPTH], splits;
     DtTerm *split_term[DT_SPLIT_DEPTH];
+    DtTerm *value[DT_SPLIT_DEPTH];
+    int value_since[DT_SPLIT_DEPTH], values;
     DtTerm *goal;
 } DtLeaf;
 
-/* sigma applicata a t: i casi distinti, nell'ordine. */
-static DtTerm *dt_sigma(const DtLeaf *leaf, DtTerm *t) {
-    for (int k = 0; k < leaf->splits; k++) t = dt_subst(t, 1, &leaf->split_var[k], &leaf->split_term[k]);
+/* sigma applicata a t: i casi distinti dal numero since in poi, nell'ordine. */
+static DtTerm *dt_sigma(const DtLeaf *leaf, int since, DtTerm *t) {
+    for (int k = since; k < leaf->splits; k++) t = dt_subst(t, 1, &leaf->split_var[k], &leaf->split_term[k]);
     return t;
+}
+
+/* Mette in hyps[] le uguaglianze dei casi sul valore di una chiamata e
+ * ritorna quante sono: stanno davanti alle istanze. */
+static int dt_leaf_values(const DtLeaf *leaf, DtTerm **hyps) {
+    for (int i = 0; i < leaf->values; i++) hyps[i] = dt_sigma(leaf, leaf->value_since[i], leaf->value[i]);
+    return leaf->values;
 }
 
 /* L'istanza dell'enunciato numero k con le sue lettere sostituite da
@@ -221998,10 +222009,10 @@ static void dt_gather_hypotheses(const DtLeaf *leaf, DtTerm **targets, int targe
     for (int j = 0; j < leaf->field_count && leaf->induction >= 0; j++) {
         int v = claim->var[leaf->induction], field = leaf->fields[j], others[DT_LETTERS], m = 0, given = 0;
         if (dt_vars[field].sort != dt_vars[v].sort) continue;
-        DtTerm *image = dt_sigma(leaf, dt_var(field));
+        DtTerm *image = dt_sigma(leaf, 0, dt_var(field));
         DtInstance candidate = {.lemma = -1, .field = field, .source = leaf->claim};
         for (int i = 0; i < claim->count; i++) {
-            candidate.terms[i] = i == leaf->induction ? image : dt_sigma(leaf, dt_var(claim->var[i]));
+            candidate.terms[i] = i == leaf->induction ? image : dt_sigma(leaf, 0, dt_var(claim->var[i]));
             if (i != leaf->induction) others[m++] = claim->var[i];
         }
 
@@ -222067,9 +222078,11 @@ static void dt_gather_lemma(int k, DtTerm **targets, int target_count, DtInstanc
 /* Le istanze di una foglia, in out[]: prima quelle dell'ipotesi induttiva
  * (dagli schemi, o identiche), poi quelle dei lemmi. Ritorna quante sono. */
 static int dt_gather(const DtLeaf *leaf, DtInstance *out) {
-    DtTerm *targets[DT_TARGETS];
+    DtTerm *targets[DT_TARGETS], *values[DT_SPLIT_DEPTH];
     int count = 0, target_count = 0;
-    dt_collect_calls(dt_settle(leaf->goal), targets, &target_count, DT_TARGETS);
+    int known = dt_leaf_values(leaf, values);
+    for (int i = 0; i < known; i++) dt_collect_calls(dt_settle(values[i]), targets, &target_count, DT_TARGETS);
+    dt_collect_calls(known ? dt_leaf_formula(values, known, leaf->goal) : dt_settle(leaf->goal), targets, &target_count, DT_TARGETS);
     dt_gather_hypotheses(leaf, targets, target_count, out, &count, DT_MAX_INSTANCES);
     for (int s = 0; s < dt_sequence_count; s++) dt_gather_lemma(dt_sequence[s], targets, target_count, out, &count, DT_MAX_INSTANCES);
     return count;
@@ -222158,7 +222171,8 @@ static int dt_inside(const DtTerm *t, const DtTerm *s) {
 
 /* Le istanze per la foglia leaf, in out[] (al più DT_HYPOTHESES). */
 static int dt_gather_by_rewriting(const DtLeaf *leaf, DtInstance *out) {
-    DtTerm *targets[DT_TARGETS], *hyps[DT_HYPOTHESES];
+    DtTerm *targets[DT_TARGETS], *hypothesis[DT_SPLIT_DEPTH + DT_HYPOTHESES];
+    DtTerm **hyps = hypothesis + dt_leaf_values(leaf, hypothesis);
     int count = 0, target_count = 0;
     DtTerm *body[DT_CLAIMS + DT_FOUND], *side[DT_CLAIMS + DT_FOUND];
     for (int s = 0; s < dt_sequence_count; s++) {
@@ -222174,9 +222188,10 @@ static int dt_gather_by_rewriting(const DtLeaf *leaf, DtInstance *out) {
     if (dt_failed) return 0;
     for (int round = 0; round < DT_ROUNDS; round++) {
         int before = count;
-        DtTerm *f = dt_leaf_formula(hyps, count, leaf->goal);
+        DtTerm *f = dt_leaf_formula(hypothesis, leaf->values + count, leaf->goal);
         if (dt_failed) return count;
         target_count = 0;
+        for (int i = 0; i < leaf->values; i++) dt_collect_calls(dt_settle(hypothesis[i]), targets, &target_count, DT_TARGETS);
         dt_collect_calls(f, targets, &target_count, DT_TARGETS);
         dt_gather_hypotheses(leaf, targets, target_count, out, &count, DT_HYPOTHESES / 2);
 
@@ -222228,6 +222243,12 @@ static int dt_gather_by_rewriting(const DtLeaf *leaf, DtInstance *out) {
  * lettera più vecchia su cui l'enunciato si è fermato, fino a
  * DT_SPLIT_DEPTH volte.
  *
+ * Quando non basta e un \mathbf{match} si era fermato su una chiamata T, si
+ * riprova distinguendo prima i valori di T: T vale un costruttore C di certi
+ * campi, e nel caso di C si aggiunge l'ipotesi T = C(f_1, ..., f_k), con
+ * lettere nuove. È il passo che serve quando una funzione restituisce più
+ * cose insieme, per esempio una coppia, e chi la chiama la apre.
+ *
  * L'albero si scrive nel certificato e nella dimostrazione man mano; un
  * ramo che non si chiude si cancella, tornando ai segni presi prima.
  */
@@ -222251,6 +222272,21 @@ static int dt_split_candidate(const DtTerm *t) {
         if (v >= 0 && (best < 0 || v < best)) best = v;
     }
     return best;
+}
+
+/* Se si distinguono prima i valori delle chiamate, e se un \mathbf{match}
+ * fermo su una chiamata si è incontrato. */
+static int dt_values_first, dt_value_seen;
+
+/* La prima chiamata di t (fuori dai casi, le più interne prima) su cui un
+ * \mathbf{match} si è fermato, o NULL. */
+static DtTerm *dt_split_call(DtTerm *t) {
+    int last = t->kind == DT_MATCH ? 1 : t->count;
+    for (int i = 0; i < last; i++) {
+        DtTerm *found = dt_split_call(t->arg[i]);
+        if (found) return found;
+    }
+    return t->kind == DT_MATCH && t->arg[0]->kind == DT_CALL ? t->arg[0] : NULL;
 }
 
 /* Il punteggio di Boyer e Moore delle lettere di t: 2 per ogni volta che
@@ -222356,11 +222392,12 @@ static DtTerm *dt_prune(DtTerm *f, int *drop, int *dropped) {
  * certificato e nella dimostrazione e ritorna 1. */
 static int dt_attempt(const DtLeaf *leaf) {
     DtInstance instance[DT_HYPOTHESES];
-    DtTerm *hyps[DT_HYPOTHESES], *clause[DT_PREMISES];
+    DtTerm *hyps[DT_SPLIT_DEPTH + DT_HYPOTHESES], *clause[DT_PREMISES];
+    int values = dt_leaf_values(leaf, hyps);
     dt_failed = 0;
     int count = dt_exploring ? dt_gather_by_rewriting(leaf, instance) : dt_gather(leaf, instance), clauses = 0;
-    for (int i = 0; i < count; i++) hyps[i] = instance[i].formula;
-    DtTerm *f = dt_leaf_formula(hyps, count, leaf->goal);
+    for (int i = 0; i < count; i++) hyps[values + i] = instance[i].formula;
+    DtTerm *f = dt_leaf_formula(hyps, values + count, leaf->goal);
     int closed = !dt_failed && f->kind != DT_FALSE && (f->kind == DT_TRUE || dt_conjuncts(f, clause, &clauses));
 
     /* Ogni clausola; una che l'aritmetica non decide, ma non trova falsa,
@@ -222431,13 +222468,13 @@ static int dt_attempt(const DtLeaf *leaf) {
 }
 
 /* Scrive l'inizio di un caso: nel certificato "case C f_1 ... f_k", nella
- * dimostrazione "Case v = C(f_1, ..., f_k)". */
-static void dt_write_case(int v, int c, const int *fields) {
+ * dimostrazione "Case t = C(f_1, ..., f_k)". */
+static void dt_write_case(const DtTerm *t, int c, const int *fields) {
     dt_put(&dt_cert, "case %d", c);
     for (int j = 0; j < dt_item.ctor[c].arity; j++) dt_put(&dt_cert, " %d", fields[j]);
     dt_put(&dt_cert, "\n");
     dt_put(&dt_proof, "\n\n\\emph{Case $");
-    dt_latex_var(&dt_proof, v);
+    dt_latex(&dt_proof, t);
     dt_put(&dt_proof, " = \\operatorname{%s}", dt_item.ctor[c].name);
     for (int j = 0; j < dt_item.ctor[c].arity; j++) {
         dt_put(&dt_proof, j ? ", " : "(");
@@ -222446,11 +222483,11 @@ static void dt_write_case(int v, int c, const int *fields) {
     dt_put(&dt_proof, "%s$.}", dt_item.ctor[c].arity ? ")" : "");
 }
 
-/* Le lettere nuove dei campi del costruttore c, con il nome di v. Ritorna 0
+/* Le lettere nuove dei campi del costruttore c, con il nome name. Ritorna 0
  * se la memoria manca. */
-static int dt_new_fields(int v, int c, int *fields) {
+static int dt_new_fields(char name, int c, int *fields) {
     for (int j = 0; j < dt_item.ctor[c].arity; j++)
-        if ((fields[j] = dt_new_var(dt_vars[v].name, ++dt_case_names, dt_item.ctor[c].field[j])) < 0) return 0;
+        if ((fields[j] = dt_new_var(name, ++dt_case_names, dt_item.ctor[c].field[j])) < 0) return 0;
     return 1;
 }
 
@@ -222466,26 +222503,45 @@ static int dt_close(const DtLeaf *leaf, int depth) {
     dt_release(memory);
     if (depth == 0 || dt_steps < 0 || dt_prove_calls >= dt_prove_limit) return 0;
 
-    /* La lettera su cui distinguere i casi. */
-    int v = dt_split_candidate(dt_settle(leaf->goal));
-    dt_failed = 0;
-    dt_release(memory);
-    if (v < 0) return 0;
-    dt_put(&dt_cert, "split %d\n", v);
-    const DtType *type = &dt_item.type[dt_vars[v].sort];
+    /* La lettera su cui distinguere i casi, o la chiamata. */
+    DtTerm *values[DT_SPLIT_DEPTH];
+    DtTerm *stuck = leaf->values ? dt_leaf_formula(values, dt_leaf_values(leaf, values), leaf->goal) : dt_settle(leaf->goal);
+    DtTerm *call = dt_split_call(stuck);
+    int v = dt_split_candidate(stuck);
+    dt_value_seen |= call != NULL;
+    if (!dt_values_first) call = NULL;
+    if (dt_failed || (v < 0 && !call)) {
+        dt_failed = 0;
+        dt_release(memory);
+        return 0;
+    }
+    if (!call) dt_release(memory);
+    dt_put(&dt_cert, call ? "cases " : "split %d\n", v);
+    if (call) {
+        dt_put_term(&dt_cert, call);
+        dt_put(&dt_cert, "\n");
+    }
+    const DtTerm *split = call ? call : dt_var(v);
+    char name = call ? dt_item.type[call->sort].name[0] | 32 : dt_vars[v].name;
+    const DtType *type = &dt_item.type[call ? call->sort : dt_vars[v].sort];
     for (int c = type->first; c < type->first + type->count; c++) {
         DtMark before = dt_mark();
         int fields[DT_ARITY];
         DtTerm *term = dt_node(DT_CTOR, dt_item.ctor[c].arity);
         term->symbol = c;
-        term->sort = dt_vars[v].sort;
-        int ready = dt_new_fields(v, c, fields);
+        term->sort = split->sort;
+        int ready = dt_new_fields(name, c, fields);
         for (int j = 0; ready && j < dt_item.ctor[c].arity; j++) term->arg[j] = dt_var(fields[j]);
         DtLeaf child = *leaf;
-        child.split_var[child.splits] = v;
-        child.split_term[child.splits++] = term;
-        child.goal = dt_subst(leaf->goal, 1, &v, &term);
-        if (ready) dt_write_case(v, c, fields);
+        if (call) {
+            child.value_since[child.values] = child.splits;
+            child.value[child.values++] = dt_binary(DT_EQ, call, term);
+        } else {
+            child.split_var[child.splits] = v;
+            child.split_term[child.splits++] = term;
+            child.goal = dt_subst(leaf->goal, 1, &v, &term);
+        }
+        if (ready) dt_write_case(split, c, fields);
         if (!ready || !dt_close(&child, depth - 1)) {
             dt_cut(&dt_cert, cert_mark);
             dt_cut(&dt_proof, proof_mark);
@@ -222498,9 +222554,9 @@ static int dt_close(const DtLeaf *leaf, int depth) {
     return 1;
 }
 
-/* Dimostra l'enunciato numero k (54j). Ritorna 1 se ci riesce, con la sua
- * dimostrazione scritta nel certificato e nel testo. */
-static int dt_prove_claim(int k) {
+/* Dimostra l'enunciato numero k (54j) nel modo di dt_values_first. Ritorna 1
+ * se ci riesce, con la sua dimostrazione scritta nel certificato e nel testo. */
+static int dt_prove_tree(int k) {
     const DtClaim *claim = &dt_item.claim[k];
     size_t cert_mark = dt_cert.used, proof_mark = dt_proof.used;
     dt_write_claim(&dt_cert, k);
@@ -222550,10 +222606,10 @@ static int dt_prove_claim(int k) {
             DtTerm *term = dt_node(DT_CTOR, leaf.field_count);
             term->symbol = c;
             term->sort = dt_vars[v].sort;
-            proved = dt_new_fields(v, c, leaf.fields);
+            proved = dt_new_fields(dt_vars[v].name, c, leaf.fields);
             for (int j = 0; proved && j < leaf.field_count; j++) term->arg[j] = dt_var(leaf.fields[j]);
             leaf.goal = dt_subst(claim->body, 1, &v, &term);
-            if (proved) dt_write_case(v, c, leaf.fields);
+            if (proved) dt_write_case(dt_var(v), c, leaf.fields);
             proved = proved && dt_close(&leaf, DT_SPLIT_DEPTH);
             dt_release(before);
         }
@@ -222565,6 +222621,20 @@ static int dt_prove_claim(int k) {
     dt_cut(&dt_cert, cert_mark);
     dt_cut(&dt_proof, proof_mark);
     return 0;
+}
+
+/* Dimostra l'enunciato numero k distinguendo i casi sulle lettere, e se non
+ * basta, quando un \mathbf{match} si è fermato su una chiamata, prima sui
+ * valori delle chiamate. */
+static int dt_prove_claim(int k) {
+    dt_value_seen = dt_values_first = 0;
+    int proved = dt_prove_tree(k);
+    if (!proved && dt_value_seen) {
+        dt_values_first = 1;
+        proved = dt_prove_tree(k);
+        dt_values_first = 0;
+    }
+    return proved;
 }
 
 /* =============================================================================

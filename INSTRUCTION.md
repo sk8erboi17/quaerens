@@ -10174,8 +10174,11 @@ name         := \operatorname{ letters, digits and ' }
   one induction hypothesis per recursive field; the definitions are
   unfolded, the conditions of the `\mathbf{if}` are split into cases, the
   calls that remain become integer letters, and each case is proved by the
-  arithmetic of the rest of the program. When the induction does not close,
-  the engine looks for the missing lemmas: it builds the terms of the
+  arithmetic of the rest of the program. When a `\mathbf{match}` examines a
+  call, as when a function returns a pair, the proof may also take the cases
+  on the value of that call: one per constructor, each with the hypothesis
+  that the call is that constructor of new letters. When the induction does
+  not close, the engine looks for the missing lemmas: it builds the terms of the
   functions of the item by increasing size, compares them on small values,
   and tries to prove by induction the equalities, inequalities and
   implications that hold on all of them; the ones it proves are used like
@@ -10211,8 +10214,8 @@ not a triple, so:
 
 The blocks `datatypes`, `false_datatypes`, `refused_datatypes`,
 `book_datatypes`, `book_false_datatypes`, `beyond_datatypes`,
-`found_lemmas_pg` and `false_found_lemmas_pg` of
-`quaerens/tests/all.tex` use every construct.
+`call_cases_pg`, `false_call_cases_pg`, `found_lemmas_pg` and
+`false_found_lemmas_pg` of `quaerens/tests/all.tex` use every construct.
 
 ### 5.18 Cardinality, counting and constructions of maps and orders
 

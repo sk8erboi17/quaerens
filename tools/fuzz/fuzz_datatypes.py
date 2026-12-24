@@ -20,6 +20,16 @@ dichiarati con \\mathbf{datatype}, funzioni definite per casi con
     Max scritto con \\mathbf{if}; Mem(t, y) \\implies y \\le Max(t),
     Mem(t, y) \\iff 0 < Count(t, y), e le loro alterazioni;
   - numeri unari: Add e Val, con Add che ricorre sul secondo argomento;
+  - coppie: funzioni ricorsive su una lista che restituiscono due cose
+    insieme (la somma e la lunghezza, le due parti di una partizione, il
+    minimo e il resto, i posti pari e dispari), aperte con \\mathbf{match}
+    nella definizione e nell'enunciato, a volte con un valore opzionale: le
+    dimostrazioni chiedono i casi sul valore di una chiamata;
+  - accumulatori: la versione con un argomento che accumula di Len, Sum e
+    Rev, uguale a quella semplice con un accumulatore qualsiasi o vuoto;
+  - ordinamento: l'inserimento in una lista e l'ordinamento per inserimento,
+    con lunghezza, somma, conteggio e ordine; a volte l'inserimento sbaglia
+    una condizione o butta via un elemento;
   - a caso: confronti fra espressioni con le funzioni di una piega, quasi
     sempre falsi;
   - rifiutate: una voce delle famiglie sopra con una definizione guastata
@@ -76,6 +86,7 @@ FIELD = {"Z": (-2, -1, 0, 1, 2), "N0": (0, 1, 2, 3)}
 LETTER = {"Z": (-3, -2, -1, 0, 1, 2, 3), "N0": (0, 1, 2, 3), "N": (1, 2, 3)}
 FUEL = 200000       # tetto dei passi di una valutazione
 MUTANTS = 3         # alterazioni di ogni certificato
+CASES_MUTANTS = 40  # alterazioni di uno con i casi sul valore di una chiamata
 
 
 # ---------------------------------------------------------------------------
@@ -677,7 +688,134 @@ def replace_call(e, name, position, argument):
     return walk(e)
 
 
-FAMILIES = [family_fold, family_fold, family_list, family_member, family_unary, family_random]
+def conditional(c, a, b):
+    return ("if", c, a, b)
+
+
+def family_pair():
+    # Una funzione che restituisce una coppia (o un valore opzionale), e un
+    # enunciato sulle sue parti, a volte con una costante o un elemento
+    # sbagliati.
+    lname, nil, cons, pname, of = fresh_names(5)
+    a, r, x, y, j, m = var("a"), var("r"), var("x"), var("y"), var("j"), var("m")
+    app, length, total, rev = list_functions(lname, nil, cons)
+    count = {"name": "Count", "params": ["a", "z"], "body": match(a, [
+        (nil, [], num(0)), (cons, ["x", "r"], plus(conditional(("eq", x, var("z")), num(1), num(0)), call("Count", r, var("z"))))])}
+    k = rnd.choice([0, 0, 0, 1])
+    shift = (lambda e: plus(e, num(k))) if k else (lambda e: e)
+    kind = rnd.choice(["totals", "partition", "least", "halves", "found"])
+    fields = {"totals": ["Z", "Z"], "partition": [lname, lname], "least": ["Z", lname], "halves": [lname, lname], "found": None}[kind]
+    types = [(lname, [(nil, []), (cons, ["Z", lname])])]
+    types.append((pname, [(of, fields)]) if fields else (pname, [(of, []), (of + "s", ["Z"])]))
+    item = {"types": types, "letters": [("a", lname), ("y", "Z"), ("z", "Z")], "lemmas": [], "family": "pair." + kind}
+    opened = lambda e, body: match(e, [(of, ["j", "m"], body)])
+    if kind == "totals":
+        both = {"name": "Both", "params": ["a"], "body": match(a, [
+            (nil, [], ctor(of, num(0), num(0))),
+            (cons, ["x", "r"], opened(call("Both", r), ctor(of, plus(x, j), plus(num(1), m))))])}
+        item["functions"] = [total, length, both]
+        item["statement"] = rnd.choice([
+            ("eq", call("Both", a), ctor(of, call("Sum", a), shift(call("Len", a)))),
+            opened(call("Both", a), ("eq", j, shift(call("Sum", a)))),
+            opened(call("Both", a), ("le", num(k), m))])
+        return item
+    if kind == "found":
+        # Il primo elemento sopra y, se c'è.
+        some = of + "s"
+        above = ("le", y, x) if rnd.random() < 0.3 else ("lt", y, x)
+        find = {"name": "Find", "params": ["a", "y"], "body": match(a, [
+            (nil, [], ctor(of)), (cons, ["x", "r"], conditional(above, ctor(some, x), call("Find", r, y)))])}
+        item["functions"] = [count, find]
+        item["statement"] = match(call("Find", a, y), [
+            (of, [], rnd.choice([("true",), ("implies", ("lt", y, var("z")), ("eq", call("Count", a, var("z")), num(k)))])),
+            (some, ["j"], rnd.choice([("lt", y, j), ("lt", num(k), call("Count", a, j))]))])
+        return item
+    if kind == "partition":
+        halves = {"name": "Part", "params": ["a", "y"], "body": match(a, [
+            (nil, [], ctor(of, ctor(nil), ctor(nil))),
+            (cons, ["x", "r"], opened(call("Part", r, y), conditional((rnd.choice(["le", "lt"]), x, y), ctor(of, ctor(cons, x, j), m), ctor(of, j, ctor(cons, x, m)))))])}
+        whole = call("Part", a, y)
+    elif kind == "halves":
+        halves = {"name": "Halves", "params": ["a"], "body": match(a, [
+            (nil, [], ctor(of, ctor(nil), ctor(nil))), (cons, ["x", "r"], opened(call("Halves", r), ctor(of, ctor(cons, x, m), j)))])}
+        whole = call("Halves", a)
+    else:
+        kept = x if rnd.random() < 0.8 else y
+        halves = {"name": "Least", "params": ["y", "a"], "body": match(a, [
+            (nil, [], ctor(of, y, ctor(nil))),
+            (cons, ["x", "r"], conditional(("le", y, x), opened(call("Least", y, r), ctor(of, j, ctor(cons, kept, m))),
+                                           opened(call("Least", x, r), ctor(of, j, ctor(cons, y, m)))))])}
+        whole = call("Least", y, a)
+    f, extra = rnd.choice([(length, []), (total, []), (count, [var("z")])])
+    if kind == "least":
+        item["functions"] = [f, halves]
+        first = {"Len": num(1), "Sum": j}.get(f["name"], conditional(("eq", j, var("z")), num(1), num(0)))
+        given = call(f["name"], ctor(cons, y, a), *extra)
+        item["statement"] = opened(whole, rnd.choice([("eq", shift(plus(first, call(f["name"], m, *extra))), given), (rnd.choice(["le", "le", "lt"]), j, y)]))
+    else:
+        item["functions"] = [f, halves]
+        item["statement"] = opened(whole, ("eq", shift(plus(call(f["name"], j, *extra), call(f["name"], m, *extra))), call(f["name"], a, *extra)))
+    return item
+
+
+def family_accumulator():
+    lname, nil, cons = fresh_names(3)
+    a, b, r, x, n = var("a"), var("b"), var("r"), var("x"), var("n")
+    app, length, total, rev = list_functions(lname, nil, cons)
+    k = rnd.choice([0, 0, 0, 1])
+    kind = rnd.choice(["length", "sum", "reverse"])
+    item = {"types": [(lname, [(nil, []), (cons, ["Z", lname])])], "letters": [("a", lname), ("b", lname), ("n", "Z")], "lemmas": [], "family": "accumulator." + kind}
+    if kind == "reverse":
+        fast = {"name": "Fast", "params": ["a", "b"], "body": match(a, [(nil, [], b), (cons, ["x", "r"], call("Fast", r, ctor(cons, x, b)))])}
+        item["functions"] = [app, rev, fast]
+        whole = rnd.random() < 0.6
+        end = b if whole else ctor(nil)
+        right = call("App", call("Rev", a), b) if whole else call("Rev", a)
+        if k:
+            right = call("App", a, end)
+        item["statement"] = ("eq", call("Fast", a, end), right)
+        return item
+    plain = length if kind == "length" else total
+    fast = {"name": "Fast", "params": ["a", "n"], "body": match(a, [
+        (nil, [], n), (cons, ["x", "r"], call("Fast", r, plus(n, num(1) if kind == "length" else x)))])}
+    item["functions"] = [plain, fast]
+    start = rnd.choice([n, num(0), num(2)])
+    right = plus(call(plain["name"], a), start, num(k)) if k or start != num(0) else call(plain["name"], a)
+    item["statement"] = ("eq", call("Fast", a, start), right)
+    return item
+
+
+def family_sorting():
+    lname, nil, cons = fresh_names(3)
+    a, r, x, y, q, z = var("a"), var("r"), var("x"), var("y"), var("q"), var("z")
+    app, length, total, rev = list_functions(lname, nil, cons)
+    broken = rnd.choice(["", "", "", "order", "lost"])
+    first = ("le", y, x) if broken != "order" else ("le", x, y)
+    insert = {"name": "Insert", "params": ["y", "a"], "body": match(a, [
+        (nil, [], ctor(cons, y, ctor(nil))),
+        (cons, ["x", "r"], conditional(first, ctor(cons, y, r if broken == "lost" else ctor(cons, x, r)), ctor(cons, x, call("Insert", y, r))))])}
+    sort = {"name": "Sort", "params": ["a"], "body": match(a, [(nil, [], ctor(nil)), (cons, ["x", "r"], call("Insert", x, call("Sort", r)))])}
+    ordered = {"name": "Sorted", "params": ["a"], "body": match(a, [
+        (nil, [], ("true",)), (cons, ["x", "r"], match(r, [(nil, [], ("true",)), (cons, ["q", "s"], ("and", ("le", x, q), call("Sorted", r)))]))])}
+    count = {"name": "Count", "params": ["a", "z"], "body": match(a, [
+        (nil, [], num(0)), (cons, ["x", "r"], plus(conditional(("eq", x, z), num(1), num(0)), call("Count", r, z)))])}
+    kind = rnd.choice(["length", "sum", "count", "sorted", "insert"])
+    item = {"types": [(lname, [(nil, []), (cons, ["Z", lname])])], "letters": [("a", lname), ("y", "Z"), ("z", "Z")], "lemmas": [], "family": "sorting." + kind}
+    if kind in ("length", "sum", "count"):
+        f, extra = {"length": (length, []), "sum": (total, []), "count": (count, [z])}[kind]
+        item["functions"] = [f, insert, sort]
+        item["statement"] = ("eq", call(f["name"], call("Sort", a), *extra), call(f["name"], a, *extra))
+    elif kind == "sorted":
+        item["functions"] = [insert, sort, ordered]
+        item["statement"] = call("Sorted", call("Sort", a))
+    else:
+        item["functions"] = [insert, ordered]
+        item["statement"] = ("implies", call("Sorted", a), call("Sorted", call("Insert", y, a)))
+    return item
+
+
+FAMILIES = [family_fold, family_fold, family_list, family_member, family_unary, family_random,
+            family_pair, family_pair, family_accumulator, family_sorting]
 
 
 def generate():
@@ -867,6 +1005,11 @@ def mutate(text):
     # Una alterazione a caso di una riga dopo l'intestazione.
     lines = text.splitlines()
     at = rnd.randrange(1, len(lines))
+    # I casi sul valore di una chiamata sono poche righe tra molte: metà delle
+    # alterazioni va lì, o sulle righe case che li seguono.
+    tree = [j for j, line in enumerate(lines) if line.startswith(("cases ", "case "))]
+    if any(lines[j].startswith("cases ") for j in tree) and rnd.random() < 0.5:
+        at = rnd.choice(tree)
     tokens = re.findall(r"\(|\)|[^\s()]+", lines[at])
     how = rnd.choice(["number", "number", "operator", "letter", "delete", "repeat", "swap"])
     numbers = [j for j, w in enumerate(tokens) if re.fullmatch(r"-?\d+", w)]
@@ -898,7 +1041,7 @@ def mutate_certificates(text):
     path = os.path.join(WORK, "mutant_%d.cert" % SEED)
     tally = {}
     for original in parts:
-        for _ in range(MUTANTS):
+        for _ in range(CASES_MUTANTS if "\ncases " in original else MUTANTS):
             altered = mutate(original)
             if altered == original:
                 continue

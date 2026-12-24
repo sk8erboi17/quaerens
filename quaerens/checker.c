@@ -38097,7 +38097,8 @@ static void ck_check_rings(void) {
  *
  *     induction V   (solo alla radice: V lettera dell'enunciato, di un tipo)
  *     split V       (V lettera di un tipo in uso, non già distinta)
- *       seguite da un blocco per costruttore del tipo di V, nell'ordine:
+ *     cases T       (T una chiamata che vale un valore di un tipo, 25h)
+ *       seguite da un blocco per costruttore del tipo di V o di T, nell'ordine:
  *       case C f_1 ... f_k     le lettere nuove dei campi, poi un nodo
  *     leaf          seguita dalle ipotesi, poi da trivial, oppure, per ogni
  *                   clausola della condizione (25c), nell'ordine, da
@@ -38211,6 +38212,20 @@ static void ck_check_rings(void) {
  *      costruttore, così lo stesso numero può tornare altrove, fuori dal
  *      suo campo d'azione, con un altro insieme.
  *
+ * 25h. I casi sul valore di una chiamata. T è una chiamata ben fatta con le
+ *      sole lettere in uso, e vale un valore di un tipo. Le funzioni sono
+ *      totali (25a), quindi per ogni valore delle lettere T vale un
+ *      costruttore C dei campi di un certo valore: chiamati f_1, ..., f_k
+ *      questi campi, vale T = C(f_1, ..., f_k), e i casi sono uno per
+ *      costruttore. Nel caso di C le lettere f_1, ..., f_k sono nuove e
+ *      l'uguaglianza è un'ipotesi in più di ogni foglia, davanti alle
+ *      istanze: come ogni ipotesi riscrive la condizione (25d), e il
+ *      \mathbf{match} che si era fermato su T sceglie il suo caso. L'enunciato
+ *      del caso non cambia. Le distinzioni che seguono si applicano anche
+ *      all'uguaglianza, ma solo quelle che seguono: una lettera distinta
+ *      prima non è più in uso, e il suo numero può tornare per un campo
+ *      nuovo, che è un'altra lettera.
+ *
  * Il certificato non porta né la forma normale né l'enunciato sui numeri:
  * il controllo li ricalcola, e se il certificato numbers della foglia è
  * stato scritto per un altro enunciato, le sue righe non lo dimostrano e il
@@ -38218,7 +38233,7 @@ static void ck_check_rings(void) {
  * l'arena del capitolo 2, che ogni ck_check() annidato svuota.
  *
  * Il codice segue i controlli: prima la lettura del certificato, poi i
- * paragrafi 25a-25f con le lettere qui sopra, infine 25g, il controllo che
+ * paragrafi 25a-25f e 25h con le lettere qui sopra, infine 25g, il controllo che
  * li mette in fila (le definizioni, poi gli enunciati uno dopo l'altro).
  */
 
@@ -38298,13 +38313,14 @@ typedef struct {
 } CkDtClause;
 
 /* Un nodo dell'albero di una dimostrazione: un'induzione o una distinzione
- * (var, e un blocco per costruttore: le lettere dei campi e il nodo
- * figlio), oppure una foglia (le istanze: lemma = -1 per un'ipotesi
+ * (var, o la chiamata term, e un blocco per costruttore: le lettere dei
+ * campi e il nodo figlio), oppure una foglia (le istanze: lemma = -1 per un'ipotesi
  * induttiva sul campo field, con i termini delle lettere in terms; trivial,
  * oppure una dimostrazione per ognuna delle clauses clausole). */
 typedef struct CkDtNode {
-    int kind;  /* 0 foglia, 1 induzione, 2 distinzione */
-    int var, type;  /* la lettera, e il suo tipo quando il nodo è stato letto */
+    int kind;  /* 0 foglia, 1 induzione, 2 distinzione su una lettera, 3 su una chiamata (25h) */
+    int var, type;  /* la lettera (-1 per una chiamata), e il suo tipo quando il nodo è stato letto */
+    CkDtTerm *term; /* la chiamata di 25h */
     struct CkDtNode **child;
     int (*fields)[CK_DT_ARITY];
     int instances;
@@ -39148,7 +39164,7 @@ static CkDtTerm *ck_dt_drop(CkDtTerm *f, const int *drop, int dropped) {
  * forma, riscritta con le uguaglianze delle ipotesi, con le premesse
  * semplificate. */
 static CkDtTerm *ck_dt_leaf(CkDtTerm *const *hyps, int count, CkDtTerm *goal) {
-    CkDtTerm *from[CK_DT_INSTANCES], *to[CK_DT_INSTANCES], *all = NULL;
+    CkDtTerm *from[CK_DT_INSTANCES + CK_DT_SPLITS], *to[CK_DT_INSTANCES + CK_DT_SPLITS], *all = NULL;
     int rules = 0;
     for (int i = 0; i < count; i++) {
         CkDtTerm *h = ck_dt_settle(hyps[i]);
@@ -39318,13 +39334,17 @@ static CkDtNode *ck_dt_read_node(int root, int depth) {
     if (depth > CK_DT_SPLITS) { ck_dt_fail(CK_UNSUPPORTED, "too many cases one inside the other"); return NULL; }
     CkDtNode *node = ck_dt_alloc(sizeof *node);
     if (!node) return NULL;
-    int induction = ck_dt_word("induction");
-    if (induction || ck_dt_word("split")) {
+    int induction = ck_dt_word("induction"), cases = !induction && ck_dt_word("cases");
+    if (induction || cases || ck_dt_word("split")) {
         if (induction && !root) { ck_dt_fail(CK_REJECTED, "an induction that is not at the root of the proof"); return NULL; }
-        node->kind = induction ? 1 : 2;
-        node->var = ck_dt_letter();
-        int type = node->type = ck_dt_status == CK_ACCEPTED ? ck_dt_sorts[node->var] : -1;
-        if (type < 0) { ck_dt_fail(CK_REJECTED, "an induction or a case split on a letter that is not of a datatype"); return NULL; }
+        node->kind = induction ? 1 : cases ? 3 : 2;
+        node->term = cases ? ck_dt_read_term(0) : NULL;
+        node->var = cases ? -1 : ck_dt_letter();
+        int type = -1;
+        if (ck_dt_status == CK_ACCEPTED && cases) type = node->term->kind == CK_DT_CALL ? ck_dt_functions[node->term->symbol].result : -1;
+        else if (ck_dt_status == CK_ACCEPTED) type = ck_dt_sorts[node->var];
+        node->type = type;
+        if (type < 0) { ck_dt_fail(CK_REJECTED, "an induction or a case split on something that is not of a datatype"); return NULL; }
         const CkDtType *tp = &ck_dt_types[type];
         node->child = ck_dt_alloc((size_t)tp->count * sizeof *node->child);
         node->fields = ck_dt_alloc((size_t)tp->count * sizeof *node->fields);
@@ -39410,7 +39430,9 @@ static CkDtNode *ck_dt_read_node(int root, int depth) {
 /* Lo stato lungo il cammino dalla radice a un nodo: l'enunciato (claim),
  * la lettera dell'induzione (posizione in var[], o -1) con le lettere dei
  * campi del suo caso, le distinzioni fatte (sigma: split_var[k] :=
- * split_term[k], nell'ordine) e l'enunciato del caso, goal. */
+ * split_term[k], nell'ordine), le uguaglianze dei casi sul valore di una
+ * chiamata (25h), ognuna con il numero delle distinzioni fatte prima di
+ * lei, e l'enunciato del caso, goal. */
 typedef struct {
     int claim, induction;
     const int *fields;
@@ -39418,12 +39440,14 @@ typedef struct {
     int split_var[CK_DT_SPLITS];
     CkDtTerm *split_term[CK_DT_SPLITS];
     int splits;
+    CkDtTerm *value[CK_DT_SPLITS];
+    int value_since[CK_DT_SPLITS], values;
     CkDtTerm *goal;
 } CkDtPath;
 
-/* sigma applicata a t. */
-static CkDtTerm *ck_dt_sigma(const CkDtPath *path, CkDtTerm *t) {
-    for (int k = 0; k < path->splits; k++) t = ck_dt_subst(t, 1, &path->split_var[k], &path->split_term[k]);
+/* sigma applicata a t, dalla distinzione numero since in poi. */
+static CkDtTerm *ck_dt_sigma(const CkDtPath *path, int since, CkDtTerm *t) {
+    for (int k = since; k < path->splits; k++) t = ck_dt_subst(t, 1, &path->split_var[k], &path->split_term[k]);
     return t;
 }
 
@@ -39449,7 +39473,10 @@ static CkDtTerm *ck_dt_instance(int k, CkDtTerm *const *terms) {
 /* Controlla la foglia node con lo stato path. */
 static void ck_dt_check_leaf(const CkDtNode *node, const CkDtPath *path) {
     const CkDtClaim *claim = &ck_dt_claims[path->claim];
-    CkDtTerm *hyps[CK_DT_INSTANCES];
+    CkDtTerm *hypothesis[CK_DT_SPLITS + CK_DT_INSTANCES], **hyps = hypothesis + path->values;
+
+    /* Le uguaglianze di 25h, poi le istanze. */
+    for (int i = 0; i < path->values; i++) hypothesis[i] = ck_dt_sigma(path, path->value_since[i], path->value[i]);
     for (int i = 0; i < node->instances && ck_dt_status == CK_ACCEPTED; i++) {
         CkDtTerm *terms[CK_DT_VARS];
         if (node->lemma[i] >= 0) {
@@ -39469,13 +39496,13 @@ static void ck_dt_check_leaf(const CkDtNode *node, const CkDtPath *path) {
             return;
         }
         if (node->terms_count[i] != claim->count - 1) { ck_dt_fail(CK_REJECTED, "an induction hypothesis without a term for each other letter"); return; }
-        for (int j = 0, at = 0; j < claim->count; j++) terms[j] = j == path->induction ? ck_dt_sigma(path, ck_dt_var(node->field[i])) : node->terms[i][at++];
+        for (int j = 0, at = 0; j < claim->count; j++) terms[j] = j == path->induction ? ck_dt_sigma(path, 0, ck_dt_var(node->field[i])) : node->terms[i][at++];
         hyps[i] = ck_dt_instance(path->claim, terms);
     }
     if (ck_dt_status != CK_ACCEPTED) return;
 
     /* La condizione, e una dimostrazione per ognuna delle sue clausole. */
-    CkDtTerm *f = ck_dt_leaf(hyps, node->instances, path->goal), *clause[CK_DT_PREMISES];
+    CkDtTerm *f = ck_dt_leaf(hypothesis, path->values + node->instances, path->goal), *clause[CK_DT_PREMISES];
     int count = 0;
     if (ck_dt_status != CK_ACCEPTED || f->kind == CK_DT_TRUE) return;
     if (node->trivial || f->kind == CK_DT_FALSE) { ck_dt_fail(CK_REJECTED, "a leaf does not reduce to true"); return; }
@@ -39500,11 +39527,15 @@ static void ck_dt_check_node(const CkDtNode *node, CkDtPath *path) {
     for (int i = 0; i < claim->count; i++)
         if (claim->var[i] == v) position = i;
     if (node->kind == 1 && position < 0) { ck_dt_fail(CK_REJECTED, "an induction on a letter that is not of the statement"); return; }
-    if (!ck_dt_scope[v]) { ck_dt_fail(CK_REJECTED, "a case split on a letter that is not in use"); return; }
-    if (ck_dt_sorts[v] != node->type) { ck_dt_fail(CK_REJECTED, "a case split whose cases are not those of the datatype of its letter"); return; }
-    if (node->kind == 2 && path->splits == CK_DT_SPLITS) { ck_dt_fail(CK_UNSUPPORTED, "too many cases one inside the other"); return; }
-    const CkDtType *tp = &ck_dt_types[ck_dt_sorts[v]];
-    ck_dt_scope[v] = 0;
+    if (v >= 0 && !ck_dt_scope[v]) { ck_dt_fail(CK_REJECTED, "a case split on a letter that is not in use"); return; }
+    if ((v < 0 ? ck_dt_type(node->term, ck_dt_function_count) : ck_dt_sorts[v]) != node->type) {
+        ck_dt_fail(CK_REJECTED, "a case split whose cases are not those of the datatype of its letter or of its call");
+        return;
+    }
+    if (ck_dt_status != CK_ACCEPTED) return;
+    if ((node->kind == 2 && path->splits == CK_DT_SPLITS) || path->values == CK_DT_SPLITS) { ck_dt_fail(CK_UNSUPPORTED, "too many cases one inside the other"); return; }
+    const CkDtType *tp = &ck_dt_types[node->type];
+    if (v >= 0) ck_dt_scope[v] = 0;
     for (int k = 0; k < tp->count && ck_dt_status == CK_ACCEPTED; k++) {
         const CkDtCtor *c = &ck_dt_ctors[tp->first + k];
         const int *fields = node->fields[k];
@@ -39526,6 +39557,9 @@ static void ck_dt_check_node(const CkDtNode *node, CkDtPath *path) {
             child.fields = fields;
             child.field_count = c->arity;
             child.goal = ck_dt_subst(claim->body, 1, &v, &term);
+        } else if (node->kind == 3) {
+            child.value_since[child.values] = child.splits;
+            child.value[child.values++] = ck_dt_pair(CK_DT_EQ, node->term, term);
         } else {
             child.split_var[child.splits] = v;
             child.split_term[child.splits++] = term;
@@ -39535,7 +39569,7 @@ static void ck_dt_check_node(const CkDtNode *node, CkDtPath *path) {
         ck_dt_check_node(node->child[k], &child);
         for (int j = 0; j < c->arity; j++) ck_dt_scope[fields[j]] = 0;
     }
-    ck_dt_scope[v] = 1;
+    if (v >= 0) ck_dt_scope[v] = 1;
 }
 
 /* Ritorna 1 se t è un valore chiuso dell'insieme sort: un numero (non

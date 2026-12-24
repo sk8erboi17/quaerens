@@ -832,6 +832,7 @@
  *       24b.1 test_datatypes
  *       24b.2 test_book_datatypes
  *       24b.3 test_found_lemmas_pg
+ *       24b.10 test_call_cases_pg
  *   24c. La logica del primo ordine
  *       24c.1 test_array_properties
  *       24c.2 test_beyond_array_fragment
@@ -1064,6 +1065,7 @@
  *       25.46 test_product_signs
  *       25.47 test_ring_certificates
  *       25.48 test_datatype_certificates
+ *       25.1220 test_datatype_call_cases
  *       25.49 test_real_projection_certificates
  *       25.50 test_positivity_certificates
  *       25.50a test_cleared_certificates
@@ -64456,6 +64458,26 @@ static int test_found_lemmas_pg(void) {
     return passed ? 0 : 1;
 }
 
+/* -----------------------------------------------------------------------------
+ * 24b.10 test_call_cases_pg
+ * -----------------------------------------------------------------------------
+ *
+ * Le funzioni che restituiscono più cose insieme, o un valore che può
+ * mancare: la dimostrazione distingue i casi sul valore di una chiamata
+ * (capitolo 54 di main.c). Le compagne false cadono su una lista di al più
+ * un elemento.
+ */
+
+static int test_call_cases_pg(void) {
+    engine_init();
+    int passed = datatype_check_block("tests/inductive_datatypes/call_cases_pg.tex", PROVED,
+                                      "%d of %d statements on functions that return several things proved, each with an accepted certificate");
+    passed = datatype_check_block("tests/inductive_datatypes/false_call_cases_pg.tex", REFUTED,
+                                  "%d of %d wrong companions refuted, each with an accepted certificate") && passed;
+    passed = check_result(unjustified_steps == 0, "every step passed its independent check") && passed;
+    return passed ? 0 : 1;
+}
+
 #endif
 
 /* =============================================================================
@@ -93848,6 +93870,118 @@ static int test_datatype_certificates(void) {
 #undef DATATYPE_COMMUTE
 #undef DATATYPE_FAILS
 #undef DATATYPE_BAG_FAILS
+
+/* -----------------------------------------------------------------------------
+ * 25.1220 test_datatype_call_cases
+ * -----------------------------------------------------------------------------
+ *
+ * I casi sul valore di una chiamata (25h di checker.c). Last(a) è l'ultimo
+ * elemento di una lista, o None: una dimostrazione deve distinguere i valori
+ * di Last(r), che non è una lettera. I certificati sono scritti a mano, e
+ * ognuno dei falsi dimostrerebbe un enunciato falso se mancasse un solo
+ * controllo; per questo si guarda anche il motivo del rifiuto. I tre modi di
+ * barare: dimenticare un caso, usare in un caso l'ipotesi di un altro,
+ * chiamare un campo nuovo con il nome di una lettera in uso (così Last(r) =
+ * Some(x) direbbe che l'ultimo è il primo).
+ */
+
+#define CALL_CASES_DEFINITIONS \
+    "certificate datatypes\ndatatype Opt\nconstructor None\nconstructor Some int\n" \
+    "datatype List\nconstructor Nil\nconstructor Cons int (data 1)\n" \
+    "function Last (data 0) 0\nparam 2 (data 1)\n" \
+    "body (match (var 2) (case 2 (ctor 0)) (case 3 4 5 (match (call 0 (var 5)) (case 0 (ctor 1 (var 4))) (case 1 6 (ctor 1 (var 6))))))\n" \
+    "function IsSome bool -1\nparam 2 (data 0)\nbody (match (var 2) (case 0 false) (case 1 3 true))\n" \
+    "function Len int 0\nparam 2 (data 1)\nbody (match (var 2) (case 2 0) (case 3 4 5 (add 1 (call 2 (var 5)))))\n" \
+    "claim -\nvar 0 (data 1)\n"
+
+/* Una lista non vuota ha un ultimo elemento: vero. */
+#define CALL_CASES_TRUE \
+    CALL_CASES_DEFINITIONS "body (match (var 0) (case 2 true) (case 3 7 8 (call 1 (call 0 (var 0)))))\nholds\n" \
+    "split 0\ncase 2\nleaf\ntrivial\ncase 3 9 10\ncases (call 0 (var 10))\ncase 0\nleaf\ntrivial\ncase 1 11\nleaf\ntrivial\nend\n"
+
+/* L'ultimo elemento di una lista è il primo: falso. */
+#define CALL_CASES_FIRST \
+    CALL_CASES_DEFINITIONS "body (match (var 0) (case 2 true) (case 3 7 8 (= (call 0 (var 0)) (ctor 1 (var 7)))))\nholds\n" \
+    "split 0\ncase 2\nleaf\ntrivial\ncase 3 9 10\ncases (call 0 (var 10))\ncase 0\nleaf\ntrivial\ncase 1 11\nleaf\ntrivial\nend\n"
+
+/* Nessuna lista ha un ultimo elemento: falso, e vero nel solo caso None. */
+#define CALL_CASES_NONE \
+    CALL_CASES_DEFINITIONS "body (= (call 0 (var 0)) (ctor 0))\nholds\n" \
+    "cases (call 0 (var 0))\ncase 0\nleaf\ntrivial\ncase 1 11\nleaf\ntrivial\nend\n"
+
+/* Dopo la distinzione di 10 il suo numero non è più in uso, e un campo di un
+ * altro insieme lo può prendere. */
+#define CALL_CASES_FREED \
+    CALL_CASES_DEFINITIONS "body (match (var 0) (case 2 true) (case 3 7 8 (call 1 (call 0 (var 0)))))\nholds\n" \
+    "split 0\ncase 2\nleaf\ntrivial\ncase 3 9 10\nsplit 10\ncase 2\nleaf\ntrivial\ncase 3 12 13\n" \
+    "cases (call 0 (var 13))\ncase 0\nleaf\ntrivial\ncase 1 10\nleaf\ntrivial\nend\n"
+
+static int test_datatype_call_cases(void) {
+    /* Il certificato base con from sostituito da to, la risposta attesa e una
+     * parte del suo motivo. */
+    static const struct {
+        const char *name, *base, *from, *to;
+        CkAnswer answer;
+        const char *reason;
+    } cases[] = {
+        {"the cases on the value of a call are accepted", CALL_CASES_TRUE, NULL, NULL, CK_ACCEPTED, ""},
+        {"a field may take the number of a letter no longer in use", CALL_CASES_FREED, NULL, NULL, CK_ACCEPTED, ""},
+
+        /* Casi che mancano, ripetuti o in un altro ordine. */
+        {"a false statement with the case where it fails left out", CALL_CASES_NONE, "case 1 11\nleaf\ntrivial\n", "", CK_REJECTED, ""},
+        {"a false statement with the good case written twice", CALL_CASES_NONE, "case 1 11\n", "case 0\n", CK_REJECTED, ""},
+        {"the cases in another order", CALL_CASES_TRUE, "case 0\nleaf\ntrivial\ncase 1 11\n", "case 1 11\nleaf\ntrivial\ncase 0\n", CK_REJECTED, ""},
+
+        /* L'ipotesi di un caso vale solo in quel caso. */
+        {"a false statement in the case that refutes it", CALL_CASES_NONE, NULL, NULL, CK_REJECTED, "does not reduce to true"},
+        {"a false statement with fresh letters", CALL_CASES_FIRST, NULL, NULL, CK_REJECTED, "does not reduce to true"},
+        {"a leaf that uses the hypothesis of cases never made", CALL_CASES_TRUE,
+         "cases (call 0 (var 10))\ncase 0\nleaf\ntrivial\ncase 1 11\nleaf\ntrivial\n", "leaf\ntrivial\n", CK_REJECTED, "does not reduce to true"},
+        {"the cases of another call", CALL_CASES_TRUE, "cases (call 0 (var 10))", "cases (call 0 (ctor 2))", CK_REJECTED, "does not reduce to true"},
+
+        /* Lettere che non sono nuove. */
+        {"a false statement proved with a field named like the first element", CALL_CASES_FIRST, "case 1 11", "case 1 9", CK_REJECTED, "already in use"},
+        /* Il campo intero 0 cambia l'insieme della lettera 0: la distinzione
+         * alla radice non ha più i casi del suo tipo. */
+        {"a field named like a letter of the statement", CALL_CASES_TRUE, "case 1 11", "case 1 0", CK_REJECTED, "not those of the datatype"},
+
+        /* Il termine: una chiamata ben fatta, con le lettere in uso, che vale
+         * un valore del tipo dei casi. */
+        {"a call on a letter already split", CALL_CASES_TRUE, "cases (call 0 (var 10))", "cases (call 0 (var 0))", CK_REJECTED, "not bound"},
+        {"a call on a letter never bound", CALL_CASES_TRUE, "cases (call 0 (var 10))", "cases (call 0 (var 20))", CK_REJECTED, "not bound"},
+        {"a call with an argument of another datatype", CALL_CASES_TRUE, "cases (call 0 (var 10))", "cases (call 0 (ctor 0))", CK_REJECTED, "set of its parameter"},
+        {"cases on a letter", CALL_CASES_TRUE, "cases (call 0 (var 10))", "cases (var 10)", CK_REJECTED, "not of a datatype"},
+        {"cases on a constructor", CALL_CASES_TRUE, "cases (call 0 (var 10))", "cases (ctor 0)", CK_REJECTED, "not of a datatype"},
+        {"cases on a call that is an integer", CALL_CASES_TRUE, "cases (call 0 (var 10))", "cases (call 2 (var 10))", CK_REJECTED, "not of a datatype"},
+        {"cases on a call that is a condition", CALL_CASES_TRUE, "cases (call 0 (var 10))", "cases (call 1 (call 0 (var 10)))", CK_REJECTED, "not of a datatype"},
+
+        /* L'induzione resta alla radice. */
+        {"an induction inside the cases on a call", CALL_CASES_NONE, "case 0\nleaf\ntrivial\n", "case 0\ninduction 0\ncase 2\nleaf\ntrivial\ncase 3 12 13\nleaf\ntrivial\n",
+         CK_REJECTED, "not at the root"},
+    };
+    int passed = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const char *base = cases[i].base, *from = cases[i].from ? cases[i].from : "", *at = strstr(base, from), *why = "";
+        char text[4096];
+        if (!at) {
+            printf("  %s: the text to alter is not in the certificate\n", cases[i].name);
+            return 1;
+        }
+        snprintf(text, sizeof text, "%.*s%s%s", (int)(at - base), base, cases[i].from ? cases[i].to : "", at + strlen(from));
+        const char *cursor = text;
+        CkAnswer answer = ck_check(&cursor, &why, 0);
+        if (answer == cases[i].answer && (answer == CK_ACCEPTED || strstr(why, cases[i].reason))) continue;
+        printf("  %s: answer %d (%s)\n", cases[i].name, (int)answer, answer == CK_ACCEPTED ? "accepted" : why);
+        passed = 0;
+    }
+    return passed ? 0 : 1;
+}
+
+#undef CALL_CASES_DEFINITIONS
+#undef CALL_CASES_TRUE
+#undef CALL_CASES_FIRST
+#undef CALL_CASES_NONE
+#undef CALL_CASES_FREED
 
 /* 25.58. L'aritmetica degli intervalli del verificatore (capitolo 40 di
  * checker.c). \pi, e, \ln 2 e \sin(2^{256}) devono racchiudere i valori
@@ -305978,6 +306112,7 @@ static const Test tests[] = {
     {"compositional_search/test_planner_witness_budget", WITH_ENGINE, IN_ENGINE(test_planner_witness_budget)},
     {"checker/test_root_sum_certificates", CHECKER_ONLY, IN_CHECKER(test_root_sum_certificates)},
     {"checker/test_datatype_certificates", CHECKER_ONLY, IN_CHECKER(test_datatype_certificates)},
+    {"checker/test_datatype_call_cases", CHECKER_ONLY, IN_CHECKER(test_datatype_call_cases)},
     {"checker/test_new_calculus_certificates", CHECKER_ONLY, IN_CHECKER(test_new_calculus_certificates)},
     {"checker/test_sequence_limit_certificates", CHECKER_ONLY, IN_CHECKER(test_sequence_limit_certificates)},
     {"checker/test_sequence_algebra_certificates", CHECKER_ONLY, IN_CHECKER(test_sequence_algebra_certificates)},
@@ -306240,6 +306375,7 @@ static const Test tests[] = {
     {"geometry/test_polynomial_ideals", WITH_ENGINE, IN_ENGINE(test_polynomial_ideals)},
     {"inductive_datatypes/test_book_datatypes", WITH_ENGINE, IN_ENGINE(test_book_datatypes)},
     {"inductive_datatypes/test_found_lemmas_pg", WITH_ENGINE, IN_ENGINE(test_found_lemmas_pg)},
+    {"inductive_datatypes/test_call_cases_pg", WITH_ENGINE, IN_ENGINE(test_call_cases_pg)},
     {"first_order_logic/test_array_properties", WITH_ENGINE, IN_ENGINE(test_array_properties)},
     {"first_order_logic/test_beyond_array_fragment", WITH_ENGINE, IN_ENGINE(test_beyond_array_fragment)},
     {"first_order_logic/test_first_order_solidity", WITH_ENGINE, IN_ENGINE(test_first_order_solidity)},
