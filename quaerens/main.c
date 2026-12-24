@@ -486851,6 +486851,7 @@ static struct {
     int sample_top, sample_bottom;   /* P13: eventuale istante positivo della smentita in secondi */
     int coordinates;                 /* P16: stato dopo la riduzione al primo ordine */
     const PhyVariable *state;         /* nomi ordinati, comprese le derivate introdotte */
+    const char *initial, *intervals; /* P18: campi distinti della risposta riletta */
     const char *proof;    /* P15: soli passi accettati, nell'arena della voce */
 } phy_found;
 
@@ -487864,6 +487865,7 @@ static Verdict phy_flow_checked(const PhyFlow *f, Outcome outcome, const char *m
         (f->kind == PHY_HYBRID ? !((outcome == PROVED && !strcmp(answer, "true")) ||
                                    (outcome == REFUTED && !strcmp(answer, "false"))) : outcome != SOLVED))
         return (Verdict){.outcome = NOT_PROVED, .reason = "missing or inconsistent physical flow result"};
+    const char *intervals = f->kind == PHY_ENCLOSE ? answer : NULL;
     /* Per la domanda composta si certifica una sola risposta. Il passo
      * enclose separa la riduzione locale dalla prova su tutto il tempo. */
     if (f->kind == PHY_ENCLOSE && f->initialize) {
@@ -487882,6 +487884,7 @@ static Verdict phy_flow_checked(const PhyFlow *f, Outcome outcome, const char *m
         if (!certificate || failure || ck_check_request(&at, &why, checker_steps(), &expected) != CK_ACCEPTED || *at)
             return (Verdict){.outcome=NOT_PROVED, .reason=why && *why ? why : "component trajectory check failed"};
         phy_found.proof = proof;
+        phy_found.intervals = intervals;
         return (Verdict){.outcome=SOLVED, .method="certified component endpoint enclosure in SI",
                          .detail=answer, .certificate=certificate};
     }
@@ -487896,6 +487899,8 @@ static Verdict phy_flow_checked(const PhyFlow *f, Outcome outcome, const char *m
     if (certificate_broken || failure || ck_check_request(&at, &why, checker_steps(), &expected) != CK_ACCEPTED || *at)
         return (Verdict){.outcome = NOT_PROVED, .reason = why && *why ? why : "physical flow certificate unavailable"};
     phy_found.proof = proof;
+    phy_found.intervals = intervals;
+    phy_found.initial = f->initial_answer;
     return (Verdict){.outcome = outcome, .method = method,
                      .detail = outcome == SOLVED ? answer : outcome == REFUTED ? "on an exact hybrid execution" : NULL,
                      .certificate = certificate_text};
@@ -492130,9 +492135,36 @@ static void phy_doc_flow(PhyText *t) {
     phy_put(t, "\n\n");
 }
 
+/* P13a. Gli estremi decimali di due intervalli consecutivi possono
+ * superare il margine del documento. Si spezza dopo ogni coordinata
+ * o prima della disgiunzione fra scatole. I separatori appartengono
+ * alla grammatica della risposta di 872: una virgola interna a un
+ * intervallo non termina una coordinata. Restano tutte le cifre che
+ * il verificatore ha riletto, senza un secondo arrotondamento. */
+static void phy_doc_intervals(PhyText *t) {
+    if (phy_found.initial) {
+        phy_doc_message(t, phy_found.initial);
+        phy_put(t, "\\par\n");
+    }
+    const char *start = phy_found.intervals, *p = start;
+    phy_put(t, "\\textbf{%s in SI.}\\par\n", phy_found.equilibrium ? "Equilibria" : "Endpoint");
+    while (*p && !failure) {
+        if (!strncmp(p, "], ", 3) || !strncmp(p, ") \\lor ", 7)) {
+            long length = (long)(p-start) + (*p == ']' ? 2 : 1);
+            phy_put(t, "\\noindent\\fitmath{%.*s}\\par\n", (int)length, start);
+            start += length+1;
+            p = start;
+        } else p++;
+    }
+    if (!failure && start < p) phy_put(t, "\\noindent\\fitmath{%s}\\par\n", start);
+    phy_put(t, "\n");
+}
+
 /* Il livello di garanzia del verdetto v (mandato, sezione 8) e la riga del
  * resoconto. */
 static void phy_doc_guarantee(PhyText *t, const Verdict *v) {
+    int intervals = phy_found.intervals && v->certificate && v->outcome == SOLVED;
+    if (intervals) phy_doc_intervals(t);
     phy_put(t, "\\textbf{Guarantee.} ");
     if (phy_found.flow) {
         if (phy_found.kind == PHY_SIMULATE) {
@@ -492209,7 +492241,7 @@ static void phy_doc_guarantee(PhyText *t, const Verdict *v) {
     /* Di un sistema risolto la riga fino ai primi due punti: dopo vengono
      * risposta e note, già composte sopra. Una voce con eventi (P11e) non le
      * compone sopra: la riga resta intera, con la risposta a tratti. */
-    char *line = verdict_text(v), *colon = line && v->outcome == SOLVED && phy_found.solved[0] ? strstr(line, ": ") : NULL;
+    char *line = verdict_text(v), *colon = line && v->outcome == SOLVED && (phy_found.solved[0] || intervals) ? strstr(line, ": ") : NULL;
     if (colon) *colon = 0;
     phy_put(t, " The verdict: ");
     phy_doc_message(t, line ? line : "(the verdict line could not be written)");

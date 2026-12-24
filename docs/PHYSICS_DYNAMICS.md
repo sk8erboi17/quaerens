@@ -4,7 +4,9 @@ Use `--physics` with a [formal system](../INSTRUCTION.md#evolution-from-a-specif
 The question determines what the engine must establish. It also determines
 what evidence the independent checker will accept.
 
-For a mixed-order numerical estimate see [P16](PHYSICS_RK.md#mixed-first-and-second-derivatives).
+For a connected model, [finite observations](PHYSICS_NETWORKS.md)
+can use the same component equations for numerical estimates and
+verified enclosures. For a mixed-order numerical estimate see [P16](PHYSICS_RK.md#mixed-derivative-orders).
 Use [P17](PHYSICS_DAE.md#enclose-the-trajectory-from-the-completed-state)
 to recover missing initial values and carry a unique state into the
 [P18 enclosure](PHYSICS_BOX.md). To check a specific finite program run,
@@ -167,6 +169,10 @@ Review concentrated on the following boundaries and their callers.
    syntax tree. The component route builds the object graph, selects a
    reference model and derives motion and observables. The existing
    `find` question uses that route. P13 also evaluates `prove` on this model.
+   P15b can take the explicit field before closed-form solution, compute
+   the requested `observe` outputs and use either P16 or P18. The latter
+   requires both the original component identities and the trajectory
+   proof, checked together under `physical-system` version 4.
 3. For explicit coordinate declarations P15 keeps the original syntax tree
    and binds a question to it through `PhyFlow`. A state has declaration
    order, dimensions and rational initial endpoints. A point has identical
@@ -193,7 +199,7 @@ Review concentrated on the following boundaries and their callers.
 | --- | --- | --- | --- |
 | P16 | Exact fractions, `wn_eliminate`, bounded expressions, Math interval arithmetic and the CS binary64 rounding routine | No simulation proof rule | [Adaptive Runge–Kutta](PHYSICS_RK.md#method-and-source) |
 | P17 | Rational expressions, canonical polynomial terms, substitution, division, differentiation, elimination | 871 reconstructs residuals, missing states, row transformations, differentiated constraints and rate minors | [DAE consistency and local branches](PHYSICS_DAE.md#source-and-adaptation) |
-| P18 | Directed dyadic intervals, jets, exact grid conversion, matrix operations | 872 recomputes full tubes, pivot orders, Taylor bounds, scalar brackets or a vector contraction | [Interval analysis](PHYSICS_BOX.md#method-and-source) |
+| P18 | Directed dyadic intervals, jets, exact grid conversion, matrix operations | 872 recomputes full tubes, pivot orders, Taylor bounds, scalar brackets, vector contractions and complete equilibrium covers | [Interval analysis](PHYSICS_BOX.md#method-and-source) |
 | P19 | Polynomial normal forms and rewriting, sign facts, exact substitution, compositional conditions for continuous and discrete steps | 873 replays the obligations for every mode and reset or verifies a finite execution | [Differential dynamic logic](PHYSICS_DL.md#rules-and-their-source) |
 
 The hybrid formula uses real coordinates. The integer program verifier
@@ -300,13 +306,13 @@ the leading coefficient while preserving lower derivatives at the origin.
 
 ## Scope still open
 
-* The new coordinate questions require a flat system. Automatic extraction
-  from an arbitrary component graph, including choices of physical models,
-  contacts and switching events, remains separate. Current component
-  claims use exact solutions without switching or tolerance comparisons.
-* P16 reduces mixed first and second derivatives to a system with
-  up to 32 real coordinates. For higher orders, introduce additional
-  coordinates explicitly. It targets regular nonstiff systems.
+* Direct coordinate questions and reference-model proofs have different
+  hypotheses. P15b covers a [smooth fixed model](PHYSICS_NETWORKS.md)
+  with determined initial data. Joint switching and tolerance queries,
+  inverse parameters and the automatic extraction of arbitrary hybrid
+  programs from component graphs remain open.
+* P16 reduces mixed derivative orders to a system with up to 32 real
+  coordinates after expansion. It targets regular nonstiff systems.
   Rapid forcing may vanish at every
   sampled stage. The interval check on stationary samples and the event probes reduce
   this risk. A tangential event or a singularity between samples can
@@ -317,16 +323,20 @@ the leading coefficient while preserving lower derivatives at the origin.
 * P18 integrates from the first written time in either direction.
   A completed initial state requires the P17 uniqueness check and
   the P18 tubes together. Dependencies and wrapping can cost precision.
-  The enclosure method handles
-  explicit fields and square implicit systems with verified pivots
-  after at most one differentiation of algebraic constraints. Higher
-  index integration and isolation of all roots of an arbitrary
-  nonlinear system remain open.
+  For higher index systems the [reduction](PHYSICS_DAE.md#enclose-after-repeated-differentiation)
+  needs square rational equations affine in rates, at most 15 coordinates,
+  exact initial compatibility across the whole box and a fixed regular
+  pivot order along every tube. A failed pivot does not prove singularity.
+  The equilibrium partition can certify up to 128 isolated roots or their
+  absence. Overlapping answer boxes, exhausted subdivision and unresolved
+  cells preclude a complete count.
 * P19 implements a polynomial fragment with up to 32 continuous modes
   and 32 guarded resets. Automatic witness search considers up to three
-  polynomial flow segments of degree at most four. A route supplied
+  polynomial flow segments of degree at most 100. A route supplied
   with `via` can have more segments within the work and input limits.
-  The same degree restriction applies to each move. Failed search is
+  The same degree restriction applies to each move. The exact Sturm test
+  handles reduced domain polynomials of degree at most 48. A higher
+  degree needs a sufficient interval bound. Failed search is
   inconclusive. An invariant applies to all finite executions and does
   not assert termination, time divergence or absence of Zeno behavior.
 * The four source notes distinguish results of the books from the proof

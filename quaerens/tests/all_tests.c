@@ -285224,6 +285224,13 @@ static int test_component_trajectories(void) {
             free(bad);
             if (!i) check(v.detail && !strcmp(v.detail, "x \\in [2,2], y \\in [4,4]"),
                           "an algebraic output is reconstructed at the endpoint");
+            if (!i) {
+                PhyText report = {0};
+                phy_doc_guarantee(&report, &v);
+                check(report.text && strstr(report.text, "\\fitmath{x \\in [2,2],}\\par") &&
+                      strstr(report.text, "\\fitmath{y \\in [4,4]}\\par"),
+                      "the document prints each checked enclosure in full on its own line");
+            }
             if (i == 7) check(v.detail && strstr(v.detail, "2y+x \\in [10,10]"),
                               "the field also determines composite observations");
         } else {
@@ -286052,6 +286059,7 @@ static int test_flow_isolation(void) {
                 phy_doc_flow(&report);
                 phy_doc_guarantee(&report, &v);
                 ok = report.text && strstr(report.text, "distinct equilibria") && strstr(report.text, "Each enclosure");
+                if (ok) ok = strstr(report.text, i ? "\\fitmath{\\varnothing}" : "\\fitmath{\\lor (x \\in [1,1])}") != NULL;
             }
         }
         if (!ok) printf("  flow isolation %zu: %s\n", i+1, v.detail ? v.detail : v.reason ? v.reason : "?");
