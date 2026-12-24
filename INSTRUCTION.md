@@ -22542,7 +22542,7 @@ initial value can also have its own rate equation, including a zero rate.
 flowQuestion := \mathbf{simulate}\ directedSpan \mathbf{accuracy}\ eps [\mathbf{until}\ events]
               | \mathbf{tangent}\ t=a
               | \mathbf{initialize}\ t=a [; \mathbf{enclose}\ directedSpan [\mathbf{steps}\ N]]
-              | \mathbf{branch}\ t=a; \mathbf{rates}\ \dot{x}=r, ...
+              | \mathbf{branch}\ t=a; \mathbf{rates}\ \dot{x}=r, ... [; \mathbf{enclose}\ directedSpan [\mathbf{steps}\ N]]
               | [box] \mathbf{enclose}\ directedSpan [\mathbf{steps}\ N]
               | [box] \mathbf{equilibrium}
               | [box] \mathbf{isolate}
@@ -22603,6 +22603,17 @@ initial state and certified endpoint intervals in SI. It needs both
 a checked initialization and a verified tube for the whole span.
 See the [composed example](docs/PHYSICS_DAE.md#enclose-the-trajectory-from-the-completed-state).
 
+To [continue a prescribed branch](docs/PHYSICS_DAE.md#continue-a-prescribed-branch),
+append `enclose` after `rates` with the same initial time. Supply
+one point value and one first derivative per coordinate. Square systems
+of up to seven coordinates may be rational in time, state and rates.
+A successful answer encloses all endpoint values in declaration order
+followed by all endpoint rates in that order. The solution is unique
+among $C^2$ solutions through these data on the specified span.
+Each tube must preserve the domains of the original laws and verify
+the reduced system in both positions and velocities. A regular initial
+point alone cannot establish continuation.
+
 For `simulate`, an optional `until` list gives 1–64 alternative equalities
 in time and state. Search stops at the earliest detected event in the
 integration direction. With several equalities the report gives a
@@ -22628,7 +22639,7 @@ Changing the question changes what the result establishes.
 | [simulate](docs/PHYSICS_RK.md) | Dormand–Prince 5(4) for regular nonstiff systems of mixed orders, affine in the highest derivatives. The positive dimensionless `eps` controls a scaled local estimate. An optional list of equalities requests a numerical event search in the specified direction. The output remains `NOT PROVED`, including at a detected event. |
 | [tangent](docs/PHYSICS_DAE.md) | Exact local consistency at the prescribed point for rational implicit laws affine in the first derivatives, up to 15 coordinates. A `SOLVED` answer gives incompatibility, unique initial rates, or the number of free rates. An unresolved singularity stays open. |
 | [initialize](docs/PHYSICS_DAE.md) | Keep all supplied initial values fixed and determine missing ones at the given time. The laws and state limit are the same as for tangent. A checked answer gives the unique admissible initial state, two distinct examples, or incompatibility. State uniqueness leaves open how many trajectories start there. |
-| [branch](docs/PHYSICS_DAE.md) | Check a rational initial rate for every coordinate, including systems nonlinear in the rates. A local branch requires a full row rank rate Jacobian after any algebraic constraints have been differentiated once. A mismatch rules out the prescribed rates. Other rates at this point may be consistent. |
+| [branch](docs/PHYSICS_DAE.md) | Check a rational initial rate for every coordinate, including systems nonlinear in the rates. A local branch requires a full row rank rate Jacobian after any algebraic constraints have been differentiated once. A mismatch rules out the prescribed rates. Other rates at this point may be consistent. For continuation append [enclose after rates](docs/PHYSICS_DAE.md#continue-a-prescribed-branch). |
 | [enclose](docs/PHYSICS_BOX.md) | Enclose all final states from the initial box by checking every time step. Square smooth systems may have a variable mass matrix and algebraic constraints. Each law must be affine in the rates. All constraints must hold throughout the initial box. If one differentiation does not suffice, rational systems of up to 15 coordinates can use [repeated differentiation](docs/PHYSICS_DAE.md#enclose-after-repeated-differentiation). Every tube must verify the original divisors and the reduced rate matrix. `N` is a minimum partition count from 1 to 4096. The default is 8. The search may refine by doubling. |
 | [equilibrium](docs/PHYSICS_BOX.md) | Autonomous square systems of explicit fields or algebraic residuals. Use a scalar derivative sign and bracket, or a verified Krawczyk inclusion and contraction on a box in several dimensions. The answer encloses the unique zero in the supplied search box. |
 | [isolate](docs/PHYSICS_BOX.md#complete-isolation) | Use the same autonomous systems and closed search box as for equilibrium. The answer is `\varnothing` if no equilibrium exists, or one closed box per distinct equilibrium, joined by `\lor`. The checker verifies full coverage and strict separation, including zeros on shared faces. Inconclusive cells leave the entire query `NOT PROVED`. |

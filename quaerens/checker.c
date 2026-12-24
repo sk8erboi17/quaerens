@@ -50,6 +50,9 @@
  * ammissibile e l'inclusione al tempo finale a partire proprio da quello
  * stato. L'esistenza locale da sola non copre l'intervallo richiesto.
  * La domanda branch riguarda solo lo stato e i tassi assegnati insieme.
+ * Se segue enclose, si certificano la continuazione unica di classe C²
+ * per quel getto e gli intervalli finali delle coordinate e dei tassi.
+ * Non si escludono soluzioni che partono con altre velocità.
  * Una inclusione copre al tempo finale tutti i dati della scatola iniziale.
  * Se occorrono più derivazioni, ogni vincolo deve valere inizialmente
  * su tutta la scatola. Le leggi originali e quelle ridotte sono equivalenti
@@ -250583,7 +250586,7 @@ static int ck_flow_read(CkFlow *f, const char *source) {
         if (!ck_net_fine()) return 0;
         f->start = ck_flow_scalar(ck_net_read_edge(q, &still));
         if (f->branch && !ck_flow_rates(f, &body)) return 0;
-        if (f->initialize && ck_net_take(q, ";")) {
+        if ((f->initialize || f->branch) && ck_net_take(q, ";")) {
             CkNum initial = f->start;
             if (!ck_net_take(q, "\\mathbf{enclose}") || !ck_flow_span(f, &still) ||
                 !ck_num_same(initial, f->start)) return 0;
@@ -250951,22 +250954,11 @@ static int ck_dae_initial_identity(const CkFlow *f, CkPoly g) {
 /* Le righe e le colonne del certificato partono da 1. Un perno non si
  * riusa. Ogni vincolo derivato deve valere nel punto e non contenere
  * derivate, anche dopo aver eliminato i perni delle righe precedenti. */
-static int ck_dae_point(const CkFlow *f, const char *answer, CkPoly *triangle) {
+static int ck_dae_replay(const CkFlow *f, CkDaeLine *line, CkNum *point,
+                         const char *answer, CkPoly *triangle) {
     const int n = f->n, m = f->laws;
-    if (n < 1 || n > (CK_MAX_VARS-1)/2 || m < 1) return 0;
-    if (triangle && (n != m || f->branch || f->equilibrium || answer)) return 0;
-    CkNum point[CK_MAX_VARS];
     CkDaeLine *basis[CK_MAX_VARS];
     int rank = 0;
-    for (int j = 0; j < n; j++) {
-        if (!triangle && !ck_num_same(f->lo[j], f->hi[j])) return 0;
-        point[j] = f->lo[j];
-        point[n+j] = f->branch ? f->rate[j] : ck_num_int(0);
-    }
-    point[2*n] = f->start;
-    CkDaeLine *line = ck_dae_lines(f, point);
-    if (!line) return 0;
-    if (f->branch) return ck_dae_branch(f, line, point, answer);
     while (ck_net_work(1)) {
         if (ck_word("tangent")) {
             if (!ck_tr_line()) return 0;
@@ -251021,6 +251013,24 @@ static int ck_dae_point(const CkFlow *f, const char *answer, CkPoly *triangle) {
         }
     }
     return 0;
+}
+
+/* Riduzione nelle sole coordinate dichiarate. */
+static int ck_dae_point(const CkFlow *f, const char *answer, CkPoly *triangle) {
+    const int n = f->n, m = f->laws;
+    if (n < 1 || n > (CK_MAX_VARS-1)/2 || m < 1) return 0;
+    if (triangle && (n != m || f->branch || f->equilibrium || answer)) return 0;
+    CkNum point[CK_MAX_VARS];
+    for (int j = 0; j < n; j++) {
+        if (!triangle && !ck_num_same(f->lo[j], f->hi[j])) return 0;
+        point[j] = f->lo[j];
+        point[n+j] = f->branch ? f->rate[j] : ck_num_int(0);
+    }
+    point[2*n] = f->start;
+    CkDaeLine *line = ck_dae_lines(f, point);
+    if (!line) return 0;
+    if (f->branch) return ck_dae_branch(f, line, point, answer);
+    return ck_dae_replay(f, line, point, answer, triangle);
 }
 
 /* 871b. Dati iniziali incompleti (Kunkel e Mehrmann, seconda ed.,
@@ -251192,6 +251202,46 @@ static int ck_flow_dae(CkFlow *f, const char *answer, const char **endpoint) {
     return ck_net_fine();
 }
 
+/* 871d. Continuazione di un ramo con tassi assegnati. Kunkel e Mehrmann,
+ * §4.1, teoremi 4.1.14–15 ed esempio 4.1.18. Non si presume che un
+ * controllo di rango puntuale valga sull'intervallo. Si ricostruiscono
+ * i residui in 2m coordinate e li si sottopone alle verifiche di 871c.
+ *
+ * Insegnante. Le prime m equazioni sono X'=V. Le restanti impongono
+ * F(t,X,V)=0. Se X è C² e soddisfa le leggi, (X,X') è C¹ e soddisfa il
+ * sistema aumentato. Viceversa una sua soluzione C¹ dà X di classe C²
+ * e ricostruisce le leggi perché X'=V, anche in presenza di più radici
+ * in V. Le righe algebriche sono nulle inizialmente e ogni sostituzione
+ * è reversibile dove le matrici verificate da 872 sono regolari. Lì 872
+ * verifica anche i divisori originali su (X,V). La soluzione è dunque
+ * unica nella classe C² per il getto prescritto sul tratto controllato.
+ * Nessuna conclusione per altri tassi o per prolungamenti oltre il tubo. */
+static int ck_dae_lift(const CkFlow *source, CkFlow *augmented, CkPoly *triangle) {
+    const int m = source->n, n = 2*m;
+    if (m < 1 || n > (CK_MAX_VARS-1)/2 || source->laws != m || !source->branch ||
+        source->equilibrium || source->initialize || !ck_word("lift") || !ck_tr_line()) return 0;
+    *augmented = (CkFlow){.q=source->q, .n=n, .laws=n, .start=source->start,
+                          .end=source->end, .steps=source->steps};
+    CkNum point[CK_MAX_VARS];
+    for (int j = 0; j < m; j++) {
+        if (!ck_num_same(source->lo[j], source->hi[j])) return 0;
+        point[j] = augmented->lo[j] = augmented->hi[j] = source->lo[j];
+        point[m+j] = augmented->lo[m+j] = augmented->hi[m+j] = source->rate[j];
+    }
+    point[n] = source->start;
+    CkDaeLine *laws = ck_dae_lines(source, point);
+    CkDaeLine *rows = ck_net_array(n, sizeof *rows);
+    if (!laws || !rows) return 0;
+    for (int i = 0; i < m && ck_net_work(1); i++) {
+        rows[i].residual = ck_poly_add(ck_poly_variable(n+i), ck_poly_variable(m+i), 1);
+        rows[m+i].residual = ck_te_replace(laws[i].residual, n, ck_poly_variable(2*n));
+        if (!ck_net_fine() || !ck_dae_affine(rows[m+i].residual, n, 0)) return 0;
+    }
+    for (int j = n; j < 2*n; j++) point[j] = ck_num_int(0);
+    point[2*n] = source->start;
+    return ck_net_fine() && ck_dae_replay(augmented, rows, point, NULL, triangle);
+}
+
 /* =============================================================================
  * 872. INVILUPPI DI TRAIETTORIE ED EQUILIBRI
  * ============================================================================
@@ -251221,6 +251271,7 @@ typedef struct {
     CkIv *matrix;                 /* fattori triangolari e termine noto */
     int implicit, constraint[32], row[32], partial;
     CkPoly *triangle;             /* perni di 871 nell'ordine di scelta */
+    const CkFlow *branch_source;  /* sorgente originale di 871d */
 } CkFlowBox;
 
 /* Per il teorema servono estremi finiti. Si rifiutano anche i diadici
@@ -251423,13 +251474,17 @@ static int ck_box_factor(CkFlowBox *b, const CkIv *t, CkJt *x) {
     const int n = b->flow->n, bits = CK_BOX_BITS;
     CkIv *lu = b->matrix;
     if (b->triangle) {
-        /* Prima della riduzione si è escluso ogni divisore con tassi.
-         * Perciò un getto di ordine zero con tassi nulli visita tutti
-         * i divisori originali sulla scatola, anche quelli cancellati. */
-        for (int j = 0; j < n; j++) ck_iv_int(b->rates[j].c, 0);
-        for (int i = 0; i < n; i++)
-            if (!ck_box_term(b, b->flow->law[i].left, t, x, 0, 0) ||
-                !ck_box_term(b, b->flow->law[i].right, t, x, 0, 0)) return 0;
+        /* Prima delle cancellazioni si controllano tutti i divisori.
+         * Per 871d un tasso originale è una coordinata del tubo aumentato.
+         * Solo nel caso affine di 871c i tassi non entrano nei divisori. */
+        const CkFlow *source = b->branch_source ? b->branch_source : b->flow;
+        for (int j = 0; j < source->n; j++) {
+            if (b->branch_source) ck_iv_copy(b->rates[j].c, x[source->n+j].c);
+            else ck_iv_int(b->rates[j].c, 0);
+        }
+        for (int i = 0; i < source->laws; i++)
+            if (!ck_box_term(b, source->law[i].left, t, x, 0, 0) ||
+                !ck_box_term(b, source->law[i].right, t, x, 0, 0)) return 0;
     }
     b->partial = 1;
     for (int j = 0; j < n; j++) {
@@ -252031,14 +252086,23 @@ static int ck_box_isolate(CkFlowBox *b, const char *answer) {
     return ck_box_iso_tree(&s, &x, 0) && ck_net_fine() && s.count == s.total && (!s.total || !*s.answer);
 }
 
-/* Accetta solo un sistema quadrato con tassi affini o residui da
- * annullare. Legge le coordinate SI nello stesso ordine della dichiarazione,
- * e confronta gli estremi esatti, mai gli arrotondamenti della risposta. */
+/* Si richiede un sistema quadrato con residui da annullare o tassi
+ * affini, eventualmente dopo l'aumento di stato di 871d. Legge le
+ * coordinate SI nell'ordine dichiarato, poi i tassi nel caso aumentato,
+ * e confronta gli estremi esatti con quelli della risposta. */
 static int ck_flow_box(const CkFlow *f, const char *answer) {
     if (f->laws != f->n) return 0;
     CkFlowBox b = {.flow = f};
+    CkFlow augmented;
+    if (f->branch) {
+        b.triangle = ck_net_array(2*(size_t)f->n, sizeof *b.triangle);
+        if (!b.triangle || !ck_dae_lift(f, &augmented, b.triangle)) return 0;
+        b.implicit = 1;
+        b.branch_source = f;
+        b.flow = f = &augmented;
+    }
     int seen[32] = {0};
-    for (int i = 0; i < f->n; i++) {
+    for (int i = 0; !b.branch_source && i < f->n; i++) {
         const CkNetNode *a = f->law[i].left, *d = f->law[i].right;
         if (f->law[i].relation != CK_NET_ZERO) return 0;
         if (a->kind == CK_NET_NAME && a->power == 1) { const CkNetNode *p = a; a = d; d = p; }
@@ -252074,8 +252138,8 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
     if (b.implicit) {
         b.rates = ck_net_array(f->n, sizeof *b.rates);
         b.matrix = ck_net_array((size_t)f->n*(f->n+1), sizeof *b.matrix);
-        if (!b.rates || !b.matrix || !ck_box_constraints(&b)) return 0;
-        if (ck_word("reduce")) {
+        if (!b.rates || !b.matrix || (!b.branch_source && !ck_box_constraints(&b))) return 0;
+        if (!b.branch_source && ck_word("reduce")) {
             /* 871c. Kunkel e Mehrmann, teoremi 4.2.9–10 ed esempio
              * 4.2.11. Le righe ridotte sono i perni completi, in ordine
              * di scelta. Nelle rispettive colonne la matrice è triangolare:
@@ -252094,8 +252158,15 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
     if (f->equilibrium == 2) return ck_box_isolate(&b, answer);
     if (!f->equilibrium && !ck_box_trajectory(&b)) return 0;
     if (f->equilibrium && f->n > 1 && !ck_box_krawczyk(&b, 0, 0)) return 0;
+    const CkFlow *source = b.branch_source ? b.branch_source : f;
     for (int i = 0; i < f->n; i++) {
-        const char *name = f->q->word[f->var[i].name].text;
+        const char *name = source->q->word[source->var[i%source->n].name].text;
+        if (b.branch_source && i >= source->n) {
+            size_t length = strlen(name)+7;
+            char *label = ck_net_array(length, 1);
+            if (!label || snprintf(label, length, "\\dot{%s}", name) != (int)length-1) return 0;
+            name = label;
+        }
         CkNum l, u;
         if (!ck_box_bounds(&answer, i, name, strlen(name), &l, &u)) return 0;
         if (f->equilibrium && f->n == 1) {

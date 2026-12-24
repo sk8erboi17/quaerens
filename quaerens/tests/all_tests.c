@@ -286032,7 +286032,7 @@ static int test_flow_dae(void) {
         free(wanted);
     }
     free(data);
-    check(count == 143 && solved == 93, "all DAE items and all their certificates were read");
+    check(count == 186 && solved == 112, "all DAE items and all their certificates were read");
     return failures != before;
 }
 
@@ -303393,6 +303393,49 @@ static void test_flow_dae_reduction_proofs(void) {
           "an exhausted checker cannot certify reduction on an interval");
 }
 
+/* 25.871d. Il tubo della velocità è [1/2,3/2]. Contiene il polo
+ * cancellato in 5/4 anche se la traiettoria rimane sulla retta V=1.
+ * Un tubo più stretto, [7/8,9/8], permette la stessa conclusione. */
+static void test_flow_dae_lift_proofs(void) {
+    const char *point = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ "
+        "(\\dot{x}\\,\\mathrm{s})^2=1;\\ \\mathbf{initially}\\ x=2;\\ \\mathbf{branch}\\ t=0;\\ "
+        "\\mathbf{rates}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *pole = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ "
+        "(4\\dot{x}\\,\\mathrm{s}-5)^0(\\dot{x}\\,\\mathrm{s})^2=1;\\ \\mathbf{initially}\\ x=2;\\ \\mathbf{branch}\\ t=0;\\ "
+        "\\mathbf{rates}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *opposite = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ "
+        "(\\dot{x}\\,\\mathrm{s})^2=1;\\ \\mathbf{initially}\\ x=2;\\ \\mathbf{branch}\\ t=0;\\ "
+        "\\mathbf{rates}\\ \\dot{x}=-1\\,\\mathrm{Hz};\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *singular = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ "
+        "(\\dot{x}\\,\\mathrm{s}-1)^2=0;\\ \\mathbf{initially}\\ x=2;\\ \\mathbf{branch}\\ t=0;\\ "
+        "\\mathbf{rates}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *answer = "x \\in [3,3], \\dot{x} \\in [1,1]";
+    const char *proof = "lift\npivot 1 1\nderive 2\npivot 2 2\ntangent\ntaylor 1\ntube 1 0 4 0 1 -1 3 -1\nsolve 1 2\n";
+    const struct { const char *source, *answer, *proof; CkAnswer result; } cases[] = {
+        {point, answer, proof, CK_ACCEPTED},
+        {point, "x \\in [2,4], \\dot{x} \\in [0,2]", proof, CK_ACCEPTED},
+        {point, "x \\in [1,1], \\dot{x} \\in [3,3]", proof, CK_REJECTED},
+        {point, "\\dot{x} \\in [3,3], x \\in [1,1]", proof, CK_REJECTED},
+        {point, "x \\in [3,3], \\dot{y} \\in [1,1]", proof, CK_REJECTED},
+        {point, "x \\in [3,3], \\dot{x} \\in [-1,-1]", proof, CK_REJECTED},
+        {point, "x \\in [3,3]", proof, CK_REJECTED},
+        {opposite, answer, proof, CK_REJECTED},
+        {singular, answer, proof, CK_REJECTED},
+        {pole, answer, proof, CK_REJECTED},
+        {pole, answer, "lift\npivot 1 1\nderive 2\npivot 2 2\ntangent\ntaylor 1\ntube 1 0 4 0 7 -3 9 -3\nsolve 1 2\n", CK_ACCEPTED},
+        {point, answer, "reduce\npivot 1 1\nderive 2\npivot 2 2\ntangent\ntaylor 1\ntube 1 0 4 0 1 -1 3 -1\nsolve 1 2\n", CK_REJECTED},
+        {point, answer, "lift\npivot 1 1\npivot 2 2\ntangent\ntaylor 1\ntube 1 0 4 0 1 -1 3 -1\nsolve 1 2\n", CK_REJECTED},
+        {point, answer, "lift\npivot 1 1\nderive 2\npivot 2 2\ntangent\n", CK_REJECTED},
+        {point, answer, "lift\npivot 1 1\nderive 2\npivot 2 2\ntangent\ntaylor 1\ntube 0 0 5 0 -2 0 2 0\nsolve 1 2\n", CK_REJECTED},
+        {point, answer, "lift\npivot 1 1\nderive 2\npivot 2 2\ntangent\ntaylor 1\ntube 1 0 4 0 1 -1 3 -1\nsolve 1 1\n", CK_REJECTED}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++)
+        check(matrix_system_fixture("physical-flow", cases[i].source, cases[i].answer, cases[i].proof, NULL, 0)
+              == cases[i].result, cases[i].proof);
+    check(matrix_system_fixture("physical-flow", point, answer, proof, NULL, 1) == CK_UNSUPPORTED,
+          "an exhausted checker cannot certify branch continuation");
+}
+
 /* 25.871. Il certificato è scritto a mano, senza il motore. Cambiando
  * soltanto la velocità nascosta, la tesi passa da esistenza a incompatibilità.
  * Le prove che saltano il controllo iniziale o eliminano una condizione
@@ -303402,6 +303445,7 @@ static int test_flow_dae_certificates(void) {
     test_flow_dae_completion_proofs();
     test_flow_dae_enclosure_proofs();
     test_flow_dae_reduction_proofs();
+    test_flow_dae_lift_proofs();
     const char *regular = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "
                           "\\dot{x}=y\\,\\mathrm{Hz},x=t\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0,y=1;\\ \\mathbf{tangent}\\ t=0";
     const char *wrong = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "

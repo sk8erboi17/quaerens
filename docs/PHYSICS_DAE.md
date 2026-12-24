@@ -1,12 +1,13 @@
-# Exact local DAE reduction
+# Exact DAE reduction and validated continuation
 
 A tangent query asks whether a continuously differentiable solution exists
 on a neighborhood of a prescribed time and state. When the initial rates
 are unique it asks for all of them. An initialize query solves for
 missing coordinates. A branch query checks supplied rates, including
-laws nonlinear in those rates. The real Physics entry point is
-implemented in main.c P15 and P17. The standalone checker reads the
-original equations and the answer again in checker.c 870 and 871.
+laws nonlinear in those rates. Appending *enclose* to *initialize* or
+*branch* requests an endpoint enclosure on a specified time interval.
+The Physics entry point uses main.c P15, P17 and P18. The standalone
+checker rereads the original equations and answer in checker.c 870–872.
 
 ## Example
 
@@ -152,9 +153,98 @@ some positive time in each direction.
 The method accepts up to 15 coordinates. A positive proof requires full
 row rank after this one differentiation of algebraic laws. Redundant
 equations, more laws than rates or a singular minor can therefore lead
-to NOT PROVED. A zero denominator gives UNSUPPORTED. Branch analysis
-does not enumerate roots, follow a branch in time or perform the full
+to NOT PROVED. A zero denominator gives UNSUPPORTED. This standalone
+query has local scope. It does not enumerate roots or perform the full
 iterative constraint reduction available for tangent queries.
+
+## Continue a prescribed branch
+
+Append *enclose* to *rates* to request a continuation from exact
+initial values and slopes. Use the same initial time in both sections.
+Either time direction is allowed. The optional *steps* has the same
+meaning as in a [direct enclosure](PHYSICS_BOX.md). Supply one equation
+per coordinate. Here the equations may be rational in time, state and
+first derivatives. State boxes and partial initial data are excluded.
+
+~~~tex
+\mathbf{system}\
+\mathbf{variables}\ x,y \colon 1;\
+\mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1,y=x^2;\
+\mathbf{initially}\ y=1,x=1;\
+\mathbf{branch}\ t=0;\
+\mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=2\,\mathrm{Hz};\
+\mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1
+~~~
+
+The endpoint in SI is $x\in[2,2]$, $y\in[4,4]$, $\dot{x}\in[1,1]$,
+$\dot{y}\in[4,4]$. The first two bounds concern the state, the last two
+its rates. Changing both initial rates to their negatives would select
+a different solution. Changing only one rate violates the derivative
+of the algebraic constraint.
+
+**Guarantee.** An accepted certificate establishes existence and
+uniqueness among $C^2$ solutions with the prescribed initial state
+and first derivatives on the entire requested span. The answer
+encloses their final values and first derivatives in SI. It leaves
+open the existence of solutions with other initial derivatives or
+lower regularity.
+
+**Construction.** P17g replaces a system $F(t,X,\dot X)=0$ of $m$
+equations in $m$ coordinates by $2m$ equations in $Y=(X,V)$,
+
+$$
+\dot X-V=0,\qquad F(t,X,V)=0.
+$$
+
+A $C^2$ solution lifts to the $C^1$ curve $(X,\dot X)$. Conversely,
+a $C^1$ curve satisfying these equations has $\dot X=V$ of class
+$C^1$, so $X$ is $C^2$ and solves the original system. When a numerator
+$G$ of a cleared equation has zero initial value, the
+[reduction](#enclose-after-repeated-differentiation) can use
+
+$$
+G_t + G_X\dot X + G_V\dot V=0.
+$$
+
+P17g applies this rule again to any new rate-free constraints after
+elimination. It checks each such constraint at the initial point.
+The search prefers lower degrees in $V$ when choosing a constraint
+to differentiate. Within a pivot row it prefers a constant nonzero
+coefficient to avoid introducing an artificial singularity. For
+example, in SI coordinates $V_x^2=y$ together
+with $x=t+t^2/2$ gives $V_x=1+t$ directly. Differentiating the latter
+first gives a constant pivot for $\dot V_x$. This avoids dividing by
+$2V_x$ when $t=-1$. In contrast, the single law $V_x^2=(1+t)^2$ gives
+no such independent equation. A crossing at $t=-1$ leaves the latter
+problem unresolved by this regularity test.
+
+**Replay.** In a version 1 *physical-flow* certificate, *lift* precedes
+the *pivot* and *derive* instructions ending in *tangent*. Rows $1$
+through $m$ express $\dot X=V$ in declaration order. Rows $m+1$ through
+$2m$ follow the input equations in their written order. Columns of the
+rate matrix correspond to $\dot X$ and then $\dot V$. The checker in
+871d constructs the augmented system again from the exact source.
+It requires all $2m$ pivots and checks the initial residuals. Every
+*taylor* partition, *tube* and *solve* record then undergoes the
+ordinary [interval checks](PHYSICS_BOX.md) of 872 in the augmented
+coordinates. The original denominators, including those containing
+first derivatives, are evaluated with $V$ ranging over the second
+half of each tube. This remains necessary even for cancelled factors.
+On each tube the invertible reduced rate matrix makes the eliminations
+reversible. Recovering a differentiated constraint uses its initial
+value and zero derivative as in P17f. The verified solution of the
+smooth augmented field therefore projects to a solution of the source.
+Any competing $C^2$ solution with the same initial data would lift to
+the same field locally and coincide by uniqueness on successive tubes.
+The checker compares all $2m$ bounds and their labels against the answer.
+
+**Limits.** The polynomial representation needs $4m+1$ columns for
+the augmented state, its rates and time. This allows up to seven
+original coordinates. The method uses sufficient conditions and one
+chosen reduction. Singular or redundant rows, loss of a pivot within
+a tube, a possible pole, excessive enclosure growth or exhausted work
+can all produce *NOT PROVED*. This verdict gives no nonexistence claim.
+A local *branch* result alone cannot certify an interval.
 
 ## Determine missing initial coordinates
 
@@ -355,6 +445,7 @@ refer to the printed pages.
 | --- | --- |
 | §4.1, Theorems 4.1.14 and 4.1.15, pp. 249–251 | The two directions of local reduction have separate hypotheses. Here each certificate step directly preserves local solutions through the fixed point. |
 | §4.1, pp. 248–252, especially Example 4.1.18 | Branch analysis uses a local implicit function with a regular rate minor. A prescribed jet distinguishes nearby solutions from other velocity branches through the same state. |
+| §4.1, Theorems 4.1.14–15 and Remarks 4.1.16–17, pp. 249–252 | P17g and 871d adapt the two-way reconstruction and the restriction to one initial branch. The augmented state and full-span interval checks are specific to this implementation. |
 | §4.2, Theorems 4.2.2 and 4.2.4, pp. 254 and 257 | Regular semi-explicit systems and hidden constraints motivate testing rate coefficients and the Jacobian of each differentiated constraint. |
 | §4.2, Theorems 4.2.9 and 4.2.10, Example 4.2.11, pp. 264–265 | Index reduction by successive differentiation, including the velocity and acceleration constraints of (4.2.9) and (4.2.10). P17f differentiates general residuals and checks each discarded level on the entire initial box. |
 | §4.3, (4.3.8) and Theorem 4.3.2, pp. 270–271 | The reduced equations may contain free functions and identities. Here the triangular certificate establishes the dimension of the initial rate space constructively. |
@@ -369,9 +460,9 @@ general derivative-array rank hypotheses from the book without evidence.
 ## Reproduction
 
 Run the test groups **physics/test_flow_dae** and
-**checker/test_flow_dae_certificates**. The first includes all 143
+**checker/test_flow_dae_certificates**. The first includes all 186
 items of the flow_dae block in quaerens/tests/all.tex and replays its
-93 certified answers. The second runs with the checker alone and includes
+112 certified answers. The second runs with the checker alone and includes
 forged pivots, missing derivative steps, poles, altered answers, invalid
 cofactors, nonpositive margins and repeated witnesses.
 
@@ -447,3 +538,21 @@ coordinate order, equation order and sides vary. Every one of the
 3,000 results included the independent bounds and replayed. The checker
 rejected all 15,000 separate changes to hidden data, original divisors,
 endpoint answers, derivative steps and pivot steps.
+
+~~~sh
+python3 -I tools/fuzz/fuzz_physical_branch.py ./mathresearcher ./checker 2400 284102 "$work/continued"
+python3 -I tools/fuzz/fuzz_physical_branch.py ./mathresearcher ./checker 800 284120 "$work/continued2"
+~~~
+
+The continuation oracle checks signed roots, time-dependent slopes,
+algebraic graphs, hidden velocities, coupled rate combinations, rate
+denominators, parabolic solutions and varying mass. Its references
+are rational formulas or rational bounds on the exponential and
+logarithm series. All 3,200 certificates replayed and the checker
+rejected all 22,400 independent changes to rates, divisors,
+endpoint rates, labels, derivative steps, pivot steps and the *lift*
+record. Two valid single-step answers exceeded the test's width target
+of 0.1 in SI. Both refined to widths below 0.00001 in four steps.
+A separate set of 800 spans included colliding roots, a disappearing
+real root and poles in time or velocity. All remained *NOT PROVED*
+without certificates.

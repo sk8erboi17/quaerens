@@ -110565,6 +110565,102 @@ unsupported nonrational differentiated law.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ p,z,v,x \colon 1;\ \mathbf{laws}\ \dot{x}=v\,\mathrm{Hz},x=t\,\mathrm{Hz},\dot{v}=z\,\mathrm{Hz},\dot{z}=p\,\mathrm{Hz};\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
 \end{enumerate}
 
+\subsection{Continuing a prescribed DAE branch}
+Each successful answer encloses the coordinates and then their rates
+at the final time. The same point with opposite slopes selects different
+solutions. A crossing, a lost denominator or a hidden mismatch can prevent
+a certificate even when a solution exists at the initial point.
+A separate position constraint can fix a velocity through zero even when
+its square alone would leave the branch unresolved. Both row orders occur.
+\begin{enumerate}
+% EXPECT: x \in [3,3], \dot{x} \in [1,1]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1;\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [1,1], \dot{x} \in [-1,-1]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1;\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=-1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1;\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=2\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [3,3], \dot{x} \in [-1,-1]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1;\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=-1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\ge t\ge -1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=(1-t\,\mathrm{Hz})^{2};\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ ((\dot{x}\,\mathrm{s})-2)^0\dot{x}=(1+t\,\mathrm{Hz})\,\mathrm{Hz};\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [2.1328125,2.1328125], \dot{x} \in [1.125,1.125]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ ((\dot{x}\,\mathrm{s})-2)^0\dot{x}=(1+t\,\mathrm{Hz})\,\mathrm{Hz};\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 0.125\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^0\dot{x}=(1-t\,\mathrm{Hz})\,\mathrm{Hz};\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [2,2], y \in [4,4], \dot{x} \in [1,1], \dot{y} \in [4,4]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1,y=x^2;\ \mathbf{initially}\ y=1,x=1;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=2\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1,y=x^2;\ \mathbf{initially}\ x=1,y=1;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1,y=x^2;\ \mathbf{initially}\ x=1,y=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=2\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [1,1], v \in [2,2], \dot{x} \in [2,2], \dot{v} \in [2,2]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v \colon 1;\ \mathbf{laws}\ \dot{x}=v\,\mathrm{Hz},x=(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ v=0,x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=0\,\mathrm{Hz},\dot{v}=2\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v \colon 1;\ \mathbf{laws}\ \dot{x}=v\,\mathrm{Hz},x=(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ v=0,x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=0\,\mathrm{Hz},\dot{v}=3\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [-0.5,-0.5], v \in [0,0], \dot{x} \in [0,0], \dot{v} \in [0,0]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=v,x=t\,\mathrm{Hz}+\frac{1}{2}(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ v=1,x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{v}=2\,\mathrm{Hz};\ \mathbf{enclose}\ 0\ge t\ge -1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [1.5,1.5], v \in [4,4], \dot{x} \in [2,2], \dot{v} \in [4,4]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=v,x=t\,\mathrm{Hz}+\frac{1}{2}(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ v=1,x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{v}=2\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [0,0], v \in [1,1], \dot{x} \in [-1,-1], \dot{v} \in [-2,-2]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=v,x=t\,\mathrm{Hz}+\frac{1}{2}(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ v=1,x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{v}=2\,\mathrm{Hz};\ \mathbf{enclose}\ 0\ge t\ge -2\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [0,0], v \in [1,1], \dot{x} \in [-1,-1], \dot{v} \in [-2,-2]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v \colon 1;\ \mathbf{laws}\ x=t\,\mathrm{Hz}+\frac{1}{2}(t\,\mathrm{Hz})^2,(\dot{x}\,\mathrm{s})^{2}=v;\ \mathbf{initially}\ v=1,x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{v}=2\,\mathrm{Hz};\ \mathbf{enclose}\ 0\ge t\ge -2\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [1,1], y \in [2,2], \dot{x} \in [1,1], \dot{y} \in [2,2]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ (\dot{x}+\dot{y})^2=9\,\mathrm{Hz^2},((\dot{x}-\dot{y})\,\mathrm{s})^3=-1;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=2\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [3,3], \dot{x} \in [2,2]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon \mathrm{m};\ \mathbf{laws}\ \dot{x}^2=4\,\mathrm{m^2/s^2};\ \mathbf{initially}\ x=100\,\mathrm{cm};\ \mathbf{branch}\ t=1000\,\mathrm{ms};\ \mathbf{rates}\ \dot{x}=200\,\mathrm{cm/s};\ \mathbf{enclose}\ 1\,\mathrm{s}\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: q_{2} \in [3,3], \dot{q_{2}} \in [1,1]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ q_{2} \colon 1;\ \mathbf{laws}\ \dot{q_{2}}^2=1\,\mathrm{Hz^2};\ \mathbf{initially}\ q_{2}=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{q_{2}}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1;\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=1\,\mathrm{s};\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1;\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{s};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1;\ \mathbf{initially}\ x=2,y=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=0\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1;\ \mathbf{initially}\ x=2,y=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=0;\ \mathbf{initially}\ x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=0\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [4,4], \dot{x} \in [2,2]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}^3=8\,\mathrm{Hz^3};\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=2\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: y \in [-3,-3], x \in [3,3], \dot{y} \in [-4,-4], \dot{x} \in [3,3]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ y,x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^2+(\dot{y}\,\mathrm{s})^2=25,\dot{x}=3\,\mathrm{Hz};\ \mathbf{initially}\ y=1,x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=3\,\mathrm{Hz},\dot{y}=-4\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [1,1], y \in [3,3], \dot{x} \in [1,1], \dot{y} \in [2,2]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^2=1,(\dot{y}\,\mathrm{s})^2=4;\ \mathbf{initially}\ x=0,y=1;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=2\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [3,3], \dot{x} \in [1,1]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=\frac{1}{\dot{x}}\,\mathrm{Hz^2};\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=\frac{1}{\dot{x}}\,\mathrm{Hz^2};\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=0\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^2=1-t\,\mathrm{Hz};\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^2=1,x=2;\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=\sin(t\,\mathrm{Hz})\,\mathrm{Hz};\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=0\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [1,1], y \in [1,1], z \in [1,1], u \in [1,1], v \in [1,1], w \in [1,1], p \in [1,1], \dot{x} \in [1,1], \dot{y} \in [1,1], \dot{z} \in [1,1], \dot{u} \in [1,1], \dot{v} \in [1,1], \dot{w} \in [1,1], \dot{p} \in [1,1]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z,u,v,w,p \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^2=1,(\dot{y}\,\mathrm{s})^2=1,(\dot{z}\,\mathrm{s})^2=1,(\dot{u}\,\mathrm{s})^2=1,(\dot{v}\,\mathrm{s})^2=1,(\dot{w}\,\mathrm{s})^2=1,(\dot{p}\,\mathrm{s})^2=1;\ \mathbf{initially}\ x=0,y=0,z=0,u=0,v=0,w=0,p=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=1\,\mathrm{Hz},\dot{z}=1\,\mathrm{Hz},\dot{u}=1\,\mathrm{Hz},\dot{v}=1\,\mathrm{Hz},\dot{w}=1\,\mathrm{Hz},\dot{p}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z,u,v,w,p,r \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^2=1,(\dot{y}\,\mathrm{s})^2=1,(\dot{z}\,\mathrm{s})^2=1,(\dot{u}\,\mathrm{s})^2=1,(\dot{v}\,\mathrm{s})^2=1,(\dot{w}\,\mathrm{s})^2=1,(\dot{p}\,\mathrm{s})^2=1,(\dot{r}\,\mathrm{s})^2=1;\ \mathbf{initially}\ x=0,y=0,z=0,u=0,v=0,w=0,p=0,r=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=1\,\mathrm{Hz},\dot{z}=1\,\mathrm{Hz},\dot{u}=1\,\mathrm{Hz},\dot{v}=1\,\mathrm{Hz},\dot{w}=1\,\mathrm{Hz},\dot{p}=1\,\mathrm{Hz},\dot{r}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: x \in [3,3], \dot{x} \in [1,1]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1;\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1;\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 0$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1;\ \mathbf{initially}\ x=2;\ \mathbf{box}\ x\in [2,3];\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=1;\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \frac{(\dot{x}\,\mathrm{s})^{2}(2t\,\mathrm{Hz}-1)}{2t\,\mathrm{Hz}-1}=1;\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=(1-t\,\mathrm{Hz})^2;\ \mathbf{initially}\ x=2;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=v,x=t\,\mathrm{Hz}+\frac{1}{2}(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ v=1,x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz},\dot{v}=3\,\mathrm{Hz};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ (\dot{x}\,\mathrm{s})^{2}=(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ x=3;\ \mathbf{branch}\ t=-1\,\mathrm{s};\ \mathbf{rates}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{enclose}\ -1\,\mathrm{s}\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\end{enumerate}
+
 % FILE: physical_hybrid
 \subsection{Polynomial flows and guarded jumps}
 Each question concerns finite executions. Safety includes the initial point.
