@@ -272,14 +272,78 @@ The usual Taylor records must follow and cover the entire span.
 The local consistency argument follows Kunkel and Mehrmann §6.2.
 The interval argument and its references are those of P18.
 
-A completed state can still fail the interval check. For instance
-$\dot x=v$ and $x=2+3t^2$ in coherent coordinates determine $(2,0)$
-at zero, but differentiating the position law once leaves the rate of
-$v$ absent. The local reduction can differentiate again. The interval
-solver needs a regular matrix after the first differentiation. A later
-pole can also prevent verification on the full span. In either case
-the composed request stays *NOT PROVED*. Use *initialize* alone to
-ask just for the state.
+A completed state can still fail the interval check. For example, a pole
+inside the requested interval prevents a certificate even if the laws
+are smooth near the initial state. The composed request then stays
+*NOT PROVED*. Use *initialize* alone to ask just for the state.
+
+## Enclose after repeated differentiation
+
+~~~tex
+\mathbf{system}\
+\mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\
+\mathbf{laws}\ \dot{x}=v,x=2\,\mathrm{m}+3 t^{2}\,\mathrm{m/s^2};\
+\mathbf{initialize}\ t=0;\
+\mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}
+~~~
+
+In coherent SI coordinates, differentiating $x-2-3t^2=0$ gives
+$\dot x-6t=0$. Substitution of $\dot x=v$ exposes $v-6t=0$.
+Its derivative supplies $\dot v=6$. The initial state is $(2,0)$ and
+the endpoint is enclosed by $x\in[5,5]$, $v\in[6,6]$. Altering the
+initial velocity would invalidate the second constraint, even if the
+position and the new rate equations remained consistent.
+
+The same reduction is available to a direct *enclose* query with point
+or interval data. It works in either time direction. If the first
+differentiation fails to yield a verified regular rate matrix on the
+initial box, P17f tries the following sufficient test. It is restricted
+to square rational systems affine in the first derivatives, with up to
+15 coordinates. A divisor must be free of derivatives. The original
+domain restrictions still apply after any cancellation.
+
+1. Clear the denominators and reduce the rows by the *pivot* and
+   *derive* operations of P17. The producer uses the lower corner to
+   choose a possible pivot order. Whenever a rate-free residual $g$
+   is to be replaced by $Dg$, substitute the initial time and every
+   singleton coordinate into $g$. Its remaining polynomial must be
+   identically zero. This proves the discarded condition for every
+   allowed initial state, including all hidden levels.
+2. Keep the $n$ pivot rows in order. With rate columns in pivot order,
+   their coefficient matrix is upper triangular. The diagonal entries
+   are exactly the coefficients $a$ used when replacing $r$ by $ar-bp$
+   with pivot row $p$. At every step [P18 and 872](PHYSICS_BOX.md)
+   verify invertibility on the entire proposed tube. Thus every such
+   coefficient is nonzero there. They also evaluate the original
+   expressions to check their domains throughout the tube. Setting
+   the rates to zero for this domain test is valid because no divisor
+   depends on them.
+3. Solve the interval Taylor recurrence for the reduced polynomial
+   rows. The strict inclusion and Taylor remainder checks are the same
+   as for an ordinary implicit enclosure. To recover the original
+   equations, reverse the row operations along the verified solution.
+   Cross multiplication is reversible by step 2. At a differentiation
+   step $Dg=0$ preserves the known zero value from step 1 throughout
+   the connected time interval. The converse follows by differentiating
+   identities along any original solution. Only rate-free residuals
+   are differentiated, so this direction requires a continuously
+   differentiable curve.
+
+The optional *reduce* record precedes *taylor*. It contains the pivot
+and differentiation instructions ending with *tangent*. The checker
+reconstructs the polynomial rows independently and requires all $n$
+pivots. Each *solve* record then refers to those rows in pivot order.
+It verifies the displayed bounds from the original source, including
+the original denominators, the verified initial conditions and every
+tube. The displayed intervals enclose the exact constrained solution.
+Arbitrary points of a printed interval box need not satisfy the
+algebraic identities.
+
+The search can stop at the differentiation limit, on excessive
+polynomial growth or when no single pivot choice can be verified
+throughout all tubes. An unresolved reduction or interval check gives
+*NOT PROVED*. No minimal index or general regularity classification
+is inferred.
 
 ## Source and adaptation
 
@@ -292,8 +356,9 @@ refer to the printed pages.
 | §4.1, Theorems 4.1.14 and 4.1.15, pp. 249–251 | The two directions of local reduction have separate hypotheses. Here each certificate step directly preserves local solutions through the fixed point. |
 | §4.1, pp. 248–252, especially Example 4.1.18 | Branch analysis uses a local implicit function with a regular rate minor. A prescribed jet distinguishes nearby solutions from other velocity branches through the same state. |
 | §4.2, Theorems 4.2.2 and 4.2.4, pp. 254 and 257 | Regular semi-explicit systems and hidden constraints motivate testing rate coefficients and the Jacobian of each differentiated constraint. |
-| §4.2, Theorems 4.2.9 and 4.2.10, Example 4.2.11, pp. 264–265 | Index reduction by successive differentiation, including the velocity and acceleration constraints of (4.2.9) and (4.2.10). The implementation differentiates general residuals and checks each discarded level at the initial point. |
+| §4.2, Theorems 4.2.9 and 4.2.10, Example 4.2.11, pp. 264–265 | Index reduction by successive differentiation, including the velocity and acceleration constraints of (4.2.9) and (4.2.10). P17f differentiates general residuals and checks each discarded level on the entire initial box. |
 | §4.3, (4.3.8) and Theorem 4.3.2, pp. 270–271 | The reduced equations may contain free functions and identities. Here the triangular certificate establishes the dimension of the initial rate space constructively. |
+| Chapter 6, p. 383 | The warning about losing constraints during numerical integration motivates the separate equivalence proof. The combination with interval tubes is an adaptation in P17f and P18. |
 | §6.2, (6.2.14), Theorem 6.2.4 and Remarks 6.2.5–6, pp. 392–393 | Consistency requires compatible derivative data. Page 393 discusses preserving selected components. P17e keeps them fixed, derives necessary polynomial identities with Quaerens Math and verifies existence separately. It does not implement the numerical Gauss–Newton initialization algorithm or infer a strangeness index from a pointwise rank. |
 
 The polynomial divisibility and cycle checks are sufficient conditions
@@ -304,9 +369,9 @@ general derivative-array rank hypotheses from the book without evidence.
 ## Reproduction
 
 Run the test groups **physics/test_flow_dae** and
-**checker/test_flow_dae_certificates**. The first includes all 119
+**checker/test_flow_dae_certificates**. The first includes all 143
 items of the flow_dae block in quaerens/tests/all.tex and replays its
-80 certified answers. The second runs with the checker alone and includes
+93 certified answers. The second runs with the checker alone and includes
 forged pivots, missing derivative steps, poles, altered answers, invalid
 cofactors, nonpositive margins and repeated witnesses.
 
@@ -368,3 +433,17 @@ coordinates. All 3,000 initial tuples and endpoint enclosures matched
 and replayed. The checker rejected 15,000 separate changes to starting
 times, initial coordinates, endpoint intervals, witnesses and Taylor
 step counts.
+
+~~~sh
+python3 -I tools/fuzz/fuzz_physical_reduction.py ./mathresearcher ./checker 3000 273091 "$work/reduction"
+~~~
+
+The reduction oracle checks derivative chains of two through five
+coordinates, a nonlinear graph, implicit linear combinations, a varying
+mass and geometric constraints with a multiplier. It evaluates exact
+rational endpoint formulas and uses pairs of consecutive alternating
+partial sums to bound circular motion. The signs of the time steps,
+coordinate order, equation order and sides vary. Every one of the
+3,000 results included the independent bounds and replayed. The checker
+rejected all 15,000 separate changes to hidden data, original divisors,
+endpoint answers, derivative steps and pivot steps.

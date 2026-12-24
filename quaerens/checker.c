@@ -46,8 +46,12 @@
  * ammissibile e l'inclusione al tempo finale a partire proprio da quello
  * stato. L'esistenza locale da sola non copre l'intervallo richiesto.
  * La domanda branch riguarda solo lo stato e i tassi assegnati insieme.
- * Una inclusione copre al tempo finale tutti i dati della scatola iniziale;
- * per un equilibrio si provano esistenza, unicità e localizzazione
+ * Una inclusione copre al tempo finale tutti i dati della scatola iniziale.
+ * Se occorrono più derivazioni, ogni vincolo deve valere inizialmente
+ * su tutta la scatola. Le leggi originali e quelle ridotte sono equivalenti
+ * sui tratti verificati, con tutti i divisori e i perni regolari.
+ *
+ * Per un equilibrio si provano esistenza, unicità e localizzazione
  * nella scatola. La sicurezza riguarda tutte le esecuzioni finite del
  * programma ibrido. La raggiungibilità o la violazione di un invariante
  * si dimostrano con una singola esecuzione esatta. Nessuna di queste
@@ -250725,17 +250729,30 @@ static int ck_dae_branch(const CkFlow *f, CkDaeLine *line, const CkNum *at, cons
     return !strcmp(answer, wanted);
 }
 
+/* Identità iniziale su una scatola. La coordinata con intervallo non
+ * degenere resta indeterminata, anche se il valore a un bordo è nullo.
+ * Sostituiamo il tempo e le componenti puntuali con numeri esatti. */
+static int ck_dae_initial_identity(const CkFlow *f, CkPoly g) {
+    for (int j = 0; j < f->n && ck_net_work(1); j++)
+        if (ck_num_same(f->lo[j], f->hi[j]))
+            g = ck_te_replace(g, j, ck_poly_number(f->lo[j]));
+    if (!ck_net_fine()) return 0;
+    g = ck_te_replace(g, 2*f->n, ck_poly_number(f->start));
+    return ck_net_fine() && !g.count;
+}
+
 /* Le righe e le colonne del certificato partono da 1. Un perno non si
  * riusa. Ogni vincolo derivato deve valere nel punto e non contenere
  * derivate, anche dopo aver eliminato i perni delle righe precedenti. */
-static int ck_dae_point(const CkFlow *f, const char *answer) {
+static int ck_dae_point(const CkFlow *f, const char *answer, CkPoly *triangle) {
     const int n = f->n, m = f->laws;
     if (n < 1 || n > (CK_MAX_VARS-1)/2 || m < 1) return 0;
+    if (triangle && (n != m || f->branch || f->equilibrium || answer)) return 0;
     CkNum point[CK_MAX_VARS];
     CkDaeLine *basis[CK_MAX_VARS];
     int rank = 0;
     for (int j = 0; j < n; j++) {
-        if (!ck_num_same(f->lo[j], f->hi[j])) return 0;
+        if (!triangle && !ck_num_same(f->lo[j], f->hi[j])) return 0;
         point[j] = f->lo[j];
         point[n+j] = f->branch ? f->rate[j] : ck_num_int(0);
     }
@@ -250748,6 +250765,10 @@ static int ck_dae_point(const CkFlow *f, const char *answer) {
             if (!ck_tr_line()) return 0;
             for (int i = 0; i < m; i++) if (!line[i].col &&
                 (!ck_dae_reduce(&line[i], basis, rank) || line[i].residual.count)) return 0;
+            if (triangle) {
+                if (rank != n) return 0;
+                for (int j = 0; j < n; j++) triangle[j] = basis[j]->residual;
+            }
             if (!answer) return ck_net_fine();
             if (rank < n) {
                 char wanted[80];
@@ -250773,6 +250794,7 @@ static int ck_dae_point(const CkFlow *f, const char *answer) {
             basis[rank++] = r;
         } else if (derive || preserve || cycle) {
             CkPoly g = r->residual;
+            if (triangle && (!derive || !ck_dae_initial_identity(f, g))) return 0;
             if (!ck_tr_line() || !ck_dae_affine(g, n, 0) || !ck_num_is_zero(ck_ag_value(g, point))) return 0;
             r->residual = ck_dae_total(g, n);
             r->reduced = 0;
@@ -250906,14 +250928,14 @@ static int ck_dae_witness(const CkFlow *f, const CkNum *state, int excluded) {
         if (f->given[j] && !ck_num_same(state[j], f->lo[j])) return 0;
         point.lo[j] = point.hi[j] = state[j];
     }
-    return ck_dae_point(&point, excluded ? "inconsistent initial data" : NULL);
+    return ck_dae_point(&point, excluded ? "inconsistent initial data" : NULL, NULL);
 }
 
 /* Gli stati dichiarati possibili si leggono direttamente dalla risposta.
  * Per due distinti non è necessaria alcuna conseguenza algebrica. Per
  * escluderne altri si richiede un'identità per ogni dato omesso. */
 static int ck_flow_dae(CkFlow *f, const char *answer, const char **endpoint) {
-    if (!f->initialize) return !endpoint && ck_dae_point(f, answer);
+    if (!f->initialize) return !endpoint && ck_dae_point(f, answer, NULL);
     const int n = f->n;
     if (n < 1 || n > (CK_MAX_VARS-1)/2 || f->laws < 1 || f->branch || !answer) return 0;
     static const char many[] = "multiple initial states in SI, examples = ";
@@ -250989,6 +251011,7 @@ typedef struct {
     CkJt *stack, *y, *tube, *rates;
     CkIv *matrix;                 /* fattori triangolari e termine noto */
     int implicit, constraint[32], row[32], partial;
+    CkPoly *triangle;             /* perni di 871 nell'ordine di scelta */
 } CkFlowBox;
 
 /* Per il teorema servono estremi finiti. Si rifiutano anche i diadici
@@ -251102,9 +251125,44 @@ static int ck_box_rate_degree(const CkNetNode *node) {
     return rate;
 }
 
+/* 872a. Se è stato letto reduce, il polinomio r proviene dalle
+ * operazioni di 871. Ne valutiamo il coefficiente k con getti propri:
+ * gli esponenti si riferiscono a stati, tassi, poi tempo. Il termine
+ * noto per il sistema lineare è l'opposto del residuo. Si limita
+ * anche il lavoro dei prodotti interni ai monomi. */
+static int ck_box_polynomial(CkFlowBox *b, CkPoly r, const CkIv *t, const CkJt *x, int k, CkIv *v) {
+    const int n = b->flow->n, bits = CK_BOX_BITS;
+    CkJt *a = b->stack, *y = a+1;
+    ck_iv_int(v, 0);
+    for (int i = 0; i < r.count; i++) {
+        const CkTerm *term = r.term+i;
+        CkIv c;
+        if (!ck_net_work(1) || !ck_rd_span(term->coef, term->coef, bits, &c) || !ck_box_bounded(&c)) return 0;
+        ck_jt_const(a, &c, k);
+        for (int j = 0; j <= 2*n; j++) if (term->e[j]) {
+            if (j == 2*n) {
+                ck_jt_const(y, t, k);
+                if (k && !b->partial) ck_iv_int(y->c+1, 1);
+            } else {
+                const CkJt *source = j < n ? x+j : b->rates+(j-n);
+                y->order = k;
+                for (int h = 0; h <= k; h++) ck_iv_copy(y->c+h, source->c+h);
+            }
+            if (!ck_net_work((unsigned)term->e[j]*(k+1)*(k+1))) return 0;
+            for (int e = term->e[j]; e > 0; e--) {
+                if (!ck_jt_mul(a, a, y, bits)) return 0;
+                for (int h = 0; h <= k; h++) if (!ck_box_bounded(a->c+h)) return 0;
+            }
+        }
+        if (!ck_iv_add(v, v, a->c+k, 1, bits) || !ck_box_bounded(v)) return 0;
+    }
+    return ck_net_fine();
+}
+
 /* Coefficiente d'ordine k del termine destro meno il sinistro. Per
  * l'eliminazione servirà quello opposto nella matrice. */
 static int ck_box_forcing(CkFlowBox *b, int row, const CkIv *t, const CkJt *x, int k, CkIv *v) {
+    if (b->triangle) return ck_box_polynomial(b, b->triangle[row], t, x, k, v);
     const CkNetLaw *law = b->flow->law+row;
     if (!ck_box_term(b, law->right, t, x, k, 0)) return 0;
     ck_iv_copy(v, b->stack->c+k);
@@ -251140,11 +251198,7 @@ static int ck_box_constraints(CkFlowBox *b) {
         at[2*n] = f->start;
         CkRat a, d;
         if (!ck_dae_read(f, f->law[i].left, at, &a) || !ck_dae_read(f, f->law[i].right, at, &d)) return 0;
-        CkPoly residual = ck_rat_add(a, d, 1).num;
-        for (int j = 0; j < n && ck_net_fine(); j++) if (ck_num_same(f->lo[j], f->hi[j]))
-            residual = ck_te_replace(residual, j, ck_poly_number(at[j]));
-        residual = ck_te_replace(residual, 2*n, ck_poly_number(f->start));
-        if (!ck_net_fine() || residual.count) return 0;
+        if (!ck_dae_initial_identity(f, ck_rat_add(a, d, 1).num)) return 0;
     }
     return ck_net_fine();
 }
@@ -251159,6 +251213,15 @@ static int ck_box_constraints(CkFlowBox *b) {
 static int ck_box_factor(CkFlowBox *b, const CkIv *t, CkJt *x) {
     const int n = b->flow->n, bits = CK_BOX_BITS;
     CkIv *lu = b->matrix;
+    if (b->triangle) {
+        /* Prima della riduzione si è escluso ogni divisore con tassi.
+         * Perciò un getto di ordine zero con tassi nulli visita tutti
+         * i divisori originali sulla scatola, anche quelli cancellati. */
+        for (int j = 0; j < n; j++) ck_iv_int(b->rates[j].c, 0);
+        for (int i = 0; i < n; i++)
+            if (!ck_box_term(b, b->flow->law[i].left, t, x, 0, 0) ||
+                !ck_box_term(b, b->flow->law[i].right, t, x, 0, 0)) return 0;
+    }
     b->partial = 1;
     for (int j = 0; j < n; j++) {
         for (int k = 0; k < n; k++) {
@@ -251502,8 +251565,13 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
         }
         if (d->kind == CK_NET_NAME && d->power == 1) {
             int j = d->path->index;
-            if (j < 0 || j >= f->n || seen[j] || d->path->parameter || d->path->parts ||
+            if (j < 0 || j >= f->n || d->path->parameter || d->path->parts ||
                 d->path->time || d->path->forever) return 0;
+            if (seen[j]) {
+                if (f->equilibrium) return 0;
+                b.implicit = 1;
+                continue;
+            }
             seen[j] = 1;
             b.rhs[f->equilibrium ? i : j] = a;
         } else if (f->equilibrium) {
@@ -251522,6 +251590,21 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
         b.rates = ck_net_array(f->n, sizeof *b.rates);
         b.matrix = ck_net_array((size_t)f->n*(f->n+1), sizeof *b.matrix);
         if (!b.rates || !b.matrix || !ck_box_constraints(&b)) return 0;
+        if (ck_word("reduce")) {
+            /* 871c. Kunkel e Mehrmann, teoremi 4.2.9–10 ed esempio
+             * 4.2.11. Le righe ridotte sono i perni completi, in ordine
+             * di scelta. Nelle rispettive colonne la matrice è triangolare:
+             * il rango pieno verificato su ciascun tubo implica che ogni
+             * coefficiente perno è ovunque non nullo. Si può dunque
+             * invertire ciascun prodotto incrociato. Dg=0 implica g=0
+             * sull'intero intervallo perché 871 verifica g inizialmente
+             * su ogni punto della scatola. Si risalgono così tutte le
+             * derivazioni, non solo l'ultima. Nessuna riga ridotta viene
+             * letta dal certificato: si ricava sempre dalle leggi. */
+            b.triangle = ck_net_array(f->n, sizeof *b.triangle);
+            if (!b.triangle || !ck_tr_line() || !ck_dae_point(f, NULL, b.triangle)) return 0;
+            memset(b.constraint, 0, sizeof b.constraint);
+        }
     }
     if (!f->equilibrium && !ck_box_trajectory(&b)) return 0;
     if (f->equilibrium && f->n > 1 && !ck_box_krawczyk(&b)) return 0;

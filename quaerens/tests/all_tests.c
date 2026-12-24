@@ -285786,7 +285786,7 @@ static int test_flow_dae(void) {
         free(wanted);
     }
     free(data);
-    check(count == 124 && solved == 82, "all DAE items and all their certificates were read");
+    check(count == 143 && solved == 93, "all DAE items and all their certificates were read");
     return failures != before;
 }
 
@@ -303043,6 +303043,52 @@ static void test_flow_dae_enclosure_proofs(void) {
           "an exhausted checker cannot certify an initialized enclosure");
 }
 
+/* 25.871d. Il vincolo x=t² impone anche v=2t. Per il triangolo
+ * x'=v, v'=2, il tubo (-2,4)×(-1,3) contiene strettamente l'immagine.
+ * Il certificato non deve poter saltare un livello, ignorare la seconda
+ * metà di una scatola iniziale o cancellare un polo interno al tubo. */
+static void test_flow_dae_reduction_proofs(void) {
+    const char *point = "\\mathbf{system}\\ \\mathbf{variables}\\ x,v\\colon 1;\\ \\mathbf{laws}\\ "
+        "\\dot{x}=v\\,\\mathrm{Hz},x=(t\\,\\mathrm{Hz})^2;\\ \\mathbf{initially}\\ x=0,v=0;\\ "
+        "\\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *miss = "\\mathbf{system}\\ \\mathbf{variables}\\ x,v\\colon 1;\\ \\mathbf{laws}\\ "
+        "\\dot{x}=v\\,\\mathrm{Hz},x=(t\\,\\mathrm{Hz})^2;\\ \\mathbf{initially}\\ x=0,v=1;\\ "
+        "\\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *partial = "\\mathbf{system}\\ \\mathbf{variables}\\ x,v\\colon 1;\\ \\mathbf{laws}\\ "
+        "\\dot{x}=v\\,\\mathrm{Hz},x=(t\\,\\mathrm{Hz})^2;\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{box}\\ v\\in[0,1];\\ "
+        "\\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *pole = "\\mathbf{system}\\ \\mathbf{variables}\\ x,v\\colon 1;\\ \\mathbf{laws}\\ "
+        "\\dot{x}=(2t\\,\\mathrm{Hz}-1)^0 v\\,\\mathrm{Hz},x=(t\\,\\mathrm{Hz})^2;\\ "
+        "\\mathbf{initially}\\ x=0,v=0;\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *loss = "\\mathbf{system}\\ \\mathbf{variables}\\ x,v\\colon 1;\\ \\mathbf{laws}\\ "
+        "(2t\\,\\mathrm{Hz}-1)\\dot{x}=(2t\\,\\mathrm{Hz}-1)v\\,\\mathrm{Hz},x=(t\\,\\mathrm{Hz})^2;\\ "
+        "\\mathbf{initially}\\ x=0,v=0;\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *free = "\\mathbf{system}\\ \\mathbf{variables}\\ x,v\\colon 1;\\ \\mathbf{laws}\\ "
+        "\\dot{x}=v\\,\\mathrm{Hz},x=x;\\ \\mathbf{initially}\\ x=0,v=0;\\ "
+        "\\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *answer = "x \\in [1,1], v \\in [2,2]";
+    const char *proof = "reduce\npivot 1 1\nderive 2\nderive 2\npivot 2 2\ntangent\ntaylor 1\ntube -2 0 4 0 -1 0 3 0\nsolve 1 2\n";
+    const struct { const char *source, *answer, *proof; CkAnswer result; } cases[] = {
+        {point, answer, proof, CK_ACCEPTED},
+        {point, "x \\in [0,2], v \\in [1,3]", proof, CK_ACCEPTED},
+        {point, "x \\in [0,2], v \\in [0,1]", proof, CK_REJECTED},
+        {miss, answer, proof, CK_REJECTED},
+        {partial, answer, proof, CK_REJECTED},
+        {pole, answer, proof, CK_REJECTED},
+        {loss, answer, proof, CK_REJECTED},
+        {point, answer, "reduce\npivot 1 1\nderive 2\npivot 2 2\ntangent\ntaylor 1\ntube -2 0 4 0 -1 0 3 0\nsolve 1 2\n", CK_REJECTED},
+        {point, answer, "reduce\npivot 1 1\nderive 2\nderive 2\npivot 2 1\ntangent\ntaylor 1\ntube -2 0 4 0 -1 0 3 0\nsolve 1 2\n", CK_REJECTED},
+        {point, answer, "reduce\npivot 1 1\nderive 2\nderive 2\npivot 2 2\ntangent\n", CK_REJECTED},
+        {point, answer, "taylor 1\ntube -2 0 4 0 -1 0 3 0\nsolve 1 2\n", CK_REJECTED},
+        {free, answer, "reduce\npivot 1 1\ntangent\ntaylor 1\ntube -2 0 4 0 -1 0 3 0\nsolve 1 2\n", CK_REJECTED}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++)
+        check(matrix_system_fixture("physical-flow", cases[i].source, cases[i].answer, cases[i].proof, NULL, 0)
+              == cases[i].result, cases[i].proof);
+    check(matrix_system_fixture("physical-flow", point, answer, proof, NULL, 1) == CK_UNSUPPORTED,
+          "an exhausted checker cannot certify reduction on an interval");
+}
+
 /* 25.871. Il certificato è scritto a mano, senza il motore. Cambiando
  * soltanto la velocità nascosta, la tesi passa da esistenza a incompatibilità.
  * Le prove che saltano il controllo iniziale o eliminano una condizione
@@ -303051,6 +303097,7 @@ static int test_flow_dae_certificates(void) {
     int before = failures;
     test_flow_dae_completion_proofs();
     test_flow_dae_enclosure_proofs();
+    test_flow_dae_reduction_proofs();
     const char *regular = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "
                           "\\dot{x}=y\\,\\mathrm{Hz},x=t\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0,y=1;\\ \\mathbf{tangent}\\ t=0";
     const char *wrong = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "

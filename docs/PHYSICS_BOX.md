@@ -240,8 +240,17 @@ Solving with $A$ then encloses $x_r$. This accounts for derivatives of
 the mass matrix along a trajectory. The factors are reused within each
 expansion. The remainder uses a separate expansion over the full tube.
 
+If this rate matrix cannot be verified at the initial box, a square
+rational system with at most 15 coordinates may also use
+[repeated differentiation](PHYSICS_DAE.md#enclose-after-repeated-differentiation).
+P17f and 871c check every hidden constraint on the full initial box.
+The Taylor recurrence then uses the resulting triangular differential
+equations. The original divisors must stay regular on each tube.
+
 For implicit laws each `tube` line is immediately followed by
-`solve p_1 ... p_n`, a permutation of the one-based input law numbers.
+`solve p_1 ... p_n`, a permutation of the one-based law numbers.
+After a `reduce` record, the numbers refer to the verified pivot rows
+in their order of selection.
 The engine selects a pivot order for the tube. Following the interval
 elimination discussion in §§7.4 and 7.6, the local search prefers a row
 that determines a single remaining rate. This avoids introducing
@@ -305,8 +314,7 @@ contractive preconditioner leaves the question open.
 
 The proof rules cover regular flows with up to 32 scalar states and
 square equilibrium systems that pass the scalar monotonicity or vector
-contraction test. Nonlinear dependence on rates, hidden constraints
-requiring further differentiation, and uncertainty described by
+contraction test. Nonlinear dependence on rates and uncertainty described by
 correlations beyond a Cartesian product lie outside these flow rules.
 The rank test is sufficient. A pivot interval containing zero can stop
 the proof even for a regular system. Other failures can occur

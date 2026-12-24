@@ -488247,6 +488247,7 @@ static Verdict phy_flow_rk(const PhyFlow *f) {
  * P17c. Il ramo di un getto iniziale prescritto.
  * P17d. Certificato dei perni, delle derivate e della risposta locale (871).
  * P17e. Completamento esatto di dati iniziali parziali.
+ * P17f. Riduzione con vincoli nascosti per i tubi di P18.
  *
  * Kunkel e Mehrmann, seconda edizione, §§4.2 e 6.2: un vincolo di posizione
  * può imporre vincoli sulle velocità, e questi sulle accelerazioni. La nostra
@@ -488505,10 +488506,25 @@ static int phy_dae_rows(const PhyFlow *f, const Frac *at, QpPoly *row, const cha
     return !failure && !qp_exhausted && !qa_stopped;
 }
 
+/* P17f. Kunkel e Mehrmann, seconda ed., teoremi 4.2.9–10 ed esempio
+ * 4.2.11, pp. 264–265. Le equazioni di velocità e di accelerazione
+ * diventano nuove righe solo dopo avere controllato anche tutti i livelli
+ * precedenti. Il valore nell'angolo inferiore non basta per una scatola:
+ * sostituiamo il tempo e le sole componenti di ampiezza nulla e chiediamo
+ * l'identità polinomiale nelle altre. */
+static int phy_dae_initial_identity(const PhyFlow *f, QpPoly g) {
+    if (qp_uses(g, 2*f->n)) g = qp_substitute(g, 2*f->n, qp_constant(f->start));
+    for (int j = 0; j < f->n && !failure && !qp_exhausted && qa_work(1); j++)
+        if (frac_same(f->lo[j], f->hi[j]) && qp_uses(g, j))
+            g = qp_substitute(g, j, qp_constant(f->lo[j]));
+    return !g.count && !failure && !qp_exhausted && !qa_stopped;
+}
+
 /* L'esito locale per la prova: -1 incompatibilità, 0 arresto, 1 esistenza.
  * Per un completamento serve solo l'esistenza, non la tupla dei tassi.
  * Il verdetto pubblico richiede sempre il controllo dell'intero certificato. */
-static int phy_dae_tangent(const PhyFlow *f, QpPoly *row, Frac *at, PhyText *proof, const char **answer, const char **why) {
+static int phy_dae_tangent(const PhyFlow *f, QpPoly *row, Frac *at, PhyText *proof,
+                           const char **answer, const char **why, QpPoly *triangle) {
     const int n = f->n, m = f->laws;
     PhyDaeChain **chain = arena_alloc((size_t)m * sizeof *chain);
     int *derived = arena_alloc((size_t)m * sizeof *derived);
@@ -488555,7 +488571,9 @@ static int phy_dae_tangent(const PhyFlow *f, QpPoly *row, Frac *at, PhyText *pro
                 *why = "DAE constraint differentiation limit reached";
                 return 0;
             }
-            QpPoly g = row[constraint], d = phy_dae_derivative(g, n), q;
+            QpPoly g = row[constraint], q;
+            if (triangle && !phy_dae_initial_identity(f, g)) return 0;
+            QpPoly d = phy_dae_derivative(g, n);
             for (int i = 0; i < rank && !failure && !qp_exhausted; i++) d = phy_dae_remove(d, &pivot[i]);
 
             /* Se lungo le righe perno Dg è multiplo di g, ricavare Dg = 0
@@ -488582,6 +488600,10 @@ static int phy_dae_tangent(const PhyFlow *f, QpPoly *row, Frac *at, PhyText *pro
                 return 0;
             }
             phy_put(proof, "tangent\n");
+            if (triangle) {
+                if (rank != n) return 0;
+                for (int i = 0; i < n; i++) triangle[i] = pivot[i].row;
+            }
             if (answer) *answer = phy_dae_answer(n, rank, pivot, at);
             return 1;
         }
@@ -488731,7 +488753,7 @@ static int phy_dae_witness(const PhyFlow *f, const Frac *state, PhyText *trace) 
     const char *why = NULL;
     if (!row || !phy_dae_rows(f, at, row, &why)) return 0;
     phy_put(trace, "witness\n");
-    return phy_dae_tangent(f, row, at, trace, NULL, &why);
+    return phy_dae_tangent(f, row, at, trace, NULL, &why, NULL);
 }
 
 /* Una tupla SI nell'ordine delle dichiarazioni. Per una riga di prova
@@ -488935,11 +488957,50 @@ static Verdict phy_flow_dae(const PhyFlow *f, PhyDaeNext next) {
     }
     if (f->branch) return phy_dae_branch(f, row, at);
     if (f->initialize) return phy_dae_initialize(f, row, next);
-    int result = phy_dae_tangent(f, row, at, &proof, &answer, &why);
+    int result = phy_dae_tangent(f, row, at, &proof, &answer, &why, NULL);
     if (result < 0) answer = "inconsistent initial data";
     if (!failure && !qp_exhausted && !qa_stopped && result)
         return phy_flow_checked(f, SOLVED, "by exact local DAE reduction", answer, proof.text);
     return (Verdict){.outcome=NOT_PROVED, .reason=failure ? failure : why};
+}
+
+/* Per la valutazione intervallare si sommano i monomi in ordine
+ * lessicografico crescente. L'ordine interno di 91 resta immutato. */
+static int phy_dae_lexical(const void *x, const void *y) {
+    return memcmp(((const QpTerm *)x)->e, ((const QpTerm *)y)->e, QP_VARS);
+}
+
+/* P17f. La sostituzione con c r - a p dovrà essere invertibile lungo
+ * tutto il tubo. Restituiamo TUTTE le righe perno, in ordine di scelta:
+ * la loro matrice nelle colonne di scelta è triangolare con diagonale
+ * costituita proprio dai c. L'invertibilità su ciascun tubo di P18
+ * garantirà quindi anche c diverso da zero per ogni sostituzione.
+ * Il certificato porta le operazioni, non il polinomio da credere. */
+static QpPoly *phy_dae_triangle(const PhyFlow *f, PhyText *trace) {
+    const int n = f->n;
+    if (f->laws != n || n > PHY_DAE_VARS || f->branch || f->equilibrium) return NULL;
+    Frac at[QP_VARS];
+    for (int j = 0; j < n; j++) { at[j] = f->lo[j]; at[n+j] = frac_int(0); }
+    at[2*n] = f->start;
+    qp_order_reset();
+    qp_work = qp_exhausted = 0;
+    qp_work_limit = QP_WORK;
+    QpPoly *row = arena_alloc((size_t)n * sizeof *row);
+    QpPoly *triangle = arena_alloc((size_t)n * sizeof *triangle);
+    const char *why = NULL;
+    if (!row || !triangle || !phy_dae_rows(f, at, row, &why)) return NULL;
+    phy_put(trace, "reduce\n");
+    if (phy_dae_tangent(f, row, at, trace, NULL, &why, triangle) != 1 ||
+        failure || qp_exhausted || qa_stopped) return NULL;
+    for (int i = 0; i < n; i++) {
+        size_t size = (size_t)triangle[i].count * sizeof(QpTerm);
+        QpTerm *copy = arena_alloc(size);
+        if (!copy || !qa_work(triangle[i].count)) return NULL;
+        memcpy(copy, triangle[i].t, size);
+        qsort(copy, triangle[i].count, sizeof *copy, phy_dae_lexical);
+        triangle[i].t = copy;
+    }
+    return triangle;
 }
 
 /* =============================================================================
@@ -488968,6 +489029,7 @@ typedef struct {
     MbJet *state, *tube, *temp;
     Mb *lu;                          /* fattori e colonna di lavoro per le leggi implicite */
     int implicit, constraint[32], row[32], seed;
+    QpPoly *triangle;                /* righe di P17f, solo per integrazione ridotta */
     LaWork work;
 } PhyBox;
 
@@ -489013,7 +489075,12 @@ static int phy_box_field(PhyBox *b) {
             b->sub[i] = y;
         } else {
             int k = phy_flow_index(f, x);
-            if (k < 0 || seen[k]) return 0;
+            if (k < 0) return 0;
+            if (seen[k]) {
+                if (f->equilibrium) return 0;
+                b->implicit = 1;
+                continue;
+            }
             seen[k] = 1;
             b->rhs[f->equilibrium ? i : k] = y;
         }
@@ -489027,6 +489094,30 @@ static int phy_box_field(PhyBox *b) {
 static int phy_box_regular(const Mb *v) {
     return v->known && !v->lo_inf && !v->hi_inf &&
            v->lo.e >= -4096 && v->lo.e <= 4096 && v->hi.e >= -4096 && v->hi.e <= 4096;
+}
+
+/* Stato o tasso nei due modi di calcolo: lungo il tempo oppure
+ * rispetto a una coordinata. La stessa ricorrenza si applica ai nodi
+ * originali e ai fattori delle righe ridotte. */
+static int phy_box_variable(MbJet *z, const MbJet *y, int i, int rate, int m, int seed) {
+    const int bits = PHY_BOX_BITS;
+    Mb v;
+    z->order = m;
+    if (seed) {
+        /* Derivata parziale: il tempo e le altre coordinate sono fissi. */
+        if (m != 1) return 0;
+        if (rate) mb_set_ll(z->c, 0);
+        else mb_copy(z->c, y[i].c);
+        mb_set_ll(z->c+1, seed == (rate ? i+1 : -i-1));
+    } else if (rate) {
+        /* Parte nota di x': al grado m, x_{m+1} è ancora incognito. */
+        for (int j = 0; j < m; j++) {
+            mb_set_ll(&v, j+1);
+            if (!mb_mul(z->c+j, y[i].c+j+1, &v, bits)) return 0;
+        }
+        mb_set_ll(z->c+m, 0);
+    } else for (int j = 0; j <= m; j++) mb_copy(z->c+j, y[i].c+j);
+    return 1;
 }
 
 /* Il getto del nodo x fino all'ordine m in temp[k]. Gli operandi occupano
@@ -489057,21 +489148,7 @@ static int phy_box_eval(PhyBox *b, const PhyNode *x, const Mb *time, const MbJet
     case PHY_N_PATH: {
         int i = phy_flow_index(b->f, x);
         if (i < 0 || (x->order && (!b->implicit || x->order != 1))) return 0;
-        z->order = m;
-        if (b->seed) {
-            /* Derivata parziale: il tempo e le altre coordinate sono fissi. */
-            if (m != 1) return 0;
-            if (x->order) mb_set_ll(z->c, 0);
-            else mb_copy(z->c, y[i].c);
-            mb_set_ll(z->c+1, b->seed == (x->order ? i+1 : -i-1));
-        } else if (x->order) {
-            /* Parte nota di x': al grado m, x_{m+1} è ancora incognito. */
-            for (int j = 0; j < m; j++) {
-                mb_set_ll(&v, j+1);
-                if (!mb_mul(z->c+j, y[i].c+j+1, &v, bits)) return 0;
-            }
-            mb_set_ll(z->c+m, 0);
-        } else for (int j = 0; j <= m; j++) mb_copy(z->c+j, y[i].c+j);
+        if (!phy_box_variable(z, y, i, x->order, m, b->seed)) return 0;
         break;
     }
     case PHY_N_NEG:
@@ -489132,12 +489209,41 @@ static int phy_box_start(PhyBox *b) {
     return 1;
 }
 
+/* Le righe di P17f sono polinomi in stato, tassi e tempo. Valutiamo
+ * ogni coefficiente richiesto con gli stessi getti e gli stessi semi
+ * di P18a. Gli esponenti dei tassi nelle righe sono al più uno.
+ * Anche i limiti di rappresentazione valgono dopo ogni prodotto. */
+static int phy_box_polynomial(PhyBox *b, QpPoly p, const Mb *t, const MbJet *x, int k, int seed, Mb *r) {
+    const int n = b->f->n, bits = PHY_BOX_BITS;
+    MbJet *term = b->temp, *factor = term+1;
+    Mb v;
+    mb_set_ll(r, 0);
+    for (int i = 0; i < p.count; i++) {
+        const QpTerm *a = p.t+i;
+        if (!qa_work(1) || !ln_mb_fraction(&b->work, a->c, bits, &v) || !phy_box_regular(&v)) return 0;
+        mj_const(term, &v, k);
+        for (int j = 0; j <= 2*n; j++) if (a->e[j]) {
+            if (j == 2*n) {
+                mj_const(factor, t, k);
+                if (k && !seed) mb_set_ll(factor->c+1, 1);
+            } else if (!phy_box_variable(factor, x, j%n, j >= n, k, seed)) return 0;
+            for (int power = 0; power < a->e[j]; power++) {
+                if (!la_spend(&b->work, (k+1)*(k+1)) || !mj_mul(term, term, factor, bits)) return 0;
+                for (int h = 0; h <= k; h++) if (!phy_box_regular(term->c+h)) return 0;
+            }
+        }
+        if (!mb_add(r, r, term->c+k, 1, bits) || !phy_box_regular(r)) return 0;
+    }
+    return !failure && !qa_stopped;
+}
+
 /* P18a. Massa variabile e vincoli regolari. Applichiamo il teorema 7.1
  * di Moore, Kearfott e Cloud alla ricorrenza dei getti del §9.3. Per la
  * legge i, ritorna il coefficiente k del residuo sinistra meno destra.
  * Un seme positivo seleziona un tasso, uno negativo una coordinata.
  * Senza seme si differenzia nel tempo lungo la traiettoria. */
 static int phy_box_law(PhyBox *b, int i, const Mb *t, const MbJet *x, int k, int seed, Mb *r) {
+    if (b->triangle) return phy_box_polynomial(b, b->triangle[i], t, x, k, seed, r);
     const PhyLaw *law = b->f->law+i;
     b->seed = seed;
     int ok = phy_box_eval(b, law->left, t, x, k, 0) && phy_box_eval(b, law->right, t, x, k, 1) &&
@@ -489183,11 +489289,7 @@ static int phy_box_consistent(PhyBox *b) {
         if (!phy_dae_expression(f, f->law[i].left, at, 0, &a) ||
             !phy_dae_expression(f, f->law[i].right, at, 0, &d)) return 0;
         QpPoly g = mw_fraction_add(a, d, -1).num;
-        if (qp_uses(g, 2*n)) g = qp_substitute(g, 2*n, qp_constant(f->start));
-        for (int j = 0; j < n && !failure && !qp_exhausted; j++)
-            if (frac_same(f->lo[j], f->hi[j]) && qp_uses(g, j))
-                g = qp_substitute(g, j, qp_constant(f->lo[j]));
-        if (g.count || failure || qp_exhausted || qa_stopped) return 0;
+        if (!phy_dae_initial_identity(f, g)) return 0;
     }
     return 1;
 }
@@ -489200,6 +489302,11 @@ static int phy_box_consistent(PhyBox *b) {
 static int phy_box_factor(PhyBox *b, const Mb *t, const MbJet *x, int choose) {
     const int n = b->f->n, bits = PHY_BOX_BITS;
     for (int i = 0; i < n; i++) {
+        /* I polinomi ridotti non conservano i poli della sorgente.
+         * I divisori sono privi di tassi per costruzione. Al grado zero
+         * basta dunque valutare entrambe le parti con i tassi a zero. */
+        if (b->triangle && (!phy_box_eval(b, b->f->law[i].left, t, x, 0, 0) ||
+                            !phy_box_eval(b, b->f->law[i].right, t, x, 0, 0))) return 0;
         if (choose) b->row[i] = i;
         for (int j = 0; j < n; j++)
             if (!phy_box_law(b, i, t, x, 1, b->constraint[i] ? -j-1 : j+1, b->lu+i*n+j)) return 0;
@@ -489617,7 +489724,7 @@ static Verdict phy_flow_box(const PhyFlow *f) {
     b.state = arena_alloc(2 * (size_t)f->n * sizeof *b.state);
     if (!b.temp || !b.state) return (Verdict){.outcome=NOT_PROVED, .reason=OUT_OF_MEMORY};
     b.tube = b.state + f->n;
-    PhyText proof = {0}, answer = {0};
+    PhyText proof = {0}, answer = {0}, reduction = {0};
     if (f->equilibrium) {
         if (f->n > 1 && !phy_box_krawczyk(&b, &proof))
             return (Verdict){.outcome=NOT_PROVED, .reason="no certified Krawczyk enclosure on the given box"};
@@ -489629,6 +489736,18 @@ static Verdict phy_flow_box(const PhyFlow *f) {
             if (!b.lu) return (Verdict){.outcome=NOT_PROVED, .reason=OUT_OF_MEMORY};
             if (!phy_box_consistent(&b))
                 return (Verdict){.outcome=NOT_PROVED, .reason="initial constraints could not be verified on the entire box"};
+            /* Se la prima derivazione non determina tutti i tassi,
+             * cerchiamo un sistema regolare con le conseguenze successive.
+             * Le nuove righe sono tutte differenziali. Il controllo dei
+             * divisori della sorgente continua in ogni fattorizzazione. */
+            Mb t;
+            if (!ln_mb_fraction(&b.work, f->start, PHY_BOX_BITS, &t) || !phy_box_regular(&t))
+                return (Verdict){.outcome=NOT_PROVED, .reason="initial time outside the interval representation"};
+            if (!phy_box_factor(&b, &t, b.state, 1)) {
+                if (failure || qa_stopped || b.work.error[0] || !(b.triangle = phy_dae_triangle(f, &reduction)))
+                    return (Verdict){.outcome=NOT_PROVED, .reason="no verified regular rate system for the initial box"};
+                memset(b.constraint, 0, sizeof b.constraint);
+            }
         }
         /* Su un pannello troppo lungo l'inclusione può essere impossibile
          * anche se la soluzione esiste. Si dimezza ogni pannello e si
@@ -489653,11 +489772,16 @@ static Verdict phy_flow_box(const PhyFlow *f) {
         phy_put(&answer, "]");
     }
     if (failure || qa_stopped) return (Verdict){.outcome=NOT_PROVED, .reason=failure ? failure : "interval work exhausted"};
+    const char *trace = proof.text;
+    if (b.triangle) {
+        if (!reduction.text || !trace) return (Verdict){.outcome=NOT_PROVED, .reason="missing DAE reduction trace"};
+        trace = phy_say("%s%s", reduction.text, trace);
+    }
     return phy_flow_checked(f, SOLVED, f->equilibrium ?
                             (f->n == 1 ? "unique equilibrium in the search interval, in SI" :
                                          "unique equilibrium in the search box, in SI") :
                             b.implicit ? "certified endpoint enclosure in SI by implicit interval Taylor integration" :
-                            "certified endpoint enclosure in SI by interval Taylor integration", answer.text, proof.text);
+                            "certified endpoint enclosure in SI by interval Taylor integration", answer.text, trace);
 }
 
 /* =============================================================================
@@ -490957,6 +491081,10 @@ static void phy_doc_flow(PhyText *t) {
             phy_put(t, "Check the only candidate state in SI, \\texttt{(%.*s)}, for incompatibility. ", (int)(end-line-9), line+9);
         else if (!strncmp(line, "witness\n", 8))
             phy_put(t, "Return to the original laws at the candidate state and check the local reduction. ");
+        else if (!strncmp(line, "reduce\n", 7))
+            phy_put(t, "Reduce the original equations to a full set of rate laws. "
+                       "Each differentiated constraint vanishes throughout the initial box. "
+                       "The original divisors and the reduced rate matrix are checked on every tube. ");
         else if (!strncmp(line, "enclose\n", 8))
             phy_put(t, "Start interval integration at the unique initial state just verified. ");
         else if (!strncmp(line, "tangent\n", 8))
