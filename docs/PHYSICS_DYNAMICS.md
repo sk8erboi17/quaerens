@@ -4,6 +4,14 @@ Use `--physics` with a [formal system](../INSTRUCTION.md#evolution-from-a-specif
 The question determines what the engine must establish. It also determines
 what evidence the independent checker will accept.
 
+For a mixed-order numerical estimate see [P16](PHYSICS_RK.md#mixed-first-and-second-derivatives).
+Use [P17](PHYSICS_DAE.md#enclose-the-trajectory-from-the-completed-state)
+to recover missing initial values and carry a unique state into the
+[P18 enclosure](PHYSICS_BOX.md). To check a specific finite program run,
+see [P19](PHYSICS_DL.md#suggested-executions). The
+[validation record](VALIDATION.md) includes the cross-method comparisons
+and the limits reached by the independent oracles.
+
 ## One model, different questions
 
 Consider a position with a constant rate of two metres per second. The
@@ -82,11 +90,72 @@ the same physical variables. All such transfers must fail.
 python3 -I tools/fuzz/fuzz_flow_coupling.py ./mathresearcher ./checker 512 2412715 "$(mktemp -d)"
 ~~~
 
+## A constraint before and after a jump
+
+This document asks whether a reset preserves the algebraic relation
+$y=x^2$ along a continuous flow. It also checks a specific finite path.
+
+~~~tex
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m}, y\colon \mathrm{m^2};
+\ \mathbf{laws}\ \dot{x}=1\,\mathrm{m/s},\dot{y}=2x\,\mathrm{m/s}-\frac{x(y-x^{2})\,\mathrm{Hz}}{1\,\mathrm{m}};
+\ \mathbf{initially}\ x=100\,\mathrm{cm},y=1\,\mathrm{m^2};
+\ \mathbf{domain}\ x\le 3\,\mathrm{m};
+\ \mathbf{guard}\ x=3\,\mathrm{m};
+\ \mathbf{reset}\ x=x-2\,\mathrm{m},y=y-4x\,\mathrm{m}+4\,\mathrm{m^2};
+\ \mathbf{invariant}\ y=x^{2}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m}, y\colon \mathrm{m^2};
+\ \mathbf{laws}\ \dot{x}=1\,\mathrm{m/s},\dot{y}=2x\,\mathrm{m/s}-\frac{x(y-x^{2})\,\mathrm{Hz}}{1\,\mathrm{m}};
+\ \mathbf{initially}\ x=100\,\mathrm{cm},y=1\,\mathrm{m^2};
+\ \mathbf{domain}\ x\le 3\,\mathrm{m};
+\ \mathbf{guard}\ x=3\,\mathrm{m};
+\ \mathbf{reset}\ x=x-2\,\mathrm{m},y=y-4x\,\mathrm{m}+4\,\mathrm{m^2};
+\ \mathbf{reachable}\ x=2\,\mathrm{m},y=4\,\mathrm{m^2},t=3\,\mathrm{s};
+\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s}),\mathbf{jump}(1),\mathbf{move}(1,1\,\mathrm{s})$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m}, y\colon \mathrm{m^2};
+\ \mathbf{laws}\ \dot{x}=1\,\mathrm{m/s},\dot{y}=2x\,\mathrm{m/s}-\frac{x(y-x^{2})\,\mathrm{Hz}}{1\,\mathrm{m}};
+\ \mathbf{initially}\ x=100\,\mathrm{cm},y=1\,\mathrm{m^2};
+\ \mathbf{domain}\ x\le 3\,\mathrm{m};
+\ \mathbf{guard}\ x=3\,\mathrm{m};
+\ \mathbf{reset}\ x=x-2\,\mathrm{m},y=y-4x\,\mathrm{m}+5\,\mathrm{m^2};
+\ \mathbf{invariant}\ y=x^{2}$
+\end{enumerate}
+~~~
+
+Save the document as `bridge.tex` and run the two commands separately.
+The third question has a counterexample, so the first command returns 1.
+
+~~~sh
+./mathresearcher --physics --certificates bridge.cert bridge.tex
+./checker bridge.cert
+~~~
+
+In coherent SI numerical values let $r=y-x^2$. The field gives
+$\dot r=-xr$. The [ghost rule](PHYSICS_DL.md#rules-and-their-source)
+introduces a positive $z$ with $\dot z=xz$, so $rz$ is constant.
+Initially $r=0$. On a simultaneous reset with $x^+=x-2$ and
+$y^+=y-4x+c$ both right-hand sides use the old $x$, giving $r^+=r+c-4$.
+
+* At $c=4$, every finite execution preserves the relation.
+* Two seconds of flow, a jump and a further second reach $(2,4)$ at
+  $t=3$. The checker validates both flow segments and the guard.
+* At $c=5$, the first jump can take $(3,9)$ to $(1,2)$ at $t=2$.
+  One such execution refutes the invariant.
+
+The first continuous segment also admits a constrained description.
+Replace the second differential equation by $y=x^2$, supply only the
+initial $x$, and keep the separator after the initial data. Replace the rest by
+`\mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 32`.
+The checker recovers the initial $y=1$ and verifies the exact endpoint
+box $[3,3]\times[9,9]$. This equivalence relies on the initial relation.
+Away from it the original differential equation still has a meaning
+while the constrained system excludes the initial state.
+
 ## From input to result
 
 The engine and checker remain two independently compilable C11 sources.
-A structural scan of both entire translation units at `4a62908` covered
-489,883 lines in `main.c` and 251,805 in `checker.c`. The scan indexed
+A structural scan of both entire translation units at `edd3da2` covered
+491,622 lines in `main.c` and 252,876 in `checker.c`. The scan indexed
 function definitions and potential call edges by name. It is a navigation
 aid. It cannot establish runtime reachability, completeness or soundness.
 Review concentrated on the following boundaries and their callers.

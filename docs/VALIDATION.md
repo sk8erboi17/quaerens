@@ -1,5 +1,135 @@
 # Validation evidence
 
+## 24 December 2026, coupled flows and certificate replay
+
+Revision `edd3da2` passed **1,979 of 1,979 groups** in 19 minutes and 27 seconds with
+nine workers. This includes 88 Physics groups and 661 checker-only
+groups. The engine, standalone checker and test driver built with Apple
+Clang 21.0.0 on arm64 using `-std=c11 -O2 -Wall -Wextra -Werror`.
+The four inputs in `quaerens` and `quaerens/tests` had matching SHA-256
+digests before and after the unfiltered run. The two translation units
+remain independent except for the engine calling the checker entry point.
+
+### From the formal input to the standalone checker
+
+* Two public CLI runs on 578 requests in eleven test blocks produced
+  identical verdicts, proof documents and certificates. Counts were 170
+  `SOLVED`, 74 `PROVED`, 46 `FALSE`, 193 `NOT PROVED` and 95 `UNSUPPORTED`.
+  These blocks include deliberate errors and unsupported cases. All 290
+  certificates passed standalone replay. Of 2,320 changes to the source,
+  answer, version or record boundary, 1,677 were rejected and 643 could
+  not be checked. None was accepted. Repeating the run and both sets of certificate
+  checks with undefined behavior instrumentation at `-O0` produced
+  the same verdicts, proof documents, certificates and replay results
+  without a sanitizer diagnostic.
+* A separate 14-question document included an event on a velocity,
+  initialization with zero, one or several admissible states, backward
+  integration with a hidden constraint, simultaneous resets, six
+  successive moves, elimination of inactive modes and a global derivative
+  comparison. Thirteen certificates passed. The numerical estimate
+  retained `NOT PROVED`. The optimized and debug builds produced
+  identical LaTeX, answers and proof data. All seven PDF pages were
+  reviewed. The proof of the longer hybrid trace checks all six moves
+  and all six jumps.
+* Nine further requests used a continuous field where the residual
+  $r=y-x^2$ satisfies $\dot r=-xr$ in SI numerical values. The event
+  estimate was uncertified. The DAE and ODE enclosures agreed on
+  membership of $(3,9)$ at two seconds. An invariant proof used a
+  differential ghost. A simultaneous reset with $x^+=x-2$ and
+  $y^+=y-4x+4$ preserved the relation. Changing the constant to five
+  gave a checked counterexample at the first jump. The standalone
+  checker accepted all eight certificates and rejected ten modified
+  ones, including a sign change in the ghost and a missing jump.
+* Replaying the 20 event and tolerance requests from the earlier
+  handoff reproduced the 14 certificates byte for byte. The EV2
+  diagnostic identifies the continuity conflict. Its status remains
+  `NOT PROVED`. See the [analysis of fixed observations](PHYSICS_DYNAMICS.md).
+* All 8,362 scalar and formula requests from the dispatch handoff had
+  identical verdicts and proof streams on `4a62908` and `edd3da2`.
+  Both standalone checkers accepted their 7,855 certificates. On 25
+  scope probes, Math refuted all 25 with checked certificates.
+  Physics kept its narrower input grammar. No general fallback was
+  introduced.
+
+### Findings that changed the revision
+
+The first candidate, `94aac06`, passed 1,975 of 1,977 groups. The
+real-power reader blocked a nested analytic partition. Both readers
+now recognize further strictly positive logarithmic bases, and the
+original solution again checks. Two expectation controls that used to
+stay undecided now require `UNSUPPORTED` at the input boundary for
+real exponents whose variable cancels. Tests check the reason and the
+absence of a certificate. Both formerly accepted Poisson identities
+containing a zero multiple of a square root with no real common domain
+stay `NOT PROVED`. The checker rejected four legacy records without the
+required parameter assignment. The two valid inputs still have checked
+proofs after regeneration. See [the Math scope](UPGRADE_SCOPE.md).
+
+The optimization oracle initially treated only the first lower bound
+after a mutation turned an upper bound into a second lower bound.
+On $x>3/2$ and $x>2$, the point $2$ cannot maximize $-(3/x+3x/4)$
+because it is excluded. On $x>3/2$ and $x\ge 2$ it is the unique
+maximizer since $3/x+3x/4-3=3(x-2)^2/(4x)$. The standalone checker
+distinguished the two. The oracle now intersects every bound, handles
+open endpoints and returns failure on a discrepancy.
+
+The next candidate `f6bfbb1` passed all 1,979 groups. An independent
+dispatch experiment then lowered the internal work limit to 32. In a
+comparison with multiple exponentials, an interrupted multiplication
+could return a fraction with no monomial to inspect. A later exponent
+lookup then crashed. Patching the factor extraction in chapter 331m
+preserves the unanswered result on exhaustion. The new regression
+checks all 21 source statements at limits 1 through 128, then runs the
+ordinary proofs again. The standard Physics command still certifies the
+original comparison. The dispatch experiment is separate from the
+normal interface. It also checks the effect of replacing several
+specialized calls with a single call to Math. On the preceding candidate
+the alternative completed 8,356 of the 8,362 paired comparisons, losing
+107 checked answers and gaining 25. Six inverse trigonometric inputs
+exceeded the external observation window. These six count as missing
+measurements. The public route still processes all 8,362 inputs.
+
+### Generated comparisons
+
+The 33 campaigns on `edd3da2` covered **68,208 cases or questions**.
+The total counts one per base network, seven per `fuzz_flow_questions`
+model and thirteen per `fuzz_flow_coupling` model. It excludes mutations,
+replays, network variants and the earlier candidate. The scripts in
+[tools/fuzz](../tools/fuzz/) run with `python3 -I` and fresh working
+directories outside the repository. Seeds and counts below follow the
+order of the modes in each row.
+
+| Script and modes | Seeds | Cases or questions | Result |
+| --- | --- | ---: | --- |
+| `fuzz_flow_rk`, default, domains, directed, events, mixed | 2413001, 2413002, 2413016, 2413017, 2413023 | 2,048 + 1,024 + 2,048 + 1,280 + 2,040 | Zero discrepancies, empty certificate streams |
+| `fuzz_physical_dae`, default, cycles, branches, initialize, compose | 2413003, 2413004, 2413005, 2413018, 2413024 | 2,600 + 1,200 + 2,400 + 3,000 + 3,000 | 12,200 exact matches and replays, 36,400 mutations declined |
+| `fuzz_flow_box`, default, vector, mass, wide, backward | 2413006, 2413007, 2413019, 2413020, 2413025 | 2,304 + 2,304 + 2,304 + 704 + 2,304 | 6,173 certified, 3,747 expected refusals, 13,761 mutations |
+| `fuzz_physical_hybrid` | 2413008 | 6,000 | 5,135 proofs, 865 refutations, 6,000 flipped answers, 2,435 invalid mode changes and 918 route substitutions rejected |
+| `fuzz_physical_claims`, default, observations, forced, induction | 2413009, 2413021, 2413022, 2413026 | 2,048 + 2,400 + 1,500 + 2,048 | 3,965 proofs, 4,031 refutations, 15,992 mutations declined |
+| `fuzz_flow_questions` | 2413010 | 3,584 | 512 systems and 3,072 certificates, largest sampled absolute error in SI 5e-15 |
+| `fuzz_flow_coupling` | 2413015 | 6,656 | 512 systems, 5,632 certificates, all transfers to a different question rejected, largest sampled absolute error in SI 5.26174e-11 |
+| `fuzz_physical_systems run` | 2413013, 2412713 | 750 + 750 | 607 and 628 correct answers, 80 and 62 expected refusals, 63 and 60 open systems |
+| `fuzz_conditional_probability` | 2413011 | 3,000 | 1,706 proved, 1,294 refuted, 3,000 mutations rejected |
+| `fuzz_optimum` | 2413012 | 600 | 307 of 346 true cases proved, 236 of 254 false cases refuted, 57 open and 1,535 forged certificates tested |
+| `fuzz_integrals fuzz` | 2413014 | 600 | 191 proved, 192 refuted, 216 solved and one definite integral open |
+| `fuzz_power_reading`, default, points, log-bases | 241218, 241257, 2413027 | 2,400 + 1,200 + 1,200 | Zero mismatches |
+| `fuzz_law_means` | 241267 | 512 | 3,344 matching values, 58 refusals and zero suspects |
+| `fuzz_expectation_admission` | 241351, 241353 | 1,200 + 1,200 | 784 proofs, 452 refutations, 1,164 open statements and 1,236 rejected mutations |
+
+The hybrid campaign also used 6,000 independent checks of quadratic
+evolution domains. The checker accepted the 2,976 valid segments and
+rejected the other 3,024. These checks are additional to the 68,208
+questions above.
+
+On the 688 answerable networks from seed 2412713 the number of
+verified answers rose from 616 to 628. The remaining 60 include 13
+with a cubic mode polynomial, five with a quartic and four with a
+polynomial of degree six. The separate interval path works on explicit
+coordinate declarations. It cannot certify a choice of component model.
+
+Counts include expected refusals. Unresolved cases remain open. No
+observed simulation error or sample agreement confers a proof.
+
 ## 24 December 2026, physical dynamics and mathematical scope
 
 The optimized regression suite passed **1,974 of 1,974 groups** in 14 minutes and 28 seconds
