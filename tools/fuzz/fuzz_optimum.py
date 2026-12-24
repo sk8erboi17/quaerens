@@ -209,16 +209,25 @@ class Problem:
     def find(self):
         """Quello che l'oracolo sa: esito, valore, punto, se è unico, se è preso."""
         if self.kind == "smooth":
-            low = [(b, op == ">") for _, b, op in self.rows if op in (r"\ge", ">")]
-            high = [(b, op == "<") for _, b, op in self.rows if op in (r"\le", "<")]
-            z, taken = self.stop, 1
-            if low and (low[0][0] > z or low[0] == (z, True)):
-                z, taken = low[0][0], not low[0][1]
-            if high and (high[0][0] < z or high[0] == (z, True)):
-                z, taken = high[0][0], not high[0][1]
-            if low and high and (low[0][0] > high[0][0] or (low[0][0] == high[0][0] and (low[0][1] or high[0][1]))):
+            # Dopo una mutazione due vincoli possono puntare nello stesso
+            # verso. Intersechiamo tutti i semiretti, compreso il dominio
+            # della funzione. A parità di estremo basta un vincolo stretto
+            # per escluderlo. La proiezione del punto stazionario sulla
+            # chiusura dà l'estremo, poi si controlla se appartiene.
+            lower = [b for _, b, op in self.rows if op in (r"\ge", ">")]
+            upper = [b for _, b, op in self.rows if op in (r"\le", "<")]
+            if SMOOTH[self.name][3]:
+                lower.append(Fraction(0))
+            lo, hi = max(lower, default=None), min(upper, default=None)
+            if lo is not None and hi is not None and (lo > hi or (lo == hi and not self.holds([lo]))):
                 self.state = ("void", None, None, 0, 0)
             else:
+                z = self.stop
+                if lo is not None:
+                    z = max(z, lo)
+                if hi is not None:
+                    z = min(z, hi)
+                taken = self.holds([z])
                 self.state = ("done", None, [z], taken, taken)
             return
         more, same, strict = [], [], []
@@ -465,6 +474,8 @@ def main():
     print("seed %d: %d BUG; true %d, proved %d; false %d, refuted %d; %d forged certificates; %s" %
           (seed, tally["bug"], tally["true"], tally["proved"], tally["false"], tally["refuted"], tally["forged"],
            ", ".join("%s %s %d/%d" % (k, "proved" if t else "refuted", *v) for (k, t), v in sorted(kinds.items()))))
+    if tally["bug"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

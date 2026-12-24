@@ -151541,6 +151541,14 @@ static int test_minimum_paths_cv(void) {
         {1, "a point that is not in the set",
          "0 \\in \\operatorname{argmin}_{x \\in \\{x \\in \\mathbb{R} \\mid x \\ge 1\\}}(x)", "false",
          "letter x x\ngoal 1 better\npoint x 1\nendgoal\n"},
+        /* A x positivo la differenza dal massimo è 3(x-2)^2/(4x).
+         * Il secondo vincolo decide se l'unico massimo è ammissibile. */
+        {1, "the second strict lower bound excludes the maximizer",
+         "2 \\notin \\operatorname{argmax}_{x \\in \\{x \\in \\mathbb{R}^{+} \\mid x > \\frac{3}{2} \\land x > 2\\}}(-(3\\frac{1}{x}+(\\frac{3}{4})x))", "true",
+         "goal 1 better\npoint x 2\nendgoal\n"},
+        {0, "the second closed lower bound retains the maximizer",
+         "2 \\notin \\operatorname{argmax}_{x \\in \\{x \\in \\mathbb{R}^{+} \\mid x > \\frac{3}{2} \\land x \\ge 2\\}}(-(3\\frac{1}{x}+(\\frac{3}{4})x))", "true",
+         "goal 1 better\npoint x 2\nendgoal\n"},
         {0, "another point as good, for a point that is only a minimum",
          "(0,1) \\in \\operatorname{argmin}_{(x,y) \\in \\{(x,y) \\in \\mathbb{R}^{2} \\mid x \\ge 0 \\land y \\ge 0 \\land x+y = 1\\}}(x+y)", "false",
          "letter x x\nletter y y\ngoal 1 better\npoint x 1\npoint y 0\nendgoal\n"},
