@@ -22462,7 +22462,7 @@ initial value can also have its own rate equation, including a zero rate.
 ```text
 flowQuestion := \mathbf{simulate}\ directedSpan \mathbf{accuracy}\ eps [\mathbf{until}\ events]
               | \mathbf{tangent}\ t=a
-              | \mathbf{initialize}\ t=a
+              | \mathbf{initialize}\ t=a [; \mathbf{enclose}\ span [\mathbf{steps}\ N]]
               | \mathbf{branch}\ t=a; \mathbf{rates}\ \dot{x}=r, ...
               | [box] \mathbf{enclose}\ span [\mathbf{steps}\ N]
               | [box] \mathbf{equilibrium}
@@ -22503,6 +22503,13 @@ also accepts `a \ge t \ge b` with `a>b` for backward integration. The
 initial state applies at the first written time `a` in both directions,
 at `a` in a tangent, initialize or branch query and at zero in a hybrid program.
 Numerical values use coherent SI units in declaration order.
+
+The optional `enclose` after `initialize` uses the same laws.
+Its first time must equal the initialization time after unit conversion.
+Supply point data only. The combined answer gives the unique admissible
+initial state and certified endpoint intervals in SI. It needs both
+a checked initialization and a verified tube for the whole span.
+See the [composed example](docs/PHYSICS_DAE.md#enclose-the-trajectory-from-the-completed-state).
 
 For `simulate`, an optional `until` list gives 1–64 alternative equalities
 in time and state. Search stops at the earliest detected event in the

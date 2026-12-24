@@ -285650,7 +285650,7 @@ static int test_flow_dae(void) {
         free(wanted);
     }
     free(data);
-    check(count == 94 && solved == 69, "all DAE items and all local certificates were read");
+    check(count == 119 && solved == 80, "all DAE items and all their certificates were read");
     return failures != before;
 }
 
@@ -302792,6 +302792,59 @@ static void test_flow_dae_completion_proofs(void) {
           "an exhausted checker cannot certify unique completion");
 }
 
+/* 25.871c. Per x=2+t il tempo iniziale e il vincolo si sommano a x-2.
+ * L'andamento lineare resta strettamente fra 1 e 4 fino a t=1.
+ * Si altera ciascun legame fra dati, stato, tubo e risposta finale. */
+static void test_flow_dae_enclosure_proofs(void) {
+    const char *request = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
+        "x=2+t\\,\\mathrm{Hz};\\ \\mathbf{initialize}\\ t=0;\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *later = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
+        "x=2+t\\,\\mathrm{Hz};\\ \\mathbf{initialize}\\ t=1\\,\\mathrm{s};\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *longer = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
+        "x=2+t\\,\\mathrm{Hz};\\ \\mathbf{initialize}\\ t=0;\\ \\mathbf{enclose}\\ 0\\le t\\le 2\\,\\mathrm{s}";
+    const char *local = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
+        "x=2+t\\,\\mathrm{Hz};\\ \\mathbf{initialize}\\ t=0";
+    const char *other = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
+        "x=2+t\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=3;\\ \\mathbf{initialize}\\ t=0;\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *many = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
+        "\\dot{x}=0;\\ \\mathbf{initialize}\\ t=0;\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *answer = "unique initial state in SI = (2), endpoint in SI = x \\in [3,3]";
+    const char *proof = "constraint 1\nunique\nfixed 1\nmultiple 1 1 0 0\nmultiple 2 1 0 0\nclosed\n"
+        "witness\nderive 1\npivot 1 1\ntangent\nenclose\ntaylor 1\ntube 1 0 1 2\nsolve 1\n";
+    const char *start = "constraint 1\nunique\nfixed 1\nmultiple 1 1 0 0\nmultiple 2 1 0 0\nclosed\n"
+        "witness\nderive 1\npivot 1 1\ntangent\n";
+    const struct { const char *source, *answer, *proof; CkAnswer result; } cases[] = {
+        {request, answer, proof, CK_ACCEPTED},
+        {request, "unique initial state in SI = (2), endpoint in SI = x \\in [2,4]", proof, CK_ACCEPTED},
+        {later, answer, proof, CK_REJECTED},
+        {longer, answer, proof, CK_REJECTED},
+        {other, answer, proof, CK_REJECTED},
+        {local, answer, proof, CK_REJECTED},
+        {request, answer, start, CK_REJECTED},
+        {request, "unique initial state in SI = (2)", start, CK_REJECTED},
+        {request, "x \\in [3,3]", "taylor 1\ntube 1 0 1 2\nsolve 1\n", CK_REJECTED},
+        {request, "unique initial state in SI = (1), endpoint in SI = x \\in [3,3]", proof, CK_REJECTED},
+        {request, "unique initial state in SI = (2), endpoint in SI = x \\in [2,2]", proof, CK_REJECTED},
+        {request, "unique initial state in SI = (2), endpoint in SI = y \\in [3,3]", proof, CK_REJECTED},
+        {request, answer, "unique\nwitness\nderive 1\npivot 1 1\ntangent\nenclose\ntaylor 1\ntube 1 0 1 2\nsolve 1\n", CK_REJECTED},
+        {request, answer, "constraint 1\nunique\nfixed 1\nmultiple 2 1 0 0\nclosed\n"
+            "witness\nderive 1\npivot 1 1\ntangent\nenclose\ntaylor 1\ntube 1 0 1 2\nsolve 1\n", CK_REJECTED},
+        {request, answer, "constraint 1\nunique\nfixed 1\nmultiple 1 1 0 0\nmultiple 2 1 0 0\nclosed\n"
+            "witness\nderive 1\npivot 1 1\ntangent\ntaylor 1\ntube 1 0 1 2\nsolve 1\n", CK_REJECTED},
+        {request, answer, "constraint 1\nunique\nfixed 1\nmultiple 1 1 0 0\nmultiple 2 1 0 0\nclosed\n"
+            "witness\nderive 1\npivot 1 1\ntangent\nenclose\ntaylor 1\ntube 2 0 3 0\nsolve 1\n", CK_REJECTED},
+        {many, "multiple initial states in SI, examples = (0), (1), endpoint in SI = x \\in [0,1]",
+            "witness\npivot 1 1\ntangent\nwitness\npivot 1 1\ntangent\nenclose\ntaylor 1\ntube -1 0 2 0\n", CK_REJECTED},
+        {many, "unique initial state in SI = (0), endpoint in SI = x \\in [0,0]",
+            "unique\nfixed 1\nmultiple 1 1 0 0\nclosed\nwitness\npivot 1 1\ntangent\nenclose\ntaylor 1\ntube -1 0 2 0\n", CK_REJECTED}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++)
+        check(matrix_system_fixture("physical-flow", cases[i].source, cases[i].answer, cases[i].proof, NULL, 0)
+              == cases[i].result, cases[i].proof);
+    check(matrix_system_fixture("physical-flow", request, answer, proof, NULL, 1) == CK_UNSUPPORTED,
+          "an exhausted checker cannot certify an initialized enclosure");
+}
+
 /* 25.871. Il certificato è scritto a mano, senza il motore. Cambiando
  * soltanto la velocità nascosta, la tesi passa da esistenza a incompatibilità.
  * Le prove che saltano il controllo iniziale o eliminano una condizione
@@ -302799,6 +302852,7 @@ static void test_flow_dae_completion_proofs(void) {
 static int test_flow_dae_certificates(void) {
     int before = failures;
     test_flow_dae_completion_proofs();
+    test_flow_dae_enclosure_proofs();
     const char *regular = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "
                           "\\dot{x}=y\\,\\mathrm{Hz},x=t\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0,y=1;\\ \\mathbf{tangent}\\ t=0";
     const char *wrong = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "

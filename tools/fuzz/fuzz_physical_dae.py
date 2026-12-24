@@ -1,13 +1,15 @@
-r"""Confronta le derivate iniziali con famiglie di soluzioni note.
+r"""Confronta dati iniziali, derivate e valori finali con soluzioni note.
 
-Uso: python3 -I tools/fuzz/fuzz_physical_dae.py PROGRAM CHECKER COUNT SEED FOLDER [--cycles|--branches|--initialize]
+Uso: python3 -I tools/fuzz/fuzz_physical_dae.py PROGRAM CHECKER COUNT SEED FOLDER [--cycles|--branches|--initialize|--compose]
 
 Ogni prova confronta un dato compatibile e uno incompatibile.
 L'oracolo usa frazioni e identità esplicite delle famiglie generate, senza
 costruire l'anello polinomiale o il triangolo dei due programmi in C. Dopo
 il confronto conserva il certificato e scambia prima la risposta e poi la
 sorgente, pretendendo il rifiuto in entrambi i casi. Nei completamenti
-altera anche la delimitazione dei testimoni e delle identità.
+altera anche la delimitazione dei testimoni e delle identità. Per le
+domande composte altera separatamente il tempo iniziale, le due parti
+della risposta, il testimone locale e il numero di passi di Taylor.
 """
 from fractions import Fraction as Q
 from pathlib import Path
@@ -218,6 +220,74 @@ def initialize_case(rng, index):
     return source(True), bad, source(False), unique(0)
 
 
+def compose_case(rng, index):
+    # La curva di ogni famiglia è nota in forma chiusa. Le ordinate dei
+    # due estremi si calcolano direttamente, senza iterare passi di Taylor.
+    # Durate e partizioni diadiche consentono risposte puntuali esatte.
+    t = rng.randint(-4, 4)
+    h = rng.choice([1, 2, 4])
+    a, b, c, r, x = (rng.randint(1, 6) for _ in range(5))
+    steps = rng.choice([1, 2, 4])
+    order = ["x", "y"]
+    rng.shuffle(order)
+    variables = ",".join(order)+r" \colon 1"
+    if index % 5 == 0:
+        # Grafico quadratico dipendente dal tempo su moto uniforme.
+        laws = [rf"\dot{{x}}={r}\,\mathrm{{Hz}}",
+                rf"y={a}x^{{2}}+{b} t\,\mathrm{{Hz}}+{c}"]
+        known = f"x={x}"
+        def state(d):
+            xx = x+r*d
+            return dict(x=xx, y=a*xx*xx+b*(t+d)+c)
+    elif index % 5 == 1:
+        # Due equazioni puramente algebriche, nessun dato iniziale.
+        laws = [rf"x={a} t\,\mathrm{{Hz}}+{b}", rf"y={c}x+{r}"]
+        known = ""
+        def state(d):
+            xx = a*(t+d)+b
+            return dict(x=xx, y=c*xx+r)
+    elif index % 5 == 2:
+        # La somma dei tassi e la differenza delle coordinate sono fissate.
+        laws = [rf"\dot{{x}}+\dot{{y}}={2*r}\,\mathrm{{Hz}}", f"y=x+{a}"]
+        known = f"y={x+a}"
+        def state(d):
+            return dict(x=x+r*d, y=x+a+r*d)
+    elif index % 5 == 3:
+        # La conversione dalle unità iniziali fa parte del problema.
+        order = ["x", "v"]
+        variables = r"x\colon\mathrm{m},v\colon\mathrm{m/s}"
+        laws = [r"\dot{x}=v", rf"v={b}\,\mathrm{{m/s}}+{2*a} t\,\mathrm{{m/s^2}}"]
+        known = rf"x={100*x}\,\mathrm{{cm}}"
+        def state(d):
+            return dict(x=x+(b+2*a*t)*d+a*d*d, v=b+2*a*(t+d))
+    else:
+        # Il vincolo e la coordinata y assegnata fissano x.
+        laws = [rf"\dot{{x}}={r}\,\mathrm{{Hz}}", rf"2x+y={b} t\,\mathrm{{Hz}}+{c}"]
+        known = f"y={b*t+c-2*x}"
+        def state(d):
+            xx = x+r*d
+            return dict(x=xx, y=b*(t+d)+c-2*xx)
+    rng.shuffle(laws)
+    laws = [law if rng.randrange(2) else "=".join(reversed(law.split("="))) for law in laws]
+    prefix = (r"\displaystyle \mathbf{system}\ \mathbf{variables}\ "+variables +
+              r";\ \mathbf{laws}\ "+", ".join(laws))
+    if known:
+        prefix += r";\ \mathbf{initially}\ "+known
+    def source(delta):
+        return (prefix + rf";\ \mathbf{{initialize}}\ t={1000*(t+delta)}\,\mathrm{{ms}}" +
+                rf";\ \mathbf{{enclose}}\ {t}\,\mathrm{{s}}\le t\le {t+h}\,\mathrm{{s}}\ \mathbf{{steps}}\ {steps}")
+
+    start, end = state(0), state(h)
+    def answer(first, last):
+        initial = ", ".join(str(start[k]+(first if k == order[0] else 0)) for k in order)
+        final = dict(end)
+        final[order[-1]] += last
+        box = ", ".join(rf"{k} \in [{final[k]},{final[k]}]" for k in order)
+        return f"unique initial state in SI = ({initial}), endpoint in SI = {box}"
+
+    return source(0), answer(0, 0), source(1), answer(1, 0), answer(0, 1)
+
+
 def field(name, value):
     data = value.encode("ascii")
     return f"{name} {len(data)} {data.hex()}"
@@ -228,7 +298,10 @@ def main(program, checker, count, seed, folder, suite):
         raise SystemExit("positive count required")
     folder.mkdir(exist_ok=True, parents=True)
     rng = random.Random(seed)
-    if suite is None:
+    if suite == "compose":
+        cases = [compose_case(rng, i) for i in range(count)]
+        method = "DAE initialization and certified interval Taylor integration"
+    elif suite is None:
         cases = [initialize_case(rng, i) for i in range(count)]
         method = "DAE initialization"
     else:
@@ -253,17 +326,28 @@ def main(program, checker, count, seed, folder, suite):
     checks = [("good", count), ("source", 0), ("answer", 0)]
     if suite is None:
         checks.append(("steps", 0))
+    if suite == "compose":
+        checks.extend([("endpoint", 0), ("local", 0), ("tube", 0)])
     for kind, expected in checks:
         dest = folder / (kind+".cert")
         if kind == "steps":
             # Ogni risposta usa almeno una chiusura o un testimone.
             data = proof.read_text().replace("\nwitness\n", "\ntangent\n").replace("\nclosed\n", "\nwitness\n")
             dest.write_text(data)
+        elif kind in ("local", "tube"):
+            # Il solo primo tratto non certifica il secondo e viceversa.
+            if kind == "local":
+                malformed = proof.read_text().replace("\nwitness\n", "\ntangent\n")
+            else:
+                malformed = re.sub(r"\ntaylor \d+\n", "\ntaylor 0\n", proof.read_text())
+            dest.write_text(malformed)
         elif kind != "good":
-            offset = int(kind == "answer")
+            key = "answer" if kind == "endpoint" else kind
+            offset = int(key == "answer")
             with dest.open("w") as out:
                 for i, (cert, data) in enumerate(zip(certs, cases), 1):
-                    before, after = field(kind, data[offset]), field(kind, data[offset+2])
+                    before = field(key, data[offset])
+                    after = field(key, data[4 if kind == "endpoint" else offset+2])
                     if cert.count(before+"\n") != 1:
                         raise SystemExit(f"BUG {kind} differs at item {i}")
                     out.write(cert.replace(before+"\n", after+"\n") + "end\n")
@@ -276,11 +360,13 @@ def main(program, checker, count, seed, folder, suite):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 6 and sys.argv[6:] not in (["--cycles"], ["--branches"], ["--initialize"]):
-        raise SystemExit("Usage: python3 -I tools/fuzz/fuzz_physical_dae.py PROGRAM CHECKER COUNT SEED FOLDER [--cycles|--branches|--initialize]")
+    if len(sys.argv) != 6 and sys.argv[6:] not in (["--cycles"], ["--branches"], ["--initialize"], ["--compose"]):
+        raise SystemExit("Usage: python3 -I tools/fuzz/fuzz_physical_dae.py PROGRAM CHECKER COUNT SEED FOLDER [--cycles|--branches|--initialize|--compose]")
     selected = (cycles,) if sys.argv[6:] == ["--cycles"] else (coupled, chain, constrained)
     if sys.argv[6:] == ["--branches"]:
         selected = ()
     elif sys.argv[6:] == ["--initialize"]:
         selected = None
+    elif sys.argv[6:] == ["--compose"]:
+        selected = "compose"
     main(*sys.argv[1:3], int(sys.argv[3]), int(sys.argv[4]), Path(sys.argv[5]), selected)

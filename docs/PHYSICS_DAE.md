@@ -232,6 +232,55 @@ roots, singular reductions and exhausted budgets can leave the question
 open. For instance $x^2=2$ and $x^2=0$ both stay open for an unspecified
 $x$ with no other laws. The initial data are never adjusted.
 
+## Enclose the trajectory from the completed state
+
+~~~tex
+\mathbf{system}\
+\mathbf{variables}\ x,y \colon 1;\
+\mathbf{laws}\ \dot{x}=1\,\mathrm{Hz}, y=2x+3;\
+\mathbf{initially}\ y=3;\
+\mathbf{initialize}\ t=0;\
+\mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}
+~~~
+
+The result is
+`unique initial state in SI = (0, 3), endpoint in SI = x \in [1,1], y \in [5,5]`.
+The initial relation forces $x=0$. Along the solution the rates in SI
+are $1$ and $2$. Both coordinates refer to the same declared system.
+
+Supply only point values, including the case of no supplied coordinates.
+The time in the initialization must equal the first time in the enclosure
+after exact unit conversion. The span and optional step count follow
+the ordinary enclosure syntax.
+
+The two checks have different hypotheses.
+
+1. P17e and 871b use the fixed data and the starting time as in the
+   initialization above. The only admissible first result for the
+   composed query is a unique state with a valid local witness.
+2. [P18 and 872](PHYSICS_BOX.md) require a square system for the
+   trajectory, with a regular rate matrix on the validated tubes.
+   They verify each time step starting from the exact rational state.
+   Each reported endpoint interval must include the resulting bound.
+
+The single *physical-flow* certificate binds the original source to
+the initial tuple and the endpoint box in declaration order. After
+checking the identities and local witness, the checker reads an
+*enclose* record and uses the verified tuple for both ends of each
+initial coordinate interval. The proof carries no second initial tuple.
+The usual Taylor records must follow and cover the entire span.
+The local consistency argument follows Kunkel and Mehrmann §6.2.
+The interval argument and its references are those of P18.
+
+A completed state can still fail the interval check. For instance
+$\dot x=v$ and $x=2+3t^2$ in coherent coordinates determine $(2,0)$
+at zero, but differentiating the position law once leaves the rate of
+$v$ absent. The local reduction can differentiate again. The interval
+solver needs a regular matrix after the first differentiation. A later
+pole can also prevent verification on the full span. In either case
+the composed request stays *NOT PROVED*. Use *initialize* alone to
+ask just for the state.
+
 ## Source and adaptation
 
 Peter Kunkel and Volker Mehrmann, *Differential-Algebraic Equations.
@@ -255,9 +304,9 @@ general derivative-array rank hypotheses from the book without evidence.
 ## Reproduction
 
 Run the test groups **physics/test_flow_dae** and
-**checker/test_flow_dae_certificates**. The first includes all 94
+**checker/test_flow_dae_certificates**. The first includes all 119
 items of the flow_dae block in quaerens/tests/all.tex and replays its
-69 certified answers. The second runs with the checker alone and includes
+80 certified answers. The second runs with the checker alone and includes
 forged pivots, missing derivative steps, poles, altered answers, invalid
 cofactors, nonpositive margins and repeated witnesses.
 
@@ -307,3 +356,15 @@ original certificates and rejected 5,000 altered sources, 5,000 altered
 answers and 5,000 altered proofs. The cycle tests
 exposed unnecessary differentiation when a derivative was a sum of
 multiples of earlier constraints. Two such cases are permanent tests.
+
+~~~sh
+python3 -I tools/fuzz/fuzz_physical_dae.py ./mathresearcher ./checker 3000 267182 "$work/compose" --compose
+~~~
+
+This oracle evaluates both ends of five families of curves directly
+from their formulas. It covers time-dependent nonlinear graphs,
+algebraic systems, coupled rates, mixed units and missing differential
+coordinates. All 3,000 initial tuples and endpoint enclosures matched
+and replayed. The checker rejected 15,000 separate changes to starting
+times, initial coordinates, endpoint intervals, witnesses and Taylor
+step counts.

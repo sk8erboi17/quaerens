@@ -486865,6 +486865,7 @@ typedef struct {
     Frac lo[32], hi[32];                 /* scatola iniziale in unità SI coerenti */
     int branch;                          /* getto iniziale con tassi prescritti */
     int initialize, given[32];           /* completamento e coordinate prescritte */
+    const char *initial_answer, *initial_proof; /* stato unico di P17e e relativi passi per P18 */
     Frac rate[32];                       /* derivate SI solo per branch */
     Frac start, end, accuracy;           /* istanti in secondi, tolleranza pura */
     int steps, equilibrium, reachable;   /* passi richiesti (0 automatico), due varianti logiche */
@@ -487240,6 +487241,13 @@ static int phy_flow_read(PhyFlow *f, const char *source) {
         const PhyNode *a = phy_read_sum(0);
         if (!phy_read_bound(a) || !phy_flow_constant(a, &f->start, 0)) return phy_expected("a rational time");
         if (f->branch && !phy_flow_rates(f)) return 0;
+        if (f->initialize && phy_take_char(';')) {
+            Frac initial = f->start;
+            if (!phy_take_word(PHY_T_KEYWORD, "enclose")) return phy_expected("an enclosure after initialization");
+            f->kind = PHY_ENCLOSE;
+            if (!phy_flow_span(f)) return 0;
+            if (!frac_same(f->start, initial)) return phy_error("initialization and enclosure must start at the same time");
+        }
     } else if (!phy_flow_program(f)) return 0;
     return !failure && !syntax_error && (phy_token.kind == PHY_T_END || phy_expected("the end of the question"));
 }
@@ -487252,6 +487260,16 @@ static Verdict phy_flow_checked(const PhyFlow *f, Outcome outcome, const char *m
         (f->kind == PHY_HYBRID ? !((outcome == PROVED && !strcmp(answer, "true")) ||
                                    (outcome == REFUTED && !strcmp(answer, "false"))) : outcome != SOLVED))
         return (Verdict){.outcome = NOT_PROVED, .reason = "missing or inconsistent physical flow result"};
+    /* Per la domanda composta si certifica una sola risposta. Il passo
+     * enclose separa la riduzione locale dalla prova su tutto il tempo. */
+    if (f->kind == PHY_ENCLOSE && f->initialize) {
+        if (!f->initial_answer || !f->initial_proof)
+            return (Verdict){.outcome=NOT_PROVED, .reason="missing unique initial state proof"};
+        answer = phy_say("%s, endpoint in SI = %s", f->initial_answer, answer);
+        proof = phy_say("%senclose\n%s", f->initial_proof, proof);
+        method = "by exact DAE initialization and certified interval Taylor integration";
+        if (failure) return (Verdict){.outcome=NOT_PROVED, .reason=failure};
+    }
     certificate_length = 0;
     certificate_broken = 0;
     cert_add("certificate physical-flow\nversion 1\n");
@@ -488591,10 +488609,14 @@ static int phy_dae_sample(const PhyFlow *f, const PhyDaeConstraints *c, const Qp
     return !failure && !qp_exhausted && !qa_stopped;
 }
 
+/* Una continuazione opzionale riceve solo lo stato interamente fissato.
+ * Così il capitolo locale non dipende dall'algoritmo di integrazione. */
+typedef Verdict (*PhyDaeNext)(const PhyFlow *f);
+
 /* Il completamento unico richiede insieme le identità x_i-a_i per
  * tutte le coordinate mancanti e una prova locale nel punto. Due prove
  * locali in due punti distinti bastano invece a escludere l'unicità. */
-static Verdict phy_dae_initialize(const PhyFlow *f, QpPoly *row) {
+static Verdict phy_dae_initialize(const PhyFlow *f, QpPoly *row, PhyDaeNext next) {
     const char *method = "by exact DAE initialization", *empty = "incompatible initial conditions";
     const int n = f->n;
     PhyDaeConstraints c = {0};
@@ -488617,6 +488639,7 @@ static Verdict phy_dae_initialize(const PhyFlow *f, QpPoly *row) {
         phy_put(&proof, "empty\n");
         phy_dae_combination(&proof, cof, c.count, n);
         if (failure || qp_exhausted || qa_stopped) goto undecided;
+        if (next) goto undecided;
         return phy_flow_checked(f, SOLVED, method, empty, proof.text);
     }
     if (failure || qp_exhausted || qa_stopped) goto undecided;
@@ -488653,9 +488676,21 @@ static Verdict phy_dae_initialize(const PhyFlow *f, QpPoly *row) {
             phy_dae_state(&proof, n, point, 0);
         }
         phy_put(&proof, "%s%s", fixed.text ? fixed.text : "", trace.text);
+        if (next) {
+            /* Lo stato proposto non è ancora un verdetto. P18 riceve un
+             * dato puntuale per coordinata, nelle unità SI originarie.
+             * Solo una prova congiunta accettata potrà produrre SOLVED. */
+            if (result < 0 || !answer.text || !proof.text || failure || qp_exhausted || qa_stopped) goto undecided;
+            PhyFlow complete = *f;
+            for (int j = 0; j < n; j++) complete.lo[j] = complete.hi[j] = point[j];
+            complete.initial_answer = answer.text;
+            complete.initial_proof = proof.text;
+            return next(&complete);
+        }
         return phy_flow_checked(f, SOLVED, method, result > 0 ? answer.text : empty, proof.text);
     }
 
+    if (next) goto undecided;
     int found = 0;
     proof = (PhyText){0};
     for (int trial = 0; trial < PHY_DAE_TRIALS && !failure && !qp_exhausted && qa_work(1); trial++) {
@@ -488689,11 +488724,12 @@ static Verdict phy_dae_initialize(const PhyFlow *f, QpPoly *row) {
 undecided:
     return (Verdict){.outcome=NOT_PROVED, .reason=failure ? failure :
                      qp_exhausted || qa_stopped ? "DAE initialization budget exhausted" :
+                     next ? "the enclosure needs a unique admissible initial state" :
                      "DAE initialization needs stronger constraints or a regular completion"};
 }
 
 /* La domanda stabilisce quando si possono sostituire i dati. */
-static Verdict phy_flow_dae(const PhyFlow *f) {
+static Verdict phy_flow_dae(const PhyFlow *f, PhyDaeNext next) {
     const int n = f->n, m = f->laws;
     if (n < 1 || n > PHY_DAE_VARS || m < 1)
         return (Verdict){.outcome=UNSUPPORTED, .reason="DAE reduction needs laws and at most 15 state variables"};
@@ -488717,7 +488753,7 @@ static Verdict phy_flow_dae(const PhyFlow *f) {
         return (Verdict){.outcome=UNSUPPORTED, .reason=why};
     }
     if (f->branch) return phy_dae_branch(f, row, at);
-    if (f->initialize) return phy_dae_initialize(f, row);
+    if (f->initialize) return phy_dae_initialize(f, row, next);
     int result = phy_dae_tangent(f, row, at, &proof, &answer, &why);
     if (result < 0) answer = "inconsistent initial data";
     if (!failure && !qp_exhausted && !qa_stopped && result)
@@ -489935,8 +489971,8 @@ static Verdict phy_flow_decide(const char *source) {
     Verdict v;
     switch (f.kind) {
     case PHY_SIMULATE: v = phy_flow_rk(&f); break;
-    case PHY_TANGENT: v = phy_flow_dae(&f); break;
-    case PHY_ENCLOSE: v = phy_flow_box(&f); break;
+    case PHY_TANGENT: v = phy_flow_dae(&f, NULL); break;
+    case PHY_ENCLOSE: v = f.initialize ? phy_flow_dae(&f, phy_flow_box) : phy_flow_box(&f); break;
     case PHY_HYBRID: v = phy_flow_dl(&f); break;
     default: return (Verdict){.outcome = UNSUPPORTED, .reason = "unknown physical flow question"};
     }
@@ -490673,6 +490709,8 @@ static void phy_doc_flow(PhyText *t) {
             phy_put(t, "Check the only candidate state in SI, \\texttt{(%.*s)}, for incompatibility. ", (int)(end-line-9), line+9);
         else if (!strncmp(line, "witness\n", 8))
             phy_put(t, "Return to the original laws at the candidate state and check the local reduction. ");
+        else if (!strncmp(line, "enclose\n", 8))
+            phy_put(t, "Start interval integration at the unique initial state just verified. ");
         else if (!strncmp(line, "tangent\n", 8))
             phy_put(t, "The remaining equations define a regular local field after any free rates are fixed. ");
         else if (sscanf(line, "mismatch %d", &i) == 1)
@@ -490744,6 +490782,10 @@ static void phy_doc_guarantee(PhyText *t, const Verdict *v) {
             }
         } else if (!v->certificate)
             phy_put(t, "No conclusion about this flow has been verified.");
+        else if (phy_found.initialize && phy_found.kind == PHY_ENCLOSE)
+            phy_put(t, "The checker first verified the unique admissible initial state. "
+                       "It then validated a tube on every step from that state. "
+                       "The reported box bounds the values at the final time.");
         else if (phy_found.initialize)
             phy_put(t, "The checker verified the number of possible initial states as zero, one or at least two. "
                        "Each reported state admits a local solution. This does not count the trajectories through that state.");

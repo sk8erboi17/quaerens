@@ -110046,6 +110046,65 @@ dependent equations and hidden acceleration constraints.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v,y \colon 1;\ \mathbf{laws}\ \dot{x}=v\,\mathrm{Hz}, \dot{v}=xy\,\mathrm{Hz}, x=(t\,\mathrm{Hz})^{2}+1;\ \mathbf{initialize}\ t=0$
 \end{enumerate}
 
+\subsection{Initializing and enclosing the same physical system}
+A unique initial state supports the second question only if an independent
+interval proof covers the full time span. The examples include missing
+coordinates, equivalent units, hidden constraints with a singular rate
+matrix, a pole after the starting time, incompatible or ambiguous data,
+and malformed combinations of questions.
+\begin{enumerate}
+% EXPECT: unique initial state in SI = (0, 3), endpoint in SI = x \in [1,1], y \in [5,5]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=2x+3;\ \mathbf{initially}\ x=0;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: unique initial state in SI = (0, 3), endpoint in SI = x \in [1,1], y \in [5,5]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=2x+3;\ \mathbf{initially}\ y=3;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: unique initial state in SI = (0, 3), endpoint in SI = x \in [1,1], y \in [5,5]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=2x+3;\ \mathbf{initially}\ x=0,y=3;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=2x+3;\ \mathbf{initially}\ x=0,y=2;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=2x+3;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: unique initial state in SI = (2), endpoint in SI = x \in [2,2]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x=2;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: unique initial state in SI = (3), endpoint in SI = x \in [4,4]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x=2+t\,\mathrm{Hz};\ \mathbf{initialize}\ t=1000\,\mathrm{ms};\ \mathbf{enclose}\ 1\,\mathrm{s}\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 4$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{2}=4;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{2}+1=0;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: unique initial state in SI = (2, 5), endpoint in SI = x \in [3,3], y \in [10,10]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=x^{2}+1;\ \mathbf{initially}\ x=2;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=x^{2}+1;\ \mathbf{initially}\ y=5;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{x}=v,x=2\,\mathrm{m}+3 t^{2}\,\mathrm{m/s^2};\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: unique initial state in SI = (1, 3), endpoint in SI = x \in [4,4], v \in [3,3]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m},v\colon \mathrm{m/s};\ \mathbf{laws}\ \dot{x}=v,v=3\,\mathrm{m/s};\ \mathbf{initially}\ x=100\,\mathrm{cm};\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: unique initial state in SI = (2), endpoint in SI = x \in [2,2]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=2;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=\frac{1}{1-x};\ \mathbf{initially}\ x=0;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ (1-t\,\mathrm{Hz})\dot{x}=1\,\mathrm{Hz},y=1;\ \mathbf{initially}\ x=0;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=x+1,\dot{y}=\dot{x};\ \mathbf{initially}\ x=0;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=2x+3;\ \mathbf{initially}\ x=0;\ \mathbf{initialize}\ t=1\,\mathrm{s};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=2x+3;\ \mathbf{initially}\ x=0;\ \mathbf{initialize}\ t=0;\ \mathbf{equilibrium}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=2x+3;\ \mathbf{initially}\ x=0;\ \mathbf{tangent}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=2x+3;\ \mathbf{box}\ x\in [0,0];\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=2x+3;\ \mathbf{initially}\ x=0;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 0$
+% EXPECT: unique initial state in SI = (1/3, 3), endpoint in SI = x \in [1.333333333333333,1.333333333333334], y \in [6,6]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=3x+2;\ \mathbf{initially}\ y=3;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}$
+% EXPECT: unique initial state in SI = (1, 0), endpoint in SI = x \in [3,3], y \in [4,4]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=x+t\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{initialize}\ t=-1\,\mathrm{s};\ \mathbf{enclose}\ -1\,\mathrm{s}\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 2$
+% EXPECT: unique initial state in SI = (0, 3), endpoint in SI = x \in [1.999999999999999,2.000000000000001], y \in [6.999999999999999,7.000000000000001]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=2x+3;\ \mathbf{initially}\ x=0;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 3$
+\end{enumerate}
+
 % FILE: physical_hybrid
 \subsection{Polynomial flows and guarded jumps}
 Each question concerns finite executions. Safety includes the initial point.

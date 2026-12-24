@@ -42,6 +42,9 @@
  * Per initialize, a tempo e dati parziali fissati, il numero degli stati
  * iniziali ammessi da soluzioni locali C1 è zero, uno o almeno due. Non
  * si conta il numero di soluzioni che passano per il medesimo stato.
+ * In initialize seguito da enclose si verificano l'unicità dello stato
+ * ammissibile e l'inclusione al tempo finale a partire proprio da quello
+ * stato. L'esistenza locale da sola non copre l'intervallo richiesto.
  * La domanda branch riguarda solo lo stato e i tassi assegnati insieme.
  * Una inclusione copre al tempo finale tutti i dati della scatola iniziale;
  * per un equilibrio si provano esistenza, unicità e localizzazione
@@ -250107,6 +250110,25 @@ static const CkNetLaw *ck_flow_list(CkFlow *f, int *count, int kind) {
     return list;
 }
 
+/* Intervallo e partizione sono letti allo stesso modo anche quando
+ * la richiesta segue il completamento dei dati iniziali. */
+static int ck_flow_span(CkFlow *f, const CkNetScope *still) {
+    CkNet *q = f->q;
+    ck_net_read_span(q, still);
+    if (q->span != 2 || !ck_net_fine()) return 0;
+    f->start = ck_flow_scalar(q->lo_node);
+    f->end = ck_flow_scalar(q->hi_node);
+    if (!ck_net_fine() || ck_num_cmp(f->start, f->end) >= 0) return 0;
+    if (ck_net_take(q, "\\mathbf{steps}")) {
+        CkNum n = q->now.value.scale;
+        if (q->now.kind != CK_NET_T_NUMBER || !ck_num_is_int(n) || ck_num_sign(n) <= 0 ||
+            ck_num_cmp(n, ck_num_int(4096)) > 0 || n.den128 != 1) return 0;
+        f->steps = (int)n.num128;
+        ck_net_next(q);
+    }
+    return ck_net_fine();
+}
+
 /* La domanda si determina dal testo fino all'ultimo gettone. Un salto
  * non può nascondersi in un problema di evoluzione puramente continua. */
 static int ck_flow_read(CkFlow *f, const char *source) {
@@ -250166,18 +250188,7 @@ static int ck_flow_read(CkFlow *f, const char *source) {
     /* Il capitolo che deve controllare la prova: lo sceglie la domanda. */
     int rule = 872;
     if (ck_net_take(q, "\\mathbf{enclose}")) {
-        ck_net_read_span(q, &still);
-        if (q->span != 2 || !ck_net_fine()) return 0;
-        f->start = ck_flow_scalar(q->lo_node);
-        f->end = ck_flow_scalar(q->hi_node);
-        if (!ck_net_fine() || ck_num_cmp(f->start, f->end) >= 0) return 0;
-        if (ck_net_take(q, "\\mathbf{steps}")) {
-            CkNum n = q->now.value.scale;
-            if (q->now.kind != CK_NET_T_NUMBER || !ck_num_is_int(n) || ck_num_sign(n) <= 0 ||
-                ck_num_cmp(n, ck_num_int(4096)) > 0 || n.den128 != 1) return 0;
-            f->steps = (int)n.num128;
-            ck_net_next(q);
-        }
+        if (!ck_flow_span(f, &still)) return 0;
     } else if (ck_net_take(q, "\\mathbf{equilibrium}")) f->equilibrium = 1;
     else if (box) return 0;
     else if (ck_net_take(q, "\\mathbf{tangent}") || ck_net_take(q, "\\mathbf{initialize}") ||
@@ -250188,6 +250199,12 @@ static int ck_flow_read(CkFlow *f, const char *source) {
         if (!ck_net_fine()) return 0;
         f->start = ck_flow_scalar(ck_net_read_edge(q, &still));
         if (f->branch && !ck_flow_rates(f, &body)) return 0;
+        if (f->initialize && ck_net_take(q, ";")) {
+            CkNum initial = f->start;
+            if (!ck_net_take(q, "\\mathbf{enclose}") || !ck_flow_span(f, &still) ||
+                !ck_num_same(initial, f->start)) return 0;
+            rule = 872;
+        }
     } else {
         rule = 873;
         q->asking = 1;
@@ -250721,15 +250738,15 @@ static int ck_dae_witness(const CkFlow *f, const CkNum *state, int excluded) {
 /* Gli stati dichiarati possibili si leggono direttamente dalla risposta.
  * Per due distinti non è necessaria alcuna conseguenza algebrica. Per
  * escluderne altri si richiede un'identità per ogni dato omesso. */
-static int ck_flow_dae(const CkFlow *f, const char *answer) {
-    if (!f->initialize) return ck_dae_point(f, answer);
+static int ck_flow_dae(CkFlow *f, const char *answer, const char **endpoint) {
+    if (!f->initialize) return !endpoint && ck_dae_point(f, answer);
     const int n = f->n;
     if (n < 1 || n > (CK_MAX_VARS-1)/2 || f->laws < 1 || f->branch || !answer) return 0;
     static const char many[] = "multiple initial states in SI, examples = ";
     static const char unique[] = "unique initial state in SI = ";
     static const char empty[] = "incompatible initial conditions";
     CkNum state[CK_MAX_VARS], other[CK_MAX_VARS];
-    if (!strncmp(answer, many, sizeof many-1)) {
+    if (!endpoint && !strncmp(answer, many, sizeof many-1)) {
         answer += sizeof many-1;
         if (!ck_dae_tuple(&answer, n, state) || strncmp(answer, ", ", 2)) return 0;
         answer += 2;
@@ -250742,15 +250759,15 @@ static int ck_flow_dae(const CkFlow *f, const char *answer) {
     int count;
     if (!ck_dae_generators(f, gen, &count)) return 0;
     if (ck_word("empty"))
-        return !strcmp(answer, empty) && ck_tr_line() && ck_dae_consequence(gen, count, n, NULL);
+        return !endpoint && !strcmp(answer, empty) && ck_tr_line() && ck_dae_consequence(gen, count, n, NULL);
     int excluded = ck_word("excluded");
     if (excluded) {
-        if (strcmp(answer, empty)) return 0;
+        if (endpoint || strcmp(answer, empty)) return 0;
         for (int j = 0; j < n; j++) if (!ck_ag_rational(&state[j])) return 0;
     } else {
         if (strncmp(answer, unique, sizeof unique-1) || !ck_word("unique")) return 0;
         answer += sizeof unique-1;
-        if (!ck_dae_tuple(&answer, n, state) || *answer) return 0;
+        if (!ck_dae_tuple(&answer, n, state) || (!endpoint && *answer)) return 0;
     }
     if (!ck_tr_line()) return 0;
     for (int j = 0; j < n; j++) if (!f->given[j]) {
@@ -250759,7 +250776,17 @@ static int ck_flow_dae(const CkFlow *f, const char *answer) {
         if (!ck_word("fixed") || !ck_tr_int(&index, j+1, j+1) || !ck_tr_line() ||
             !ck_dae_consequence(gen, count, n, &target)) return 0;
     }
-    return ck_dae_witness(f, state, excluded);
+    if (!ck_dae_witness(f, state, excluded)) return 0;
+    if (endpoint) {
+        /* La prima parte della risposta è l'unica tupla dimostrata.
+         * Anche la scatola iniziale di 872 è determinata da essa. Il
+         * certificato non può fornire altri dati per l'integrazione. */
+        static const char delimiter[] = ", endpoint in SI = ";
+        if (strncmp(answer, delimiter, sizeof delimiter-1) || !ck_word("enclose") || !ck_tr_line()) return 0;
+        for (int j = 0; j < n; j++) f->lo[j] = f->hi[j] = state[j];
+        *endpoint = answer + sizeof delimiter-1;
+    }
+    return ck_net_fine();
 }
 
 /* =============================================================================
@@ -251690,8 +251717,9 @@ static CkAnswer ck_physical_flow(const char **text, const char **why, long long 
     ck_expect_theorem(expected, source, answer);
     if (ck_net_fine() && source && answer && f.q) {
         int rule = ck_flow_read(&f, source);
-        int valid = rule == 871 ? ck_flow_dae(&f, answer) :
-                    rule == 872 ? ck_flow_box(&f, answer) :
+        const char *endpoint = answer;
+        int valid = rule == 871 ? ck_flow_dae(&f, answer, NULL) :
+                    rule == 872 ? (!f.initialize || ck_flow_dae(&f, answer, &endpoint)) && ck_flow_box(&f, endpoint) :
                     rule == 873 && (!strcmp(answer, "true") || !strcmp(answer, "false")) && ck_flow_dl(&f, answer);
         if (!valid || !ck_word("end") || !ck_tr_line()) ck_reject("invalid physical flow proof or answer");
     } else if (ck_net_fine()) ck_reject("incomplete physical flow certificate");
