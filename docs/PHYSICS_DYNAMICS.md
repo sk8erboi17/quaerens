@@ -123,8 +123,8 @@ learned model participates.
 component solution machinery. A conjunction needs proof of every member.
 For a refutation, one violated relation suffices. The exact solution
 is substituted first. A failed sign test alone leaves the claim open.
-For polynomial differences, candidate witness times include rational
-linear and quadratic roots and a dyadic grid. The same candidate-time
+For general differences the search tries a dyadic grid. Polynomials
+of degree at most two also contribute their rational roots. The same candidate-time
 routines are used in the hybrid path search. No finite list of samples
 is used to establish a universal comparison.
 
@@ -134,6 +134,24 @@ zero as the default. In `x(t)\ne 2` with $x(t)=1+3t$ in SI coordinates,
 `witness 1 3` refutes the disequality. Replacing the denominator with
 4 makes the certificate fail. An observation such as `x(2\,\mathrm{s})`
 always keeps its explicitly specified argument.
+
+P9g stores each fixed observation independently of the running time
+before combining it with a trajectory. P13 uses the same representation
+to compare a printed solution against the computed one. For example,
+the solution of $u'=\sin(5t+8)$ with zero initial value contains
+$\cos(8)/5$. This summand must remain constant during differentiation.
+
+When exact cancellation leaves a fixed sum of exponential or trigonometric
+terms with rational arguments, P13-2a and 852f-1a use the two existing
+implementations of directed dyadic arithmetic. The engine tries 96, 192
+and 384 bits. The checker recomputes from the source at 112, 224 and 448
+bits. The inclusion argument is Moore, Kearfott and Cloud §3.2 and
+Theorem 5.1 in §5.4. The precision ladders are local work limits.
+An enclosure touching zero supplies no strict sign. Equality still needs
+an exact identity. The optional observations campaign in
+`tools/fuzz/fuzz_physical_claims.py` obtains independent bounds with
+alternating rational series and changes both the source and verdict in
+separate replays.
 
 ## Scope still open
 

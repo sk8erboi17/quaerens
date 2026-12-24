@@ -22389,11 +22389,18 @@ uniform sign bound on the difference for all nonnegative times.
 A refutation requires an unconditional violation at a rational time.
 The optional line `witness N D` immediately before `model reference`
 specifies `N/D` seconds with positive integer fields. Its absence means
-time zero. For polynomial differences the engine also tries rational
-linear and quadratic roots and a finite grid of positive times. Each
-explicitly sampled observation retains its own time. The checker
-substitutes independently. Missing a bound gives no counterexample. Claims across switching phases, tolerances
-and claims requiring unsupported forms of the exact solution remain open.
+time zero. The engine tries rational roots for low degree polynomials
+and a finite grid of positive witness times for general expressions.
+
+A sum or product may combine a running quantity with observations at
+different instants. In `z(t)>z(2\,\mathrm{s})` a witness at three seconds
+changes only the left side. For a fixed difference of exponential and
+trigonometric terms with rational coefficients and arguments the engine
+and checker separately enclose the sum with outward rounding. An interval
+strictly above or below zero establishes the corresponding sign. Equality
+still requires exact reduction. Missing a bound gives no counterexample.
+Claims across switching phases, tolerances and claims requiring unsupported
+forms of the exact solution remain open.
 
 ### Evolution from a specified state
 

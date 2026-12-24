@@ -109416,8 +109416,8 @@ prints one line, PASS or FAIL.
 % F1d a constant times u: the law is linear, u' = tan(4) u with u(0) = 0 gives u = 0; until P4e the honest reason is that the value of \tan(4) is not written exactly | refused
 % EXPECT: NOT PROVED: the value of this function of a constant is not written exactly here in \tan(4)
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ u \colon 1;\ \mathbf{laws}\ \dot{u} = 1\,\mathrm{s^{-1}} \tan(4) u;\ \mathbf{initially}\ u = 0;\ \mathbf{find}\ u$
-% F1e a phase in a forcing term: u' = sin(5 t + 8) / s with u(0) = 0 gives u = (cos 8 - cos(5 t + 8))/5; after P4e the engine finds it, but the constant cos 8 does not read back (a cosine of a number alone is not in K), so it stays refused with that reason | refused
-% EXPECT: NOT PROVED: the answer \frac{1}{5}\, \cos\left(8\right) - \frac{1}{5}\, \cos\left(5\,\mathrm{s^{-1}}\, t + 8\right) does not read back as the value found: \frac{1}{5}\, \cos\left(8\right) - \frac{1}{5}\, \cos\left(5\,\mathrm{s^{-1}}\, t + 8\right) mixes a function of time with a value at an instant
+% F1e A forced motion with a fixed phase | differentiate the answer and check the initial zero
+% EXPECT: SOLVED from the laws of the components, certificate checked: u = \frac{1}{5}\, \cos\left(8\right) - \frac{1}{5}\, \cos\left(5\,\mathrm{s^{-1}}\, t + 8\right)
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ u \colon 1;\ \mathbf{laws}\ \dot{u} = 1\,\mathrm{s^{-1}} \sin(5\,\mathrm{s^{-1}} t + 8);\ \mathbf{initially}\ u = 0;\ \mathbf{find}\ u$
 % F1f a constant in a static law: y = 2 sin(1); until P4e the honest reason is that the value of \sin(1) is not written exactly | refused
 % EXPECT: NOT PROVED: the value of this function of a constant is not written exactly here in \sin(1)
@@ -109428,6 +109428,44 @@ prints one line, PASS or FAIL.
 % F1h a nonlinear law with the unknown inside keeps its reason | NOT PROVED: the law of u is not linear
 % EXPECT: NOT PROVED: the law of u is not linear
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ u \colon 1;\ \mathbf{laws}\ \dot{u} = -1\,\mathrm{s^{-1}} \sin(u);\ \mathbf{initially}\ u = 1;\ \mathbf{find}\ u$
+\end{enumerate}
+
+% FILE: physical_observations
+\subsection{Fixed observations and trajectories}
+Products and differences keep each observation at its own instant.
+Close strict bounds require directed enclosures. Contradictions at a
+later time retain both the witness and the original observation times.
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{find}\ z(t)-z(2\,\mathrm{s}),z(t)z(3\,\mathrm{s})$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(2\,\mathrm{s})>0,z(2\,\mathrm{s})<1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(1\,\mathrm{s})>z(2\,\mathrm{s})$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(1\,\mathrm{s})<z(2\,\mathrm{s})$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(t)z(3\,\mathrm{s})=e^{-t\,\mathrm{Hz}-3}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(t)>z(2\,\mathrm{s})$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(t)-z(1\,\mathrm{s})=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(2\,\mathrm{s})=z(2000\,\mathrm{ms})$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(t)z(500\,\mathrm{ms})\le 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(2\,\mathrm{s})>0.1353352832366126918939994949724844$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(2\,\mathrm{s})=0.1353352832366126918939994949724844$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(t)>0.001$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(t)=e^{-1}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(2\,\mathrm{s}) > z(-1\,\mathrm{s})$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(t)\le 0.1\,\mathrm{m}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\cos(t\,\mathrm{Hz}+1);\ \mathbf{find}\ z(t)-z(2\,\mathrm{s})$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\cos(t\,\mathrm{Hz}+1);\ \mathbf{prove}\ z(2\,\mathrm{s})<0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\cos(t\,\mathrm{Hz}+1);\ \mathbf{prove}\ z(1\,\mathrm{s})=z(t)$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\cos(t\,\mathrm{Hz}+1);\ \mathbf{prove}\ z(t)\le 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\cos(t\,\mathrm{Hz}+1);\ \mathbf{prove}\ z(t)>0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\cos(t\,\mathrm{Hz}+1);\ \mathbf{prove}\ z(t)=\cos(t\,\mathrm{Hz}+1)$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\cos(t\,\mathrm{Hz}+1);\ \mathbf{prove}\ z(0)=\cos(1)$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\cos(t\,\mathrm{Hz}+1);\ \mathbf{prove}\ z(t)\ge z(0)$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\cos(t\,\mathrm{Hz}+1);\ \mathbf{prove}\ z(0)=0.54$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\sin(t\,\mathrm{Hz});\ \mathbf{prove}\ z(1\,\mathrm{s})^2+z(2\,\mathrm{s})^2>1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\sin(t\,\mathrm{Hz});\ \mathbf{prove}\ z(1\,\mathrm{s})>z(2\,\mathrm{s})$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\sin(t\,\mathrm{Hz});\ \mathbf{find}\ z(1\,\mathrm{s})z(t),z(1\,\mathrm{s})^2$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\sin(t\,\mathrm{Hz});\ \mathbf{prove}\ z(1\,\mathrm{s})z(t)=z(t)$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\sin(t\,\mathrm{Hz});\ \mathbf{prove}\ z(1\,\mathrm{s})z(t)\le 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ z=\sin(t\,\mathrm{Hz});\ \mathbf{prove}\ z(t)z(2\,\mathrm{s})=z(t)z(2000\,\mathrm{ms})$
 \end{enumerate}
 
 % FILE: flow_contracts
@@ -1142650,6 +1142688,125 @@ end
 end
 
 % FILE: physical_system_certificates
+case accepted observed-order
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(1\,\mathrm{s})>z(2\,\mathrm{s})
+answer-text true
+model reference
+block
+state z
+use 0 :1 1
+derive \dot{z} -z
+given 1 1
+start z 1
+solution z e^{-t}
+end
+case accepted observed-strict-lower
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(2\,\mathrm{s})>0.1353352832366126918939994949724844
+answer-text true
+model reference
+block
+state z
+use 0 :1 1
+derive \dot{z} -z
+given 1 1
+start z 1
+solution z e^{-t}
+end
+case rejected observed-strict-upper
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(2\,\mathrm{s})>0.1353352832366126918939994949724845
+answer-text true
+model reference
+block
+state z
+use 0 :1 1
+derive \dot{z} -z
+given 1 1
+start z 1
+solution z e^{-t}
+end
+case rejected observed-unbound-time
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(t)>z(2\,\mathrm{s})
+answer-text true
+model reference
+block
+state z
+use 0 :1 1
+derive \dot{z} -z
+given 1 1
+start z 1
+solution z e^{-t}
+end
+case rejected observed-positive-offset
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(t)e^{1}\le 1
+answer-text true
+model reference
+block
+state z
+use 0 :1 1
+derive \dot{z} -z
+given 1 1
+start z 1
+solution z e^{-t}
+end
+case accepted observed-negative-offset
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(t)e^{-1}\le 1
+answer-text true
+model reference
+block
+state z
+use 0 :1 1
+derive \dot{z} -z
+given 1 1
+start z 1
+solution z e^{-t}
+end
+case accepted observed-crossing
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(t)>z(2\,\mathrm{s})
+answer-text false
+witness 2 1
+model reference
+block
+state z
+use 0 :1 1
+derive \dot{z} -z
+given 1 1
+start z 1
+solution z e^{-t}
+end
+case rejected observed-before-crossing
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(t)>z(2\,\mathrm{s})
+answer-text false
+witness 1 1
+model reference
+block
+state z
+use 0 :1 1
+derive \dot{z} -z
+given 1 1
+start z 1
+solution z e^{-t}
+end
+case rejected observed-rounding
+version 3
+source-text \mathbf{system}\ \mathbf{variables}\ z\colon 1;\ \mathbf{laws}\ \dot{z}=-z\,\mathrm{Hz};\ \mathbf{initially}\ z=1;\ \mathbf{prove}\ z(2\,\mathrm{s})=0.1353352832366126918939994949724844
+answer-text true
+model reference
+block
+state z
+use 0 :1 1
+derive \dot{z} -z
+given 1 1
+start z 1
+solution z e^{-t}
+end
 case accepted claim-witness-rational
 version 3
 source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x(t)\ne \frac{4}{3}

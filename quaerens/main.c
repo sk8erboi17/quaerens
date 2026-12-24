@@ -1706,7 +1706,7 @@
  *   P10. Il certificato
  *   P11. La scelta del modello: di riferimento, poi uno più semplice
  *   P12. Il catalogo delle leggi, con le fonti
- *   P13. La risposta, riletta e controllata
+ *   P13. La risposta, riletta e controllata, e il segno delle osservazioni
  *   P14. L'ingresso --physics
  *   23. main e ordine degli studi di funzione
  */
@@ -481881,9 +481881,13 @@ static PhyWhen phy_when(const PhyNode *n, PhyCoef *at) {
     PhyWhen a = phy_when(n->a, &left), b = phy_when(n->b, &right);
     int polynomial = n->kind == PHY_N_NEG || n->kind == PHY_N_ADD || n->kind == PHY_N_SUB || n->kind == PHY_N_MUL || (n->kind == PHY_N_POWER && n->order >= 0) ||
                      (n->kind == PHY_N_DIV && b == PHY_W_NONE);
-    if (a == PHY_W_NONE && b == PHY_W_NONE) return PHY_W_NONE;
+    /* Seno, coseno ed esponenziale di una costante possono vivere in
+     * un termine fermo di P6 pur non essendo coefficienti di K. Vanno
+     * letti come osservazioni prima di combinarli con un moto. */
+    if (a == PHY_W_NONE && b == PHY_W_NONE)
+        return n->kind == PHY_N_SIN || n->kind == PHY_N_COS || n->kind == PHY_N_EXP ? PHY_W_MIXED : PHY_W_NONE;
     if (!polynomial || (a != PHY_W_NONE && b != PHY_W_NONE && a != b) || (a == PHY_W_INSTANT && b == a && !phy_c_same(left, right))) return PHY_W_MIXED;
-    *at = a == PHY_W_NONE ? right : left;
+    if (a == PHY_W_INSTANT || b == PHY_W_INSTANT) *at = a == PHY_W_NONE ? right : left;
     return a == PHY_W_NONE ? b : a;
 }
 
@@ -481994,8 +481998,8 @@ static PhyRow phy_value_reciprocal(const PhyMotion *m, const PhyNode *n, PhyRow 
 }
 
 /* Il valore di n: una funzione di t (*instant = 0), oppure un numero scritto
- * come funzione letta in t = 1 (*instant = 1, vedi phy_w_at()). I due generi
- * non si mescolano, tranne quando uno è una costante semplice. */
+ * come funzione letta in t = 1 (*instant = 1, vedi phy_w_at()). Solo il
+ * secondo ammette la lettura in t = 1 indipendentemente dal tempo libero. */
 static int phy_value(const PhyMotion *m, const PhyNode *n, PhyWave *w, int *instant) {
     PhyWave a = {0}, b = {0};
     PhyCoef c;
@@ -482041,8 +482045,12 @@ static int phy_value(const PhyMotion *m, const PhyNode *n, PhyWave *w, int *inst
     }
     *instant = ia || ib;
     if (*instant && ((!ia && !phy_w_is_constant(a, &c)) || (n->b && !ib && !phy_w_is_constant(b, &c)))) {
-        fail(phy_say("%s mixes a function of time with a value at an instant", phy_source(n)));
-        return 0;
+        /* Se f è campionata in T, c T^n exp(aT+b) cos(wT+p) è una
+         * costante rispetto al tempo di g(t). P6 la conserva negli
+         * inizi. Leggere l'intera somma in t = 1 cambierebbe g. */
+        if (ia) a = phy_w_value(a, phy_c_int(1));
+        if (ib) b = phy_w_value(b, phy_c_int(1));
+        *instant = 0;
     }
     PhyRow left = phy_row_known(a), right = phy_row_known(b), value;
     switch (n->kind) {
@@ -482254,15 +482262,16 @@ static int phy_valid_rule(PhyWave d, int finite, PhyCoef h, int strict) {
     if (finite && phy_c_is_zero(h)) d = phy_w_constant(phy_w_start(d));
     for (int i = 0; i < d.count && !failure; i++) {
         const PhyWaveTerm *t = &d.term[i];
-        int turning = !phy_c_is_zero(t->turn);
+        int turning = !phy_c_is_zero(t->turn) || !phy_c_is_zero(t->phase);
         PhySign rate = phy_c_is_zero(t->rate) ? PHY_ZERO : phy_c_sign(t->rate), sign;
 
         /* V1, poi V2. */
-        if (!t->power && rate == PHY_ZERO && !turning) { margin = phy_c_add(margin, t->c, 1); continue; }
+        if (!t->power && rate == PHY_ZERO && !turning && phy_c_is_zero(t->offset)) { margin = phy_c_add(margin, t->c, 1); continue; }
         if (!turning && !((sign = phy_c_sign(t->c)) & PHY_MINUS)) { positive |= !t->power && sign == PHY_PLUS; continue; }
 
-        /* V3. */
-        if (rate & PHY_PLUS || !phy_valid_size(t->c, &size)) return 0;
+        /* V3. Se b <= 0, exp(a t + b) <= exp(a t). La fase non cambia
+         * il limite assoluto unitario del seno o del coseno. */
+        if ((rate & PHY_PLUS) || (phy_c_sign(t->offset) & PHY_PLUS) || !phy_valid_size(t->c, &size)) return 0;
         if (!t->power) bound = phy_c_int(1);
         else if (finite) bound = phy_c_power(h, t->power);
         else if (rate == PHY_MINUS) bound = phy_c_power(phy_c_div(phy_c_int(t->power), phy_c_mul(phy_c_int(-2), t->rate)), t->power);
@@ -482876,7 +482885,10 @@ static void phy_certify_node(PhyText *t, PhyMotion *m, const PhyNode *n) {
     if (!n || failure) return;
     /* In una voce con eventi una grandezza letta in un istante, o
      * all'infinito, si rende nota solo nella fase in cui si legge (P11e). */
-    if (n->kind == PHY_N_AT && !phy_phase_reads(n, phy_when(n, &at), at)) return;
+    if (n->kind == PHY_N_AT) {
+        PhyWhen when = phy_when(n, &at);
+        if (!phy_phase_reads(n, when, at)) return;
+    }
     if (n->kind == PHY_N_PATH && phy_row_of(n, phy_object[0], phy_body, &row)) phy_certify_columns(t, m, &row);
     phy_certify_node(t, m, n->a);
     phy_certify_node(t, m, n->b);
@@ -485836,6 +485848,23 @@ static const char *const phy_catalogue[] = {
  * errori quanto un conto sbagliato, e il conto non se ne accorgerebbe.
  */
 
+/* P13. Le osservazioni a tempo fissato sono costanti nella funzione
+ * del tempo libero. Convertiamo solo quelle marcate da P9g; \cos(t)
+ * e \cos(1) restano diversi. Gli angoli noti usano la stessa riduzione
+ * da entrambi i lati, anche quando si rilegge una fase. */
+static PhyWave phy_answer_curve(const PhyAnswer *a) {
+    return a->instant ? phy_w_value(a->value, phy_c_int(1)) : a->value;
+}
+
+/* Confronta le funzioni dopo avere eliminato il tempo fittizio. */
+static int phy_same_answer(const PhyAnswer *a, const PhyAnswer *b) {
+    if (a->instant == b->instant && phy_w_same(a->value, b->value)) return 1;
+    PhyWave x = phy_answer_curve(a), y = phy_answer_curve(b);
+    if (!phy_w_is_plain(x)) x = phy_w_known(x);
+    if (!phy_w_is_plain(y)) y = phy_w_known(y);
+    return !failure && phy_w_same(x, y);
+}
+
 /* Rilegge text, la risposta alla domanda i, e la confronta con quella
  * calcolata. Ritorna 0 con il motivo in failure se non coincidono. */
 static int phy_reads_back(const PhySolution *s, int i, const char *text) {
@@ -485848,7 +485877,7 @@ static int phy_reads_back(const PhySolution *s, int i, const char *text) {
     int read = n && phy_token.kind == PHY_T_END && phy_dimension(&phy.system, n, phy_body, 1, &dim) &&
                (phy_dim_same(dim, asked) || phy_is_plain_zero(n)) && phy_value(&s->motion, n, &back.value, &back.instant);
     phy_evaluated = NULL;
-    if (read && phy_w_same(back.value, s->answer[i].value) && (back.instant == s->answer[i].instant || !back.value.count)) return 1;
+    if (read && phy_same_answer(&back, &s->answer[i])) return 1;
     failure = phy_say("the answer %s does not read back as the value found%s%s", text, failure || syntax_error ? ": " : "", failure ? failure : syntax_error ? syntax_error : "");
     return 0;
 }
@@ -485987,20 +486016,7 @@ static int phy_reads_back_pieces(int i, const char *text, const PhyAnswer *value
         PhyAnswer back, want = value[k];
         read = piece && phy_value(phy_phase_motion[k], piece, &back.value, &back.instant);
 
-        /* Perché: un tratto che non dipende da t ma ha costanti come e^{-1}
-         * (10 - 10 e^{-1} dopo che un interruttore si apre) si rilegge come un
-         * numero scritto con t = 1 (phy_value()); il valore della fase lo
-         * diventa allo stesso modo. Solo se non contiene t: altrimenti e^{-t}
-         * letto in t = 1 farebbe passare e^{-1}. */
-        if (read && back.instant && !want.instant && phy_w_is_still(want.value)) {
-            want.value = phy_w_at(want.value, phy_c_int(1));
-            want.instant = 1;
-        }
-        /* Perché phy_w_known(): la lettura scioglie l'inizio di un angolo noto
-         * (\cos(2 t - \frac{\pi}{2}) diventa \sin(2 t)), la soluzione dopo un
-         * evento a \frac{\pi}{4} lo tiene; sciolto da tutte e due le parti, il
-         * confronto vede la stessa funzione. */
-        read = read && phy_w_same(phy_w_known(back.value), phy_w_known(want.value)) && (back.instant == want.instant || !back.value.count);
+        read = read && phy_same_answer(&back, &want);
     }
     phy_evaluated = NULL;
     if (read) return 1;
@@ -486128,20 +486144,53 @@ static void phy_time_grid(Frac *list, int *count) {
         phy_time_add(list, count, frac_integer_power(frac_int(2), frac_int(i % 2 ? -(i + 1) / 2 : i / 2)));
 }
 
-/* Per le differenze polinomiali basta un istante esatto con segno
- * escluso dalla relazione. Nei coefficienti restano ammesse le radici
- * del campo K. Il certificato conserva il tempo, non i tentativi. */
+/* P13-2a. Il segno di una somma di termini fermi con coefficienti e
+ * argomenti razionali. Moore, Kearfott e Cloud, §3.2 e teorema 5.1: comporre
+ * le inclusioni con arrotondamento verso l'esterno contiene il valore
+ * esatto. Un intervallo che tocca lo zero non decide il segno. Per
+ * l'uguaglianza si richiede la cancellazione simbolica. */
+static PhySign phy_observation_sign(PhyWave w) {
+    PhyCoef c;
+    if (phy_w_is_constant(w, &c)) return phy_c_sign(c);
+    if (!phy_w_is_still(w)) return PHY_ANY;
+    LaWork work = la_work();
+    for (int bits = 96; bits <= 384 && !failure; bits *= 2) {
+        Mb sum;
+        mb_set_ll(&sum, 0);
+        for (int i = 0; i < w.count; i++) {
+            const PhyWaveTerm *t = &w.term[i];
+            Mb x, a, factor;
+            if (t->c.letters || t->offset.letters || t->phase.letters || !qa_work(bits) ||
+                !ln_mb_fraction(&work, t->c.number, bits, &x)) return PHY_ANY;
+            if (!phy_c_is_zero(t->offset) &&
+                (!ln_mb_fraction(&work, t->offset.number, bits, &a) || !mb_exp(&factor, &a, bits) ||
+                 !mb_mul(&x, &x, &factor, bits))) return PHY_ANY;
+            if ((t->sine || !phy_c_is_zero(t->phase)) &&
+                (!ln_mb_fraction(&work, t->phase.number, bits, &a) || !mb_sincos(&factor, &a, !t->sine, bits) ||
+                 !mb_mul(&x, &x, &factor, bits))) return PHY_ANY;
+            if (!mb_add(&sum, &sum, &x, 1, bits) || !sum.known) return PHY_ANY;
+        }
+        int sign = mb_sign(&sum);
+        if (sign) return sign > 0 ? PHY_PLUS : PHY_MINUS;
+    }
+    return PHY_ANY;
+}
+
+/* Per smentire basta un istante razionale con segno escluso dalla
+ * relazione. Per polinomi di grado basso proviamo anche le radici
+ * razionali. Il certificato conserva il tempo, non i tentativi. */
 static int phy_claim_witness(PhyWave d, PhySign signs) {
     Frac coefficient[3] = {frac_int(0), frac_int(0), frac_int(0)};
-    int simple = 1, degree = 0;
+    if (phy_w_is_still(d)) return 0;
+    int simple = 1;
     for (int i = 0; i < d.count; i++) {
         const PhyWaveTerm *t = &d.term[i];
-        if (!phy_c_is_zero(t->rate) || !phy_c_is_zero(t->turn)) return 0;
-        if (t->power > degree) degree = t->power;
-        if (t->power > 2 || t->c.letters) simple = 0;
-        else coefficient[t->power] = t->c.number;
+        if (!phy_c_is_zero(t->rate) || !phy_c_is_zero(t->turn) || !phy_w_plain(t) || t->power > 2 || t->c.letters) {
+            simple = 0;
+            break;
+        }
+        coefficient[t->power] = t->c.number;
     }
-    if (!degree) return 0;
     Frac list[2+PHY_TIME_SAMPLES];
     int count = 0;
     if (simple) phy_time_roots(list, &count, coefficient[2], coefficient[1], coefficient[0]);
@@ -486149,8 +486198,8 @@ static int phy_claim_witness(PhyWave d, PhySign signs) {
     for (int i = 0; i < count && !failure && qa_work(1); i++) {
         Frac when = list[i];
         if (!when.den64 || when.num64 > INT_MAX || when.den64 > INT_MAX) continue;
-        PhyCoef value;
-        if (phy_w_is_constant(phy_w_value(d, phy_c_frac(when)), &value) && !(phy_c_sign(value) & signs)) {
+        PhyWave sample = phy_w_value(d, phy_c_frac(when));
+        if (!(phy_observation_sign(sample) & signs)) {
             phy_found.sample_top = (int)when.num64;
             phy_found.sample_bottom = (int)when.den64;
             return 1;
@@ -486159,7 +486208,7 @@ static int phy_claim_witness(PhyWave d, PhySign signs) {
     return 0;
 }
 
-/* P13-2. Una congiunzione di affermazioni sul modello di riferimento.
+/* P13-2b. Una congiunzione di affermazioni sul modello di riferimento.
  * Si sostituiscono le soluzioni verificate nei due membri di ogni tesi.
  * Per l'identità basta la cancellazione formale. Per un ordine si orienta
  * la differenza e si applica V (P9h) sull'intera semiretta. La prova
@@ -486174,15 +486223,20 @@ static const char *phy_claims_result(const PhySolution *s) {
     int unconditional = !phy.system.parameters && !phy.system.requires && !phy.system.valids;
     for (int i = 0; i < phy.claims && !failure; i++) {
         const PhyAnswer *a = &s->answer[2*i], *b = a + 1;
-        if (a->instant || b->instant) return NULL;
-        PhyWave d = phy_w_add(a->value, b->value, phy_c_int(-1));
+        PhyWave x = phy_answer_curve(a), y = phy_answer_curve(b);
+        PhyWave d = phy_w_add(x, y, phy_c_int(-1));
+        if (!phy_w_is_plain(d)) d = phy_w_known(d);
         PhySign signs = phy_relation_sign(phy.claim[i].relation);
         if (!d.count) {
             if (!(signs & PHY_ZERO)) { proved = 0; refuted = 1; }
             continue;
         }
-        if (!phy_w_is_plain(d)) return NULL;
-        if (unconditional && !(phy_c_sign(phy_w_start(d)) & signs)) return failure ? NULL : "false";
+        int fixed = phy_w_is_still(d);
+        if (unconditional || fixed) {
+            PhySign at = phy_observation_sign(fixed ? d : phy_w_value(d, phy_c_int(0)));
+            if (unconditional && !(at & signs)) return failure ? NULL : "false";
+            if (fixed && !(at & ~signs)) continue;
+        }
         int strict = !(signs & PHY_ZERO);
         if ((signs & PHY_PLUS) && phy_valid_rule(d, 0, phy_c_int(0), strict)) continue;
         if ((signs & PHY_MINUS) && phy_valid_rule(phy_w_scale(d, phy_c_int(-1)), 0, phy_c_int(0), strict)) continue;
@@ -489167,7 +489221,7 @@ static void phy_doc_comparisons(PhyText *t, const PhySolution *s, int refuted) {
         for (int j = 0; j < 2; j++) {
             int k = 2*i+j;
             PhyAnswer value = s->answer[k];
-            if (refuted) value.value = phy_w_value(value.value, phy_c_frac(frac_make(a, b)));
+            if (refuted && !value.instant) value.value = phy_w_value(value.value, phy_c_frac(frac_make(a, b)));
             side[j] = phy_answer_text(k, &value);
         }
         phy_put(t, "\\[%s %s%s%s %s\\]\n", side[0], refuted ? "\\stackrel{?}{" : "",
@@ -489265,7 +489319,8 @@ static void phy_doc_guarantee(PhyText *t, const Verdict *v) {
                        "It holds after every finite execution.");
     } else if (phy.claims && v->certificate)
         phy_put(t, "The independent checker reconstructed the reference model and substituted its solutions into the claims. "
-                   "An equality requires identical values. An order requires a bound valid for the entire evolution. "
+                   "An equality requires identical values. A running comparison needs a bound for the entire evolution. "
+                   "A fixed difference can also be separated from zero by outward rounding. "
                    "A refutation evaluates the claim at the stated time with explicit sample times unchanged.");
     else if (v->outcome == SOLVED && phy.tolerance && phy_found.solved[1])
         phy_put(t, "Level 4 of 6, a value with a verified bound: for every value of the letters that satisfies the conditions, the reference "

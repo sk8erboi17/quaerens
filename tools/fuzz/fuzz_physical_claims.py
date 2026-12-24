@@ -1,16 +1,19 @@
 r"""Controlli indipendenti delle tesi su un modello di riferimento.
 
-Uso: python3 -I tools/fuzz/fuzz_physical_claims.py PROGRAM CHECKER COUNT SEED FOLDER
+Uso: python3 -I tools/fuzz/fuzz_physical_claims.py PROGRAM CHECKER COUNT SEED FOLDER [--observations]
 
 Per ogni famiglia si conosce il segno da una soluzione elementare o
 dalla legge ai morsetti. Ogni tesi falsa ha un testimone all'istante
 iniziale oppure alla lettura indicata esplicitamente nella formula.
+Con --observations le somme alternate limitano le funzioni elementari
+in due razionali e scelgono una soglia vicina al valore esatto.
 """
 import random
 import re
 import subprocess
 import sys
 from collections import Counter
+from fractions import Fraction
 from pathlib import Path
 
 
@@ -44,11 +47,62 @@ def generate(rng):
     return head+pair[choice], head+pair[1-choice], "FALSE" if choice else "PROVED"
 
 
-def run(engine, checker, count, seed, folder):
+def bounds(family, t):
+    """Termini consecutivi di una serie alternata a coda decrescente."""
+    # Per 0 < t <= 4, dopo 80 termini il rapporto dei moduli
+    # consecutivi è inferiore ad uno e continua a diminuire.
+    exponent = int(family == "sin")
+    term = t**exponent
+    total = term
+    step = 1 if family == "exp" else 2
+    for _ in range(80):
+        term = -term
+        for _ in range(step):
+            exponent += 1
+            term *= t / exponent
+        old, total = total, total + term
+    return min(old, total), max(old, total)
+
+
+def observe(rng):
+    """Genera una tesi e la sua negazione oppure due soglie incompatibili."""
+    x = rng.choice("abcghkmpruvxyz")
+    a = rng.choice((-1, 1))*rng.randint(1, 23)
+    k = rng.randint(1, 8)
+    ticks = rng.randint(1, 16)
+    t = Fraction(ticks, 4)
+    moment = rf"{x}(\frac{{{ticks}}}{{{4*k}}}\,\mathrm{{s}})"
+    family = rng.choice(("exp", "sin", "cos"))
+    head = rf"\mathbf{{system}}\ \mathbf{{variables}}\ {x}\colon 1;\ \mathbf{{laws}}\ "
+    if family == "exp":
+        head += rf"\dot{{{x}}}=-{k}{x}\,\mathrm{{Hz}};\ \mathbf{{initially}}\ {x}={a};"
+    else:
+        head += rf"{x}={a}\{family}({k}t\,\mathrm{{Hz}});"
+    head += r"\ \mathbf{prove}\ "
+    shape = rng.randrange(4)
+    if shape == 0:
+        # Lo stesso istante espresso cambiando la scala dell'unità.
+        other = rf"{x}(\frac{{{250*ticks}}}{{{k}}}\,\mathrm{{ms}})"
+        body = rf"{x}(t){moment}"
+        pair = [rf"{body}{op}{x}(t){other}" for op in ("=", r"\ne ")]
+    elif shape == 1 and family == "exp":
+        # Identità per ogni tempo e smentita già nell'origine.
+        body = rf"{x}(t){moment}"
+        pair = [rf"{body}={c}e^{{-{k}t\,\mathrm{{Hz}}-\frac{{{ticks}}}{{4}}}}" for c in (a*a, a*a+1)]
+    else:
+        lo, hi = sorted(a*z for z in bounds(family, t))
+        scale = 10**rng.choice((6, 14, 24, 35, 44))
+        below, above = (lo*scale)//1, (hi*scale)//1+1
+        pair = [rf"{moment}>\frac{{{n}}}{{{scale}}}" for n in (below, above)]
+    choice = rng.randrange(2)
+    return head+pair[choice], head+pair[1-choice], "FALSE" if choice else "PROVED"
+
+
+def run(engine, checker, count, seed, folder, factory):
     """Confronta anche i certificati con tesi e risposte scambiate separatamente."""
     rng = random.Random(seed)
     folder.mkdir(parents=True, exist_ok=True)
-    data = [generate(rng) for _ in range(count)]
+    data = [factory(rng) for _ in range(count)]
     tex = folder / "claims.tex"
     proof = folder / "claims.cert"
     tex.write_text("".join(r"\item $\displaystyle " + source + "$\n" for source, _, _ in data))
@@ -90,6 +144,7 @@ def run(engine, checker, count, seed, folder):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 6 or int(sys.argv[3]) < 1:
+    if (len(sys.argv) != 6 and sys.argv[6:] != ["--observations"]) or int(sys.argv[3]) < 1:
         raise SystemExit(__doc__)
-    sys.exit(run(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), Path(sys.argv[5])))
+    sys.exit(run(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), Path(sys.argv[5]),
+                 observe if len(sys.argv) == 7 else generate))

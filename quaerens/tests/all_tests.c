@@ -1537,6 +1537,7 @@
  *   29. Il lanciatore
  *   30. Le grandezze fisiche e le equazioni affini, certificati del 25.392
  *       30.P13 test_physical_claims, tesi sul modello di riferimento
+ *       30.P13a test_physical_observations, misure in più istanti
  *       30.P15 test_flow_contracts, significato delle domande
  *       30.P16 test_flow_rk, integrazione numerica dei sistemi regolari
  *       30.P17 test_flow_dae, dati compatibili e derivate iniziali
@@ -284763,7 +284764,7 @@ static int test_flow_contracts(void) {
 static int test_physical_claims(void) {
     engine_init();
     const Outcome expected[] = {PROVED, REFUTED, PROVED, REFUTED, REFUTED, REFUTED, PROVED,
-                                UNSUPPORTED, PROVED, REFUTED, NOT_PROVED, UNSUPPORTED,
+                                UNSUPPORTED, PROVED, REFUTED, REFUTED, UNSUPPORTED,
                                 REFUTED, REFUTED, NOT_PROVED, REFUTED};
     char *data = read_domain_file("physical_claims");
     if (!data) return 1;
@@ -284805,6 +284806,64 @@ static int test_physical_claims(void) {
         i++;
     }
     check(i == n && !next_item(&position, &start, &end), "every physical claim was read");
+    free(data);
+    return failures != before;
+}
+
+/* P13. Un campione fissato non cambia al variare del testimone. Per
+ * le somme di onde controlliamo anche il confine fra una disuguaglianza
+ * stretta verificabile e l'uguaglianza con il troncamento decimale. */
+static int test_physical_observations(void) {
+    engine_init();
+    const Outcome expected[] = {
+        SOLVED, PROVED, PROVED, REFUTED, PROVED, REFUTED, REFUTED, PROVED, PROVED, PROVED,
+        REFUTED, REFUTED, REFUTED, NOT_PROVED, UNSUPPORTED, SOLVED, PROVED, REFUTED,
+        PROVED, REFUTED, PROVED, PROVED, REFUTED, REFUTED, PROVED, REFUTED, SOLVED,
+        REFUTED, PROVED, PROVED
+    };
+    char *data = read_domain_file("physical_observations");
+    if (!data) return 1;
+    const char *position = data, *start, *end;
+    size_t i = 0, n = sizeof expected / sizeof *expected;
+    int before = failures;
+    while (i < n && next_item(&position, &start, &end)) {
+        Item item;
+        if (read_item(start, end, &item)) break;
+        Verdict v = phy_decide(item.formula);
+        check(v.outcome == expected[i], "each observation has the expected status");
+        if (expected[i] == NOT_PROVED || expected[i] == UNSUPPORTED) {
+            check(!v.certificate, "no certificate covers an unresolved or ill-typed observation");
+        } else {
+            const char *cursor = v.certificate, *why = NULL;
+            CkExpected bound = {item.formula, expected[i] == SOLVED ? (v.detail ? v.detail : "") : expected[i] == PROVED ? "true" : "false"};
+            check(cursor && ck_check_request(&cursor, &why, 0, &bound) == CK_ACCEPTED && !*cursor,
+                  "the observation certificate checks against the question");
+            char *line = ps_hex_line("answer", expected[i] == PROVED ? "false" : "true");
+            char *bad = line && v.certificate ? ps_replace_line(v.certificate, "answer ", line) : NULL;
+            check(bad && ps_check_alone(bad) != CK_ACCEPTED, "a different observation verdict is rejected");
+            free(line);
+            free(bad);
+        }
+        if (i == 5 && v.certificate) {
+            char *bad = ps_replace_line(v.certificate, "witness ", "witness 1 1");
+            check(bad && ps_check_alone(bad) == CK_REJECTED, "the fixed observation stays at two seconds");
+            free(bad);
+            PhyText report = {0};
+            if (phy_found.solved[0]) phy_doc_comparisons(&report, phy_found.solved[0], 1);
+            check(report.text && strstr(report.text, "e^{-2}"), "the comparison retains the fixed exponent");
+        }
+        if (i == 2 && v.certificate) {
+            char *line = ps_hex_line("source", "\\displaystyle \\mathbf{system}\\ \\mathbf{variables}\\ z\\colon 1;"
+                "\\ \\mathbf{laws}\\ \\dot{z}=-z\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ z=1;"
+                "\\ \\mathbf{prove}\\ z(t)>z(2\\,\\mathrm{s})");
+            char *bad = line ? ps_replace_line(v.certificate, "source ", line) : NULL;
+            check(bad && ps_check_alone(bad) == CK_REJECTED, "a snapshot cannot prove a running comparison");
+            free(line);
+            free(bad);
+        }
+        i++;
+    }
+    check(i == n && !next_item(&position, &start, &end), "every fixed or mixed observation was read");
     free(data);
     return failures != before;
 }
@@ -302521,7 +302580,7 @@ static int test_physical_system_certificates(void) {
         free(answer);
     }
     free(data);
-    check(cases == 547 && counted[0] == 105 && counted[1] == 378 && counted[2] == 64, "every hand-written physical-system certificate was read");
+    check(cases == 556 && counted[0] == 109 && counted[1] == 383 && counted[2] == 64, "every hand-written physical-system certificate was read");
     return failures != before;
 }
 #endif
@@ -302874,6 +302933,7 @@ static const Test tests[] = {
 #endif
     {"physics/test_flow_contracts", WITH_ENGINE, IN_ENGINE(test_flow_contracts)},
     {"physics/test_physical_claims", WITH_ENGINE, IN_ENGINE(test_physical_claims)},
+    {"physics/test_physical_observations", WITH_ENGINE, IN_ENGINE(test_physical_observations)},
     {"physics/test_flow_rk", WITH_ENGINE, IN_ENGINE(test_flow_rk)},
     {"physics/test_flow_dae", WITH_ENGINE, IN_ENGINE(test_flow_dae)},
     {"checker/test_flow_dae_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_dae_certificates)},

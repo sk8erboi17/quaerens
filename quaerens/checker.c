@@ -2624,7 +2624,7 @@
  *  850. Sistemi fisici: istanze, parametri, valori.
  *  851. Sistemi fisici: collegamenti, segnali, modelli, equazioni.
  *  852. Sistemi fisici: il certificato, i valori di regime, l'orizzonte, le
- *       condizioni valid, le tolleranze, gli eventi.
+ *       condizioni valid, il segno delle osservazioni, le tolleranze, gli eventi.
  *  870. Dinamica in coordinate: sorgente, dati e tipo della domanda.
  *  871. Equazioni differenziali e algebriche, coerenza locale.
  *  872. Inclusioni e contrazione intervallare.
@@ -248242,7 +248242,8 @@ static int ck_net_rule_v(CkNet *q, CkNetValue d, int strict) {
         if (!t->trig && !(sign & CK_NET_NEGATIVE)) { positive |= !t->power && sign == CK_NET_POSITIVE; continue; }
 
         /* V3: il termine è almeno -|c| B. */
-        if (f->start.num.count || (sign & CK_NET_NEGATIVE && sign & CK_NET_POSITIVE)) return 0;
+        /* Se l'offset s non è positivo, exp(s) non aumenta B. */
+        if ((ck_net_sign(q, f->start) & CK_NET_POSITIVE) || (sign & CK_NET_NEGATIVE && sign & CK_NET_POSITIVE)) return 0;
         if (!t->power && !(a & CK_NET_POSITIVE)) bound = ck_net_number(ck_num_int(1));                     /* V3a */
         else if (t->power && q->horizon == 2 && !(a & CK_NET_POSITIVE)) bound = ck_net_power(q, q->far, t->power); /* V3b */
         else if (t->power && q->horizon == 1 && a == CK_NET_NEGATIVE)                                           /* V3c */
@@ -248328,7 +248329,47 @@ static int ck_net_here(const CkNet *q, int g) {
     return q->goal[g].phase < 0 || q->goal[g].phase == q->phase;
 }
 
-/* 852f-1. Versione 3: ogni confronto vale dopo la sostituzione delle
+/* 852f-1a. Una costante razionale senza indeterminate, riportata in
+ * un intervallo diadico mediante due divisioni dirette. */
+static int ck_net_enclose_k(CkNetK k, int bits, CkIv *box) {
+    if (k.count || !ck_poly_is_constant(k.num)) return 0;
+    CkNum c = k.num.count ? k.num.term[0].coef : ck_num_int(0);
+    return ck_rd_span(c, c, bits, box);
+}
+
+/* Segno dopo la sostituzione. Per una somma c exp(b) f(p) con
+ * argomenti razionali, il teorema di inclusione per le operazioni
+ * intervallari (Moore, Kearfott e Cloud, §3.2 e teorema 5.1) permette di
+ * concludere solo se l'intera somma racchiusa sta da un lato di zero.
+ * La riduzione a K conserva invece la prova di uguaglianza. Una
+ * coordinata, un atomo o un tempo ancora libero escludono questa via.
+ * Il certificato non sceglie né i limiti né la precisione. */
+static int ck_net_observed_sign(CkNet *q, CkNetValue v) {
+    CkNetK k;
+    if (ck_net_element(v, &k)) return ck_net_sign(q, k);
+    for (int bits = 112; bits <= 448 && ck_net_fine(); bits *= 2) {
+        CkIv sum;
+        if (!ck_iv_ratio(&sum, 0, 1, bits)) break;
+        for (int i = 0; i < v.count; i++) {
+            const CkNetTerm *t = &v.term[i];
+            const CkNetForm *arg = &q->form[t->angle], *exponent = &q->form[t->rate];
+            CkIv c, x, f;
+            if (t->power || t->count || arg->rate.num.count || exponent->rate.num.count ||
+                !ck_net_work(bits) || !ck_net_enclose_k(t->c, bits, &c)) return CK_NET_ANY;
+            if (t->trig && (!ck_net_enclose_k(arg->start, bits, &x) ||
+                !ck_iv_sincos(&f, &x, t->trig == CK_NET_COSINE, bits) || !ck_iv_mul(&c, &c, &f, bits)))
+                return CK_NET_ANY;
+            if (t->rate && (!ck_net_enclose_k(exponent->start, bits, &x) ||
+                !ck_iv_exp(&f, &x, bits) || !ck_iv_mul(&c, &c, &f, bits))) return CK_NET_ANY;
+            if (!ck_iv_add(&sum, &sum, &c, 0, bits) || !sum.known) return CK_NET_ANY;
+        }
+        int sign = ck_iv_sign(&sum);
+        if (sign) return sign > 0 ? CK_NET_POSITIVE : CK_NET_NEGATIVE;
+    }
+    return CK_NET_ANY;
+}
+
+/* 852f-1b. Versione 3: ogni confronto vale dopo la sostituzione delle
  * soluzioni. Zero formale per l'identità; per ciascun verso ammesso
  * la regola V deve provare il segno su tutta la semiretta. L'orizzonte
  * delle condizioni di validità non accorcia quello della tesi.
@@ -248346,12 +248387,11 @@ static void ck_net_check_claims(CkNet *q, const CkNetValue *value) {
         ck_net_add(q, &d, value[2*i+1], ck_net_number(ck_num_int(-1)));
         d = ck_net_collect(q, d);
         if (q->refute) {
-            CkNetK k;
             CkNetValue sample = ck_net_at_time(q, d, ck_net_number(q->witness_time));
-            if (ck_net_element(sample, &k) && !(ck_net_sign(q, k) & signs)) refuted = 1;
+            if (!(ck_net_observed_sign(q, sample) & signs)) refuted = 1;
             continue;
         }
-        if (!d.count && !strict) continue;
+        if (!(ck_net_observed_sign(q, d) & ~signs)) continue;
         if ((signs & CK_NET_POSITIVE) && ck_net_rule_v(q, d, strict)) continue;
         if (signs & CK_NET_NEGATIVE) {
             CkNetValue opposite = {0, NULL};
