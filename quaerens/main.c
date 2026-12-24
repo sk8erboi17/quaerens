@@ -1702,7 +1702,7 @@
  *   P6.  Le funzioni del tempo, il segno delle osservazioni e le unità (P6a)
  *   P7.  Gli oggetti, il modello e le equazioni
  *   P8.  La forma esplicita: stati, derivate, riduzione dell'indice
- *   P9.  Le soluzioni in forma chiusa e i modi non eccitati
+ *   P9.  Le soluzioni in forma chiusa, i modi non eccitati e le proiezioni (P9j)
  *   P10. Il certificato
  *   P11. La scelta del modello: di riferimento, poi uno più semplice
  *   P12. Il catalogo delle leggi, con le fonti
@@ -479453,6 +479453,14 @@ static int phy_w_is_still(PhyWave w) {
     return 1;
 }
 
+/* Ritorna 1 se il valore di c dipende dalla lettera v. */
+static int phy_c_uses(PhyCoef c, int v) {
+    if (!c.letters) return 0;
+    int uses = qp_uses(c.num, v);
+    for (int i = 0; i < c.powers; i++) uses |= qp_uses(phy_divisor[c.den[i].divisor].p, v);
+    return uses;
+}
+
 /* P6. Il segno di una somma di termini fermi con coefficienti e
  * argomenti razionali. Moore, Kearfott e Cloud, §3.2 e teorema 5.1: comporre
  * le inclusioni con arrotondamento verso l'esterno contiene il valore
@@ -482810,6 +482818,19 @@ static int phy_row_wave(const PhyMotion *m, const PhyRow *r, int start, PhyWave 
     return !failure;
 }
 
+/* L'esistenza in ogni blocco richiede che la sua parte omogenea sia lineare. */
+static int phy_linear_state(const PhyMotion *m, int i) {
+    const PhyState *s = &m->state[i];
+    for (int c = 0; c < s->slope.count; c++) {
+        int j = s->slope.cell[c].column;
+        if (phy_column[j].kind != PHY_C_JET && phy_involves(m, j, s->block)) {
+            fail(phy_say("the law of %s is not linear", phy_unknown[phy_column[s->column].unknown].name));
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /* Risolve nell'ordine i blocchi da cui dipende la domanda. Degli altri
  * controlla che siano lineari nei propri stati: basta perché una soluzione
  * esista per ogni t. */
@@ -482818,12 +482839,7 @@ static int phy_solve_blocks(PhyMotion *m) {
         int member[PHY_BLOCK], n = 0, asked = 0;
         for (int i = 0; i < m->states; i++) {
             if (m->state[i].block != b) continue;
-            const PhyRow *r = &m->state[i].slope;
-            for (int c = 0; c < r->count; c++)
-                if (phy_column[r->cell[c].column].kind != PHY_C_JET && phy_involves(m, r->cell[c].column, b)) {
-                    fail(phy_say("the law of %s is not linear", phy_unknown[phy_column[m->state[i].column].unknown].name));
-                    return 0;
-                }
+            if (!phy_linear_state(m, i)) return 0;
             asked |= m->state[i].asked;
             if (n < PHY_BLOCK) member[n] = i;
             n++;
@@ -483770,6 +483786,78 @@ static int phy_steady_blocked(void) {
     return phy_valid_list(&v) != 0;
 }
 
+/* -----------------------------------------------------------------------------
+ * P9j. La risposta come proiezione di un esponenziale di matrice
+ *
+ * Hairer, Nørsett e Wanner, I.11, teorema 11.1, e I.12, (12.1''),
+ * (12.8), (12.15). Un sistema omogeneo costante Z' = A Z ha una sola
+ * soluzione a partire da h, exp(u A) h. Non occorre estrarre gli autovalori
+ * di A. Come ricavare le coordinate di Z è un adattamento nostro.
+ *
+ * Insegnante: u è il tempo in secondi. Ogni coordinata è il numero SI
+ * di un'espressione negli stati e nel tempo. La prima è proprio la
+ * grandezza chiesta. Per ogni derivata aggiungiamo le colonne distinte
+ * di P7 (anche prodotti) e i termini noti di P6, ciascuno senza il suo
+ * coefficiente costante. Così la chiusura può esserci anche per una legge
+ * non lineare fra blocchi. Le coordinate non devono essere indipendenti.
+ * Lasciamo la matrice sparsa: sviluppare un determinante con molte lettere
+ * moltiplicherebbe la lunghezza della risposta.
+ */
+
+enum { PHY_PROJECTION = 32 };
+
+typedef struct {
+    int order;
+    PhyRow z[PHY_PROJECTION], rate[PHY_PROJECTION];
+    PhyCoef h[PHY_PROJECTION];
+} PhyProjection;
+
+/* Le colonne di rate sono qui indici in z. Poiché i termini inseriti
+ * sono distinti, la matrice ha al più un coefficiente in ciascun posto. */
+static int phy_extend_projection(PhyProjection *p, int i, PhyRow term, PhyCoef c) {
+    int j = 0;
+    while (j < p->order && !phy_row_same(&p->z[j], &term)) j++;
+    if (failure || j == PHY_PROJECTION) return 0;
+    if (j == p->order) p->z[p->order++] = term;
+    p->rate[i] = phy_row_add(p->rate[i], phy_row_column(j), c);
+    return !failure;
+}
+
+/* Non si sostituiscono soluzioni parziali. Si deriva una riga di Z
+ * alla volta, si cercano le coordinate, poi si controlla l'identità
+ * con i coefficienti trovati. I dati liberi non possono restare in h. */
+static int phy_projection(PhyMotion *m, PhyRow row, PhyProjection *p) {
+    p->order = 1;
+    p->z[0] = row;
+    for (int i = 0; i < p->order && !failure; i++) {
+        PhyWave value;
+        if (!qa_work(1) || !phy_row_wave(m, &p->z[i], 1, &value)) return 0;
+        p->h[i] = phy_w_start(value);
+        for (int j = 0; j < m->states; j++)
+            if (m->state[j].letter >= 0 && phy_c_uses(p->h[i], m->state[j].letter)) return 0;
+        if (failure) return 0;
+        PhyRow r = phy_resolve(m->system, phy_row_derivative(p->z[i]));
+        p->rate[i] = (PhyRow){0};
+        for (int j = 0; j < r.count; j++)
+            if (!phy_extend_projection(p, i, phy_row_column(r.cell[j].column), r.cell[j].c)) return 0;
+        for (int j = 0; j < r.known.count; j++) {
+            PhyWaveTerm t = r.known.term[j];
+            PhyCoef c = t.c;
+            t.c = phy_c_int(1);
+            PhyWave w = {0};
+            phy_w_push(&w, t);
+            if (!phy_extend_projection(p, i, phy_row_known(w), c)) return 0;
+        }
+        PhyRow sum = {0};
+        for (int j = 0; j < p->rate[i].count && !failure; j++) {
+            PhyCell a = p->rate[i].cell[j];
+            sum = phy_row_add(sum, p->z[a.column], a.c);
+        }
+        if (failure || !phy_row_same(&sum, &r)) return 0;
+    }
+    return !failure;
+}
+
 /* =============================================================================
  * P10. SISTEMI FISICI: IL CERTIFICATO
  * ============================================================================
@@ -484077,11 +484165,11 @@ static int phy_names_root(const char *text, const char *square, size_t n) {
 }
 
 /* Il certificato intero, con i blocchi dei modelli già scritti in models. */
-static const char *phy_certificate(const char *source, const char *answer, const char *models, int trajectory) {
+static const char *phy_certificate(const char *source, const char *answer, const char *models, int version) {
     PhyText t = {0};
     size_t from[PHY_LETTERS], to[PHY_LETTERS];
     int roots = 0;
-    phy_put(&t, "certificate physical-system\nversion %d\n", trajectory ? 4 : phy.claims ? 3 : phy_positives || phy_valid_written || phy_steady_written || phy.tolerance || phy_events.count ? 2 : 1);
+    phy_put(&t, "certificate physical-system\nversion %d\n", version ? version : phy.claims ? 3 : phy_positives || phy_valid_written || phy_steady_written || phy.tolerance || phy_events.count ? 2 : 1);
     phy_put_bytes(&t, "source", source);
     phy_put_bytes(&t, "answer", answer);
     /* Le radici e i fatti di S5 nell'ordine in cui il motore li ha trovati: il
@@ -484216,6 +484304,7 @@ typedef struct {
     PhySystem system;
     PhyMotion motion;
     PhyAnswer *answer;
+    const char **projected;     /* P9j: formula esatta riletta dal controllore */
 } PhySolution;
 
 /* -----------------------------------------------------------------------------
@@ -484489,14 +484578,6 @@ static int phy_consistent(PhySystem *s) {
     return !failure;
 }
 
-/* Ritorna 1 se il valore di c dipende dalla lettera v. */
-static int phy_c_uses(PhyCoef c, int v) {
-    if (!c.letters) return 0;
-    int uses = qp_uses(c.num, v);
-    for (int i = 0; i < c.powers; i++) uses |= qp_uses(phy_divisor[c.den[i].divisor].p, v);
-    return uses;
-}
-
 /* Ritorna 1 se l'onda w dipende dalla lettera v: in un coefficiente, in un
  * ritmo, in una frequenza o in un inizio (P6). */
 static int phy_w_uses(PhyWave w, int v) {
@@ -484701,12 +484782,15 @@ static PhySolution *phy_prepare_motion(const PhySolution *reference) {
 }
 
 /* Risolve i blocchi e valuta le domande dalle soluzioni in forma chiusa. */
-static PhySolution *phy_solve(const PhySolution *reference) {
+static PhySolution *phy_solve(const PhySolution *reference, int *open) {
     PhySolution *s = phy_prepare_motion(reference);
     if (!s) return NULL;
     PhyMotion *m = &s->motion;
     int questions = phy_questions();
-    if (!phy_solve_blocks(m) && !phy_steady_retry(m)) return NULL;
+    if (!phy_solve_blocks(m) && !phy_steady_retry(m)) {
+        if (open) *open = 1;
+        return NULL;
+    }
     s->answer = arena_alloc(sizeof *s->answer * (size_t)(questions + 1));
     for (int i = 0; s->answer && i < questions; i++) {
         PhyAnswer *a = &s->answer[i];
@@ -484773,7 +484857,7 @@ static const char *phy_answer_text(int i, const PhyAnswer *a) {
 static PhySolution *phy_try(const PhySolution *reference, const char **note) {
     PhyMark before = phy_mark();
     char reason[512];
-    PhySolution *s = phy_solve(reference);
+    PhySolution *s = phy_solve(reference, NULL);
     int i = s ? phy_differs(reference, s) : 0;
 
     /* Why: la validità si controlla dopo le risposte, così un modello che
@@ -486282,7 +486366,7 @@ static PhySolution *phy_tolerance_try(const PhySolution *reference, PhyBound **b
     const char *part[5] = {NULL};
     int q = 0;
     PhyDiscard found = {.kind = PHY_MISS_REASON};
-    PhySolution *s = phy_solve(reference);
+    PhySolution *s = phy_solve(reference, NULL);
     PhyBound *b = s ? arena_alloc(sizeof *b * (size_t)phy.goals) : NULL;
     for (; b && q < phy.goals && !failure; q++) {
         PhyDim dim = phy_question_dim(q);
@@ -487254,6 +487338,132 @@ static const char *phy_claims_result(const PhySolution *s) {
     return proved ? "true" : NULL;
 }
 
+/* P13. Risposta di P9j. Ogni scalare scritto nella matrice e nella
+ * colonna deve rileggersi come il numero SI trovato, adimensionale.
+ * Il controllore rilegge poi l'intera espressione, compresi tempo,
+ * parentesi, operazioni e unità, e verifica ogni derivata e dato iniziale. */
+static int phy_put_projection_entry(PhyText *out, PhyCoef c) {
+    const char *text = phy_wave_text(phy_w_constant(c), (PhyDim){{0}}, 0, 0);
+    if (failure) return 0;
+    PhyDim dim;
+    PhyRow row;
+    PhyCoef read;
+    phy_evaluated = &phy.system;
+    phy_cursor = phy_last = text;
+    phy_next();
+    const PhyNode *n = phy_read_sum(0);
+    int ok = n && phy_token.kind == PHY_T_END && phy_dimension(&phy.system, n, phy_body, 1, &dim) &&
+             phy_dim_pure(dim) && phy_row_of(n, phy_object[0], phy_body, &row) && !row.count &&
+             phy_w_is_constant(row.known, &read) && phy_c_same(c, read);
+    phy_evaluated = NULL;
+    if (!ok || failure) return 0;
+    phy_put(out, "{%s}", text);
+    return !failure;
+}
+
+/* Due letture in istanti diversi non si derivano insieme. Per somme,
+ * differenze e prodotti si mostrano le due proiezioni separate. Una
+ * lettura al limite richiede prima il certificato di P9i. */
+static int phy_project_expression(PhyText *out, PhyText *basis, PhyMotion *m, const PhyNode *n) {
+    PhyCoef at = phy_c_int(0);
+    PhyWhen when = phy_when(n, &at);
+    if (failure) return 0;
+    if (when == PHY_W_MIXED && n->kind == PHY_N_AT && (n->b || (!m->steady && !phy_steady(m)))) return 0;
+    /* Il sistema per il prodotto di due traiettorie può avere ordine
+     * moltiplicativo. Manteniamo i due sistemi autonomi separati. */
+    PhyCoef left, right;
+    int product = n->kind == PHY_N_MUL && phy_when(n->a, &left) != PHY_W_NONE && phy_when(n->b, &right) != PHY_W_NONE;
+    if (product || (when == PHY_W_MIXED && n->kind != PHY_N_AT)) {
+        const char *op = n->kind == PHY_N_ADD ? " + " : n->kind == PHY_N_SUB ? " - " : n->kind == PHY_N_MUL ? " \\cdot " : NULL;
+        if (!op) return 0;
+        phy_put(out, "\\left(");
+        if (!phy_project_expression(out, basis, m, n->a)) return 0;
+        phy_put(out, "%s", op);
+        if (!phy_project_expression(out, basis, m, n->b)) return 0;
+        phy_put(out, "\\right)");
+        return !failure;
+    }
+    PhyRow row;
+    if (!phy_row_of(n, phy_object[0], phy_body, &row)) return 0;
+    row = phy_resolve(m->system, row);
+    if (failure) return 0;
+    if (when == PHY_W_INSTANT && (phy_c_sign(at) & PHY_MINUS)) return 0;
+    if (when == PHY_W_MIXED || (when == PHY_W_INSTANT && phy_c_is_zero(at))) {
+        int initial = when == PHY_W_INSTANT;
+        PhyWave w;
+        PhyCoef c;
+        if ((!initial && (!m->steady || !phy_row_timeless(&row))) || !phy_row_wave(m, &row, initial, &w)) return 0;
+        if (initial) w = phy_w_value(w, at);
+        if (!phy_w_is_constant(w, &c)) return 0;
+        for (int j = 0; j < m->states; j++) if (m->state[j].letter >= 0 && phy_c_uses(c, m->state[j].letter)) return 0;
+        phy_put(out, "(");
+        if (!phy_put_projection_entry(out, c)) return 0;
+        phy_put(out, ")");
+        return !failure;
+    }
+    PhyProjection *p = arena_alloc(sizeof *p);
+    if (!p || !phy_projection(m, row, p)) return 0;
+    phy_put(out, "\\left[\\exp\\!\\left(");
+    if (when == PHY_W_INSTANT) {
+        if (!phy_put_projection_entry(out, at)) return 0;
+    } else phy_put(out, "\\frac{t}{\\mathrm{s}}");
+    phy_put(out, "\\,\\left(\\begin{array}{");
+    for (int i = 0; i < p->order; i++) phy_put(out, "c");
+    phy_put(out, "}");
+    phy_put(basis, "space %d\n", p->order);
+    for (int i = 0; i < p->order && !failure; i++) {
+        if (i) {
+            phy_put(basis, "basis ");
+            phy_put_row(basis, p->z[i]);
+            phy_put(basis, "\n");
+            phy_put(out, "\\\\");
+        }
+        for (int j = 0; j < p->order && !failure; j++) {
+            const PhyCoef *c = phy_row_cell(&p->rate[i], j);
+            if (j) phy_put(out, "&");
+            if (!c) phy_put(out, "0");
+            else if (!phy_put_projection_entry(out, *c)) return 0;
+        }
+    }
+    phy_put(out, "\\end{array}\\right)\\right)(");
+    for (int i = 0; i < p->order; i++) {
+        if (i) phy_put(out, ",");
+        if (!phy_put_projection_entry(out, p->h[i])) return 0;
+    }
+    phy_put(out, ")^{\\top}\\right]_{1}");
+    return !failure;
+}
+
+/* L'esistenza globale esige la linearità di ogni blocco, anche di quelli
+ * successivi al primo senza fratti semplici. La validità dei frammenti
+ * e il confronto entro una tolleranza richiedono altre prove. */
+static int phy_project_answers(const char *source, const char **answer, const char **certificate) {
+    PhySolution *s = phy_prepare_motion(NULL);
+    if (!s || phy_steady_blocked()) return 0;
+    PhyMotion *m = &s->motion;
+    for (int i = 0; i < m->states; i++) if (!phy_linear_state(m, i)) return 0;
+    PhyText all = {0}, models = {0}, basis = {0};
+    s->projected = arena_alloc((size_t)phy.goals * sizeof *s->projected);
+    if (!s->projected) return 0;
+    for (int i = 0; i < phy.goals && !failure; i++) {
+        PhyText part = {0};
+        if (!phy_project_expression(&part, &basis, m, phy.goal[i])) return 0;
+        const char *unit = phy_unit_text(phy_question_dim(i));
+        if (unit && *unit) phy_put(&part, "\\,\\mathrm{%s}", unit);
+        if (failure) return 0;
+        s->projected[i] = part.text;
+        phy_put(&all, "%s%s = %s", i ? ", " : "", phy_source(phy.goal[i]), part.text);
+    }
+    if (failure || qa_stopped) return 0;
+    phy_certify_model(&models, m, "reference", NULL);
+    phy_put(&models, "projection\n%s", basis.text ? basis.text : "");
+    if (failure) return 0;
+    *answer = all.text;
+    *certificate = phy_certificate(source, all.text, models.text, 5);
+    if (!failure) phy_found.solved[0] = s;
+    return !failure;
+}
+
 /* Risolve la voce già letta. Lascia in *answer e in *certificate i testi, da
  * far controllare a chi chiama. Ritorna 0 con il motivo in failure o in
  * syntax_error.
@@ -487280,8 +487490,27 @@ static int phy_answer_find(const char *source, const char **answer, const char *
     if (phy_events.raws && phy.claims) return phy_error("claims across switching phases are not yet certified");
     if (phy_events.raws) return phy_events_find(source, answer, certificate);
     if (!phy_choose_reference() || (phy.tolerance && !phy_tolerance_question())) return 0;
-    PhySolution *reference = phy_solve(NULL);
-    if (!reference) return 0;
+    PhyMark before = phy_mark();
+    int open = 0;
+    PhySolution *reference = phy_solve(NULL, &open);
+    if (!reference) {
+        if (!open || !failure || phy.tolerance || phy.claims || qa_stopped || work_allocation_failed) return 0;
+        /* La fattorizzazione può aver introdotto radicali, lettere e soluzioni
+         * di blocchi precedenti. Si ricomincia dal modello, con lo stesso
+         * bilancio di lavoro residuo e senza ipotesi su quelle radici. */
+        char *reason = work_copy_text(failure);
+        if (!reason) return 0;
+        failure = NULL;
+        phy_release(before);
+        int found = phy_project_answers(source, answer, certificate);
+        if (!found && !qa_stopped && !work_allocation_failed) {
+            failure = NULL;
+            phy_release(before);
+            fail(phy_say("%s", reason));
+        }
+        free(reason);
+        return found;
+    }
     if (phy.claims) {
         *answer = phy_claims_result(reference);
         if (!*answer) return phy_error("the exact solutions do not settle every claim");
@@ -488191,7 +488420,7 @@ static Verdict phy_flow_checked(const PhyFlow *f, Outcome outcome, const char *m
     }
     if (f->output) {
         const char *body = phy_say("%strajectory\n%s", f->reduction, proof);
-        const char *certificate = failure ? NULL : phy_certificate(f->source, answer, body, 1);
+        const char *certificate = failure ? NULL : phy_certificate(f->source, answer, body, 4);
         const char *at = certificate, *why = NULL;
         CkExpected expected = {f->source, answer};
         if (!certificate || failure || ck_check_request(&at, &why, checker_steps(), &expected) != CK_ACCEPTED || *at)
@@ -494686,7 +494915,16 @@ static void phy_document_item(Document *d, const char *formula, const Verdict *v
         phy_doc_start(&t, &reference->motion);
         if (phy.claims) phy_doc_comparisons(&t, reference, v->outcome == REFUTED);
         else phy_put(&t, "\\textbf{%s}", phy.tolerance && phy_found.solved[1] ? "Value of the reference model." : "Answer.");
-        for (int i = 0; i < phy.goals; i++)
+        if (reference->projected) {
+            phy_put(&t, " Use coherent SI units and write $u=t/\\mathrm{s}$. "
+                        "Each exponential uses a vector $Z$ whose first entry is the requested quantity or factor. "
+                        "Its initial column is $h$. The checker derives $Z'=A Z$ from the equations above "
+                        "and checks $Z(0)=h$ one coordinate at a time. Uniqueness gives "
+                        "$Z(u)=\\exp(u A)h$ (Hairer, N{\\o}rsett and Wanner, I.11, Theorem 11.1 and "
+                        "I.12, Eq.~12.15). Read the first entry at the indicated time.\\par\n");
+            for (int i = 0; i < phy.goals; i++)
+                phy_put(&t, "\\fitmath{%s = %s}\\par\n", phy_source(phy.goal[i]), reference->projected[i]);
+        } else for (int i = 0; i < phy.goals; i++)
             phy_put(&t, "\\[%s = %s\\]%s", phy_source(phy.goal[i]), phy_answer_text(i, &reference->answer[i]), i + 1 < phy.goals ? "," : ".");
         phy_put(&t, "\n");
         if (phy_found.solved[1]) phy_doc_simpler(&t, phy_found.solved[1]);

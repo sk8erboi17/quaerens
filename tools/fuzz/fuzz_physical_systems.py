@@ -1067,6 +1067,11 @@ class Library:
 def dimension_of(node, lookup):
     """La dimensione di un'espressione; ANY per lo zero scritto da solo. lookup(percorso) dà (genere, dimensione)."""
     kind = node[0]
+    if kind == 'projection':
+        for scalar in [node[1], *node[3:]]:
+            if scalar is not None:
+                same_dimension(dimension_of(scalar, lookup), PURE, 'a matrix exponential entry')
+        return PURE
     if kind == 'num':
         return PURE if node[1] else ANY
     if kind in ('unit', 'qty'):
@@ -2723,8 +2728,120 @@ def rejection_lines(note):
 
 # --------------------------------------------------------------------------------------------- lettura di una risposta
 
+class ProjectionReader:
+    """Legge solo la notazione stampata. La verità di confronto resta quella di Solved sulle leggi della voce."""
+
+    def __init__(self, text):
+        self.text = text
+        self.i = 0
+
+    def take(self, part):
+        if not self.text.startswith(part, self.i):
+            return False
+        self.i += len(part)
+        return True
+
+    def need(self, part):
+        if not self.take(part):
+            raise Refused('format', 'expected ' + part + ' in the matrix exponential')
+
+    def scalar(self):
+        self.need('{')
+        start, depth = self.i, 1
+        while self.i < len(self.text) and depth:
+            ch = self.text[self.i]
+            depth += int(ch == '{') - int(ch == '}')
+            self.i += 1
+        if depth:
+            raise Refused('format', 'unterminated projection entry')
+        return read_value(self.text[start:self.i-1])
+
+    def vector(self):
+        entries = [self.scalar()]
+        while self.take(','):
+            entries.append(self.scalar())
+        return entries
+
+    def expression(self):
+        if self.take(r'\left('):
+            a = self.expression()
+            op = next((symbol for text, symbol in [(' + ', '+'), (' - ', '-'), (r' \cdot ', '*')] if self.take(text)), None)
+            if not op:
+                raise Refused('format', 'missing projection operator')
+            b = self.expression()
+            self.need(r'\right)')
+            return op, a, b
+        if self.take('('):
+            value = self.scalar()
+            self.need(')')
+            return value
+        self.need(r'\left[\exp\!\left(')
+        time = None if self.take(r'\frac{t}{\mathrm{s}}') else self.scalar()
+        self.need(r'\,\left(\begin{array}{')
+        n = 0
+        while self.take('c'):
+            n += 1
+        self.need('}')
+        matrix = []
+        for i in range(n):
+            if i:
+                self.need(r'\\')
+            for j in range(n):
+                if j:
+                    self.need('&')
+                matrix.append(('num', Q(0)) if self.take('0') else self.scalar())
+        self.need(r'\end{array}\right)\right)(')
+        h = self.vector()
+        self.need(r')^{\top}\right]_{1}')
+        if not n or n != len(h):
+            raise Refused('format', 'wrong initial vector size')
+        return 'projection', time, n, *matrix, *h
+
+    def read(self):
+        result = self.expression()
+        if self.i == len(self.text):
+            return result
+        self.need(r'\,')
+        unit = read_value(self.text[self.i:])
+        if unit[0] != 'unit' or unit[1] != 1:
+            raise Refused('format', 'missing coherent SI unit')
+        return '*', result, unit
+
+
+class PrintedFlow(Motion):
+    """Una matrice stampata, indipendente dal moto calcolato dall'oracolo sulle leggi originarie.
+
+    Qui la matrice si prende letteralmente dalla risposta. Per valutarne l'esponenziale
+    si riutilizza solo l'integratore in alta precisione, senza ricostruire colonne o stati.
+    """
+
+    def __init__(self, node, measure):
+        n = node[2]
+        self.rows, self.flows = [], {}
+        for i in range(n):
+            row = node[3+i*n:3+(i+1)*n]
+            self.rows.append({j: Q(v) for j, entry in enumerate(row) if (v := measure(entry)[0])})
+        self.begin = [Q(measure(entry)[0]) for entry in node[-n:]]
+        self.balance()
+
+
+def projected_value(node, measure, now):
+    """Prima coordinata della colonna stampata al tempo specificato."""
+    with localcontext() as context:
+        context.prec = 100
+        time = Q(now) if node[1] is None else Q(measure(node[1])[0])
+        if time < 0:
+            raise Refused('format', 'negative projection time')
+        flow = PrintedFlow(node, measure)
+        values, error = flow.flow(time)
+        value = values[0] * to_decimal(flow.scale[0])
+        return value, max(abs(value), abs(to_decimal(flow.scale[0])) * error * Decimal(10) ** 40)
+
+
 def read_value(text):
     """Il valore di una risposta: un'espressione con numeri, unità, lettere, t, radici, esponenziali, seni e coseni."""
+    if r'\begin{array}{' in text or text.startswith(('({', r'\left(({', r'\left(\left(')):
+        return ProjectionReader(text).read()
     reader = Reader(text)
     node = reader.sum()
     if reader.peek()[0] != 'end':
@@ -2754,6 +2871,8 @@ def answer_value(node, letters, now):
     """Il valore numerico di una risposta: (valore, grandezza dei termini)."""
     def measure(part):
         """Il valore di una parte: una lettera del sistema, o un'operazione."""
+        if part[0] == 'projection':
+            return projected_value(part, measure, now)
         if part[0] == 'path':
             if part[1] not in letters or part[2]:
                 raise Refused('format', 'unknown name in the answer: ' + part[1])

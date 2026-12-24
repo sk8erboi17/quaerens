@@ -108762,7 +108762,7 @@ prints one line, PASS or FAIL.
 % EXPECT: NOT PROVED: the model does not determine r.n.v
 \item $\displaystyle \mathbf{system}\ \operatorname{VoltageSource}\ s(V = 12\,\mathrm{V});\ \operatorname{Resistor}\ r(R = 2\,\mathrm{\Omega});\ \mathbf{connect}\ s.p, r.p;\ \mathbf{connect}\ r.n, s.n;\ \mathbf{find}\ r.p.v(t)$
 % damped oscillator with letters, no condition on the damping
-% EXPECT: NOT PROVED: the conditions do not decide the sign of \frac{c^{2} - 4 k m}{4 m^{2}}: the motion oscillates when this is negative and does not when it is positive
+% EXPECT: SOLVED from the laws of the components, certificate checked: b.s(t) = \left[\exp\!\left(\frac{t}{\mathrm{s}}\,\left(\begin{array}{cc}0&{1}\\{-\frac{1\,\mathrm{s^{2}}\, k}{m}}&{-\frac{1\,\mathrm{s}\, c}{m}}\end{array}\right)\right)({1\,\mathrm{m^{-1}}\, x_{0}},{0})^{\top}\right]_{1}\,\mathrm{m}
 \item $\displaystyle \mathbf{system}\ \mathbf{parameters}\ k \colon \mathrm{N/m}, m \colon \mathrm{kg}, c \colon \mathrm{kg/s}, x_0 \colon \mathrm{m};\ \mathbf{requires}\ k > 0, m > 0, c > 0;\ \operatorname{Fixed}\ w;\ \operatorname{Spring}\ s(k = k);\ \operatorname{Damper}\ d(c = c);\ \operatorname{Mass}\ b(m = m);\ \mathbf{connect}\ w.p, s.a, d.a;\ \mathbf{connect}\ s.b, d.b, b.p;\ \mathbf{model}\ b.\mathit{weight} = \mathit{weightless};\ \mathbf{initially}\ b.s = x_0, b.v = 0;\ \mathbf{find}\ b.s(t)$
 % damped oscillator, underdamped by condition
 % EXPECT: SOLVED from the laws of the components, certificate checked: b.s(t) = x_{0}\, e^{-\frac{c}{2 m}\, t}\, \cos\left(\frac{1}{2 m} \sqrt{4 k m - c^{2}}\, t\right) + \frac{c x_{0}}{\sqrt{4 k m - c^{2}}}\, e^{-\frac{c}{2 m}\, t}\, \sin\left(\frac{1}{2 m} \sqrt{4 k m - c^{2}}\, t\right), b.s(\infty) = 0 (rejected simplifications of this model: b.\mathit{inertia} with \mathit{static}, b.s(t) would be x_{0}\, e^{-\frac{k}{c}\, t})
@@ -108783,7 +108783,7 @@ prints one line, PASS or FAIL.
 % EXPECT: SOLVED from the laws of the components, certificate checked: b.s(t) = \frac{F_{0}}{2 m \omega}\, t\, \sin\left(\omega\, t\right) (rejected simplifications of this model: b.\mathit{inertia} with \mathit{static}, b.s(t) would be \frac{F_{0}}{m \omega^{2}}\, \cos\left(\omega\, t\right))
 \item $\displaystyle \mathbf{system}\ \mathbf{parameters}\ m \colon \mathrm{kg}, \omega \colon \mathrm{s^{-1}}, F_0 \colon \mathrm{N};\ \mathbf{requires}\ \omega > 0, m > 0;\ \operatorname{Fixed}\ w;\ \operatorname{Spring}\ s(k = m \omega^2);\ \operatorname{Mass}\ b(m = m);\ \operatorname{Force}\ f(F = F_0 \cos(\omega t));\ \mathbf{connect}\ w.p, s.a;\ \mathbf{connect}\ s.b, b.p, f.p;\ \mathbf{model}\ b.\mathit{weight} = \mathit{weightless};\ \mathbf{initially}\ b.s = 0, b.v = 0;\ \mathbf{find}\ b.s(t)$
 % driven oscillator, unknown relation between the two frequencies
-% EXPECT: NOT PROVED: the conditions do not decide the sign of \frac{m \omega - \sqrt{m} \sqrt{k}}{m}: two modes of the system coincide when this is zero
+% EXPECT: SOLVED from the laws of the components, certificate checked: b.s(t) = \left[\exp\!\left(\frac{t}{\mathrm{s}}\,\left(\begin{array}{cccc}0&{1}&0&0\\{-\frac{1\,\mathrm{s^{2}}\, k}{m}}&0&{\frac{1\,\mathrm{s^{2}/m}\, F_{0}}{m}}&0\\0&0&0&{-1\,\mathrm{s}\, \omega}\\0&0&{1\,\mathrm{s}\, \omega}&0\end{array}\right)\right)({0},{0},{1},{0})^{\top}\right]_{1}\,\mathrm{m}
 \item $\displaystyle \mathbf{system}\ \mathbf{parameters}\ k \colon \mathrm{N/m}, m \colon \mathrm{kg}, \omega \colon \mathrm{s^{-1}}, F_0 \colon \mathrm{N};\ \mathbf{requires}\ \omega > 0, m > 0, k > 0;\ \operatorname{Fixed}\ w;\ \operatorname{Spring}\ s(k = k);\ \operatorname{Mass}\ b(m = m);\ \operatorname{Force}\ f(F = F_0 \cos(\omega t));\ \mathbf{connect}\ w.p, s.a;\ \mathbf{connect}\ s.b, b.p, f.p;\ \mathbf{model}\ b.\mathit{weight} = \mathit{weightless};\ \mathbf{initially}\ b.s = 0, b.v = 0;\ \mathbf{find}\ b.s(t)$
 % the same with the condition
 % EXPECT: SOLVED from the laws of the components, certificate checked: b.s(t) = \frac{F_{0}}{m \omega^{2} - k}\, \cos\left(\sqrt{\frac{k}{m}}\, t\right) - \frac{F_{0}}{m \omega^{2} - k}\, \cos\left(\omega\, t\right) (rejected simplifications of this model: b.\mathit{inertia} with \mathit{static}, b.s(t) would be \frac{F_{0}}{k}\, \cos\left(\omega\, t\right))
@@ -108849,7 +108849,7 @@ prints one line, PASS or FAIL.
 % EXPECT: NOT PROVED: the model does not determine r.n.v
 \item $\displaystyle \mathbf{system}\ \operatorname{VoltageSource}\ s(V = 12\,\mathrm{V});\ \operatorname{Resistor}\ r(R = 2\,\mathrm{\Omega});\ \mathbf{connect}\ s.p, r.p;\ \mathbf{connect}\ r.n, s.n;\ \mathbf{find}\ r.p.v(t)$
 % damped oscillator with letters, no condition on the damping
-% EXPECT: NOT PROVED: the conditions do not decide the sign of \frac{c^{2} - 4 k m}{4 m^{2}}: the motion oscillates when this is negative and does not when it is positive
+% EXPECT: SOLVED from the laws of the components, certificate checked: b.s(t) = \left[\exp\!\left(\frac{t}{\mathrm{s}}\,\left(\begin{array}{cc}0&{1}\\{-\frac{1\,\mathrm{s^{2}}\, k}{m}}&{-\frac{1\,\mathrm{s}\, c}{m}}\end{array}\right)\right)({1\,\mathrm{m^{-1}}\, x_{0}},{0})^{\top}\right]_{1}\,\mathrm{m}
 \item $\displaystyle \mathbf{system}\ \mathbf{parameters}\ k \colon \mathrm{N/m}, m \colon \mathrm{kg}, c \colon \mathrm{kg/s}, x_0 \colon \mathrm{m};\ \mathbf{requires}\ k > 0, m > 0, c > 0;\ \operatorname{Fixed}\ w;\ \operatorname{Spring}\ s(k = k);\ \operatorname{Damper}\ d(c = c);\ \operatorname{Mass}\ b(m = m);\ \mathbf{connect}\ w.p, s.a, d.a;\ \mathbf{connect}\ s.b, d.b, b.p;\ \mathbf{model}\ b.\mathit{weight} = \mathit{weightless};\ \mathbf{initially}\ b.s = x_0, b.v = 0;\ \mathbf{find}\ b.s(t)$
 % damped oscillator, underdamped by condition
 % EXPECT: SOLVED from the laws of the components, certificate checked: b.s(t) = x_{0}\, e^{-\frac{c}{2 m}\, t}\, \cos\left(\frac{1}{2 m} \sqrt{4 k m - c^{2}}\, t\right) + \frac{c x_{0}}{\sqrt{4 k m - c^{2}}}\, e^{-\frac{c}{2 m}\, t}\, \sin\left(\frac{1}{2 m} \sqrt{4 k m - c^{2}}\, t\right), b.s(\infty) = 0 (rejected simplifications of this model: b.\mathit{inertia} with \mathit{static}, b.s(t) would be x_{0}\, e^{-\frac{k}{c}\, t})
@@ -108870,7 +108870,7 @@ prints one line, PASS or FAIL.
 % EXPECT: SOLVED from the laws of the components, certificate checked: b.s(t) = \frac{F_{0}}{2 m \omega}\, t\, \sin\left(\omega\, t\right) (rejected simplifications of this model: b.\mathit{inertia} with \mathit{static}, b.s(t) would be \frac{F_{0}}{m \omega^{2}}\, \cos\left(\omega\, t\right))
 \item $\displaystyle \mathbf{system}\ \mathbf{parameters}\ m \colon \mathrm{kg}, \omega \colon \mathrm{s^{-1}}, F_0 \colon \mathrm{N};\ \mathbf{requires}\ \omega > 0, m > 0;\ \operatorname{Fixed}\ w;\ \operatorname{Spring}\ s(k = m \omega^2);\ \operatorname{Mass}\ b(m = m);\ \operatorname{Force}\ f(F = F_0 \cos(\omega t));\ \mathbf{connect}\ w.p, s.a;\ \mathbf{connect}\ s.b, b.p, f.p;\ \mathbf{model}\ b.\mathit{weight} = \mathit{weightless};\ \mathbf{initially}\ b.s = 0, b.v = 0;\ \mathbf{find}\ b.s(t)$
 % driven oscillator, unknown relation between the two frequencies
-% EXPECT: NOT PROVED: the conditions do not decide the sign of \frac{m \omega - \sqrt{m} \sqrt{k}}{m}: two modes of the system coincide when this is zero
+% EXPECT: SOLVED from the laws of the components, certificate checked: b.s(t) = \left[\exp\!\left(\frac{t}{\mathrm{s}}\,\left(\begin{array}{cccc}0&{1}&0&0\\{-\frac{1\,\mathrm{s^{2}}\, k}{m}}&0&{\frac{1\,\mathrm{s^{2}/m}\, F_{0}}{m}}&0\\0&0&0&{-1\,\mathrm{s}\, \omega}\\0&0&{1\,\mathrm{s}\, \omega}&0\end{array}\right)\right)({0},{0},{1},{0})^{\top}\right]_{1}\,\mathrm{m}
 \item $\displaystyle \mathbf{system}\ \mathbf{parameters}\ k \colon \mathrm{N/m}, m \colon \mathrm{kg}, \omega \colon \mathrm{s^{-1}}, F_0 \colon \mathrm{N};\ \mathbf{requires}\ \omega > 0, m > 0, k > 0;\ \operatorname{Fixed}\ w;\ \operatorname{Spring}\ s(k = k);\ \operatorname{Mass}\ b(m = m);\ \operatorname{Force}\ f(F = F_0 \cos(\omega t));\ \mathbf{connect}\ w.p, s.a;\ \mathbf{connect}\ s.b, b.p, f.p;\ \mathbf{model}\ b.\mathit{weight} = \mathit{weightless};\ \mathbf{initially}\ b.s = 0, b.v = 0;\ \mathbf{find}\ b.s(t)$
 % the same with the condition
 % EXPECT: SOLVED from the laws of the components, certificate checked: b.s(t) = \frac{F_{0}}{m \omega^{2} - k}\, \cos\left(\sqrt{\frac{k}{m}}\, t\right) - \frac{F_{0}}{m \omega^{2} - k}\, \cos\left(\omega\, t\right) (rejected simplifications of this model: b.\mathit{inertia} with \mathit{static}, b.s(t) would be \frac{F_{0}}{k}\, \cos\left(\omega\, t\right))
@@ -108981,7 +108981,7 @@ prints one line, PASS or FAIL.
 % EXPECT: SOLVED from the laws of the components, certificate checked: c_2.v(\infty) = V (a simpler model gives the same answer: c_{1}.\mathit{charge} = \mathit{equilibrium}, c_{2}.\mathit{charge} = \mathit{equilibrium})
 \item $\displaystyle \mathbf{system}\ \mathbf{parameters}\ V \colon \mathrm{V}, R_1, R_2 \colon \mathrm{\Omega}, C_1, C_2 \colon \mathrm{F}; \mathbf{requires}\ R_1 > 0, R_2 > 0, C_1 > 0, C_2 > 0; \operatorname{VoltageSource}\ s(V = V); \operatorname{Resistor}\ r_1(R = R_1), r_2(R = R_2); \operatorname{Capacitor}\ c_1(C = C_1), c_2(C = C_2); \mathbf{connect}\ s.p, r_1.p; \mathbf{connect}\ r_1.n, c_1.p, r_2.p; \mathbf{connect}\ r_2.n, c_2.p; \mathbf{connect}\ s.n, c_1.n, c_2.n; \mathbf{initially}\ c_1.v = 0, c_2.v = 0; \mathbf{find}\ c_2.v(\infty)$
 % RC ladder of three equal stages
-% EXPECT: NOT PROVED: the modes of the system are the roots of a polynomial of degree 3
+% EXPECT: SOLVED from the laws of the components, certificate checked: c_3.v(t) = \left[\exp\!\left(\frac{t}{\mathrm{s}}\,\left(\begin{array}{cccc}{-\frac{1\,\mathrm{s}}{R C}}&{\frac{1\,\mathrm{s}}{R C}}&0&0\\{\frac{1\,\mathrm{s}}{R C}}&{-\frac{2\,\mathrm{s}}{R C}}&{\frac{1\,\mathrm{s}}{R C}}&0\\0&{\frac{1\,\mathrm{s}}{R C}}&{-\frac{2\,\mathrm{s}}{R C}}&{\frac{1\,\mathrm{F/A}\, V}{R C}}\\0&0&0&0\end{array}\right)\right)({0},{0},{0},{1})^{\top}\right]_{1}\,\mathrm{V}
 \item $\displaystyle \mathbf{system}\ \mathbf{parameters}\ V \colon \mathrm{V}, R \colon \mathrm{\Omega}, C \colon \mathrm{F}; \mathbf{requires}\ R > 0, C > 0; \operatorname{VoltageSource}\ s(V = V); \operatorname{Resistor}\ r_1(R = R), r_2(R = R), r_3(R = R); \operatorname{Capacitor}\ c_1(C = C), c_2(C = C), c_3(C = C); \mathbf{connect}\ s.p, r_1.p; \mathbf{connect}\ r_1.n, c_1.p, r_2.p; \mathbf{connect}\ r_2.n, c_2.p, r_3.p; \mathbf{connect}\ r_3.n, c_3.p; \mathbf{connect}\ s.n, c_1.n, c_2.n, c_3.n; \mathbf{initially}\ c_1.v = 0, c_2.v = 0, c_3.v = 0; \mathbf{find}\ c_3.v(t)$
 % the same, only the final voltage
 % EXPECT: SOLVED from the laws of the components, certificate checked: c_3.v(\infty) = V (a simpler model gives the same answer: c_{1}.\mathit{charge} = \mathit{equilibrium}, c_{2}.\mathit{charge} = \mathit{equilibrium}, c_{3}.\mathit{charge} = \mathit{equilibrium})
@@ -109300,7 +109300,7 @@ prints one line, PASS or FAIL.
 % EXPECT: SOLVED from the laws of the components, certificate checked: r_1.i(0\,\mathrm{s}) = \frac{V}{R}, r_2.i(0\,\mathrm{s}) = -\frac{2\,\mathrm{V}}{R}, r_3.i(0\,\mathrm{s}) = -\frac{3\,\mathrm{V}}{R} (rejected simplifications of this model: c_{1}.\mathit{charge} with \mathit{equilibrium}, r_1.i(0\,\mathrm{s}) would be \frac{V - 2\,\mathrm{V}}{2 R}; c_{2}.\mathit{charge} with \mathit{equilibrium}, r_2.i(0\,\mathrm{s}) would be -\frac{5\,\mathrm{V}}{2 R}; c_{3}.\mathit{charge} with \mathit{equilibrium}, r_3.i(0\,\mathrm{s}) would be 0)
 \item $\displaystyle \mathbf{system}\ \mathbf{parameters}\ V \colon \mathrm{V}, R \colon \mathrm{\Omega}, C \colon \mathrm{F};\ \mathbf{requires}\ R > 0, C > 0;\ \operatorname{VoltageSource}\ s(V = V);\ \operatorname{Resistor}\ r_1(R = R), r_2(R = R), r_3(R = R);\ \operatorname{Capacitor}\ c_1(C = C), c_2(C = C), c_3(C = C);\ \mathbf{connect}\ s.p, r_1.p;\ \mathbf{connect}\ r_1.n, c_1.p, r_2.p;\ \mathbf{connect}\ r_2.n, c_2.p, r_3.p;\ \mathbf{connect}\ r_3.n, c_3.p;\ \mathbf{connect}\ s.n, c_1.n, c_2.n, c_3.n;\ \mathbf{initially}\ c_1.v = 0, c_2.v = 2\,\mathrm{V}, c_3.v = 5\,\mathrm{V};\ \mathbf{find}\ r_1.i(0\,\mathrm{s}), r_2.i(0\,\mathrm{s}), r_3.i(0\,\mathrm{s})$
 % the same: the rate of change of the last voltage just after, and its value at all times (this one needs the motion)
-% EXPECT: NOT PROVED: the modes of the system are the roots of a polynomial of degree 3
+% EXPECT: SOLVED from the laws of the components, certificate checked: c_3.i(0\,\mathrm{s}) = ({-\frac{3\,\mathrm{\Omega}}{R}})\,\mathrm{A}, c_3.v(t) = \left[\exp\!\left(\frac{t}{\mathrm{s}}\,\left(\begin{array}{cccc}{-\frac{1\,\mathrm{s}}{R C}}&{\frac{1\,\mathrm{s}}{R C}}&0&0\\{\frac{1\,\mathrm{s}}{R C}}&{-\frac{2\,\mathrm{s}}{R C}}&{\frac{1\,\mathrm{s}}{R C}}&0\\0&{\frac{1\,\mathrm{s}}{R C}}&{-\frac{2\,\mathrm{s}}{R C}}&{\frac{1\,\mathrm{F/A}\, V}{R C}}\\0&0&0&0\end{array}\right)\right)({5},{2},{0},{1})^{\top}\right]_{1}\,\mathrm{V}
 \item $\displaystyle \mathbf{system}\ \mathbf{parameters}\ V \colon \mathrm{V}, R \colon \mathrm{\Omega}, C \colon \mathrm{F};\ \mathbf{requires}\ R > 0, C > 0;\ \operatorname{VoltageSource}\ s(V = V);\ \operatorname{Resistor}\ r_1(R = R), r_2(R = R), r_3(R = R);\ \operatorname{Capacitor}\ c_1(C = C), c_2(C = C), c_3(C = C);\ \mathbf{connect}\ s.p, r_1.p;\ \mathbf{connect}\ r_1.n, c_1.p, r_2.p;\ \mathbf{connect}\ r_2.n, c_2.p, r_3.p;\ \mathbf{connect}\ r_3.n, c_3.p;\ \mathbf{connect}\ s.n, c_1.n, c_2.n, c_3.n;\ \mathbf{initially}\ c_1.v = 0, c_2.v = 2\,\mathrm{V}, c_3.v = 5\,\mathrm{V};\ \mathbf{find}\ c_3.i(0\,\mathrm{s}), c_3.v(t)$
 % three masses between two walls with dampers, displaced: the acceleration of the middle one just after
 % EXPECT: SOLVED from the laws of the components, certificate checked: b.a(0\,\mathrm{s}) = -3\,\mathrm{m/s^2} (a simpler model gives the same answer: a.\mathit{inertia} = \mathit{static} (the answer does not use its laws); laws not used for lack of data: a.\mathit{weight}.\mathit{gravity} (the parameter a.g has no value), b.\mathit{weight}.\mathit{gravity} (the parameter b.g has no value), c.\mathit{weight}.\mathit{gravity} (the parameter c.g has no value); rejected simplifications of this model: b.\mathit{inertia} with \mathit{static}, b.a(0\,\mathrm{s}) would be \frac{70}{3}\,\mathrm{m/s^2}; c.\mathit{inertia} with \mathit{static}, the initial conditions that do not depend on the replaced laws do not fix where it starts (b.v = 1\,\mathrm{m/s}))
@@ -110113,7 +110113,7 @@ prints one line, PASS or FAIL.
 % EXPECT: SOLVED from the laws of the components, certificate checked: x.a.\theta = 0
 \item $\displaystyle \mathbf{system}\ \mathbf{parameters}\ L \colon 1;\ \mathbf{requires}\ L \ne 0;\ \operatorname{Gear}\ x(r = L), y(r = 1), z(r = 2);\ \mathbf{connect}\ x.b, y.a, z.b;\ \mathbf{connect}\ x.a, y.b, z.a;\ \mathbf{find}\ x.a.\theta$
 % F4 refusal without a reason: a question mark | j.\omega = 1\,\mathrm{rad/s} \cos(\frac{k t}{1\,\mathrm{V \cdot s^2}})
-% EXPECT: NOT PROVED: the conditions do not decide the sign of k, which the square root of k^{2} needs
+% EXPECT: SOLVED from the laws of the components, certificate checked: j.\omega = \left[\exp\!\left(\frac{t}{\mathrm{s}}\,\left(\begin{array}{cc}0&{-1\,\mathrm{Wb^{-1}}\, k}\\{1\,\mathrm{Wb^{-1}}\, k}&0\end{array}\right)\right)({1},{0})^{\top}\right]_{1}\,\mathrm{s^{-1}}
 \item $\displaystyle \mathbf{system}\ \mathbf{parameters}\ k \colon \mathrm{V \cdot s};\ \mathbf{requires}\ k \ne 0;\ \operatorname{Machine}\ m(k = k);\ \operatorname{Inductor}\ l(L = 1\,\mathrm{H});\ \operatorname{Inertia}\ j(I = 1\,\mathrm{kg \cdot m^2});\ \mathbf{connect}\ m.p, l.p;\ \mathbf{connect}\ m.n, l.n;\ \mathbf{connect}\ m.b, j.p;\ \mathbf{initially}\ l.i = 0, j.\omega = 1\,\mathrm{rad/s};\ \mathbf{find}\ j.\omega$
 % F5 a name that section 1 allows | \Pi.i = 1\,\mathrm{A}
 % EXPECT: SOLVED from the laws of the components, certificate checked: \Pi.i = 1\,\mathrm{A} (laws not used for lack of data: b.\mathit{resistance}.\mathit{internal} (the parameter b.r has no value))
@@ -110339,6 +110339,7 @@ The remaining requests test the domain, time origin and event semantics.
 \subsection{Which modes survive the initial values and the forcing}
 A cubic factor can disappear from the entire response. Changing one
 initial condition or one coefficient of the forcing can reintroduce it.
+The surviving factors have exact matrix exponential projections.
 A fourth state tests cancellation of only a proper factor. The final
 network combines regular poles with a trigonometric load.
 \begin{enumerate}
@@ -1144402,6 +1144403,337 @@ end
 end
 
 % FILE: physical_system_certificates
+case accepted projection-prescribed-time
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case rejected projection-wrong-time
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({1}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case rejected projection-live-instead-of-sample
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left(\frac{t}{\mathrm{s}}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case rejected projection-changed-coefficient
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{c}{2}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case rejected projection-changed-column
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({4})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case rejected projection-wrong-unit-scale
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{cm}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case rejected projection-wrong-unit
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{K}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case rejected projection-dimensioned-rate
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{c}{-2\,\mathrm{Hz}}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case rejected projection-wrong-coordinate
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{2}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case rejected projection-incomplete-shape
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{cc}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case rejected projection-invalid-domain
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{c}{-\frac{0}{0}}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case rejected projection-unannounced-basis
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+basis x
+end
+case rejected projection-unproved-rate
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+let \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case rejected projection-unrequested-solution
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+solution x 3
+projection
+space 1
+end
+case rejected projection-artificial-equation
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{c}{-3}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -3 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case rejected projection-time-coefficient
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{c}{t\,\mathrm{Hz}-4}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case rejected projection-unverified-guard
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{valid}\ x>4\,\mathrm{m};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x(2\,\mathrm{s})
+answer-text x(2\,\mathrm{s}) = \left[\exp\!\left({2}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+end
+case accepted projection-dependent-coordinates
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x
+answer-text x = \left[\exp\!\left(\frac{t}{\mathrm{s}}\,\left(\begin{array}{cc}0&{-2}\\0&{-2}\end{array}\right)\right)({3},{3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 2
+basis x
+end
+case rejected projection-wrong-basis
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x
+answer-text x = \left[\exp\!\left(\frac{t}{\mathrm{s}}\,\left(\begin{array}{cc}0&{-2}\\0&{-2}\end{array}\right)\right)({3},{3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 2
+basis 1
+end
+case rejected projection-false-derivative-on-second-row
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x
+answer-text x = \left[\exp\!\left(\frac{t}{\mathrm{s}}\,\left(\begin{array}{cc}0&{-2}\\0&{-3}\end{array}\right)\right)({3},{3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 2
+basis x
+end
+case rejected projection-forged-input
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=4\,\mathrm{m};\ \mathbf{find}\ x
+answer-text x = \left[\exp\!\left(\frac{t}{\mathrm{s}}\,\left(\begin{array}{cc}0&{-2}\\0&{-2}\end{array}\right)\right)({3},{3})^{\top}\right]_{1}\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 2
+basis x
+end
+case accepted projection-three-instants
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x - x(2\,\mathrm{s}) + x(3\,\mathrm{s})
+answer-text x - x(2\,\mathrm{s}) + x(3\,\mathrm{s}) = \left(\left(\left[\exp\!\left(\frac{t}{\mathrm{s}}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1} - \left[\exp\!\left({2}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1}\right) + \left[\exp\!\left({3}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1}\right)\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+space 1
+space 1
+end
+case rejected projection-sign-between-instants
+version 5
+source-text \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=-2x\,\mathrm{Hz};\ \mathbf{initially}\ x=3\,\mathrm{m};\ \mathbf{find}\ x - x(2\,\mathrm{s}) + x(3\,\mathrm{s})
+answer-text x - x(2\,\mathrm{s}) + x(3\,\mathrm{s}) = \left(\left(\left[\exp\!\left(\frac{t}{\mathrm{s}}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1} + \left[\exp\!\left({2}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1}\right) + \left[\exp\!\left({3}\,\left(\begin{array}{c}{-2}\end{array}\right)\right)({3})^{\top}\right]_{1}\right)\,\mathrm{m}
+model reference
+block
+state x
+use 0 :1 1
+derive \dot{x} -2 x
+given 1 1
+start x 3
+projection
+space 1
+space 1
+space 1
+end
 case accepted component-tube
 version 4
 source-text \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{observe}\ x;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1

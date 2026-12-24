@@ -23101,8 +23101,8 @@ pieces is read back piece by piece, like every answer.
 
 ### Certificate and checker
 
-Each solved `\mathbf{find}` system has a `physical-system` certificate. It contains the
-item, the answer and, for the reference model and for the simpler one, the
+Each solved `\mathbf{find}` system has a `physical-system` certificate. Versions 1 and 2 contain the
+item, the answer and, for the reference model and for any simpler one, the
 fragments, the states, the derivation of every other quantity as a
 combination of the equations, the initial values and the closed forms.
 Version 2 adds the polynomials proved positive with the squares that show
@@ -23128,6 +23128,38 @@ version 3 see *Claims on a reference model*. Items with
 the model are outside the certificate, and the checker answers that it
 cannot check them. A certificate whose Taylor degree is above 40, or whose
 bounds need more work than the budget allows, cannot be checked either.
+
+#### Exact matrix exponentials for a reference model
+
+When a closed form in individual modes is unavailable, §P9j can still
+solve `\mathbf{find}` by closing the requested quantities under
+differentiation. The result uses coherent SI numbers. With `u=t/\mathrm{s}`
+or the requested instant expressed in seconds, a term is the first
+entry of `\exp(u A) h`. A row of initial values printed with superscript
+`\top` denotes the column `h`. The physical unit belongs to the whole
+expression. For example, `A=((0,1),(-2,-3))` with `h=(1,0)` describes
+a first coordinate with initial value 1, initial derivative 0 and
+second derivative equal to minus twice the value minus three times
+its first derivative, with respect to `u`.
+
+Version 5 keeps the complete reference model. After `projection` each
+matrix term in the answer has a `space n` record and `n-1` lines of
+the form `basis W`. The question itself supplies coordinate one. The
+checker reconstructs the model and checks every identity `dZ/du=A Z`
+and `Z(0)=h`, using only derived laws for the requested value. It also
+checks the selection of times, arithmetic between terms, units and
+the dimension and ordering of the printed matrix. Linear uniqueness
+then gives the stated quantity in every solution. See Hairer, Nørsett
+and Wanner, *Solving Ordinary Differential Equations I*, I.11,
+Theorem 11.1 and I.12, equation (12.15). The choice of coordinates
+and the certificate format are Quaerens adaptations.
+
+Each term allows at most 32 coordinates. A limit requires its own
+steady-state proof. Missing initial values cannot be supplied by
+choosing a convenient trajectory. This route excludes switching,
+active validity conditions, tolerance comparisons and claims.
+Failure to obtain a closed system or to check a certificate leaves
+the request unresolved.
 
 A certificate whose model blocks give limits without closed forms has, after
 the `solution` lines of a block, `steady` lines (the limit of a state),

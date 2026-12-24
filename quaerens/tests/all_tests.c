@@ -285365,8 +285365,8 @@ static int test_component_trajectories(void) {
 static int test_physical_modes(void) {
     engine_init();
     const Outcome expected[] = {
-        SOLVED, PROVED, REFUTED, SOLVED, SOLVED, SOLVED, SOLVED, NOT_PROVED, SOLVED,
-        NOT_PROVED, PROVED, REFUTED, NOT_PROVED, SOLVED
+        SOLVED, PROVED, REFUTED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED, SOLVED,
+        SOLVED, PROVED, REFUTED, SOLVED, SOLVED
     };
     char *data = read_domain_file("physical_modes");
     if (!data) return 1;
@@ -285377,17 +285377,20 @@ static int test_physical_modes(void) {
         Item item;
         if (read_item(start, end, &item)) break;
         Verdict v = phy_decide(item.formula);
-        check(v.outcome == expected[i], "a common factor is removed only when every state permits it");
-        if (expected[i] == NOT_PROVED) {
-            check(!v.certificate && v.reason && strstr(v.reason, "polynomial of degree 3"),
-                  "a surviving unresolved mode has no closed-form certificate");
-        } else {
+        check(v.outcome == expected[i], "surviving modes have a checked response even without scalar roots");
+        int projected = i == 7 || i == 9 || i == 12;
+        if (v.outcome == expected[i]) {
             const char *cursor = v.certificate, *why = NULL;
             CkExpected bound = {item.formula, expected[i] == SOLVED ? (v.detail ? v.detail : "") :
                 expected[i] == PROVED ? "true" : "false"};
             check(cursor && ck_check_request(&cursor, &why, 0, &bound) == CK_ACCEPTED && !*cursor,
                   "the checker verifies the original initial data and all equations");
-            char *bad = v.certificate ? ps_replace_line(v.certificate, "solution ", "solution x 42") : NULL;
+            if (projected)
+                check(v.certificate && strstr(v.certificate, "\nversion 5\n") && v.detail &&
+                      strstr(v.detail, "\\begin{array}") && ps_mutations_rejected(item.formula, v.detail, v.certificate),
+                      "the projected trajectory is bound to the exact source, time and matrix");
+            char *bad = v.certificate ? ps_replace_line(v.certificate, projected ? "basis " : "solution ",
+                                                       projected ? "basis 0" : "solution x 42") : NULL;
             check(bad && ps_check_alone(bad) != CK_ACCEPTED, "a forged component is rejected");
             free(bad);
         }
@@ -304874,7 +304877,7 @@ static int test_physical_system_certificates(void) {
         free(answer);
     }
     free(data);
-    check(cases == 582 && counted[0] == 112 && counted[1] == 406 && counted[2] == 64, "every hand-written physical-system certificate was read");
+    check(cases == 605 && counted[0] == 115 && counted[1] == 426 && counted[2] == 64, "every hand-written physical-system certificate was read");
     return failures != before;
 }
 #endif

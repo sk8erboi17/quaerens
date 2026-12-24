@@ -244142,6 +244142,7 @@ done:
  *                                        steady, conserved, lyapunov, bound, phase e jump
  *                                        o 3, solo modello di riferimento e tesi (852f-1)
  *                                        o 4, rete e osservazioni a tempo finito (872d)
+ *                                        o 5, proiezione esatta del riferimento (852f-2)
  *     source N <esadecimale>             la voce
  *     answer N <esadecimale>             la risposta, nella 3 true o false
  *     root X                             una lettera nuova: la radice di X > 0
@@ -244165,6 +244166,9 @@ done:
  *     start c.v V                        è c.v(0) - V, quindi c.v(0) = V (852d)
  *     arbitrary c.v L                    c.v(0) è una lettera
  *     trajectory                         nella 4: invece di solution, taylor e tubi (872d)
+ *     projection                         nella 5: inizio delle proiezioni nella risposta
+ *     space n                            dimensione della matrice seguente
+ *     basis W                            ciascuna delle n-1 coordinate dopo la domanda
  *     solution c.v V                     V soddisfa il sistema esplicito e il valore iniziale
  *     steady c.v V                       il limite di c.v per t che va all'infinito
  *     conserved c.v W                    W, con c.v di coefficiente 1, non cambia mai
@@ -244634,7 +244638,7 @@ typedef int (*CkNetRule)(CkNet *q, int atom, CkNetValue *value);
  * fine; gli altri stanno nell'arena. */
 struct CkNet {
     int version;                    /* 1 o 2 per i valori, 3 per le tesi (843) */
-    const char *observed;           /* versione 4: intervalli delle osservazioni */
+    const char *observed;           /* risposta da verificare nelle versioni 4 e 5 */
     CkNum finish;                    /* istante finale in secondi, a partire da zero */
     int panels;                      /* passo iniziale indicato come numero di parti */
     int claims, refute;             /* confronti in congiunzione, negazione richiesta */
@@ -249528,6 +249532,215 @@ static void ck_net_check_answers(CkNet *q, int role) {
     }
 }
 
+/* -----------------------------------------------------------------------------
+ * 852f-2. Proiezione esatta di un sistema a coefficienti costanti (versione 5)
+ *
+ * Insegnante: 852e dà l'esistenza di una soluzione su ogni intervallo
+ * finito, per blocchi lineari. La prima coordinata è il valore della
+ * domanda con le sole righe provate (mai let). Le righe basis propongono
+ * altre funzioni degli stati. Controlliamo la colonna iniziale h e
+ * l'identità di funzioni Z' = A Z, riga per riga. Pertanto in OGNI
+ * soluzione Z soddisfa questo sistema costante con Z(0) = h, nel
+ * tempo in secondi. Per unicità la prima
+ * componente è proprio quella indicata nella risposta. Non si presume
+ * che gli autovalori siano semplici, reali o noti. Hairer, Nørsett e
+ * Wanner, I.11, teorema 11.1 e I.12, (12.15).
+ */
+
+/* La punteggiatura della formula vincola la convenzione sulla matrice,
+ * la trasposta e la componente selezionata. */
+static int ck_net_match(const char **at, const char *part) {
+    size_t n = strlen(part);
+    if (!ck_net_fine() || strncmp(*at, part, n)) return 0;
+    *at += n;
+    return 1;
+}
+
+/* Un numero adimensionale, fra graffe, nelle sole lettere della voce:
+ * le lettere aggiunte con arbitrary non possono comparire nella risposta. */
+static int ck_net_projection_entry(CkNet *q, const char **at, CkNetK *value) {
+    if (!ck_net_match(at, "{")) return 0;
+    const char *from = *at;
+    int depth = 1;
+    while (**at && depth && ck_net_work(1)) {
+        depth += (**at == '{') - (**at == '}');
+        (*at)++;
+    }
+    if (depth || *at == from+1 || !ck_net_fine()) return 0;
+    ck_net_open(q, "answer", q->observed, from, *at-1);
+    CkNetNode *node = ck_net_sum(q);
+    ck_net_finished(q);
+    if (!ck_net_fine()) return 0;
+    CkNetScope letters = {q->system, -1, 0, 0, 0};
+    int parameters = q->system->parameters;
+    q->system->parameters = q->own;
+    ck_net_measure_as(q, &letters, node, (int[7]){0});
+    q->system->parameters = parameters;
+    q->mode = CK_NET_STILL;
+    if (!ck_net_fine() || !ck_net_element(ck_net_value(q, 0, node), value)) return 0;
+    q->place = NULL;
+    return ck_net_fine();
+}
+
+/* Una singola proiezione può valutare una sola funzione in un unico
+ * istante. Si guardano le letture prima delle cancellazioni, anche quando
+ * il risultato si riduce a zero. Il limite si legge solo su un nome. */
+static int ck_net_projection_time(CkNet *q, const CkNetNode *x, int *instant) {
+    if (!ck_net_work(1)) return 0;
+    if (x->kind == CK_NET_NAME || x->kind == CK_NET_TIME) {
+        int now = 0;
+        if (x->kind == CK_NET_NAME) {
+            if (x->path->parameter) {
+                int i = ck_net_reach(q, 0, x->path);
+                if (!ck_net_fine()) return 0;
+                if (!q->instance[i].class->parameter[x->path->index].timed) return 1;
+            } else now = ck_net_instant(q, x->path);
+        }
+        if (*instant >= 0 && *instant != now) return 0;
+        *instant = now;
+    }
+    for (const CkNetNode *c = x->child; c; c = c->next)
+        if (!ck_net_projection_time(q, c, instant)) return 0;
+    return ck_net_fine();
+}
+
+/* Controlla ogni coordinata senza indovinare né l'ordine né i coefficienti.
+ * L'uguaglianza finale è fra espressioni negli stati, non fra numeri
+ * valutati lungo una sola traiettoria. */
+static int ck_net_projection_value(CkNet *q, const CkNetNode *x, const char **at) {
+    int instant = -1;
+    if (!ck_net_projection_time(q, x, &instant)) return 0;
+    q->mode = CK_NET_LAWS;
+    q->inside = ck_net_proved;
+    CkNetValue v = ck_net_replace(q, ck_net_value(q, 0, x), ck_net_proved);
+    CkNetK zero = ck_net_number(ck_num_int(0)), entry;
+    if (!ck_net_fine()) return 0;
+    if (instant == 1 || (instant >= 2 && !q->instant[instant].num.count)) {
+        if (instant == 1) {
+            if (x->kind != CK_NET_NAME || !ck_net_settled(q, v)) return 0;
+            v = ck_net_replace(q, v, ck_net_rest);
+        } else v = ck_net_replace(q, ck_net_at_time(q, v, zero), ck_net_initial);
+        return ck_net_match(at, "(") && ck_net_projection_entry(q, at, &entry) &&
+               ck_net_match(at, ")") && ck_net_equal(q, v, ck_net_constant(entry));
+    }
+    if (!ck_net_match(at, "\\left[\\exp\\!\\left(")) return 0;
+    if (instant < 2) {
+        if (!ck_net_match(at, "\\frac{t}{\\mathrm{s}}")) return 0;
+    } else if (!ck_net_projection_entry(q, at, &entry) || !ck_net_same(q, entry, q->instant[instant])) return 0;
+    if (!ck_net_match(at, "\\,\\left(\\begin{array}{") || !ck_net_line_is(q, "space")) return 0;
+    int n = ck_net_integer(q, 1, 32, 1);
+    CkNetValue *z = ck_net_array((size_t)n, sizeof *z);
+    if (!z || !ck_net_fine()) return 0;
+    z[0] = v;
+    for (int i = 0; i < n; i++) {
+        if (!ck_net_match(at, "c")) return 0;
+        if (!i) continue;
+        ck_net_line(q);
+        if (!ck_net_line_is(q, "basis")) return 0;
+        z[i] = ck_net_expression(q, CK_NET_VALUES);
+        if (!ck_net_fine()) return 0;
+    }
+    ck_net_line(q);
+    if (!ck_net_match(at, "}")) return 0;
+    for (int i = 0; i < n && ck_net_work(1); i++) {
+        size_t mark = ck_used;
+        if (i && !ck_net_match(at, "\\\\")) return 0;
+        CkNetValue row = {0, NULL};
+        for (int j = 0; j < n; j++) {
+            if (j && !ck_net_match(at, "&")) return 0;
+            if (ck_net_match(at, "0")) continue;
+            if (!ck_net_projection_entry(q, at, &entry)) return 0;
+            ck_net_add(q, &row, z[j], entry);
+        }
+        CkNetValue d = ck_net_replace(q, ck_net_derivative(q, z[i]), ck_net_proved);
+        if (!ck_net_equal(q, d, row)) {
+            ck_net_reject(q, "row %d does not give the derivative of its coordinate", i+1);
+            return 0;
+        }
+        ck_used = mark;
+    }
+    if (!ck_net_match(at, "\\end{array}\\right)\\right)(")) return 0;
+    for (int i = 0; i < n && ck_net_work(1); i++) {
+        size_t mark = ck_used;
+        if ((i && !ck_net_match(at, ",")) || !ck_net_projection_entry(q, at, &entry)) return 0;
+        CkNetValue initial = ck_net_replace(q, ck_net_at_time(q, z[i], zero), ck_net_initial);
+        if (!ck_net_equal(q, initial, ck_net_constant(entry))) {
+            ck_net_reject(q, "incorrect initial value for coordinate %d of the projection", i+1);
+            return 0;
+        }
+        ck_used = mark;
+    }
+    return ck_net_match(at, ")^{\\top}\\right]_{1}");
+}
+
+/* In un'espressione con letture distinte ogni operatore esterno è
+ * quello della domanda. La dimensione si rimette alla fine in unità SI. */
+static int ck_net_projection_part(CkNet *q, const CkNetNode *x, const char **at, int depth) {
+    if (depth >= CK_NET_DEPTH || !ck_net_work(1)) return 0;
+    if (!ck_net_match(at, "\\left(")) return ck_net_projection_value(q, x, at);
+    if (x->kind != CK_NET_SUM && x->kind != CK_NET_PRODUCT) return 0;
+    const CkNetNode *a = x->child, *b = a->next;
+    if (!b || (x->kind == CK_NET_PRODUCT && a->flag)) return 0;
+
+    /* Il lettore conserva una lista: la parentesi più esterna separa
+     * l'ultimo termine dal prefisso. Copiamo i soli nodi della lista,
+     * senza toccare la domanda, conservando anche un meno iniziale.
+     * Una divisione non si può riscrivere come prodotto. */
+    CkNetNode prefix = *x;
+    if (a->flag || b->next) {
+        CkNetNode **last = &prefix.child;
+        for (b = a; b->next; b = b->next) {
+            if (!ck_net_work(1)) return 0;
+            *last = ck_net_array(1, sizeof **last);
+            if (!*last || !ck_net_fine()) return 0;
+            **last = *b;
+            last = &(*last)->next;
+        }
+        *last = NULL;
+        a = &prefix;
+    }
+    if (x->kind == CK_NET_PRODUCT && b->flag) return 0;
+    return ck_net_projection_part(q, a, at, depth+1) &&
+           ck_net_match(at, x->kind == CK_NET_PRODUCT ? " \\cdot " : b->flag ? " - " : " + ") &&
+           ck_net_projection_part(q, b, at, depth+1) && ck_net_match(at, "\\right)");
+}
+
+/* L'unità dell'intera risposta deve avere fattore uno: per esempio cm
+ * e m hanno la stessa dimensione ma numeri diversi. */
+static int ck_net_projection_unit(CkNet *q, const int dim[7], const char **at) {
+    int need = 0;
+    for (int j = 0; j < 7; j++) need |= !!dim[j];
+    if (!need) return 1;
+    if (!ck_net_match(at, "\\,")) return 0;
+    const char *end = *at + strcspn(*at, ",");
+    ck_net_open(q, "answer", q->observed, *at, end);
+    if (!ck_net_fine() || q->now.kind != CK_NET_T_UNIT || q->now.to != end ||
+        !ck_num_same(q->now.value.scale, ck_num_int(1))) return 0;
+    for (int j = 0; j < 7; j++) if (dim[j] != q->now.value.dim[j]) return 0;
+    q->place = NULL;
+    *at = end;
+    return ck_net_fine();
+}
+
+static int ck_net_projections(CkNet *q) {
+    CkNetGuard *guard;
+    if (!ck_net_line_ends(q, "projection") || q->events || q->within || q->span || q->horizon ||
+        q->simplified || ck_net_guards(q, &guard) || !ck_net_fine()) return 0;
+    for (int i = 0; i < q->states; i++) if (q->state[i].solved) return 0;
+    const char *at = q->observed;
+    ck_net_line(q);
+    for (int i = 0; i < q->goals && ck_net_fine(); i++) {
+        const CkNetGoal *g = q->goal+i;
+        size_t n = (size_t)(g->to-g->from), mark = ck_used;
+        if ((i && !ck_net_match(&at, ", ")) || strncmp(at, g->from, n)) return 0;
+        at += n;
+        if (!ck_net_match(&at, " = ") || !ck_net_projection_part(q, g->node, &at, 0) ||
+            !ck_net_projection_unit(q, g->dim, &at)) return 0;
+        ck_used = mark;
+    }
+    return !*at && ck_net_line_ends(q, "end");
+}
+
 /* Legge e controlla il blocco di un modello. */
 static void ck_net_read_model(CkNet *q, int simpler) {
     size_t mark = ck_used;
@@ -249550,6 +249763,15 @@ static void ck_net_read_model(CkNet *q, int simpler) {
         return;
     }
     ck_net_read_steady(q);
+    if (q->version == 5) {
+        ck_net_check_functions(q);
+        ck_net_check_blocks(q);
+        ck_net_check_equations(q);
+        ck_net_check_steady(q);
+        if (simpler || !ck_net_projections(q)) ck_reject("invalid matrix exponential projection");
+        ck_used = mark;
+        return;
+    }
 
     /* Da qui le righe non c'entrano: i messaggi dicono solo quale modello.
      * Dopo l'ultimo blocco possono venire le righe bound (852g). */
@@ -250232,8 +250454,8 @@ static void ck_net_find_events(CkNet *q) {
     if (q->events && q->version == 1) ck_net_reject(q, "an item with events needs a certificate of version 2");
     if (q->events && q->within) ck_unsupported("\\mathbf{within} is not checked for an item with events");
     if (q->claims && q->events) ck_unsupported("claims across switching phases are outside version 3");
-    else if (q->version == 4) {
-        if (q->events) ck_net_reject(q, "switching events in a component trajectory");
+    else if (q->version >= 4) {
+        if (q->events || q->within) ck_net_reject(q, "a projection or trajectory needs a fixed reference model");
     } else if (!q->claims) ck_net_check_said(q);
 }
 
@@ -250249,7 +250471,7 @@ static void ck_net_parameters(CkNet *q) {
     q->mode = CK_NET_CLOSED;
     for (int i = 1; i < q->instances && ck_net_fine(); i++)
         for (int p = 0; p < q->instance[i].class->parameters; p++) ck_net_parameter(q, i, p, &v);
-    for (int g = 0; !q->claims && q->version != 4 && g < q->goals && ck_net_fine(); g++) q->answer[g] = ck_net_value(q, 0, q->said[g]);
+    for (int g = 0; !q->claims && q->version < 4 && g < q->goals && ck_net_fine(); g++) q->answer[g] = ck_net_value(q, 0, q->said[g]);
 }
 
 /* Scambia gli array del blocco della fase con quelli della fase prima: con
@@ -250514,8 +250736,8 @@ static CkAnswer ck_physical_system(const char **text, const char **why, long lon
     /* La versione si sa prima della voce: nella 2 una condizione valid è una
      * disuguaglianza già quando si legge (852f). */
     if (!ck_word("certificate") || !ck_word("physical-system") || !ck_tr_line() || !ck_word("version") ||
-        !(q && (q->version = ck_word("1") ? 1 : ck_word("2") ? 2 : ck_word("3") ? 3 : ck_word("4") ? 4 : 0)) || !ck_tr_line())
-        ck_reject("expected certificate physical-system, version 1, 2, 3 or 4");
+        !(q && (q->version = ck_word("1") ? 1 : ck_word("2") ? 2 : ck_word("3") ? 3 : ck_word("4") ? 4 : ck_word("5") ? 5 : 0)) || !ck_tr_line())
+        ck_reject("expected certificate physical-system, version 1, 2, 3, 4 or 5");
     if (ck_net_fine()) source = ck_ls_named_text(&work, "source", 0);
     if (ck_net_fine()) answer = ck_ls_named_text(&work, "answer", 0);
     if (ck_net_fine()) {
@@ -250538,7 +250760,7 @@ static CkAnswer ck_physical_system(const char **text, const char **why, long lon
             q->refute = !strcmp(answer, "false");
             if (!q->claims || q->goals != 2 * q->claims || (!q->refute && strcmp(answer, "true")))
                 ck_reject("expected a truth value for the claims");
-        } else if (q->version == 4) q->observed = answer;
+        } else if (q->version >= 4) q->observed = answer;
         else ck_net_read_answer(q, answer, value);
 
         /* Le righe contano da qui: le prime quattro sono già lette. */
@@ -250590,7 +250812,7 @@ static CkAnswer ck_physical_system(const char **text, const char **why, long lon
         else if (q->events) ck_net_read_phases(q);
         else ck_net_read_model(q, 0);
         if (ck_net_line_ends(q, "model simpler")) {
-            if (q->version == 4) ck_net_reject(q, "component trajectories use only the reference model");
+            if (q->version >= 4) ck_net_reject(q, "component projections and trajectories use only the reference model");
             else if (q->claims) ck_net_reject(q, "a claim uses only the reference model");
             else if (q->events) ck_net_reject(q, "a simpler model is not defined for an item with events");
             else ck_net_read_model(q, 1);
