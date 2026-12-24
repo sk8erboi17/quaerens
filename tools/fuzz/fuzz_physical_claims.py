@@ -1,6 +1,6 @@
 r"""Controlli indipendenti delle tesi su un modello di riferimento.
 
-Uso: python3 -I tools/fuzz/fuzz_physical_claims.py PROGRAM CHECKER COUNT SEED FOLDER [--observations|--forced]
+Uso: python3 -I tools/fuzz/fuzz_physical_claims.py PROGRAM CHECKER COUNT SEED FOLDER [--observations|--forced|--induction]
 
 Per ogni famiglia si conosce il segno da una soluzione elementare o
 dalla legge ai morsetti. Ogni tesi falsa ha un testimone all'istante
@@ -8,6 +8,7 @@ iniziale oppure alla lettura indicata esplicitamente nella formula.
 Con --observations le somme alternate limitano le funzioni elementari
 in due razionali e scelgono una soglia vicina al valore esatto.
 Con --forced si ricava la forza dalla soluzione prima di porre la domanda.
+Con --induction si usa il segno del resto di Taylor in ordini diversi.
 """
 import random
 import re
@@ -146,6 +147,39 @@ def forced(rng):
     return pair[choice], pair[1-choice], "FALSE" if choice else "PROVED"
 
 
+def induction(rng):
+    """Oracolo dal resto di Taylor. Con u = k t non negativo e sigma
+    uguale a +1 o -1, il resto oltre il grado n di exp(sigma u) ha
+    segno sigma^(n+1). In u=1 ha modulo minore di due per n>=1.
+    Alterare solo il termine di grado massimo lascia invariati i dati
+    di tutti gli ordini inferiori. Il tempo 1/k è razionale diadico.
+    """
+    x = rng.choice("abcghkmpruvxyz")
+    a = rng.randint(1, 21)
+    n = rng.randint(1, 9)
+    sigma = rng.choice((-1, 1))
+    k = 2**rng.randint(0, 5)
+    head = (rf"\mathbf{{system}}\ \mathbf{{variables}}\ {x}\colon 1;"
+            rf"\ \mathbf{{laws}}\ \dot{{{x}}}={sigma*k}{x}\,\mathrm{{Hz}};"
+            rf"\ \mathbf{{initially}}\ {x}={a};\ \mathbf{{prove}}\ ")
+    direction = sigma**(n+1)
+    relation = r"\ge " if direction > 0 else r"\le "
+    if rng.randrange(2):
+        relation = r"\le " if direction > 0 else r"\ge "
+        a = -a
+        x = "-" + x
+    terms, factorial = [], 1
+    for degree in range(1, n+1):
+        factorial *= degree
+        num = a*(sigma*k)**degree
+        sign = "+" if num > 0 else "-"
+        terms.append(rf"{sign}\frac{{{abs(num)}}}{{{factorial}}}(t\,\mathrm{{Hz}})^{{{degree}}}")
+    base = head + x + relation + str(a) + "".join(terms)
+    pair = [base, base + rf"{2*direction*a*k**n:+}(t\,\mathrm{{Hz}})^{{{n}}}"]
+    choice = rng.randrange(2)
+    return pair[choice], pair[1-choice], "FALSE" if choice else "PROVED"
+
+
 def run(engine, checker, count, seed, folder, factory):
     """Confronta anche i certificati con tesi e risposte scambiate separatamente."""
     rng = random.Random(seed)
@@ -192,7 +226,8 @@ def run(engine, checker, count, seed, folder, factory):
 
 
 if __name__ == "__main__":
-    if (len(sys.argv) != 6 and sys.argv[6:] not in (["--forced"], ["--observations"])) or int(sys.argv[3]) < 1:
+    modes = {"--forced": forced, "--observations": observe, "--induction": induction}
+    if len(sys.argv) not in (6, 7) or (len(sys.argv) == 7 and sys.argv[6] not in modes) or int(sys.argv[3]) < 1:
         raise SystemExit(__doc__)
     sys.exit(run(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), Path(sys.argv[5]),
-                 forced if sys.argv[6:] == ["--forced"] else observe if len(sys.argv) == 7 else generate))
+                 modes[sys.argv[6]] if len(sys.argv) == 7 else generate))

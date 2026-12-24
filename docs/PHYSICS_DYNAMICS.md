@@ -201,6 +201,30 @@ nonzero residual. A symbolic coefficient of undetermined sign might
 cancel another term. In that case the diagnostic leaves the conflict
 open. Both diagnoses are `NOT PROVED` without a certificate.
 
+### Repeated comparison by differentiation
+
+P13-2a and checker rule 852f-1b apply Platzer's mean value theorem
+(Lemma 10.4), differential induction (§11.4) and the successive use
+of a proved fact as a differential cut (§11.8, Lemma 11.6) to the
+verified reference solution. The adaptation works on a smooth finite
+sum of polynomial, exponential and trigonometric terms. Each
+derivative is computed symbolically on the entire nonnegative time axis.
+
+For $u=x-1-t$ in SI coordinates with $x'=x$ and $x(0)=1$, the solution
+is $e^t$. Both $u(0)$ and $u'(0)$ vanish. Since $u''=e^t$ is positive,
+$u'$ stays nonnegative and therefore $u$ also stays nonnegative.
+The record `monotone 1 1 2` selects the comparison, its orientation
+and the highest derivative. Changing $t$ to $2t$ in the subtracted
+term makes the initial first derivative negative. Replacing $\ge$ by
+$>$ fails at zero. Neither mutation is a proof.
+
+The search tests at most 16 derivatives. The checker computes only
+the submitted chain, using the existing global sign rule for its top
+and an exact sign or outward enclosure for each initial value.
+The `--induction` campaign of `tools/fuzz/fuzz_physical_claims.py`
+uses the sign of a Taylor remainder as an independent oracle. It changes
+the leading coefficient while preserving lower derivatives at the origin.
+
 ## Scope still open
 
 * The new coordinate questions require a flat system. Automatic extraction

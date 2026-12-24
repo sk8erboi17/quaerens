@@ -1537,6 +1537,7 @@
  *   29. Il lanciatore
  *   30. Le grandezze fisiche e le equazioni affini, certificati del 25.392
  *       30.P13 test_physical_claims, tesi sul modello di riferimento
+ *       30.P13b test_physical_monotone, confronti per derivazione
  *       30.P11e test_physical_jumps, continuità al cambio di fase
  *       30.P9c test_physical_modes, cancellazione dei modi non eccitati
  *       30.P13a test_physical_observations, misure in più istanti
@@ -285025,6 +285026,51 @@ static int test_physical_claims(void) {
     return failures != before;
 }
 
+/* P13-2a. Il segno di ogni derivata inferiore deve tenere già
+ * nell'origine. La catena riguarda un confronto preciso della voce.
+ * Una smentita successiva non eredita i passi di una prova parziale. */
+static int test_physical_monotone(void) {
+    engine_init();
+    const Outcome expected[] = {
+        PROVED, PROVED, REFUTED, REFUTED, PROVED, PROVED, PROVED, REFUTED, PROVED,
+        PROVED, PROVED, REFUTED, REFUTED, PROVED, REFUTED, PROVED, REFUTED,
+        PROVED, REFUTED, NOT_PROVED, REFUTED, REFUTED
+    };
+    char *data = read_domain_file("physical_monotone");
+    if (!data) return 1;
+    const char *position = data, *start, *end;
+    size_t i = 0, n = sizeof expected / sizeof *expected;
+    int before = failures;
+    while (i < n && next_item(&position, &start, &end)) {
+        Item item;
+        if (read_item(start, end, &item)) break;
+        Verdict v = phy_decide(item.formula);
+        int ok = v.outcome == expected[i];
+        if (expected[i] == NOT_PROVED) ok = ok && !v.certificate;
+        else {
+            const char *at = v.certificate, *why = NULL;
+            CkExpected bound = {item.formula, expected[i] == PROVED ? "true" : "false"};
+            ok = ok && at && ck_check_request(&at, &why, 0, &bound) == CK_ACCEPTED && !*at;
+            ok = ok && !!strstr(v.certificate, "\nmonotone ") == (expected[i] == PROVED);
+            if (i == 6) ok = ok && strstr(v.certificate, "\nmonotone 1 2 2\nmonotone 2 2 2\n");
+            if (expected[i] == PROVED) {
+                PhyText report = {0};
+                if (phy_found.solved[0]) phy_doc_comparisons(&report, phy_found.solved[0], 0);
+                ok = ok && report.text && strstr(report.text, "mean value theorem");
+                char *bad = v.certificate ? ps_replace_line(v.certificate, "monotone ", "monotone 1 0 2") : NULL;
+                ok = ok && bad && ps_check_alone(bad) == CK_REJECTED;
+                free(bad);
+            }
+        }
+        if (!ok) printf("  derivative comparison %zu failed\n", i+1);
+        check(ok, "the derivative proof matches the relation and retains the initial signs");
+        i++;
+    }
+    check(i == n && !next_item(&position, &start, &end), "every derivative comparison was read");
+    free(data);
+    return failures != before;
+}
+
 /* P11e. La diagnosi di un impulso richiede lo scarto non nullo.
  * Un dato libero può annullarlo, anche se un altro termine è positivo. */
 static int test_physical_jumps(void) {
@@ -303154,7 +303200,7 @@ static int test_physical_system_certificates(void) {
         free(answer);
     }
     free(data);
-    check(cases == 556 && counted[0] == 109 && counted[1] == 383 && counted[2] == 64, "every hand-written physical-system certificate was read");
+    check(cases == 568 && counted[0] == 111 && counted[1] == 393 && counted[2] == 64, "every hand-written physical-system certificate was read");
     return failures != before;
 }
 #endif
@@ -303507,6 +303553,7 @@ static const Test tests[] = {
 #endif
     {"physics/test_flow_contracts", WITH_ENGINE, IN_ENGINE(test_flow_contracts)},
     {"physics/test_physical_claims", WITH_ENGINE, IN_ENGINE(test_physical_claims)},
+    {"physics/test_physical_monotone", WITH_ENGINE, IN_ENGINE(test_physical_monotone)},
     {"physics/test_physical_jumps", WITH_ENGINE, IN_ENGINE(test_physical_jumps)},
     {"physics/test_physical_modes", WITH_ENGINE, IN_ENGINE(test_physical_modes)},
     {"physics/test_physical_observations", WITH_ENGINE, IN_ENGINE(test_physical_observations)},

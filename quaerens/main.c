@@ -1706,7 +1706,7 @@
  *   P10. Il certificato
  *   P11. La scelta del modello: di riferimento, poi uno più semplice
  *   P12. Il catalogo delle leggi, con le fonti
- *   P13. La risposta, riletta e controllata, e il segno delle osservazioni
+ *   P13. La risposta, le osservazioni e i confronti per derivazione
  *   P14. L'ingresso --physics
  *   23. main e ordine degli studi di funzione
  */
@@ -486601,6 +486601,7 @@ static int phy_events_find(const char *source, const char **answer, const char *
 static struct {
     int built, flow, kind, equilibrium, reachable, branch, initialize;
     PhySolution *solved[2];
+    int *monotone;        /* P13: ordine della derivata, negativo per il verso opposto */
     int sample_top, sample_bottom;   /* P13: eventuale istante positivo della smentita in secondi */
     const char *proof;    /* P15: soli passi accettati, nell'arena della voce */
 } phy_found;
@@ -486679,6 +486680,24 @@ static int phy_claim_witness(PhyWave d, PhySign signs) {
     return 0;
 }
 
+/* P13-2a. Trasporta un segno all'indietro nella successione
+ * delle derivate. Platzer, lemma 10.4 e §§11.4, 11.8. Se D^k u >= 0
+ * sempre e D^{k-1} u(0) >= 0, il teorema del valor medio dà D^{k-1} u
+ * non decrescente, quindi non negativa. Ogni passo acquisisce il segno
+ * dimostrato nel passo precedente, come un taglio differenziale.
+ * Solo l'ultimo passo richiede u(0)>0 quando il confronto è stretto.
+ * La profondità è una scelta locale di ricerca. Non si campiona il moto. */
+static int phy_monotone_order(PhyWave u, int strict) {
+    for (int k = 1; k <= 16 && !failure && qa_work(1); k++) {
+        PhySign at = phy_observation_sign(phy_w_value(u, phy_c_int(0)));
+        if ((at & PHY_MINUS) || (strict && k == 1 && at != PHY_PLUS)) return 0;
+        u = phy_w_derivative(u);
+        if (phy_valid_rule(u, 0, phy_c_int(0), 0)) return k;
+        if (phy_w_is_still(u)) break;
+    }
+    return 0;
+}
+
 /* P13-2. Una congiunzione di affermazioni sul modello di riferimento.
  * Si sostituiscono le soluzioni verificate nei due membri di ogni tesi.
  * Per l'identità basta la cancellazione formale. Per un ordine si orienta
@@ -486690,6 +486709,9 @@ static int phy_claim_witness(PhyWave d, PhySign signs) {
  * Non si confonde il tempo fittizio di un esponenziale valutato in un
  * istante (P9g) col tempo dell'evoluzione. */
 static const char *phy_claims_result(const PhySolution *s) {
+    phy_found.monotone = arena_alloc((size_t)phy.claims * sizeof *phy_found.monotone);
+    if (!phy_found.monotone) return NULL;
+    memset(phy_found.monotone, 0, (size_t)phy.claims * sizeof *phy_found.monotone);
     int proved = 1, refuted = 0;
     int unconditional = !phy.system.parameters && !phy.system.requires && !phy.system.valids;
     for (int i = 0; i < phy.claims && !failure; i++) {
@@ -486711,6 +486733,11 @@ static const char *phy_claims_result(const PhySolution *s) {
         int strict = !(signs & PHY_ZERO);
         if ((signs & PHY_PLUS) && phy_valid_rule(d, 0, phy_c_int(0), strict)) continue;
         if ((signs & PHY_MINUS) && phy_valid_rule(phy_w_scale(d, phy_c_int(-1)), 0, phy_c_int(0), strict)) continue;
+        if (!fixed) {
+            int k = (signs & PHY_PLUS) ? phy_monotone_order(d, strict) : 0;
+            if (!k && (signs & PHY_MINUS)) k = -phy_monotone_order(phy_w_scale(d, phy_c_int(-1)), strict);
+            if (k) { phy_found.monotone[i] = k; continue; }
+        }
         proved = 0;
         if (unconditional && !refuted && phy_claim_witness(d, signs)) return failure ? NULL : "false";
     }
@@ -486751,6 +486778,12 @@ static int phy_answer_find(const char *source, const char **answer, const char *
         *answer = phy_claims_result(reference);
         if (!*answer) return phy_error("the exact solutions do not settle every claim");
         if (phy_found.sample_top) phy_put(&models, "witness %d %d\n", phy_found.sample_top, phy_found.sample_bottom);
+        if (!strcmp(*answer, "true")) {
+            for (int i = 0; i < phy.claims; i++) {
+                int k = phy_found.monotone[i];
+                if (k) phy_put(&models, "monotone %d %d %d\n", i+1, k > 0 ? 1 : 2, k > 0 ? k : -k);
+            }
+        }
         phy_certify_model(&models, &reference->motion, "reference", NULL);
         phy_found.solved[0] = reference;
         *certificate = phy_certificate(source, *answer, models.text);
@@ -490475,6 +490508,16 @@ static void phy_doc_comparisons(PhyText *t, const PhySolution *s, int refuted) {
         }
         phy_put(t, "\\[%s %s%s%s %s\\]\n", side[0], refuted ? "\\stackrel{?}{" : "",
                 phy_doc_relation[phy.claim[i].relation], refuted ? "}" : "", side[1]);
+        if (!refuted && phy_found.monotone && phy_found.monotone[i]) {
+            int k = phy_found.monotone[i], n = k < 0 ? -k : k;
+            int strict = !(phy_relation_sign(phy.claim[i].relation) & PHY_ZERO);
+            phy_put(t, "Subtract the %s side from the %s side to obtain $u$. "
+                       "The checker verified $u^{(%d)}(t)\\ge 0$ for every $t\\ge 0$, "
+                       "$u(0)%s 0$ and all intermediate derivatives nonnegative at zero. "
+                       "Apply the mean value theorem %d %s, starting with the highest derivative, to obtain $u(t)%s 0$.\\par\n",
+                    k > 0 ? "right" : "left", k > 0 ? "left" : "right", n,
+                    strict ? ">" : "\\ge", n, n == 1 ? "time" : "times", strict ? ">" : "\\ge");
+        }
     }
 }
 

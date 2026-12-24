@@ -2629,7 +2629,7 @@
  *  850. Sistemi fisici: istanze, parametri, valori.
  *  851. Sistemi fisici: collegamenti, segnali, modelli, equazioni.
  *  852. Sistemi fisici: il certificato, i valori di regime, l'orizzonte, le
- *       condizioni valid, il segno delle osservazioni, le tolleranze, gli eventi.
+ *       condizioni valid, il segno delle osservazioni e delle derivate, le tolleranze, gli eventi.
  *  870. Dinamica in coordinate: sorgente, dati e tipo della domanda.
  *  871. Equazioni differenziali e algebriche, coerenza locale e completamento dei dati.
  *  872. Inclusioni e contrazione intervallare.
@@ -243561,6 +243561,8 @@ done:
  *     radical X \to V                    la radice di X è V: V^2 = X, V >= 0
  *     letter L                           un numero reale qualsiasi
  *     horizon H                          le condizioni valid valgono per 0 <= t <= H
+ *     witness N D                        (versione 3, falso) istante positivo N/D
+ *     monotone I S K                     (versione 3, vero) confronto, verso e ordine
  *     model reference                    poi, forse, un blocco: model simpler
  *     phase K T                          (eventi) apre la fase K, che comincia in T (852h)
  *     fragment r.\mathit{heating} none   una riga per fenomeno di ogni istanza
@@ -244044,6 +244046,7 @@ typedef int (*CkNetRule)(CkNet *q, int atom, CkNetValue *value);
 struct CkNet {
     int version;                    /* 1 o 2 per i valori, 3 per le tesi (843) */
     int claims, refute;             /* confronti in congiunzione, negazione richiesta */
+    int *monotone;                 /* versione 3: ordini, negativi per destra meno sinistra */
     CkNum witness_time;             /* versione 3: secondi razionali, zero se manca witness */
     CkNetLaw *claim;                /* i due membri sono le domande 2i e 2i+1 */
 
@@ -248688,7 +248691,32 @@ static int ck_net_observed_sign(CkNet *q, CkNetValue v) {
     return CK_NET_ANY;
 }
 
-/* 852f-1b. Versione 3: ogni confronto vale dopo la sostituzione delle
+/* 852f-1b. Una catena di confronti differenziali. Le onde senza
+ * atomi sono lisce. Per il lemma 10.4 di Platzer, D^k u non negativa
+ * sulla semiretta implica D^{k-1}u non decrescente. I tagli successivi
+ * (§11.8) scendono dalle derivate superiori a u, controllando lo zero
+ * di ogni intervallo temporale [0,t]. L'ordine e il verso li fornisce
+ * il certificato. V verifica il segno globale della derivata più alta.
+ * Il segno stretto, se richiesto, vale già all'istante zero. */
+static int ck_net_monotone(CkNet *q, CkNetValue d, int signs, int k) {
+    if (!(signs & (k > 0 ? CK_NET_POSITIVE : CK_NET_NEGATIVE))) return 0;
+    for (int j = 0; j < d.count; j++) if (d.term[j].count) return 0;
+    if (k < 0) {
+        CkNetValue opposite = {0, NULL};
+        ck_net_add(q, &opposite, d, ck_net_number(ck_num_int(-1)));
+        d = opposite;
+        k = -k;
+    }
+    CkNetK zero = ck_net_number(ck_num_int(0));
+    for (int j = 0; j < k && ck_net_work(1); j++) {
+        int initial = ck_net_observed_sign(q, ck_net_at_time(q, d, zero));
+        if ((initial & CK_NET_NEGATIVE) || (!j && !(signs & CK_NET_ZERO) && initial != CK_NET_POSITIVE)) return 0;
+        d = ck_net_derivative(q, d);
+    }
+    return ck_net_fine() && ck_net_rule_v(q, d, 0);
+}
+
+/* 852f-1c. Versione 3: ogni confronto vale dopo la sostituzione delle
  * soluzioni. Zero formale per l'identità; per ciascun verso ammesso
  * la regola V deve provare il segno su tutta la semiretta. L'orizzonte
  * delle condizioni di validità non accorcia quello della tesi.
@@ -248708,6 +248736,11 @@ static void ck_net_check_claims(CkNet *q, const CkNetValue *value) {
         if (q->refute) {
             CkNetValue sample = ck_net_at_time(q, d, ck_net_number(q->witness_time));
             if (!(ck_net_observed_sign(q, sample) & signs)) refuted = 1;
+            continue;
+        }
+        if (q->monotone && q->monotone[i]) {
+            if (!ck_net_monotone(q, d, signs, q->monotone[i]))
+                ck_net_reject(q, "the derivative chain for claim %d is invalid", i+1);
             continue;
         }
         if (!(ck_net_observed_sign(q, d) & ~signs)) continue;
@@ -249842,6 +249875,21 @@ static CkAnswer ck_physical_system(const char **text, const char **why, long lon
             if (q->horizon == 2 && (ck_net_sign(q, ck_net_plus(q, q->far, ck_net_number(q->witness_time), 1)) & CK_NET_NEGATIVE))
                 ck_net_reject(q, "the witness is outside the verified horizon");
             if (ck_net_fine()) ck_net_line(q);
+        }
+        if (q->version == 3 && !q->refute && ck_net_fine()) {
+            int last = 0;
+            q->monotone = ck_net_array((size_t)q->claims, sizeof *q->monotone);
+            while (ck_net_line_is(q, "monotone")) {
+                int id = ck_net_integer(q, last+1, q->claims, 0);
+                if (!ck_net_fine()) break;
+                int side = ck_net_integer(q, 1, 2, 0);
+                if (!ck_net_fine()) break;
+                int order = ck_net_integer(q, 1, 16, 1);
+                if (!ck_net_fine()) break;
+                q->monotone[id-1] = side == 1 ? order : -order;
+                last = id;
+                ck_net_line(q);
+            }
         }
     }
     if (ck_net_fine()) {

@@ -22424,6 +22424,24 @@ still requires exact reduction. Missing a bound gives no counterexample.
 Claims across switching phases, tolerances and claims requiring unsupported
 forms of the exact solution remain open.
 
+For a smooth comparison on the reference solution a derivative proof can
+also establish an order. Let $u$ be the left side minus the right side, or
+its negative when the order is reversed. If $u^{(k)}$ is nonnegative for
+all $t\ge0$ and all lower derivatives including $u$ are nonnegative at
+zero, then $u(t)\ge0$. A strict comparison additionally requires $u(0)>0$.
+For example,
+
+~~~tex
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=x\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{prove}\ x\ge 1+t\,\mathrm{Hz}$
+~~~
+
+A version 3 proof may supply `monotone I S K` lines in strictly
+increasing comparison order before `model reference`. The comparison
+number `I` starts at one. Use `S=1` for left minus right or `S=2` for
+right minus left. The checker recomputes derivatives through order `K`
+(1–16), checks every required initial sign and verifies a global bound
+at order `K`. A refutation can only supply a witness.
+
 ### Evolution from a specified state
 
 Use `--physics` with the same document syntax. A flow item begins with
