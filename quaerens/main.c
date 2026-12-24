@@ -1699,7 +1699,7 @@
  *   P3.  Espressioni, classi e nomi
  *   P4.  La lettura della descrizione e il controllo delle dimensioni
  *   P5.  I coefficienti e il loro segno
- *   P6.  Le funzioni del tempo, e come si scrivono con le unità (P6a)
+ *   P6.  Le funzioni del tempo, il segno delle osservazioni e le unità (P6a)
  *   P7.  Gli oggetti, il modello e le equazioni
  *   P8.  La forma esplicita: stati, derivate, riduzione dell'indice
  *   P9.  Le soluzioni in forma chiusa e i modi non eccitati
@@ -478934,6 +478934,38 @@ static int phy_w_is_still(PhyWave w) {
     return 1;
 }
 
+/* P6. Il segno di una somma di termini fermi con coefficienti e
+ * argomenti razionali. Moore, Kearfott e Cloud, §3.2 e teorema 5.1: comporre
+ * le inclusioni con arrotondamento verso l'esterno contiene il valore
+ * esatto. Un intervallo che tocca lo zero non decide il segno. Per
+ * l'uguaglianza si richiede la cancellazione simbolica. */
+static PhySign phy_observation_sign(PhyWave w) {
+    PhyCoef c;
+    if (phy_w_is_constant(w, &c)) return phy_c_sign(c);
+    if (!phy_w_is_still(w)) return PHY_ANY;
+    LaWork work = la_work();
+    for (int bits = 96; bits <= 384 && !failure; bits *= 2) {
+        Mb sum;
+        mb_set_ll(&sum, 0);
+        for (int i = 0; i < w.count; i++) {
+            const PhyWaveTerm *t = &w.term[i];
+            Mb x, a, factor;
+            if (t->c.letters || t->offset.letters || t->phase.letters || !qa_work(bits) ||
+                !ln_mb_fraction(&work, t->c.number, bits, &x)) return PHY_ANY;
+            if (!phy_c_is_zero(t->offset) &&
+                (!ln_mb_fraction(&work, t->offset.number, bits, &a) || !mb_exp(&factor, &a, bits) ||
+                 !mb_mul(&x, &x, &factor, bits))) return PHY_ANY;
+            if ((t->sine || !phy_c_is_zero(t->phase)) &&
+                (!ln_mb_fraction(&work, t->phase.number, bits, &a) || !mb_sincos(&factor, &a, !t->sine, bits) ||
+                 !mb_mul(&x, &x, &factor, bits))) return PHY_ANY;
+            if (!mb_add(&sum, &sum, &x, 1, bits) || !sum.known) return PHY_ANY;
+        }
+        int sign = mb_sign(&sum);
+        if (sign) return sign > 0 ? PHY_PLUS : PHY_MINUS;
+    }
+    return PHY_ANY;
+}
+
 /* Ritorna 1 se nessun termine di w ha inizi. */
 static int phy_w_is_plain(PhyWave w) {
     for (int i = 0; i < w.count; i++) if (!phy_w_plain(&w.term[i])) return 0;
@@ -484583,19 +484615,30 @@ static int phy_right_start(PhyMotion *m, int column, PhyWave *w) {
     return !failure;
 }
 
-/* 1 se la costante w, una somma di c e^{b} \cos p, è certamente diversa da
- * zero: un elemento di K che le regole dei segni dicono non nullo, o una
- * somma di termini c e^{b} senza angolo con i c tutti positivi o tutti
- * negativi, perché e^{b} > 0. Altrimenti 0: non si sa. */
+/* Una costante di K si decide come in P5. Per una somma di
+ * esponenziali senza angolo, ogni coefficiente deve avere lo stesso
+ * segno in senso largo e almeno uno in senso stretto. Intersecare
+ * semplicemente i segni possibili non basta: un coefficiente libero
+ * può cancellarne uno positivo. Se i segni non bastano, P6 tenta
+ * l'inclusione della somma completa, anche con termini circolari. */
 static int phy_still_nonzero(PhyWave w) {
     PhyCoef c;
     if (phy_w_is_constant(w, &c)) return phy_c_nonzero(c);
-    PhySign all = PHY_PLUS | PHY_MINUS;
+    if (!phy_w_is_still(w)) return 0;
+    int positive = 1, negative = 1, strict = 0;
     for (int i = 0; i < w.count; i++) {
-        if (!phy_c_is_zero(w.term[i].phase) || w.term[i].sine) return 0;
-        all &= phy_c_sign(w.term[i].c);
+        if (!phy_c_is_zero(w.term[i].phase) || w.term[i].sine) {
+            positive = negative = 0;
+            break;
+        }
+        PhySign sign = phy_c_sign(w.term[i].c);
+        positive &= !(sign & PHY_MINUS);
+        negative &= !(sign & PHY_PLUS);
+        strict |= sign == PHY_PLUS || sign == PHY_MINUS;
     }
-    return all == PHY_PLUS || all == PHY_MINUS;
+    if ((positive || negative) && strict) return 1;
+    PhySign sign = phy_observation_sign(w);
+    return sign == PHY_PLUS || sign == PHY_MINUS;
 }
 
 /* L'elenco list, nomi separati da ", ", con name in fondo se non c'è già.
@@ -486573,38 +486616,6 @@ static void phy_time_grid(Frac *list, int *count) {
         phy_time_add(list, count, frac_integer_power(frac_int(2), frac_int(i % 2 ? -(i + 1) / 2 : i / 2)));
 }
 
-/* P13-2a. Il segno di una somma di termini fermi con coefficienti e
- * argomenti razionali. Moore, Kearfott e Cloud, §3.2 e teorema 5.1: comporre
- * le inclusioni con arrotondamento verso l'esterno contiene il valore
- * esatto. Un intervallo che tocca lo zero non decide il segno. Per
- * l'uguaglianza si richiede la cancellazione simbolica. */
-static PhySign phy_observation_sign(PhyWave w) {
-    PhyCoef c;
-    if (phy_w_is_constant(w, &c)) return phy_c_sign(c);
-    if (!phy_w_is_still(w)) return PHY_ANY;
-    LaWork work = la_work();
-    for (int bits = 96; bits <= 384 && !failure; bits *= 2) {
-        Mb sum;
-        mb_set_ll(&sum, 0);
-        for (int i = 0; i < w.count; i++) {
-            const PhyWaveTerm *t = &w.term[i];
-            Mb x, a, factor;
-            if (t->c.letters || t->offset.letters || t->phase.letters || !qa_work(bits) ||
-                !ln_mb_fraction(&work, t->c.number, bits, &x)) return PHY_ANY;
-            if (!phy_c_is_zero(t->offset) &&
-                (!ln_mb_fraction(&work, t->offset.number, bits, &a) || !mb_exp(&factor, &a, bits) ||
-                 !mb_mul(&x, &x, &factor, bits))) return PHY_ANY;
-            if ((t->sine || !phy_c_is_zero(t->phase)) &&
-                (!ln_mb_fraction(&work, t->phase.number, bits, &a) || !mb_sincos(&factor, &a, !t->sine, bits) ||
-                 !mb_mul(&x, &x, &factor, bits))) return PHY_ANY;
-            if (!mb_add(&sum, &sum, &x, 1, bits) || !sum.known) return PHY_ANY;
-        }
-        int sign = mb_sign(&sum);
-        if (sign) return sign > 0 ? PHY_PLUS : PHY_MINUS;
-    }
-    return PHY_ANY;
-}
-
 /* Per smentire basta un istante razionale con segno escluso dalla
  * relazione. Per polinomi di grado basso proviamo anche le radici
  * razionali. Il certificato conserva il tempo, non i tentativi. */
@@ -486637,7 +486648,7 @@ static int phy_claim_witness(PhyWave d, PhySign signs) {
     return 0;
 }
 
-/* P13-2b. Una congiunzione di affermazioni sul modello di riferimento.
+/* P13-2. Una congiunzione di affermazioni sul modello di riferimento.
  * Si sostituiscono le soluzioni verificate nei due membri di ogni tesi.
  * Per l'identità basta la cancellazione formale. Per un ordine si orienta
  * la differenza e si applica V (P9h) sull'intera semiretta. La prova

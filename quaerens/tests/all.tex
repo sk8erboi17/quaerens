@@ -109611,6 +109611,22 @@ prints one line, PASS or FAIL.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ u \colon 1;\ \mathbf{laws}\ \dot{u} = -1\,\mathrm{s^{-1}} \sin(u);\ \mathbf{initially}\ u = 1;\ \mathbf{find}\ u$
 \end{enumerate}
 
+% FILE: physical_jumps
+\subsection{Continuity at a change of laws}
+The pre-event current is $2+(J-2)e^{-3t}$ in SI units for the positive
+source and the indicated inductance and resistance. At $t=1$ the choice
+$J=2(1-e^3)$ makes the current zero. With $J$ unrestricted the data
+therefore do not determine whether an impulse is necessary. The final case requires a
+strict sign of a very small difference.
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \operatorname{Battery}\ b(E = 6\,\mathrm{V});\ \operatorname{Switch}\ k;\ \operatorname{Resistor}\ r(R = 3\,\mathrm{\Omega});\ \operatorname{Inductor}\ l(L = 1\,\mathrm{H});\ \operatorname{Ground}\ g;\ \mathbf{connect}\ b.p, k.p;\ \mathbf{connect}\ k.n, r.p;\ \mathbf{connect}\ r.n, l.p;\ \mathbf{connect}\ l.n, b.n, g.p;\ \mathbf{model}\ k.\mathit{position} = \begin{cases} \mathit{closed} & 0 \le t < 1\,\mathrm{s} \\ \mathit{open} & t \ge 1\,\mathrm{s} \end{cases};\ \mathbf{initially}\ l.i = 0;\ \mathbf{find}\ l.i(t)$
+\item $\displaystyle \mathbf{system}\ \operatorname{Battery}\ b(E = 0\,\mathrm{V});\ \operatorname{Switch}\ k;\ \operatorname{Resistor}\ r(R = 3\,\mathrm{\Omega});\ \operatorname{Inductor}\ l(L = 1\,\mathrm{H});\ \operatorname{Ground}\ g;\ \mathbf{connect}\ b.p, k.p;\ \mathbf{connect}\ k.n, r.p;\ \mathbf{connect}\ r.n, l.p;\ \mathbf{connect}\ l.n, b.n, g.p;\ \mathbf{model}\ k.\mathit{position} = \begin{cases} \mathit{closed} & 0 \le t < 1\,\mathrm{s} \\ \mathit{open} & t \ge 1\,\mathrm{s} \end{cases};\ \mathbf{initially}\ l.i = 0;\ \mathbf{find}\ l.i(t)$
+\item $\displaystyle \mathbf{system}\ \operatorname{Battery}\ b(E = -6\,\mathrm{V});\ \operatorname{Switch}\ k;\ \operatorname{Resistor}\ r(R = 3\,\mathrm{\Omega});\ \operatorname{Inductor}\ l(L = 1\,\mathrm{H});\ \operatorname{Ground}\ g;\ \mathbf{connect}\ b.p, k.p;\ \mathbf{connect}\ k.n, r.p;\ \mathbf{connect}\ r.n, l.p;\ \mathbf{connect}\ l.n, b.n, g.p;\ \mathbf{model}\ k.\mathit{position} = \begin{cases} \mathit{closed} & 0 \le t < 1\,\mathrm{s} \\ \mathit{open} & t \ge 1\,\mathrm{s} \end{cases};\ \mathbf{initially}\ l.i = 0;\ \mathbf{find}\ l.i(t)$
+\item $\displaystyle \mathbf{system}\ \mathbf{parameters}\ J\colon \mathrm{A};\ \operatorname{Battery}\ b(E = 6\,\mathrm{V});\ \operatorname{Switch}\ k;\ \operatorname{Resistor}\ r(R = 3\,\mathrm{\Omega});\ \operatorname{Inductor}\ l(L = 1\,\mathrm{H});\ \operatorname{Ground}\ g;\ \mathbf{connect}\ b.p, k.p;\ \mathbf{connect}\ k.n, r.p;\ \mathbf{connect}\ r.n, l.p;\ \mathbf{connect}\ l.n, b.n, g.p;\ \mathbf{model}\ k.\mathit{position} = \begin{cases} \mathit{closed} & 0 \le t < 1\,\mathrm{s} \\ \mathit{open} & t \ge 1\,\mathrm{s} \end{cases};\ \mathbf{initially}\ l.i = J;\ \mathbf{find}\ l.i(t)$
+\item $\displaystyle \mathbf{system}\ \operatorname{Battery}\ b(E = 0\,\mathrm{V});\ \operatorname{Switch}\ k;\ \operatorname{Resistor}\ r(R = 3\,\mathrm{\Omega});\ \operatorname{Inductor}\ l(L = 1\,\mathrm{H});\ \operatorname{Ground}\ g;\ \mathbf{connect}\ b.p, k.p;\ \mathbf{connect}\ k.n, r.p;\ \mathbf{connect}\ r.n, l.p;\ \mathbf{connect}\ l.n, b.n, g.p;\ \mathbf{model}\ k.\mathit{position} = \begin{cases} \mathit{closed} & 0 \le t < 1\,\mathrm{s} \\ \mathit{open} & t \ge 1\,\mathrm{s} \end{cases};\ \mathbf{initially}\ l.i = 3\,\mathrm{A};\ \mathbf{find}\ l.i(t)$
+\item $\displaystyle \mathbf{system}\ \operatorname{Battery}\ b(E = 6\,\mathrm{V});\ \operatorname{Switch}\ k;\ \operatorname{Resistor}\ r(R = 3\,\mathrm{\Omega});\ \operatorname{Inductor}\ l(L = 1\,\mathrm{H});\ \operatorname{Ground}\ g;\ \mathbf{connect}\ b.p, k.p;\ \mathbf{connect}\ k.n, r.p;\ \mathbf{connect}\ r.n, l.p;\ \mathbf{connect}\ l.n, b.n, g.p;\ \mathbf{model}\ k.\mathit{position} = \begin{cases} \mathit{closed} & 0 \le t < \frac{1}{10000000000000000000000000000000000}\,\mathrm{s} \\ \mathit{open} & t \ge \frac{1}{10000000000000000000000000000000000}\,\mathrm{s} \end{cases};\ \mathbf{initially}\ l.i = 0;\ \mathbf{find}\ l.i(t)$
+\end{enumerate}
+
 % FILE: physical_modes
 \subsection{Which modes survive the initial values and the forcing}
 A cubic factor can disappear from the entire response. Changing one

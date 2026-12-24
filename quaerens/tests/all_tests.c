@@ -1537,6 +1537,7 @@
  *   29. Il lanciatore
  *   30. Le grandezze fisiche e le equazioni affini, certificati del 25.392
  *       30.P13 test_physical_claims, tesi sul modello di riferimento
+ *       30.P11e test_physical_jumps, continuità al cambio di fase
  *       30.P9c test_physical_modes, cancellazione dei modi non eccitati
  *       30.P13a test_physical_observations, misure in più istanti
  *       30.P15 test_flow_contracts, significato delle domande
@@ -284956,6 +284957,36 @@ static int test_physical_claims(void) {
     return failures != before;
 }
 
+/* P11e. La diagnosi di un impulso richiede lo scarto non nullo.
+ * Un dato libero può annullarlo, anche se un altro termine è positivo. */
+static int test_physical_jumps(void) {
+    engine_init();
+    const char *reasons[] = {"needs an impulse", NULL, "needs an impulse",
+        "may contradict each other", "needs an impulse", "needs an impulse"};
+    char *data = read_domain_file("physical_jumps");
+    if (!data) return 1;
+    const char *position = data, *start, *end;
+    size_t i = 0, n = sizeof reasons / sizeof *reasons;
+    int before = failures;
+    while (i < n && next_item(&position, &start, &end)) {
+        Item item;
+        if (read_item(start, end, &item)) break;
+        Verdict v = phy_decide(item.formula);
+        if (reasons[i]) {
+            check(v.outcome == NOT_PROVED && !v.certificate && v.reason && strstr(v.reason, reasons[i]),
+                  "a possible conflict is distinguished from a necessary impulse");
+        } else {
+            check(v.outcome == SOLVED && v.detail && !strcmp(v.detail, "l.i(t) = 0") &&
+                  v.certificate && ps_check_alone(v.certificate) == CK_ACCEPTED,
+                  "zero forcing and zero initial current permit continuity");
+        }
+        i++;
+    }
+    check(i == n && !next_item(&position, &start, &end), "every continuity question was read");
+    free(data);
+    return failures != before;
+}
+
 /* P9c-0. La risposta completa deve soddisfare ogni riga originale,
  * anche se nessuna radice del cubico compare nel certificato. */
 static int test_physical_modes(void) {
@@ -303408,6 +303439,7 @@ static const Test tests[] = {
 #endif
     {"physics/test_flow_contracts", WITH_ENGINE, IN_ENGINE(test_flow_contracts)},
     {"physics/test_physical_claims", WITH_ENGINE, IN_ENGINE(test_physical_claims)},
+    {"physics/test_physical_jumps", WITH_ENGINE, IN_ENGINE(test_physical_jumps)},
     {"physics/test_physical_modes", WITH_ENGINE, IN_ENGINE(test_physical_modes)},
     {"physics/test_physical_observations", WITH_ENGINE, IN_ENGINE(test_physical_observations)},
     {"physics/test_flow_rk", WITH_ENGINE, IN_ENGINE(test_flow_rk)},

@@ -184,7 +184,7 @@ the solution of $u'=\sin(5t+8)$ with zero initial value contains
 $\cos(8)/5$. This summand must remain constant during differentiation.
 
 When exact cancellation leaves a fixed sum of exponential or trigonometric
-terms with rational arguments, P13-2a and 852f-1a use the two existing
+terms with rational arguments, P6 and 852f-1a use the two existing
 implementations of directed dyadic arithmetic. The engine tries 96, 192
 and 384 bits. The checker recomputes from the source at 112, 224 and 448
 bits. The inclusion argument is Moore, Kearfott and Cloud §3.2 and
@@ -194,6 +194,12 @@ an exact identity. The optional observations campaign in
 `tools/fuzz/fuzz_physical_claims.py` obtains independent bounds with
 alternating rational series and changes both the source and verdict in
 separate replays.
+
+P11e uses the same fixed sign test when a change of laws imposes
+incompatible continuity conditions. An impulse diagnosis requires a
+nonzero residual. A symbolic coefficient of undetermined sign might
+cancel another term. In that case the diagnostic leaves the conflict
+open. Both diagnoses are `NOT PROVED` without a certificate.
 
 ## Scope still open
 
