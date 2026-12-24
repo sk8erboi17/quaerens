@@ -51451,7 +51451,7 @@ static int test_set_theory(void) {
  *      verificatore (23 di checker.c) e la dimostrazione scritta;
  *   2. nessuno di false_maps_without_rules.tex è dimostrato, e sono
  *      dichiarati falsi, con il controesempio e il certificato, proprio i
- *      sette con le sole ipotesi senza quantificatori (3, 4, 11, 17, 23, 24,
+ *      nove con le sole ipotesi senza quantificatori (3, 4, 5, 8, 11, 17, 23, 24,
  *      27) e il 20, le cui ipotesi con "per ogni" stanno nel frammento delle
  *      proprietà degli array (18p-140): lì le mappe a gradini sono un
  *      controesempio. Gli altri restano non dimostrati: con un "per ogni"
@@ -51493,7 +51493,7 @@ static int maps_without_rules_check(const char *path, int proved, const int *ref
             right = verdict.outcome == PROVED && verdict.certificate && verdict.proof && verdict.method &&
                     strncmp(verdict.method, method, strlen(method)) == 0;
         else if (maps_without_rules_listed(total, refuted, count))
-            right = verdict.outcome == REFUTED && verdict.certificate && verdict.detail;
+            right = verdict.outcome == REFUTED && verdict.detail && exercise_certificate_accepted(&verdict);
         else
             right = verdict.outcome != PROVED && verdict.outcome != REFUTED;
         good += right;
@@ -51510,7 +51510,7 @@ static int maps_without_rules_check(const char *path, int proved, const int *ref
 }
 
 static int test_maps_without_rules(void) {
-    static const int refuted[] = {3, 4, 11, 17, 20, 23, 24, 27};
+    static const int refuted[] = {3, 4, 5, 8, 11, 17, 20, 23, 24, 27};
     engine_init();
     int passed = maps_without_rules_check("tests/set_theory/maps_without_rules.tex", 1, NULL, 0);
     passed = maps_without_rules_check("tests/set_theory/false_maps_without_rules.tex", 0, refuted,
@@ -51801,7 +51801,8 @@ static int test_map_scopes(void) {
  *      modo: il punto si cerca dove gli argomenti stanno nel dominio;
  *   3. nessuno di false_map_domain_conditions è dimostrato: fino al 23
  *      dicembre 2026 lo erano in 34, perché le mappe si leggevano come
- *      funzioni su tutti i numeri;
+ *      funzioni su tutti i numeri. Se basta la guardia falsa il
+ *      certificato non attribuisce un valore alla mappa in quel punto;
  *   4. la condizione sul dominio sta nel certificato e nella dimostrazione
  *      dove serve (f(n - 1)), e non è scritta dove è evidente (f(n + 1));
  *   5. nessun passo scritto è stato scartato dal controllo indipendente.
@@ -51830,7 +51831,13 @@ static int test_map_domain_conditions(void) {
                  b ? "refuted, with a certificate accepted again" : "proved, with a written proof and a certificate accepted again");
         passed = check_result(total > 0 && good == total, summary) && passed;
     }
-    passed = check_none_proved("tests/set_theory/false_map_domain_conditions.tex") && passed;
+    static const int refuted[]={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,20,21};
+    passed=maps_without_rules_check("tests/set_theory/false_map_domain_conditions.tex",0,
+                                    refuted,(int)(sizeof refuted/sizeof *refuted)) && passed;
+    Verdict outside=prove("f \\colon \\mathbb{N} \\to \\mathbb{Z} \\implies \\forall n \\in \\mathbb{N}\\ (f(n - 1) = f(n - 1))",'n',0,0);
+    passed=check_result(outside.outcome==REFUTED && outside.certificate && strstr(outside.certificate,"witness 0 1\nend") &&
+                        !strstr(outside.certificate,"value ") && exercise_certificate_accepted(&outside),
+                        "a failed guard needs no table value outside the domain") && passed;
 
     Verdict needed = prove("f \\colon \\mathbb{N} \\to \\mathbb{N} \\implies \\forall n \\in \\mathbb{N}\\ (f(n - 1) = 5 \\implies n \\ge 2)", 'n', 0, 0);
     passed = check_result(needed.outcome == PROVED && needed.certificate && needed.proof &&
@@ -90159,7 +90166,50 @@ static int test_function_case_certificates(void) {
 }
 
 static int test_function_certificates(void) {
+    /* Gli stessi passi di eliminazione provano una tautologia con le
+     * funzioni totali. Restringendo il dominio si perde proprio il punto
+     * necessario, prima della sostituzione o della riduzione. */
+    static const char identity[]=
+        "certificate functions\nkind int\nmap 102 1 (set ge 0) (set ge 1)\n"
+        "statement (forall (var 110) (set ge 1) (= (app 102 (sub (var 110) 1)) (app 102 (sub (var 110) 1))))\n"
+        "holds\nterm 97 102 (sub (var 110) 1)\ncase\ncombine 0 1\ncase\ncombine 0 1\nend\n";
+    static const char witness[]=
+        "certificate witnesses\nproof functions\nkind int\nmap 102 1 (set ge 0) (set)\n"
+        "statement (exists (var 121) (set) (= (var 121) (app 102 0)))\nwitness (app 102 0)\n"
+        "holds\nterm 97 102 0\ncase\ncombine 0 1\ncase\ncombine 0 1\nend\n";
+    static const char quotient[]=
+        "certificate quotients\nproof functions\nkind int\nmap 102 1 (set ge 0) (set)\n"
+        "statement (forall (var 110) (set ge 1) (= (idiv (app 102 (sub (var 110) 1)) 2) (idiv (app 102 (sub (var 110) 1)) 2)))\n"
+        "holds\nterm 99 102 (sub (var 110) 1)\ncase\ncombine 4 1\ncase\ncombine 4 1\nend\n";
+    static const char slice[]=
+        "certificate multisets\nproof numbers\nkind int\nmap 102 1 (set ge 0) (set)\n"
+        "statement (forall (var 110) (set) (= (mset (fun 102) 0 (var 110)) (mset (fun 102) 0 (var 110))))\n"
+        "holds\ncase\ncombine 0 1\ncase\ncombine 0 1\nend\n";
+    static const char guarded[]=
+        "certificate functions\nkind int\nmap 102 1 (set ge 1) (set ge 1)\n"
+        "statement (forall (var 110) (set ge 1) (and (lesseq 1 (sub (var 110) 1)) "
+        "(= (app 102 (sub (var 110) 1)) (app 102 (sub (var 110) 1)))))\nfails\nwitness 0 1\nend\n";
+    static const char vacuous[]=
+        "certificate functions\nkind int\nmap 102 1 (set ge 0) (set)\n"
+        "hypothesis (forall (var 110) (set ge 0) (and (lesseq 0 (sub (var 110) 1)) "
+        "(lesseq (app 102 (sub (var 110) 1)) (app 102 (var 110)))))\n"
+        "statement (lesseq (app 102 0) (app 102 1))\nholds\nterm 97 102 0\nterm 98 102 1\n"
+        "instance 0 1\ncase\ncombine 2 1 round\ncombine 1 1 3 1\nend\n";
     static const FunctionCase cases[] = {
+        {"an identity over a map defined at zero is accepted",identity,NULL,NULL,CK_ACCEPTED},
+        {"an identity loses its left endpoint",identity,"set ge 0","set ge 1",CK_REJECTED},
+        {"a witness at the first point is accepted",witness,NULL,NULL,CK_ACCEPTED},
+        {"an undefined witness cannot be substituted",witness,"set ge 0","set ge 1",CK_REJECTED},
+        {"a quotient with a defined operand is accepted",quotient,NULL,NULL,CK_ACCEPTED},
+        {"a quotient cannot hide an undefined operand",quotient,"set ge 0","set ge 1",CK_REJECTED},
+        {"a slice with an included first point is accepted",slice,NULL,NULL,CK_ACCEPTED},
+        {"a multiset reduction cannot erase the missing first point",slice,"set ge 0","set ge 1",CK_REJECTED},
+        {"a failed guard needs no table row",guarded,NULL,NULL,CK_ACCEPTED},
+        {"a true guard still requires the value",guarded,"witness 0 1","witness 0 2",CK_REJECTED},
+        {"the ignored branch cannot supply an illegal value",guarded,"end","value 102 0 1\nend",CK_REJECTED},
+        {"a misaligned guard cannot protect its argument",guarded,"(lesseq 1 (sub (var 110) 1))","(lesseq 1 (var 110))",CK_REJECTED},
+        {"a selected instance misses an impossible mandatory endpoint",vacuous,NULL,NULL,CK_REJECTED},
+        {"a universal bound beginning at one is consistent at its endpoint",vacuous,"(var 110) (set ge 0)","(var 110) (set ge 1)",CK_ACCEPTED},
         /* I certificati giusti. */
         {"the step of a summing loop, with an instance of the recursion, is accepted", FUNCTION_SUM, NULL, NULL, CK_ACCEPTED},
         {"a congruence between two applications of a map is accepted", FUNCTION_CONGRUENCE, NULL, NULL, CK_ACCEPTED},

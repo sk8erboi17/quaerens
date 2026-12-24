@@ -3266,7 +3266,7 @@ proved too, and `\lnot (f(n - 1) = 5)` holds where `f(n - 1)` has no value.
 ```latex
 f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) = 5 \implies n \ge 2)                % proved
 f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (n \ge 2 \implies f(n - 1) = f(n - 1))  % proved
-f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) = f(n - 1))                     % not proved: false at n = 1
+f \colon \mathbb{N} \to \mathbb{N} \implies \forall n \in \mathbb{N}\ (f(n - 1) = f(n - 1))                     % false at n = 1, with a checked certificate
 ```
 
 With these conditions written, `f` can be read as a function on all the
@@ -3279,7 +3279,19 @@ letters, the codomains of the maps, the sums, the products of terms that
 are not negative, the even powers and the comparisons `\le`, `<` that stand
 before it under `\land` or to the left of `\implies`. So `f(i + 1)` with
 `i \in \mathbb{N}`, and `f(k)` after `0 \le k` with `f` defined on
-`\mathbb{N}_{0}`, stay as they are. A rule of a map, `\forall x \in A\
+`\mathbb{N}_{0}`, stay as they are.
+
+The independent checker verifies these domain conditions on the original
+hypotheses and statement. It checks nested applications from the inside
+out and checks both positions of a binary map. A lower bound involving a
+letter ceases to apply if a quantifier binds that letter again. A strict
+integer bound moves up by one, while a strict real bound stays open.
+This check also precedes witness substitution, quotient introduction and
+multiset counting. A reduction can erase an application or move its
+auxiliary definition outside the guard. The original source must justify
+every lookup that can affect its truth.
+
+A rule of a map, `\forall x \in A\
 (f(x) = \ldots)`, is a hypothesis like the others, used where the engine
 has proved that it defines a map. The engine names each value of a map by a
 letter, takes the hypotheses at the points that the statement names (and at
@@ -3287,19 +3299,24 @@ the points these give, up to a depth of four) and decides the statement with
 the letters by Fourier–Motzkin elimination. The answer is `PROVED by
 instances of the hypotheses and Fourier-Motzkin elimination`, with a
 `functions` certificate; `FALSE` with maps built from a point
-(`counterexample x = 1, y = 0, g(1) = -1, g(0) = 0`) only when every
-hypothesis is without quantifiers and every argument at the point lies in
-the domain of its map (with two arguments the values are written
-`f(1, 0) = -1`); otherwise `NOT PROVED`, because with a `\forall`
-among the hypotheses the instances taken may not suffice, and the
-certificate of a counterexample cannot carry a map applied outside its
-domain. When the point found does so, the method looks for another one with
-the arguments inside: `\forall x \in \mathbb{Z}\ (f(x) = f(x + 2))` with
-`f \colon \mathbb{N}_{0} \to \mathbb{Z}` is already false at `x = -1`, and
-is refuted at `x = 0`. Hypotheses that contradict each other at the points used
+(`counterexample x = 1, y = 0, g(1) = -1, g(0) = 0`) when every hypothesis is without
+quantifiers and the point can be checked. The search prefers a point
+where every argument is in its domain. If it finds no such point, the
+guard itself can refute the claim. In a conjunction or implication a
+false left side determines the result without reading the right side.
+Thus the counterexample for `f(n - 1) = f(n - 1)` at `n = 1` above
+needs no value of `f(0)`. Every value actually used must occur once
+in the table, at an argument in the domain and with a value in the
+codomain. With two arguments the entries read `f(1, 0) = -1`.
+Hypotheses that contradict each other at the points used
 (`f(0) = 0 \land f(0) = 1`, `f(0) = -1` with `f \colon \mathbb{N}_{0} \to
 \mathbb{N}_{0}`, or `f(0) = 3` with `f \colon \mathbb{N} \to
-\mathbb{N}`) give `NOT PROVED`, never a proof. Hypotheses can also stand inside the
+\mathbb{N}`) give `NOT PROVED`, never a proof. For a global universal hypothesis,
+the engine and checker also test its mandatory arithmetic bounds at
+one point of the quantified sets. They use the lower endpoint if
+included, one above it if excluded, or zero if there is no endpoint.
+A failure rules out all maps. Passing this check does not establish
+that the hypotheses have a model. Hypotheses can also stand inside the
 conclusion, under the `\forall` whose letters they name, and with
 hypotheses in the array property fragment the answer can be `FALSE` even
 with a `\forall` among them: section 5.35.
@@ -14168,7 +14185,9 @@ a \colon \mathbb{Z} \to \mathbb{Z} \implies \forall n, i, j \in \mathbb{Z}\ (0 \
   empty or `l` lies in the domain, so with `F \colon \mathbb{N} \to
   \mathbb{Z}` the equality `\operatorname{mset}(F, 0, n) =
   \operatorname{mset}(F, 0, n)` holds only for `n \le 0`. No point may be
-  taken out of the domain.
+  taken out of the domain. The checker verifies the original range and
+  the map applications in the bounds and updates before introducing
+  occurrence counts.
 - A sum of multiset expressions adds the occurrence counts in every
   summand, including repeated summands. The independent checker rebuilds
   the additions and the range obligations for each updated summand.

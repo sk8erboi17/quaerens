@@ -112470,6 +112470,39 @@ static int fx_formula_applies(const struct Formula *f) {
     return f && (fx_applies(f->left) || fx_applies(f->right) || fx_formula_applies(f->a) || fx_formula_applies(f->b));
 }
 
+/* Una condizione necessaria che non dipende dalle mappe può smentire
+ * l'ipotesi prima di scegliere qualunque loro valore. Scendiamo solo per
+ * congiunzioni: una guardia dietro un'implicazione non è necessaria. */
+static int fx_missing_guard(const Formula *f) {
+    if (f->kind==F_AND) return fx_missing_guard(f->a) || fx_missing_guard(f->b);
+    if (f->kind!=F_LESS && f->kind!=F_LESS_EQ) return 0;
+    return !fx_formula_applies(f) && fx_holds(f)==0 && !failure;
+}
+
+/* La prima istanza di un'ipotesi universale può mancare tra quelle
+ * usate nella prova. Si prova l'estremo incluso, o un punto interno
+ * se l'estremo è escluso, o zero se manca. La smentita è definitiva,
+ * il successo non stabilisce la consistenza delle ipotesi. Solo per le
+ * ipotesi esterne, mai per un antecedente della tesi. */
+static int fx_impossible_endpoint(void) {
+    for (int i=0;i<fx_globals && !failure;i++) {
+        const FxHypothesis *h=&fx_hypothesis[i];
+        if (!h->letters) continue;
+        memset(fx_known,0,sizeof fx_known);
+        for (int j=0;j<h->letters;j++) {
+            long long letter=h->letter[j];
+            if (letter<0 || letter>=(long long)sizeof fx_known) continue;
+            const NumberSet *s=h->set[j];
+            Frac x=frac_int(s->bounded?s->low:0);
+            if (s->bounded && s->strict) x=frac_add(x,frac_int(1));
+            fx_point[letter]=x;
+            fx_known[letter]=1;
+        }
+        if (fx_missing_guard(h->body)) return 1;
+    }
+    return 0;
+}
+
 /* Ritorna 1 se la regola della mappa m, o uno dei suoi casi, nomina
  * un'applicazione. */
 static int fx_rule_applies(const Map *m) {
@@ -112605,6 +112638,9 @@ static const char *fx_certificate(int holds, const char *voices, int steps) {
      * gli stessi argomenti vi hanno lo stesso valore). */
     for (int j = 0; j < fx_goal.letters && !holds; j++) cert_add("witness %d %s\n", j, fm_number(fx_point[fx_goal.letter[j]]));
     for (int t = 0; t < fx_terms && !holds && written; t++) {
+        /* La tabella dichiara solo punti del dominio. Una guardia
+         * falsa esclude la lettura del valore nel ramo corrispondente. */
+        if (!fx_inside(t)) continue;
         Frac v[2];
         for (int j = 0; j < fx_term[t].arity; j++) written = written && fx_at(fx_term[t].arg[j], &v[j]);
         if (!written || fx_repeated(t)) continue;
@@ -112725,7 +112761,7 @@ static void fx_write_counterexample(char *where, size_t size, int steps) {
     size_t used = 0;
     where[0] = 0;
     proof_reset();
-    proof_add("\\textbf{The statement is false.} Take $");
+    proof_add("\\textbf{The statement is false.} Take %s",fx_goal.letters?"$":"");
     for (int j = 0; j < fx_goal.letters; j++) {
         Frac v = fx_point[fx_goal.letter[j]];
         used += (size_t)snprintf(where + used, size - used, "%s%c = %s", used ? ", " : "", fx_goal.letter[j], fm_number(v));
@@ -112733,14 +112769,20 @@ static void fx_write_counterexample(char *where, size_t size, int steps) {
         proof_add("%s%c = ", j ? ", " : "", fx_goal.letter[j]);
         put_frac(v);
     }
-    proof_add("$%smaps with $", fx_goal.letters ? " and " : "");
-    for (int t = 0, shown = 0; t < fx_terms; t++) {
-        if (fx_repeated(t) || !fx_point_text(t, at, sizeof at)) continue;
+    proof_add("%smaps",fx_goal.letters?"$ and ":"");
+    int shown=0;
+    for (int t = 0; t < fx_terms; t++) {
+        if (!fx_inside(t) || fx_repeated(t) || !fx_point_text(t, at, sizeof at)) continue;
         Frac v = fx_point[fx_term[t].letter];
         used += (size_t)snprintf(where + used, size - used, "%s%s = %s", used ? ", " : "", at, fm_number(v));
         if (used >= size) used = size - 1;
-        proof_add("%s%s = ", shown++ ? ", " : "", at);
+        proof_add("%s%s = ", shown++ ? ", " : " with $", at);
         put_frac(v);
+    }
+    if (!shown) {
+        proof_add(" with arbitrary values in their codomains. The guarded condition fails without any map lookup.");
+        if (!used) snprintf(where,size,"arbitrary maps on the declared domains");
+        return;
     }
     if (!steps) {
         proof_add("$, and any value of the codomain at the other points of the domain: the hypotheses hold, and the condition fails.");
@@ -112825,17 +112867,12 @@ static void fx_write_counterexample(char *where, size_t size, int steps) {
  * condizione su una lettera di un'ipotesi porta l'ipotesi fuori dal
  * frammento degli array (18p-140), dove si sa rispondere FALSO.
  *
- * FALSO. Un punto che viola G(S) con un argomento fuori dal dominio viola S,
- * ma il certificato non lo può dire: 23f di checker.c calcola tutti e due i
- * membri di un \land, e la tabella dei valori sta nei domini. Allora 18p-22
- * ne cerca un altro: chiede che gli argomenti fuori posto stiano nel
- * dominio (fx_requests()) e rifà l'eliminazione. "Se f \colon
- * \mathbb{N}_{0} \to \mathbb{Z}, allora f(y) > 7 per ogni y \in
- * \mathbb{Z}" è falso in y = -1, dove f(y) non c'è, e il certificato si
- * scrive con y = 0 e f(0) = 0. Una richiesta non è un fatto vero di ogni
- * mappa: con una richiesta l'eliminazione può smentire S, perché il punto
- * viola S da solo, ma non dimostrarlo. Se così nessun punto resta la
- * risposta è NON DIMOSTRATO, con questo motivo. */
+ * FALSO. Se le ipotesi sono chiuse, un punto che viola G(S) con un
+ * argomento fuori dal dominio viola S. Si danno solo i valori nei domini:
+ * il verificatore controlla la guardia prima di consultare la tabella.
+ * Si preferisce un punto con ogni applicazione nel dominio, obbligatorio
+ * per le mappe a gradini. Con queste richieste (fx_requests())
+ * l'eliminazione può smentire S, ma non dimostrarlo. */
 #define FX_LOW 1000000000 /* gli estremi oltre questo si perdono: i conti stanno in un long long */
 
 /* Un numero sotto il quale un termine non scende: se known, il valore è
@@ -113101,7 +113138,13 @@ static Verdict fx_domains_explained(Verdict verdict, FxStatement written, FxStat
  * la notazione dell'enunciato (19z), le lettere legate e l'errore annotato
  * (nessuno); la memoria anche, salvo quella che il controllo delle regole
  * ha usato. */
-static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict *verdict, int rules) {
+/* Per i capitoli 80-82 la formula ridotta è solo un passaggio interno:
+ * può contenere definizioni ausiliarie fuori dalle guardie. In tal caso
+ * candidate riceve 1 quando si hanno i dati della prova. Il verdetto
+ * resta NON DIMOSTRATO finché il verificatore non controlla il certificato
+ * completo, a partire dalla formula prima della riduzione. */
+static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict *verdict, int rules,int *candidate) {
+    if (candidate) *candidate=0;
     static char where[1024], refused[512];
     const char *notation = quantified_notation;
     size_t mark = arena_used;
@@ -113159,12 +113202,15 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
     /* Il ciclo: l'eliminazione decide l'enunciato con le lettere; se trova
      * un punto, vi si cercano i fatti violati (18p-22a, poi 18p-22b), e se non ce
      * ne sono il punto è un modello dei fatti (18p-22c); se non ne trova, si
-     * aggiungono tutti i fatti possibili, al più due volte. Un modello che
-     * applica una mappa fuori dal dominio non dà un certificato: se le
-     * ipotesi permettono di smentire, se ne cerca un altro con le
-     * richieste di 18p-22i, e da lì in poi non si dimostra più nulla. */
+     * aggiungono tutti i fatti possibili, al più due volte. Si conserva
+     * il primo punto senza ipotesi quantificate se la ricerca di un
+     * secondo punto con le richieste di 18p-22i non ne dà un altro.
+     * Senza ipotesi quantificate il numero dei termini non cambia. */
     Verdict v = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL};
     int decided = 0, eager = 0, entailed = 0, model = 0, requests = 0, round;
+    Frac first_point[128];
+    char first_known[128];
+    int first_items=-1;
     for (round = 0; round < FX_ROUNDS && !model; round++) {
         Formula *letters = fx_statement(0);
         int added = 0;
@@ -113193,7 +113239,13 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
             fx_linear_first = 0;
             model = !added;
             if (model && (ground || (fragment_only && unary))) {
+                int items=fx_items;
                 added = fx_requests();
+                if (ground && !candidate && added && first_items<0) {
+                    first_items=items;
+                    memcpy(first_point,fx_point,sizeof fx_point);
+                    memcpy(first_known,fx_known,sizeof fx_known);
+                }
                 requests += added;
                 model = !added;
             }
@@ -113208,6 +113260,13 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
             if (!added && eager++ < 2) added = fx_select(FX_ALL);
             if (!added) break;
         }
+    }
+
+    if (!model && first_items>=0 && !failure && !(decided && v.outcome==NOT_PROVED)) {
+        memcpy(fx_point,first_point,sizeof fx_point);
+        memcpy(fx_known,first_known,sizeof fx_known);
+        fx_items=first_items;
+        model=1;
     }
 
     /* Il verdetto. Prima il rifiuto del verificatore, se c'è stato: un
@@ -113247,27 +113306,31 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
         quantified_notation = failure ? NULL : numbers_notation(alone);
         int contradict = quantified_notation && decide_by_elimination(alone, &w, unjustified_steps) && w.outcome != REFUTED;
         failure = NULL;
+        if (!contradict) contradict=fx_impossible_endpoint();
+        failure = NULL;
         fx_items = items;
 
         const char *text = numbers && voices && !contradict ? fx_certificate(1, voices, 0) : NULL;
         if (!numbers || !voices) verdict->reason = "out of memory while writing the proof" RESOURCE_LIMIT(RESOURCE_MEMORY);
         else if (contradict) verdict->reason = "the hypotheses contradict each other at the points used: no map satisfies them";
-        else if (!fx_checked(text, refused, sizeof refused)) verdict->reason = refused;
+        else if (!text || (!candidate && !fx_checked(text, refused, sizeof refused)))
+            verdict->reason = !text?"the proof data could not be written":refused;
         else {
             fx_write_proof(numbers);
             if (proof_broken) verdict->reason = "proof too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
             else {
-                verdict->outcome = PROVED;
+                if (candidate) *candidate=1;
+                else verdict->outcome = PROVED;
                 verdict->reason = NULL;
                 verdict->proof = proof_text;
                 verdict->certificate = text;
                 verdict->method = "by instances of the hypotheses and Fourier-Motzkin elimination";
             }
         }
-    } else if (model) {
+    } else if (model && !candidate) {
         /* 22c. Il punto soddisfa ogni fatto possibile. Con ipotesi senza
-         * quantificatori e ogni argomento nel dominio è un controesempio:
-         * le mappe hanno nei loro punti i valori delle lettere. 18p-140:
+         * quantificatori le mappe hanno nei loro domini i valori delle
+         * lettere, e altrove non si leggono (18p-22i). 18p-140:
          * con ipotesi con quantificatori tutte nel frammento, nessuna
          * istanza candidata lasciata fuori, mappe di un argomento e un punto
          * di interi, lo è con le mappe a gradini. Altrimenti il motivo dice
@@ -113279,7 +113342,7 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
         }
         for (int j = 0; j < fx_goal.letters; j++) integral &= fx_known[fx_goal.letter[j]] && frac_is_int(fx_point[fx_goal.letter[j]]);
         int steps = !ground && fragment_only && !fx_overflow && unary && integral;
-        const char *text = (ground || steps) && inside ? fx_certificate(0, "", steps) : NULL;
+        const char *text = ground || (steps && inside) ? fx_certificate(0, "", steps) : NULL;
         if (!ground && !fragment_only)
             verdict->reason = "the hypotheses, taken at the points named by the statement, do not suffice to prove it, and with a "
                               "\\forall among them the point that violates it may not give maps that satisfy them everywhere";
@@ -113291,7 +113354,7 @@ static int decide_by_instances(const Formula *premise, Formula *thesis, Verdict 
                               "built only for maps of one argument";
         else if (!ground && !integral)
             verdict->reason = "the point that violates the statement with the letters is not made of integers, so it gives no maps";
-        else if (!inside) verdict->reason = FX_OUTSIDE;
+        else if (!ground && !inside) verdict->reason = FX_OUTSIDE;
         else if (!fx_checked(text, refused, sizeof refused)) verdict->reason = refused;
         else {
             fx_write_counterexample(where, sizeof where, steps);
@@ -114775,7 +114838,7 @@ static const char *reduced_prove(const Formula *premise, const Formula *thesis, 
     char taken[sizeof letter_taken];
     memcpy(taken, letter_taken, sizeof taken);
     proof_reset();
-    int functions = decide_by_instances(premise, reduced, &w, FX_RULES_FAILED), numbers = 0;
+    int candidate=0, functions = decide_by_instances(premise, reduced, &w, FX_RULES_FAILED,&candidate), numbers = 0;
     if (!functions) {
         const char *notation = quantified_notation;
         failure = NULL;
@@ -114785,7 +114848,7 @@ static const char *reduced_prove(const Formula *premise, const Formula *thesis, 
         failure = NULL;
     }
     verdict->outcome = NOT_PROVED;
-    if ((!functions && !numbers) || w.outcome != PROVED) {
+    if (functions ? !candidate : (!numbers || w.outcome != PROVED)) {
         snprintf(reason, sizeof reason, "%s%s%s", w.outcome == REFUTED ? "false at a point, which says nothing of the statement as written" : "not proved",
                  w.outcome != REFUTED && w.reason ? ": " : "", w.outcome != REFUTED && w.reason ? w.reason : "");
         proof_reset();
@@ -114846,6 +114909,7 @@ static const char *reduced_prove(const Formula *premise, const Formula *thesis, 
         return reason;
     }
     *verdict = w;
+    verdict->outcome = PROVED;
     verdict->certificate = kept;
     *functions_proof = functions;
     return NULL;
@@ -115370,7 +115434,7 @@ static int exists_proves(const Formula *premise, Formula *reduced) {
     const char *notation = quantified_notation;
     Verdict w = {UNSUPPORTED, 0, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL};
     proof_reset();
-    int decided = decide_by_instances(premise, reduced, &w, FX_RULES_FAILED);
+    int candidate=0, decided = decide_by_instances(premise, reduced, &w, FX_RULES_FAILED,&candidate);
     if (!decided) {
         failure = NULL;
         quantified_notation = numbers_notation(reduced);
@@ -115380,7 +115444,7 @@ static int exists_proves(const Formula *premise, Formula *reduced) {
     failure = NULL;
     proof_reset();
     memcpy(letter_taken, taken, sizeof taken);
-    return decided && w.outcome == PROVED;
+    return decided && (candidate || w.outcome == PROVED);
 }
 
 /* 18p-181b. Sceglie in w->pick[] una n-upla per ogni combinazione dei
@@ -115820,6 +115884,7 @@ static Formula *quotient_law(Formula *premise, Formula *body, const int *chain, 
  * non ha quozienti: allora le altre regole lo leggono come prima. Toglie
  * le due operazioni da maps[] prima di tornare. */
 static int decide_by_quotient_maps(const Formula *premise, Formula *thesis, Verdict *verdict) {
+    int candidate=0;
     static char reason[700];
     static char *kept;
     static size_t kept_size;
@@ -115905,7 +115970,7 @@ static int decide_by_quotient_maps(const Formula *premise, Formula *thesis, Verd
                                                  euclid_compare(F_EQUAL, q, node_new(N_ADD, qd, node_num(1))), NULL),
                                     pair, 2, &z);
         proof_reset();
-        decided = decide_by_instances(premise_maps, goal, &w, FX_RULES_FAILED);
+        decided = decide_by_instances(premise_maps, goal, &w, FX_RULES_FAILED,&candidate);
     }
     map_count = saved;
     memcpy(letter_taken, taken, sizeof taken);
@@ -115915,7 +115980,7 @@ static int decide_by_quotient_maps(const Formula *premise, Formula *thesis, Verd
         return 0;
     }
     *verdict = (Verdict){NOT_PROVED, 0, 0, 0, NULL, NULL, NULL, "by the quotients read as maps", NULL, NULL};
-    if (!decided || w.outcome != PROVED) {
+    if (!decided || !candidate) {
         const char *what = !goal ? "the statement cannot be rewritten" : !decided ? "the statement is outside the rule of instances" : "it is not proved";
         const char *why = !goal ? mset_problem : decided ? w.reason : NULL;
         snprintf(reason, sizeof reason, "with the quotients and remainders read as two maps defined by Euclidean division, %s%s%s", what,
@@ -117592,7 +117657,7 @@ static Verdict decide_quantified(const char *formula, int *rational_solution, in
         !derivative_signs && !iterates_declared()) {
         const char *before = failure;
         failure = NULL;
-        if (decide_by_instances(strict.premise, strict.thesis, &verdict, FX_RULES_FAILED))
+        if (decide_by_instances(strict.premise, strict.thesis, &verdict, FX_RULES_FAILED,NULL))
             return fx_domains_explained(verdict, written, strict);
         failure = before;
     }
@@ -117814,7 +117879,7 @@ static Verdict decide_quantified(const char *formula, int *rational_solution, in
             verdict.reason = "order relations and real numbers are not yet handled together with maps";
             Verdict tried = verdict;
             if (!pair_set_count && !statement_parameter_count &&
-                decide_by_instances(strict.premise, strict.thesis, &tried, FX_RULES_READ) && tried.outcome != NOT_PROVED)
+                decide_by_instances(strict.premise, strict.thesis, &tried, FX_RULES_READ,NULL) && tried.outcome != NOT_PROVED)
                 return fx_domains_explained(tried, written, strict);
         }
         /* 18p-263. Lettere intere e reali insieme: riscritte, poi la
@@ -118268,7 +118333,7 @@ static Verdict decide_quantified(const char *formula, int *rational_solution, in
         arena_used = parsed;
         atom_count = base_poly_count = atan_count = 0;
         env_count = universal_count = 0;
-        if (decide_by_instances(strict.premise, strict.thesis, &tried, FX_RULES_SHOWN) && tried.outcome != NOT_PROVED)
+        if (decide_by_instances(strict.premise, strict.thesis, &tried, FX_RULES_SHOWN,NULL) && tried.outcome != NOT_PROVED)
             return fx_domains_explained(tried, written, strict);
     }
 

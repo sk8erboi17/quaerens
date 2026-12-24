@@ -1617,12 +1617,12 @@
  *     da sé l'enunciato e i fatti, ne controlla le condizioni e ripercorre
  *     i casi. Il teorema esatto è in testa al capitolo 71.
  *   - "certificate functions" (capitolo 23): un enunciato sui numeri con
- *     delle mappe di cui si sa solo ciò che dicono le ipotesi, lette come
- *     funzioni definite su tutti i numeri del genere, con i valori nel
- *     codominio nei punti del dominio: con "holds", in ogni scelta delle
- *     mappe che soddisfa le ipotesi l'enunciato vale (dove ogni
- *     applicazione ha l'argomento nel dominio, è lo stesso che per mappe
- *     dal dominio al codominio); con "fails", la tabella dei valori dà
+ *     delle mappe di cui si sa solo ciò che dicono le ipotesi. Il controllo
+ *     23a-1 richiede che ogni lettura necessaria, dalla più interna, cada
+ *     nel dominio, anche prima delle riduzioni dei capitoli 80-82.
+ *     Con "holds", in ogni scelta delle mappe dai domini ai codomini
+ *     dichiarati che soddisfa le ipotesi, l'enunciato vale. L'esistenza
+ *     di tali mappe non è il contenuto della prova. Con "fails" la tabella dà
  *     mappe dal dominio al codominio che soddisfano le ipotesi, tutte
  *     senza quantificatori, e per cui l'enunciato è falso. Il teorema
  *     esatto è in testa al capitolo 23. L'enunciato può contenere le sue
@@ -24569,7 +24569,8 @@ typedef enum {
     CK_N_PATH_EXP, /* 43d, 43e-3: esponenziale nella sorgente */
     CK_N_PATH_ROOT, /* 43a-2: radice di un intero positivo lungo una curva */
     CK_N_BOUND_ROOT, /* 43e-3: radice di un polinomio con prova di segno */
-    CK_N_FLOOR_ROOT /* 256: livello intero della radice reale, con indice */
+    CK_N_FLOOR_ROOT, /* 256: livello intero della radice reale, con indice */
+    CK_N_MAP_NAME, CK_N_UPDATE, CK_N_MULTISET /* 80: solo prima della riduzione */
 } CkNKind;
 
 /* Un insieme di numeri: tutti quelli del genere dell'enunciato, da un
@@ -24776,6 +24777,8 @@ typedef struct {
     CkNum value;      /* il valore della mappa nel punto */
 } CkFValue;
 static _Thread_local int ck_f_apps, ck_f_values;
+static _Thread_local int ck_f_read_multisets;
+static _Thread_local int ck_f_ground_point;
 /* 65b. ck_f_steps vale 1 solo mentre il capitolo 65 controlla un
  * certificato fails-steps: allora un'applicazione di una mappa di un
  * argomento in un punto senza voce value prende il valore della tabella
@@ -24885,6 +24888,14 @@ static const CkNNode *ck_n_term(int depth) {
         node->c = ck_n_condition(depth + 1);
         node->a = ck_n_term(depth + 1);
         node->b = ck_n_term(depth + 1);
+    } else if (ck_f_read_multisets && !strcmp(word,"fun")) {
+        node->kind=CK_N_MAP_NAME;
+        if (!ck_read_integer(&node->value) || node->value<0) ck_reject("a multiset needs a declared map");
+    } else if (ck_f_read_multisets && (!strcmp(word,"store") || !strcmp(word,"mset"))) {
+        node->kind=!strcmp(word,"store")?CK_N_UPDATE:CK_N_MULTISET;
+        node->a=ck_n_term(depth+1);
+        node->b=ck_n_term(depth+1);
+        node->c=ck_n_term(depth+1);
     } else if (ck_f_apps && strcmp(word, "app") == 0) {
         /* 20j. La mappa, il primo argomento, e il secondo se c'è. */
         node->kind = CK_N_APP;
@@ -25362,7 +25373,13 @@ static int ck_n_truth(const CkNNode *n) {
         a = ck_n_truth(n->a);
         return a < 0 ? -1 : !a;
     case CK_N_AND: case CK_N_OR: case CK_N_IMPLIES:
-        a = ck_n_truth(n->a); b = ck_n_truth(n->b);
+        a = ck_n_truth(n->a);
+        /* In un controesempio di 23 una guardia falsa stabilisce il
+         * risultato senza attribuire un valore alla mappa esclusa.
+         * Se la guardia è indeterminata si controllano entrambi i lati. */
+        if (ck_f_ground_point && a==0 && (n->kind==CK_N_AND || n->kind==CK_N_IMPLIES))
+            return n->kind==CK_N_IMPLIES;
+        b = ck_n_truth(n->b);
         if (n->kind == CK_N_IMPLIES && a >= 0) a = !a;
         if (n->kind == CK_N_AND) return a == 0 || b == 0 ? 0 : a == 1 && b == 1 ? 1 : -1;
         return a == 1 || b == 1 ? 1 : a == 0 && b == 0 ? 0 : -1;
@@ -35471,6 +35488,8 @@ static void ck_check_group_orders(void) {
  * dell'enunciato ha l'argomento nel dominio, ovunque il suo valore conti,
  * questa lettura e quella di una mappa da A a B dicono lo stesso: ogni
  * mappa da A a B si estende a K, e un'estensione si restringe ad A.
+ * Il controllo 23a-1, prima dell'astrazione, accerta proprio questa
+ * condizione per le ipotesi e per la tesi, anche nei capitoli 80-82.
  *
  * 23b. I termini. "term L N E [F]" dice che la lettera L sta per f_N(E)
  * (f_N(E, F)): E e F sono espressioni senza applicazioni, nelle lettere
@@ -35552,8 +35571,9 @@ static void ck_check_group_orders(void) {
  * nel dominio della mappa, e il valore nel codominio; due voci value non
  * hanno lo stesso punto della stessa mappa. Si calcolano le ipotesi e
  * l'enunciato come nel capitolo 20, con le applicazioni che leggono la
- * tabella delle voci value (20j): un'applicazione in un punto che la
- * tabella non ha respinge il certificato.
+ * tabella delle voci value (20j). A destra di una guardia falsa in una
+ * congiunzione o implicazione non occorre consultarla. Un'applicazione
+ * valutata in un punto che la tabella non ha respinge il certificato.
  *
  * TEOREMA (fails). Se il certificato è accettato, ci sono mappe da A a B
  * (da A x A' a B) che soddisfano le ipotesi e per cui l'enunciato è falso.
@@ -35639,6 +35659,188 @@ static const CkFMap *ck_f_find_map(long long name) {
     return NULL;
 }
 
+/* Nodi binari nell'arena, anche per i confronti derivati. */
+static const CkNNode *ck_f_pair(CkNKind kind, const CkNNode *a, const CkNNode *b) {
+    CkNNode *n = ck_n_node(kind);
+    n->a = a;
+    n->b = b;
+    return n;
+}
+
+/* 23a-1. Dove si possono usare le mappe come funzioni totali.
+ *
+ * L'algoritmo 11.2.1 di Kroening e Strichman, pp. 246-249, tratta
+ * funzioni totali. Per applicarlo alle mappe parziali si fissi una
+ * qualsiasi estensione con valori nel codominio anche fuori dal dominio.
+ * Per induzione sui termini, un'applicazione coperta ha lo stesso valore
+ * con la mappa e con l'estensione: i suoi argomenti sono coperti prima
+ * di lei e stanno nei rispettivi domini. Per induzione sulle formule
+ * basta verificarlo dove il confronto conta. A destra di P e Q oppure
+ * di P implica Q vale P, altrimenti il valore di Q è irrilevante.
+ * In P oppure Q, con Q un'uguaglianza coperta, P conta solo se i
+ * due termini di Q sono diversi. Negazione ed equivalenza non danno fatti.
+ * Rilegando una lettera cessano i fatti che la nominano (Harrison 3.4,
+ * lemma 3.5). Nessuna condizione proviene dalle righe della prova.
+ *
+ * Gli estremi sono interi, aperti o chiusi. Somma e prodotto di due
+ * estremi si calcolano in larghezza doppia e si rinuncia se il risultato
+ * non è rappresentabile. Per il prodotto servono fattori non negativi:
+ * una disuguaglianza stretta si conserva solo con l'altro positivo.
+ * Si controlla separatamente che un argomento sia intero, ove richiesto. */
+typedef struct { long long value; int known,strict,integer; } CkFBound;
+typedef struct CkFCover CkFCover;
+struct CkFCover {
+    const CkNNode *fact;
+    CkFBound bound;
+    const CkFCover *outer;
+};
+
+static CkFBound ck_f_endpoint(const CkNSet *set) {
+    return (CkFBound){set->low,set->bounded,set->strict,ck_n_kind==CK_N_INT || set->integers};
+}
+static CkFBound ck_f_lower(__int128 value,int strict,int integer) {
+    if (value<LLONG_MIN || value>LLONG_MAX) return (CkFBound){.integer=integer};
+    return (CkFBound){(long long)value,1,strict,integer};
+}
+static CkFBound ck_f_stronger(CkFBound a,CkFBound b) {
+    if (b.known && (!a.known || b.value>a.value || (b.value==a.value && b.strict))) {
+        b.integer=a.integer;
+        return b;
+    }
+    return a;
+}
+static int ck_f_sufficient(CkFBound a,const CkNSet *domain) {
+    if (domain->holes || (domain->integers && !a.integer)) return 0;
+    if (!domain->bounded) return 1;
+    if (!a.known) return 0;
+    if (a.integer) return (__int128)a.value+a.strict >= (__int128)domain->low+domain->strict;
+    return a.value>domain->low || (a.value==domain->low && (a.strict || !domain->strict));
+}
+static CkFBound ck_f_product_bound(CkFBound a,CkFBound b) {
+    if (!a.known || !b.known || a.value<0 || b.value<0) return (CkFBound){.integer=a.integer && b.integer};
+    int strict=(a.strict && (b.value || b.strict)) || (b.strict && a.value);
+    return ck_f_lower((__int128)a.value*b.value,strict,a.integer && b.integer);
+}
+
+static CkFBound ck_f_bound_of(const CkNNode *n,const CkFCover *scope) {
+    CkFBound bound={.integer=ck_n_kind==CK_N_INT};
+    if (!n || ck_status!=CK_ACCEPTED) return bound;
+    if (n->kind==CK_N_NUMBER) bound=ck_f_lower(n->value,0,1);
+    else if (n->kind==CK_N_VAR) {
+        for (const CkFCover *p=scope;p;p=p->outer)
+            if ((p->fact->kind==CK_N_FORALL || p->fact->kind==CK_N_EXISTS) && p->fact->value==n->value) {
+                bound=p->bound;
+                break;
+            }
+    } else if (n->kind==CK_N_APP) {
+        const CkFMap *m=ck_f_find_map(n->value);
+        if (m) bound=ck_f_endpoint(&m->codomain);
+    } else if (n->kind==CK_N_ADD || n->kind==CK_N_SUB || n->kind==CK_N_MUL) {
+        CkFBound a=ck_f_bound_of(n->a,scope), b=ck_f_bound_of(n->b,scope);
+        bound.integer=a.integer && b.integer;
+        if (n->kind==CK_N_ADD && a.known && b.known)
+            bound=ck_f_lower((__int128)a.value+b.value,a.strict || b.strict,bound.integer);
+        if (n->kind==CK_N_SUB && a.known && n->b->kind==CK_N_NUMBER)
+            bound=ck_f_lower((__int128)a.value-n->b->value,a.strict,bound.integer);
+        if (n->kind==CK_N_MUL) bound=ck_f_product_bound(a,b);
+    } else if (n->kind==CK_N_IDIV && n->b->kind==CK_N_NUMBER && n->b->value>0) {
+        CkFBound a=ck_f_bound_of(n->a,scope);
+        if (a.integer && a.known && a.value>=0)
+            bound=ck_f_lower(((__int128)a.value+a.strict)/n->b->value,0,1);
+    } else if (n->kind==CK_N_NEG) {
+        bound.integer=ck_f_bound_of(n->a,scope).integer;
+        if (n->a->kind==CK_N_NUMBER) bound=ck_f_lower(-(__int128)n->a->value,0,1);
+    } else if (n->kind==CK_N_POW && n->value>0 && n->value<=16) {
+        CkFBound base=ck_f_bound_of(n->a,scope);
+        bound=base;
+        for (int j=1;j<n->value;j++) bound=ck_f_product_bound(bound,base);
+        if (n->value%2==0) bound=ck_f_stronger(bound,ck_f_lower(0,0,base.integer));
+    }
+    for (const CkFCover *p=scope;p;p=p->outer) {
+        const CkNNode *f=p->fact;
+        if (f->kind==CK_N_FORALL || f->kind==CK_N_EXISTS) {
+            if (ck_n_uses(n,f->value)) break;
+        } else if (f->kind!=CK_N_OR) {
+            if (ck_rb_same(n,f->b)) bound=ck_f_stronger(bound,p->bound);
+            if (n->kind==CK_N_SUB && ck_rb_same(f->a,n->b) && ck_rb_same(f->b,n->a))
+                bound=ck_f_stronger(bound,ck_f_lower(0,f->kind==CK_N_LESS,bound.integer));
+        }
+    }
+    return bound;
+}
+
+/* Per t >= c e t diverso da c si eredita c < t. Per un tratto [l,h)
+ * la disgiunzione h <= l oppure a <= l copre anche il tratto vuoto. */
+static const CkFCover *ck_f_assume(const CkNNode *n,const CkFCover *scope) {
+    if (ck_status!=CK_ACCEPTED) return scope;
+    if (n->kind==CK_N_AND) return ck_f_assume(n->b,ck_f_assume(n->a,scope));
+    if (n->kind==CK_N_NEQ) {
+        const CkNNode *c=n->a->kind==CK_N_NUMBER?n->a:n->b, *t=c==n->a?n->b:n->a;
+        if (c->kind!=CK_N_NUMBER) return scope;
+        CkFBound lower=ck_f_bound_of(t,scope);
+        if (!lower.known || lower.value<c->value) return scope;
+        n=ck_f_pair(CK_N_LESS,c,t);
+    }
+    if (n->kind!=CK_N_LESS && n->kind!=CK_N_LESSEQ && n->kind!=CK_N_OR) return scope;
+    const CkNNode *test=n->kind==CK_N_OR?n->b:n;
+    if (test->kind!=CK_N_LESS && test->kind!=CK_N_LESSEQ) return scope;
+    CkFBound b=ck_f_bound_of(test->a,scope);
+    if (!b.known && n->kind==CK_N_OR) return scope;
+    b.strict|=test->kind==CK_N_LESS;
+    CkFCover *next=ck_alloc(sizeof *next);
+    if (!next) return scope;
+    *next=(CkFCover){n,b,scope};
+    return next;
+}
+
+static int ck_f_slice_covered(const CkNNode *n,const CkFCover *scope) {
+    const CkNNode *m=n->a;
+    while (m && m->kind==CK_N_UPDATE) m=m->a;
+    const CkFMap *map=m && m->kind==CK_N_MAP_NAME?ck_f_find_map(m->value):NULL;
+    if (!map || map->arity!=1) return 0;
+    if (ck_f_sufficient(ck_f_bound_of(n->b,scope),map->domain)) return 1;
+    if (n->b->kind==CK_N_NUMBER && n->c->kind==CK_N_NUMBER && n->c->value<=n->b->value) return 1;
+    for (const CkFCover *p=scope;p;p=p->outer) {
+        const CkNNode *f=p->fact;
+        if ((f->kind==CK_N_FORALL || f->kind==CK_N_EXISTS) &&
+            (ck_n_uses(n->b,f->value) || ck_n_uses(n->c,f->value))) break;
+        if ((f->kind==CK_N_LESSEQ || f->kind==CK_N_LESS) &&
+            ck_rb_same(f->a,n->c) && ck_rb_same(f->b,n->b)) return 1;
+        if (f->kind==CK_N_OR && f->a->kind==CK_N_LESSEQ &&
+            ck_rb_same(f->a->a,n->c) && ck_rb_same(f->a->b,n->b) && ck_rb_same(f->b->b,n->b) &&
+            ck_f_sufficient(p->bound,map->domain)) return 1;
+    }
+    return 0;
+}
+
+static void ck_f_cover(const CkNNode *n,const CkFCover *scope) {
+    if (!n || ck_status!=CK_ACCEPTED) return;
+    if (n->kind==CK_N_FORALL || n->kind==CK_N_EXISTS) {
+        CkFCover binder={n,ck_f_endpoint(&n->set),scope};
+        ck_f_cover(n->a,&binder);
+        return;
+    }
+    if (n->kind==CK_N_OR && n->b->kind==CK_N_EQ) {
+        ck_f_cover(n->b,scope);
+        const CkNNode *different=ck_f_pair(CK_N_NEQ,n->b->a,n->b->b);
+        ck_f_cover(n->a,ck_f_assume(different,scope));
+        return;
+    }
+    ck_f_cover(n->a,scope);
+    if (n->kind==CK_N_AND || n->kind==CK_N_IMPLIES) scope=ck_f_assume(n->a,scope);
+    ck_f_cover(n->b,scope);
+    ck_f_cover(n->c,scope);
+    if (n->kind==CK_N_APP) {
+        const CkFMap *m=ck_f_find_map(n->value);
+        if (!m || m->arity!=(n->b?2:1)) { ck_reject("an application names a map that is not declared with that many arguments"); return; }
+        for (int i=0;i<m->arity;i++)
+            if (!ck_f_sufficient(ck_f_bound_of(i?n->b:n->a,scope),&m->domain[i]))
+                ck_reject("a map argument lacks a domain guard");
+    }
+    if (n->kind==CK_N_MULTISET && !ck_f_slice_covered(n,scope))
+        ck_reject("a multiset slice lacks a domain guard");
+}
+
 /* Ritorna il numero della voce term della lettera letter, o -1. */
 static int ck_f_term_of(long long letter) {
     for (int t = 0; t < ck_f_terms; t++)
@@ -35646,14 +35848,7 @@ static int ck_f_term_of(long long letter) {
     return -1;
 }
 
-/* Nodi nuovi dell'albero, nell'arena: un nodo con due parti, un numero
- * (anche negativo: nasce qui, non dal testo), una lettera. */
-static const CkNNode *ck_f_pair(CkNKind kind, const CkNNode *a, const CkNNode *b) {
-    CkNNode *n = ck_n_node(kind);
-    n->a = a;
-    n->b = b;
-    return n;
-}
+/* Nodi nell'arena per un numero (anche negativo, creato qui) e una lettera. */
 static const CkNNode *ck_f_number(long long v) {
     CkNNode *n = ck_n_node(CK_N_NUMBER);
     n->value = v;
@@ -35725,6 +35920,37 @@ static void ck_f_shape_of(const CkNNode *n, CkFShape *shape, int max, int outer)
     shape->body = n;
 }
 
+/* Un confronto aritmetico obbligatorio falso in una sola istanza
+ * esclude ogni interpretazione delle mappe. Il controllo non assegna
+ * valori alle mappe e non estrae fatti da disgiunzioni o implicazioni.
+ * La scelta di un punto per ogni intervallo è solo una condizione
+ * necessaria: il certificato dimostra ancora un'implicazione. */
+static int ck_f_pure_number(const CkNNode *n) {
+    return !n || (n->kind!=CK_N_APP && ck_f_pure_number(n->a) &&
+                  ck_f_pure_number(n->b) && ck_f_pure_number(n->c));
+}
+static void ck_f_check_conjuncts(const CkNNode *n) {
+    if (ck_status!=CK_ACCEPTED) return;
+    if (n->kind==CK_N_AND) {
+        ck_f_check_conjuncts(n->a);
+        ck_f_check_conjuncts(n->b);
+    } else if ((n->kind==CK_N_LESS || n->kind==CK_N_LESSEQ) && ck_f_pure_number(n) && ck_n_truth(n)==0)
+        ck_reject("a mandatory bound of a global hypothesis fails at a domain point");
+}
+static void ck_f_check_boundary(const CkFShape *shape) {
+    if (!shape->letters || ck_status!=CK_ACCEPTED) return;
+    ck_n_bound=0;
+    for (int j=0;j<shape->letters;j++) {
+        const CkNSet *set=shape->set[j];
+        CkNum x=ck_num_int(set->bounded?set->low:0);
+        if (set->bounded && set->strict) x=ck_num_add(x,ck_num_int(1));
+        ck_n_letter[j]=shape->letter[j];
+        ck_n_value[ck_n_bound++]=x;
+    }
+    ck_f_check_conjuncts(shape->body);
+    ck_n_bound=0;
+}
+
 /* Legge una voce hypothesis, con le applicazioni (20j), e ne mette la
  * forma in *shape (ck_f_shape_of(), senza lettere esterne). Ritorna la
  * condizione intera. */
@@ -35733,6 +35959,8 @@ static const CkNNode *ck_f_read_shape(CkFShape *shape, int max) {
     const CkNNode *read = ck_n_condition(0);
     ck_f_apps = 0;
     if (ck_status == CK_ACCEPTED) ck_f_shape_of(read, shape, max, 0);
+    ck_f_cover(read,NULL);
+    ck_f_check_boundary(shape);
     return read;
 }
 
@@ -36114,7 +36342,7 @@ static void ck_f_locals(const CkNNode *n, int outer) {
  * come spina: le sue lettere in ck_f_statement, le sue ipotesi in
  * ck_f_hypothesis[] dopo le voci hypothesis, M in ck_f_statement.body.
  * Ritorna l'enunciato intero. */
-static const CkNNode *ck_f_read_spine(void) {
+static const CkNNode *ck_f_read_spine(int reduced) {
     ck_f_apps = 1;
     const CkNNode *read = ck_n_condition(0), *n = read;
     ck_f_apps = 0;
@@ -36142,6 +36370,7 @@ static const CkNNode *ck_f_read_spine(void) {
     if (ck_status != CK_ACCEPTED) return read;
     if (!ck_f_letters_in(n, s->letter, s->letters)) ck_reject("a letter is not one of the quantified letters");
     ck_f_apps_declared(n, 0);
+    if (!reduced) ck_f_cover(read,NULL);
     s->body = n;
     return read;
 }
@@ -36394,7 +36623,7 @@ static void ck_f_cases(const CkNNode *statement, int quotients) {
 
 /* Controlla un certificato functions, dopo la sua intestazione: legge le
  * voci fino a "end" e poi fa il conto. L'enunciato è una spina (65a). */
-static void ck_check_functions(void) {
+static void ck_check_functions(int reduced) {
     const CkNNode *statement = NULL;
     int claim = -1, kind = -1, quotients=0;
     ck_pos_work=0;
@@ -36422,7 +36651,7 @@ static void ck_check_functions(void) {
             ck_f_read_shape(&ck_f_hypothesis[ck_f_hypotheses], CK_F_BOUND);
             ck_f_hypotheses++;
         } else if (ck_word("statement") && kind >= 0 && !statement) {
-            ck_quot_read=1;statement = ck_f_read_spine();ck_quot_read=0;
+            ck_quot_read=1;statement = ck_f_read_spine(reduced);ck_quot_read=0;
         } else if (ck_word("holds") && statement && claim < 0) {
             /* Le prime indeterminate: le lettere dell'enunciato (20i). */
             claim = 1;
@@ -36491,7 +36720,13 @@ static void ck_check_functions(void) {
         if (*ck_cursor && *ck_cursor != '\n') { ck_reject("malformed certificate: extra text at the end of an entry"); return; }
     }
     if (!statement || claim < 0) { ck_reject("malformed certificate: the statement or what is asserted about it is missing"); return; }
-    if (claim == 0) { ck_f_counterexample(statement); return; }
+    if (reduced && claim!=1) { ck_reject("a map reduction must prove its statement"); return; }
+    if (claim == 0) {
+        ck_f_ground_point=1;
+        ck_f_counterexample(statement);
+        ck_f_ground_point=0;
+        return;
+    }
     if (claim == 2) { ck_f_steps_counterexample(); return; }
     /* 83e. Un albero senza voci case: i suoi casi si fanno qui, e devono
      * essere zero. */
@@ -41920,7 +42155,7 @@ static void ck_read_certificate(CkCertificate *cert) {
      * (capitolo 22). */
     if (ck_word("functions")) {
         cert->checked = 1;
-        ck_check_functions();
+        ck_check_functions(0);
         return;
     }
     if (!ck_word("induction")) { ck_reject("malformed certificate: the header is missing"); return; }
@@ -71372,6 +71607,39 @@ static void ck_ms_reset(void) {
     memset(ck_ms_used, 0, sizeof ck_ms_used);
 }
 
+/* Nei capitoli 80-82 la sostituzione di un testimone o il conteggio
+ * delle molteplicità può eliminare un'applicazione. Si verifica perciò
+ * 23a-1 sulle righe originarie prima di qualsiasi riduzione. Si usa il
+ * lettore tipato di 20, con i tre costruttori di 80 abilitati solo qui.
+ * La successiva prova dell'enunciato ridotto riparte da un'arena vuota. */
+static void ck_ms_cover_source(const CkMsHeader *h,long long steps,int multisets) {
+    if (!h->map_names || ck_ms_problem) return;
+    ck_begin(h->copied,steps);
+    ck_n_kind=CK_N_INT;
+    ck_n_quantifiers=ck_f_maps=0;
+    ck_cursor=ck_ms_line_end(h->copied);
+    for (int i=0;i<h->map_names && ck_status==CK_ACCEPTED;i++) {
+        if (!ck_word("map")) { ck_reject("missing map declaration"); break; }
+        ck_f_read_map();
+        ck_skip();
+        if (*ck_cursor && *ck_cursor!='\r' && *ck_cursor!='\n') ck_reject("extra text after a map declaration");
+        if (ck_status==CK_ACCEPTED) ck_next_line();
+    }
+    ck_f_apps=1;
+    ck_f_read_multisets=multisets;
+    for (int i=0;i<=h->hypotheses && ck_status==CK_ACCEPTED;i++) {
+        if (!ck_word(i==h->hypotheses?"statement":"hypothesis")) { ck_reject("missing map formula"); break; }
+        const CkNNode *n=ck_n_condition(0);
+        ck_f_cover(n,NULL);
+        ck_skip();
+        if (*ck_cursor && *ck_cursor!='\r' && *ck_cursor!='\n') ck_reject("extra text after a map formula");
+        if (ck_status==CK_ACCEPTED) ck_next_line();
+    }
+    ck_f_apps=ck_f_read_multisets=0;
+    if (ck_status!=CK_ACCEPTED) ck_ms_fail(ck_status,ck_reason);
+    ck_finish();
+}
+
 /* Legge in *h l'intestazione del certificato in *text, di tipo kind
  * ("multisets" o "witnesses"), e sposta *text dopo la sua riga end. */
 static void ck_ms_header(const char **text, CkMsHeader *h, const char *kind) {
@@ -71489,6 +71757,21 @@ static void ck_ms_header(const char **text, CkMsHeader *h, const char *kind) {
     *text = h->end;
 }
 
+/* Solo per l'enunciato costruito dal verificatore dopo 23a-1. Le
+ * definizioni ausiliarie (per esempio un quoziente) si possono spostare
+ * fuori dalla guardia: si dimostra il teorema per ogni estensione totale,
+ * poi 23a-1 lo restringe alla formula sorgente. Nessuna voce del testo
+ * può chiedere questa lettura. Le ipotesi mantengono il proprio controllo. */
+static CkAnswer ck_ms_reduced_proof(const char **text,const char **why,long long steps) {
+    ck_begin(*text,steps);
+    if (!ck_word("certificate") || !ck_word("functions")) ck_reject("missing map proof");
+    else ck_check_functions(1);
+    *text=ck_cursor;
+    *why=ck_reason;
+    ck_finish();
+    return ck_status;
+}
+
 /* Scrive il certificato functions (o numbers) dell'enunciato ridotto
  * reduced con le righe di *h, e lo fa controllare: la risposta è la sua.
  * Con un problema annotato, la risposta del problema. */
@@ -71512,7 +71795,7 @@ static CkAnswer ck_ms_finish(const CkMsHeader *h, const CkMsNode *reduced, const
     if (!ck_ms_problem) {
         inner[length] = 0;
         const char *cursor = inner;
-        answer = ck_check(&cursor, why, steps);
+        answer = h->numbers ? ck_check(&cursor, why, steps) : ck_ms_reduced_proof(&cursor,why,steps);
         while (isspace((unsigned char)*cursor)) cursor++;
         if (answer == CK_ACCEPTED && *cursor) {
             answer = CK_REJECTED;
@@ -71594,6 +71877,7 @@ static CkAnswer ck_multisets(const char **text, const char **why, long long step
     CkMsHeader h;
     ck_ms_reset();
     ck_ms_header(text, &h, "multisets");
+    ck_ms_cover_source(&h,steps,1);
     CkMsNode *letter[CK_MS_SPINE], *set[CK_MS_SPINE], *hypothesis[CK_MS_SPINE];
     int letters = 0, hypotheses = 0;
     CkMsNode *thesis = ck_ms_spine(h.statement, letter, set, &letters, hypothesis, &hypotheses);
@@ -71782,6 +72066,7 @@ static CkAnswer ck_witnesses(const char **text, const char **why, long long step
     CkMsHeader h;
     ck_ms_reset();
     ck_ms_header(text, &h, "witnesses");
+    ck_ms_cover_source(&h,steps,0);
     CkMsNode *node[CK_WI_NODES];
     int scope[CK_MS_SPINE], place[CK_WI_NODES][CK_MS_SPINE], seen[CK_WI_NODES], nodes = 0;
     if (!ck_ms_problem) ck_wi_find(h.statement, 1, scope, 0, node, place, seen, &nodes);
@@ -72141,7 +72426,7 @@ static CkAnswer ck_qm_check(const CkMsHeader *h, const char **why, long long ste
     CkAnswer answer = ck_ms_answer;
     if (!ck_ms_problem) {
         const char *cursor = inner;
-        answer = ck_check(&cursor, why, steps);
+        answer = ck_ms_reduced_proof(&cursor,why,steps);
         while (isspace((unsigned char)*cursor)) cursor++;
         if (answer == CK_ACCEPTED && *cursor) {
             answer = CK_REJECTED;
@@ -72158,6 +72443,7 @@ static CkAnswer ck_quotients(const char **text, const char **why, long long step
     CkMsHeader h;
     ck_ms_reset();
     ck_ms_header(text, &h, "quotients");
+    ck_ms_cover_source(&h,steps,0);
     if (!ck_ms_problem && h.division[0]) {
         if (h.numbers) {
             *why = "a quotients certificate with a division entry has a functions proof";
