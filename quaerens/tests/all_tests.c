@@ -16205,6 +16205,30 @@ static int test_complex_reading(void) {
         {"A \\subseteq \\mathbb{ C }", 1, ""},
         {"A \\subseteq \\mathbb C", 1, ""},
         {"\\sum_{i=1}^{3} i = 6", 0, ""},
+        {"i^{2} = -1", 1, ""},
+        {"\\sum_{i=1}^{3} i + i = 6", 1, ""},
+        {"\\sum_{i=1}^{n} |x_{i}|^{p}", 0, ""},
+        {"\\sum_{i=1}^{n} |x_{i}|^{p} + i", 1, ""},
+        {"(a_{i})_{i=1}^{n}", 0, ""},
+        {"(a_{i})_{i=1}^{n}+i", 1, ""},
+        {"\\operatorname{Simplify}(i \\mapsto \\sqrt{i^2})", 0, ""},
+        {"\\operatorname{Simplify}(i \\mapsto \\sqrt{i^2})=i", 1, ""},
+        {"((x,i) \\mapsto x+i)", 0, ""},
+        {"\\forall i \\in \\mathbb{R}\\ (\\mathrm{ i }^2=-1)", 1, ""},
+        {"\\forall i \\in \\mathbb{R}\\ (i^2 \\ge 0)", 0, ""},
+        {"\\forall i \\in \\mathbb{R}\\ (i^2 \\ge 0) \\land i^2=-1", 1, ""},
+        {"\\forall i \\in [0,i]\\ (i \\ge 0)", 1, ""},
+        {"\\int_{0}^{1} i\\,di=\\frac12", 0, ""},
+        {"\\operatorname{Mean}_{i\\sim\\operatorname{N}(0,1)}(i^2)=1", 0, ""},
+        {"\\operatorname{Mean}_{i\\sim\\operatorname{N}(0,1)}(i^2)=i", 1, ""},
+        {"\\begin{pmatrix}1&2\\end{pmatrix}", 0, ""},
+        {"\\begin{pmatrix}1&i\\end{pmatrix}", 1, ""},
+        {"\\operatorname{ Re }(1)=1", 1, ""},
+        {"\\operatorname{Differentiable}(f)", 0, ""},
+        {"\\operatorname{Differentiable}_{z=0}(z^2)", 1, ""},
+        {"\\forall x,y \\in \\mathbb{R}\\ (x^{i}=(x,y) \\implies g_{jk}=\\bar{g}_{jk})", 0, ""},
+        {"\\forall x,y \\in \\mathbb{R}\\ (x^{i}=(x,y) \\implies i^2=-1)", 1, ""},
+        {"\\forall x \\in \\mathbb{R}\\ (x^{i}=1)", 1, ""},
         {"D \\in \\overline{AB} \\land 0.\\overline{3} = \\frac{1}{3} \\land \\bar{x}^{i} = 1", 0, ""},
         {"\\int_{0}^{1} \\mathrm{e}^{x} \\, \\mathrm{d}x = \\mathrm{id}(1)", 0, ""},
         {"\\forall z \\in \\mathbb{C}\\ \\forall m, n \\in \\mathbb{N}_{0}\\ \\forall x \\in \\mathbb{R}\\ (z^{m} = x)", 1, "mn"},
@@ -16223,6 +16247,7 @@ static int test_complex_reading(void) {
     test_bound_names_block("complex_reading",
         "UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUTTTUUUUUUUTUUTTPPPPPPPPPPPPPPPP"
         "PPPPFFPPPPPP", NULL);
+    test_bound_names_block("free_imaginary_branch", "NNNNNNNNNNNNNPPPPPPFFNPNNNNNNNNNN", NULL);
     /* Senza più memoria il lettore può avere un nodo figlio di sé stesso (2b): si ferma, e non lo visita. */
     Node own = {.kind = N_CALL, .op = FN_ROOT, .a = &own, .b = &own};
     complex_reading.on = 1;
@@ -72057,6 +72082,7 @@ static int test_exact_algebraic_certificates(void) {
 #define AE_SQRT2 "real 0 1 1 1\nimag 0 1 0 1\n"
 #define AE_ONE_ROOT AE_ONE "roots 1\nroot 0\n" AE_SQRT2
 #define AE_RATIONAL_ROOT "basis 0\nroots 1\nroot 0\nreal 2 1\nimag 0 1\n"
+#define AE_NEGATIVE_ROOT "basis 0\nroots 1\nroot 0\nreal -2 1\nimag 0 1\n"
 #define AE_COMPLEX_ROOT "basis 0\nroots 1\nroot 0\nreal 0 1\nimag 2 1\n"
     static const struct { const char *source,*body,*answer; int accepted; } cases[]={
         {"\\sqrt{2}\\notin\\mathbb{Q}",AE_ONE_ROOT "result true\n","\\mathrm{true}",1},
@@ -72122,7 +72148,20 @@ static int test_exact_algebraic_certificates(void) {
         {"0*(1/0)=0","basis 0\nroots 0\nresult true\n","\\mathrm{true}",0},
         {"\\operatorname{min}(i,i)=i","basis 0\nroots 0\nresult true\n","\\mathrm{true}",0},
         {"\\operatorname{value}_{\\mathbb{Q}}(\\sqrt{2})",AE_ONE_ROOT "result value\n","\\sqrt{2}",0},
-        {"\\sqrt[3]{-8}=-2","basis 0\nroots 1\nroot 0\nreal -2 1\nimag 0 1\nresult true\n","\\mathrm{true}",1},
+        {"\\sqrt[3]{-8}=-2",AE_NEGATIVE_ROOT "result true\n","\\mathrm{true}",1},
+        {"\\sqrt[3]{-8}+i=-2+i",AE_NEGATIVE_ROOT "result true\n","\\mathrm{true}",0},
+        {"\\sqrt[3]{-8}+\\mathrm{i}=-2+\\mathrm{i}",AE_NEGATIVE_ROOT "result true\n","\\mathrm{true}",0},
+        {"\\sqrt[3]{-8}+i=2+i",AE_NEGATIVE_ROOT "result false\n","\\mathrm{false}",0},
+        {"i+\\sqrt[5]{-32}=i-2",AE_NEGATIVE_ROOT "result true\n","\\mathrm{true}",0},
+        {"\\sqrt[3]{-8}+0i",AE_NEGATIVE_ROOT "result value\n","-2",0},
+        {"\\sqrt[3]{-8}\\in\\mathbb{C}",AE_NEGATIVE_ROOT "result true\n","\\mathrm{true}",0},
+        {"\\operatorname{value}_{\\mathbb{C}}(\\sqrt[3]{-8})",AE_NEGATIVE_ROOT "result value\n","-2",0},
+        {"\\sqrt[3]{-8}+\\operatorname{Re}(1)=-1",AE_NEGATIVE_ROOT "result true\n","\\mathrm{true}",0},
+        {"\\Im(\\sqrt[3]{-8})=0",AE_NEGATIVE_ROOT "result true\n","\\mathrm{true}",0},
+        {"\\overline{\\sqrt[3]{-8}}=-2",AE_NEGATIVE_ROOT "result true\n","\\mathrm{true}",0},
+        {"\\sqrt[3]{-8}+0.\\overline{3}=-5/3",AE_NEGATIVE_ROOT "result true\n","\\mathrm{true}",1},
+        {"\\sqrt[3]{8}+i=2+i",AE_RATIONAL_ROOT "result true\n","\\mathrm{true}",1},
+        {"\\sqrt[1]{-2}+i=-2+i",AE_NEGATIVE_ROOT "result true\n","\\mathrm{true}",1},
         {"\\sqrt[3]{-8}=2",AE_RATIONAL_ROOT "result true\n","\\mathrm{true}",0},
     };
     int passed=1;
@@ -72176,6 +72215,7 @@ static int test_exact_algebraic_certificates(void) {
 #undef AE_SQRT2
 #undef AE_ONE_ROOT
 #undef AE_RATIONAL_ROOT
+#undef AE_NEGATIVE_ROOT
 #undef AE_COMPLEX_ROOT
     return passed?0:1;
 }
@@ -97041,6 +97081,13 @@ static int test_closed_matrix_certificates(void) {
     check(source_answer_fixture(family,source,body,"3",NULL,0)==CK_REJECTED,"a wrong determinant is rejected");
     check(source_answer_fixture(family,source,"basis 0\nroots 1\nroot 0\nreal -3 1\nimag 0 1\nresult value\n","3",NULL,0)==CK_REJECTED,
           "a negative square root cannot enter a matrix");
+    const char *odd="basis 0\nroots 1\nroot 0\nreal -2 1\nimag 0 1\nresult true\n";
+    check(source_answer_fixture(family,"\\det\\begin{pmatrix}i&0\\\\0&\\sqrt[3]{-8}\\end{pmatrix}=-2i",odd,"\\mathrm{true}",NULL,0)==CK_REJECTED,
+          "the determinant cannot use a real branch beside an imaginary entry");
+    check(source_answer_fixture(family,"\\operatorname{rank}_{\\mathbb{C}}(\\begin{pmatrix}\\sqrt[3]{-8}\\end{pmatrix})=1",odd,"\\mathrm{true}",NULL,0)==CK_REJECTED,
+          "the declared field makes the entire matrix complex");
+    check(source_answer_fixture(family,"\\operatorname{rank}_{\\mathbb{R}}(\\begin{pmatrix}\\sqrt[3]{-8}\\end{pmatrix})=1",odd,"\\mathrm{true}",NULL,0)==CK_ACCEPTED,
+          "a real rank computation can use the negative odd root");
     const char *plain="basis 0\nroots 0\nresult value\n";
     check(source_answer_fixture(family,"\\begin{pmatrix}2&1\\\\0&1\\end{pmatrix}^{-1}",plain,
           "\\begin{pmatrix}1&-1\\\\0&1\\end{pmatrix}",NULL,0)==CK_REJECTED,"the inverse must multiply to the identity");
@@ -278624,6 +278671,12 @@ static int wy_check_rows(const char *family,const WyRow *rows,size_t count) {
  * fisso, numeri accostati, risposte che ripetono la richiesta. */
 static int test_constant_matrix_certificates(void) {
     static const WyRow rows[]={
+        {1,"\\begin{pmatrix}\\sqrt[3]{8}&i\\end{pmatrix}=\\begin{pmatrix}2&i\\end{pmatrix}","true",
+         "atoms 1\nimaginary\nwitnesses 1\n terms 1 2 1 0\n"},
+        {0,"\\begin{pmatrix}\\sqrt[3]{-8}&i\\end{pmatrix}=\\begin{pmatrix}-2&i\\end{pmatrix}","true",
+         "atoms 1\nimaginary\nwitnesses 1\n terms 1 -2 1 0\n"},
+        {0,"\\operatorname{rank}_{\\mathbb{C}}(\\begin{pmatrix}\\sqrt[3]{-8}\\end{pmatrix})=1","true",
+         "atoms 0\nwitnesses 1\n terms 1 -2 1\n"},
         {1,"\\begin{pmatrix}\\sqrt{2}&1\\\\1&\\sqrt{3}\\end{pmatrix}\\begin{pmatrix}1\\\\\\sqrt{6}\\end{pmatrix}","\\begin{pmatrix}\\sqrt{2}+\\sqrt{6}\\\\1+3\\sqrt{2}\\end{pmatrix}",
          "atoms 2\nroot 2 terms 1 2 1\nroot 2 terms 1 3 1 0\nwitnesses 6\n terms 1 1 1 1 0\n terms 1 1 1 0 1\n terms 1 1 1 1 1\n terms 1 1 1 1 0\n terms 1 1 1 1 1\n terms 1 1 1 1 0\n"},
         {0,NULL,"\\begin{pmatrix}\\sqrt{2}+\\sqrt{6}\\\\1-3\\sqrt{2}\\end{pmatrix}",NULL},

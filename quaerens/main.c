@@ -7862,7 +7862,7 @@ static int is_function(Function *fn) {
 
 /* 9r. LE RADICI E I LOGARITMI IN UN ENUNCIATO CON NUMERI COMPLESSI
  *
- * Il problema. In un enunciato con \mathbb{C} o \mathrm{i} una radice, un
+ * Il problema. In un enunciato con notazione complessa (59l) una radice, un
  * logaritmo, un arcoseno e una potenza con un esponente non intero sono valori
  * principali (INSTRUCTION.md, "Scope" e "Principal values"): \sqrt{-4} è 2i, e
  * \sqrt{x}^{2} = x vale anche per x < 0. Chi legge con questo capitolo calcola
@@ -7886,10 +7886,14 @@ static int is_function(Function *fn) {
 /* Come si leggono i termini dell'enunciato in corso. Tutto a zero vuol dire: è
  * un enunciato sui reali. */
 typedef struct {
-    int on;                       /* 1 se l'enunciato, o quello di cui è un pezzo, ha \mathbb{C} o \mathrm{i}. */
+    int on;                       /* 1 se l'enunciato intero ha notazione complessa (59l). */
+    int free_unit;                /* una i libera, distinta dalla i dichiarata in un altro tratto */
     unsigned char integer[256];   /* 1 per ogni lettera latina che le sue dichiarazioni mettono tutte in \mathbb{N} o \mathbb{Z}. */
 } ComplexReading;
 static ComplexReading complex_reading;
+
+#define UNDECLARED_UNIT "a letter i that nothing declares is the imaginary unit, and this method reads its letters as real numbers: " \
+                        "declare it, as in \\forall i \\in \\mathbb{R} or i \\mapsto i^{2}, or use another letter"
 
 #define COMPLEX_BRANCH "in a statement with complex numbers a root, a logarithm, an inverse sine or cosine and a power whose exponent is " \
                        "not an integer are principal values: this method computes the real ones, and reads them only where the argument is a written number that has one"
@@ -7916,7 +7920,8 @@ static int principal_is_real(const Node *n);
  * ferma anche dopo un errore: senza più memoria un nodo può essere figlio di sé
  * stesso (2b), e non si visita. */
 static Node *real_branch(Node *node) {
-    if (complex_reading.on && !syntax_error && (failure || !principal_is_real(node))) syntax(COMPLEX_BRANCH);
+    if (complex_reading.on && !syntax_error && (failure || !principal_is_real(node)))
+        syntax(complex_reading.free_unit ? UNDECLARED_UNIT : COMPLEX_BRANCH);
     return node;
 }
 
@@ -9923,10 +9928,6 @@ static int parse_limit_several(const char *text, LimitSeveral *out) {
  * di chi ha parametri reali, che passano i loro alberi a real_term(): il metodo
  * risponde NON TRATTATO, e tocca al successivo. e e \pi sono numeri già per
  * chiunque legga un'espressione. */
-
-/* Il motivo del rifiuto. */
-#define UNDECLARED_UNIT "a letter i that nothing declares is the imaginary unit, and this method reads its letters as real numbers: " \
-                        "declare it, as in \\forall i \\in \\mathbb{R} or i \\mapsto i^{2}, or use another letter"
 
 /* 0 se l'enunciato in corso contiene delle i e le dichiara tutte (59k). Se non ne
  * contiene, una i che compare dopo l'ha scritta un metodo, ed è l'unità. Vale 1 anche
@@ -45907,67 +45908,6 @@ static const char *nf_name_refusal(const char *text) {
     if (read && !reason) reason = nf_fixed_reason(&r);
     free(r.token);
     return reason;
-}
-
-/* 59l. UN ENUNCIATO CON NUMERI COMPLESSI. La domanda che 9r fa sul testo. Qui
- * contano due segni, \mathbb{C} e \mathrm{i}: hanno un significato solo, e i lettori
- * condivisi (9, 17) li leggono, con le coppie di reali (17s) e con le componenti
- * (18g-2). \operatorname{Re}, \overline{u}, \oint e gli altri quei lettori li
- * rifiutano, e con loro tutto l'enunciato; una barra da sola poi non è un segno,
- * perché è anche un segmento, un periodo decimale o un secondo sistema di
- * coordinate. Resta fuori una i libera, che è l'unità immaginaria anche lei: per
- * distinguerla da un indice servono le portate dei legami. */
-static int complex_word(const char *text) {
-    for (const char *p = text; (p = strstr(p, "\\math"));) {
-        int letter = !strncmp(p, "\\mathbb", 7) ? 'C' : !strncmp(p, "\\mathrm", 7) ? 'i' : 0;
-        p += letter ? 7 : 5;
-        const char *q = p;
-        while (isspace((unsigned char)*q)) q++;
-        if (!letter || (q == p && *q != '{')) continue;   /* \mathbbx è un altro comando */
-        int braced = *q == '{';
-        if (braced) do q++; while (isspace((unsigned char)*q));
-        if (*q != letter) continue;
-        do q++; while (isspace((unsigned char)*q));
-        if (!braced || *q == '}') return 1;
-    }
-    return 0;
-}
-
-/* Prende la lettura (9r) dell'enunciato text, e ritorna quella di prima, che chi
- * chiama rimette alla fine. Un testo senza segni eredita quella in corso: è un
- * pezzo di un enunciato, o la sua riscrittura.
- *
- * Una lettera è intera se la legano un quantificatore o un insieme in \mathbb{N} o
- * \mathbb{Z}, o l'indice di una somma o di un prodotto, e se nessun'altra
- * dichiarazione del testo la mette altrove. Una lettera libera non lo è. */
-static ComplexReading complex_open(const char *text) {
-    enum { INTEGER = 1, OTHER = 2 };
-    const ComplexReading outer = complex_reading;
-    if (!outer.on && !complex_word(text)) return outer;
-    unsigned char set[256] = {0};
-    NfReader r = {.text = text, .length = strlen(text), .shape = {.status = NF_SHAPE_VALID}};
-    int read = nf_lex(&r);   /* un testo che non si divide in token non ha lettere intere: si rinuncia di più */
-    for (size_t i = 0; read && i < r.count; i++) {
-        /* \sum_{k = ...}: i tre token dopo il segno, e il nome fra di loro. */
-        if ((nf_word(&r, i, "sum") || nf_word(&r, i, "prod")) && nf_char(&r, i + 1, '_') && nf_char(&r, i + 4, '=') &&
-            r.token[i + 3].kind == NF_NAME && r.token[i + 3].ch < 128) set[r.token[i + 3].ch] |= INTEGER;
-        if (!nf_word(&r, i, "in")) continue;
-
-        /* I nomi a, b, c prima di \in, e ciò che li precede. */
-        size_t first = i, domain = i + 2;
-        while (first && r.token[first - 1].kind == NF_NAME && --first && nf_char(&r, first - 1, ',')) first--;
-        int declared = first && (nf_quantifier(&r, first - 1) || nf_char(&r, first - 1, '!') ||
-                                 (r.token[first - 1].kind == NF_OPEN && r.token[first - 1].ch == 256 + '{'));
-        if (domain < r.count && r.token[domain].kind == NF_OPEN) domain++;
-        int integer = nf_word(&r, i + 1, "mathbb") && domain < r.count && r.token[domain].kind == NF_NAME &&
-                      (r.token[domain].ch == 'N' || r.token[domain].ch == 'Z');
-        for (; first < i; first++)
-            if (r.token[first].kind == NF_NAME && r.token[first].ch < 128) set[r.token[first].ch] |= integer ? (declared ? INTEGER : 0) : OTHER;
-    }
-    free(r.token);
-    for (int c = 0; c < 256; c++) if (set[c]) complex_reading.integer[c] = set[c] == INTEGER;
-    complex_reading.on = 1;
-    return outer;
 }
 
 /* =============================================================================
@@ -342487,6 +342427,13 @@ static WyMatrix wy_primary(Wy *q) {
         else wy_halt(q,WY_LEAVE,"a radicand must be in braces");
         if (!a.scalar) wy_halt(q,WY_LEAVE,"a radicand is not a number");
         if (!wy_ok(q)) return bad;
+        /* La scelta del ramo riguarda le radici scritte, non quelle
+         * ausiliarie dell'algoritmo. Il segno può seguire la matrice. */
+        int sign;
+        if (index>1 && (index&1) && (complex_reading.on || q->need.imaginary) &&
+            (!wy_value_sign(q,a.at[0],&sign) || sign<0)) {
+            wy_halt(q,WY_LEAVE,COMPLEX_BRANCH); return bad;
+        }
         WyValue w=wy_root(q,a.at[0],index);
         Frac one;
         if (wy_ok(q) && !wy_rational(&w.d,&one)) wy_halt(q,WY_LEAVE,"a root of a quotient of transcendental constants");
@@ -430612,6 +430559,166 @@ static int nf_power_ambiguous(NfReader *s, JdReader *r, int k, int induction, in
     return ambiguous;
 }
 
+/* 59l. UN ENUNCIATO CON NUMERI COMPLESSI. La domanda che 9r fa sul testo.
+ * \mathbb{C} e \mathrm{i} sono espliciti, anche se una i è dichiarata. */
+static int complex_symbol(const NfReader *s, size_t p, int letter) {
+    if (p >= s->count) return 0;
+    if (s->token[p].kind == NF_OPEN && s->token[p].ch == '{' && s->token[p].mate == p+2) p++;
+    return s->token[p].kind == NF_NAME && s->token[p].ch == letter;
+}
+
+/* 59l-1. Le barre del periodo decimale e del segmento e quella delle
+ * coordinate cambiate non indicano coniugazione. Per le coordinate l'indice
+ * di \bar{x} è parte del nome, non un esponente. */
+static int complex_coordinate(const NfReader *s, size_t p) {
+    if (!nf_word(s,p,"bar") || !nf_group_word(s,p+1,"x") || !nf_char(s,p+4,'^')) return 0;
+    size_t index = p+5;
+    if (index < s->count && s->token[index].kind == NF_OPEN && s->token[index].mate == index+2) index++;
+    return index < s->count && s->token[index].kind == NF_NAME;
+}
+static int complex_bar(const NfReader *s, size_t p, int coordinates) {
+    if (!nf_word(s,p,"bar") && !nf_word(s,p,"overline")) return 0;
+    if ((p && nf_decimal_goes_on(s,p)) || complex_coordinate(s,p)) return 0;
+    if (coordinates && p+4 < s->count && s->token[p+1].kind == NF_OPEN && s->token[p+1].mate == p+3 &&
+        s->token[p+2].kind == NF_NAME && (nf_char(s,p+4,'_') || nf_char(s,p+4,'^'))) return 0;
+    return !(p+4 < s->count && s->token[p+1].kind == NF_OPEN && s->token[p+1].mate == p+4 &&
+             s->token[p+2].kind == NF_NAME && isupper((unsigned char)s->token[p+2].ch) &&
+             s->token[p+3].kind == NF_NAME && isupper((unsigned char)s->token[p+3].ch));
+}
+
+/* Gli spazi tra le graffe e il nome non fanno parte del nome (198d).
+ * La differenziabilità complessa ha il punto nel pedice, quella reale
+ * del capitolo 59h non introduce il piano complesso. */
+static int complex_operator(const NfReader *s, size_t group) {
+    if (group >= s->count || s->token[group].kind != NF_OPEN || s->token[group].ch != '{') return 0;
+    size_t end = s->token[group].mate;
+    if (end >= s->count || end == group+1) return 0;
+    const char *name = s->text + s->token[group+1].at;
+    size_t n = s->token[end-1].end - s->token[group+1].at;
+    static const char *const words[] = {"Re","Im","conj","Res","ord","Zeros","Ind"};
+    for (size_t j=0; j<sizeof words/sizeof *words; j++)
+        if (n == strlen(words[j]) && !memcmp(name,words[j],n)) return 1;
+    return n == strlen("Differentiable") && !memcmp(name,"Differentiable",n) && nf_char(s,end+1,'_') && nf_char(s,end+4,'=');
+}
+
+/* 59l-2. I lettori che conoscono le loro lettere (59k) dichiarano
+ * anche l'argomento di x \mapsto f(x) e l'indice della famiglia
+ * (a_i)_{i=1}^n. Un modulo può essere l'intero primo fattore di
+ * una somma: la barra di apertura non chiude il corpo dell'indice. */
+static void complex_bindings(const JdReader *r, JdLetters *declared) {
+    for (int p = 0; p < r->end; p = (int)nf_literal_next(r->s,(size_t)p)) {
+        if (jd_is(r,p,"mapsto") && p > 0) {
+            JdLetters names = {{0, 0}};
+            int first = p-1, last = p;
+            if (jd_kind(r,first,NF_CLOSE) && jd_opened(r,jd_mate(r,first),'(')) {
+                first = jd_mate(r,first)+1;
+                last--;
+            }
+            nf_listed(r,first,last,&names);
+            nf_declare(declared,first,nf_level_end(r,p+1),names);
+        } else if (jd_opened(r,p,'(')) {
+            int script = jd_skip(r,p);
+            JdSpan low, high;
+            if (jd_char(r,script,'_') && jd_scripts(r,script,r->end,&low,&high) &&
+                high.to && low.from+2 < low.to && jd_char(r,low.from+1,'=')) {
+                JdLetters names = {{0, 0}};
+                nf_name_in(r,low.from,&names);
+                nf_declare(declared,p,low.from+1,names);
+            }
+        } else if (jd_word(r,p)->kind == JD_REPEATS && jd_char(r,p+1,'_')) {
+            int first = jd_unscripted(r,p+1,r->end);
+            if (jd_char(r,first,'|')) {
+                int last = jd_cut(r,first+1,nf_level_end(r,first+1),'|');
+                if (jd_char(r,last,'|')) nf_declare(declared,first+1,last,jd_indexed(r,p+1,r->end));
+            }
+        }
+    }
+}
+
+/* 59l-3. Una i è l'unità se c'è un'occorrenza libera. La risposta di
+ * undeclared_unit è diversa: vale anche in assenza di i. Le portate sono
+ * le stesse di 59k, per ciascuna occorrenza (Nederpelt e Geuvers, 1.4).
+ * \operatorname{...} e \begin{...} non contengono nomi di variabili. */
+static int complex_references(NfReader *s, int *free_unit) {
+    int unit = 0, marked = 0, coordinates = uses_coordinate_tensors(s->text);
+    for (size_t p = 0; p < s->count; p = nf_literal_next(s,p)) {
+        if (nf_word(s,p,"Re") || nf_word(s,p,"Im") || nf_word(s,p,"oint") || complex_bar(s,p,coordinates) ||
+            (nf_word(s,p,"mathbb") && complex_symbol(s,p+1,'C')) ||
+            (nf_word(s,p,"mathrm") && complex_symbol(s,p+1,'i')) ||
+            (nf_word(s,p,"operatorname") && complex_operator(s,p+1))) marked = 1;
+        if (s->token[p].kind == NF_NAME && s->token[p].ch == 'i') unit = 1;
+    }
+    if (!unit) return marked;
+    JdLetters *declared = calloc(s->count, sizeof *declared);
+    if (!declared) { work_allocation_failed = 1; return 1; }
+    JdReader r = {.s = s, .end = (int)s->count, .bars = 1};
+    jd_recognize(&r, s);
+    nf_declared(s, &r, declared);
+    complex_bindings(&r, declared);
+    int loose = 0;
+    for (int p = 0; !loose && p < r.end; p = (int)nf_literal_next(s,(size_t)p)) {
+        JdLetters own = {{0, 0}};
+        nf_name_in(&r, p, &own);
+        if (!jd_has(own,'i'-'a') || jd_has(declared[p],'i'-'a')) continue;
+        int script = jd_opened(&r,p-1,'{') ? p-2 : p-1;
+        if (script >= 4 && complex_coordinate(s,(size_t)script-4)) continue;
+        /* In x^i = (x,y) l'indice è del sistema di coordinate (712).
+         * L'eccezione non si estende alle altre i nella stessa formula. */
+        if (coordinates && jd_char(&r,script,'^') && jd_name(&r,script-1)=='x'-'a' &&
+            (script==p-1 || jd_mate(&r,p-1)==p+1)) continue;
+        loose = 1;
+    }
+    free(declared);
+    *free_unit = loose;
+    return marked || loose;
+}
+
+/* Prende la lettura (9r) dell'enunciato text, e ritorna quella di prima, che chi
+ * chiama rimette alla fine. Un testo senza segni eredita quella in corso: è un
+ * pezzo di un enunciato, o la sua riscrittura.
+ *
+ * Una lettera è intera se la legano un quantificatore o un insieme in \mathbb{N} o
+ * \mathbb{Z}, o l'indice di una somma o di un prodotto, e se nessun'altra
+ * dichiarazione del testo la mette altrove. Una lettera libera non lo è. */
+static ComplexReading complex_open(const char *text) {
+    enum { INTEGER = 1, OTHER = 2 };
+    const ComplexReading outer = complex_reading;
+    if (!outer.on && !strchr(text,'C') && !composition_letter(text,strlen(text),'i') && !strstr(text, "\\Re") &&
+        !strstr(text, "\\Im") && !strstr(text, "\\operatorname") && !strstr(text, "\\bar") &&
+        !strstr(text, "\\overline") && !strstr(text, "\\oint")) return outer;
+    unsigned char set[256] = {0};
+    NfReader r = {.text = text, .length = strlen(text), .mixed = 1, .shape = {.status = NF_SHAPE_VALID}};
+    int read = nf_lex(&r);   /* un testo che non si divide in token non ha lettere intere: si rinuncia di più */
+    int free_unit = 0;
+    if (read && nf_delimiters(&r) && nf_environment(&r) && !complex_references(&r,&free_unit) && !outer.on) {
+        free(r.token);
+        return outer;
+    }
+    for (size_t i = 0; read && i < r.count; i++) {
+        /* \sum_{k = ...}: i tre token dopo il segno, e il nome fra di loro. */
+        if ((nf_word(&r, i, "sum") || nf_word(&r, i, "prod")) && nf_char(&r, i + 1, '_') && nf_char(&r, i + 4, '=') &&
+            r.token[i + 3].kind == NF_NAME && r.token[i + 3].ch < 128) set[r.token[i + 3].ch] |= INTEGER;
+        if (!nf_word(&r, i, "in")) continue;
+
+        /* I nomi a, b, c prima di \in, e ciò che li precede. */
+        size_t first = i, domain = i + 2;
+        while (first && r.token[first - 1].kind == NF_NAME && --first && nf_char(&r, first - 1, ',')) first--;
+        int declared = first && (nf_quantifier(&r, first - 1) || nf_char(&r, first - 1, '!') ||
+                                 (r.token[first - 1].kind == NF_OPEN && r.token[first - 1].ch == 256 + '{'));
+        if (domain < r.count && r.token[domain].kind == NF_OPEN) domain++;
+        int integer = nf_word(&r, i + 1, "mathbb") && domain < r.count && r.token[domain].kind == NF_NAME &&
+                      (r.token[domain].ch == 'N' || r.token[domain].ch == 'Z');
+        for (; first < i; first++)
+            if (r.token[first].kind == NF_NAME && r.token[first].ch < 128) set[r.token[first].ch] |= integer ? (declared ? INTEGER : 0) : OTHER;
+    }
+    free(r.token);
+    for (int c = 0; c < 256; c++) if (set[c]) complex_reading.integer[c] = set[c] == INTEGER;
+    complex_reading.on = 1;
+    complex_reading.free_unit |= free_unit;
+    if (complex_reading.free_unit) complex_reading.integer['i'] = 0;
+    return outer;
+}
+
 /* Guarda le lettere i, e e \pi di text, e mette undeclared_unit. La forma è valida,
  * oppure dice quale derivata o primitiva è rispetto a un numero, o che manca la memoria.
  * Un testo che non si divide in gruppi lo giudica chi lo legge. */
@@ -430790,7 +430897,9 @@ Verdict solve_real_relation(const char *source) {
     circles_clear();
     explanation.steps = explanation.turns = 0;
     derivative_questions.count = 0;
+    const ComplexReading outer = complex_open(source);
     Verdict v = prove_quantified_input(source, 1);
+    complex_reading = outer;
     memory_publish(&v);
     qa_budget_verdict(&v);
     qa_budget_leave();

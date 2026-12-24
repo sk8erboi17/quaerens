@@ -216,9 +216,8 @@ Summary: 3 statements, 1 true, 1 false, 1 undecided at x = 6.
   denominator, an even root of a negative number, the logarithm of a number
   that is not positive) does not hold, `\ne` included, as in section 7: so
   `\forall x \in \mathbb{R}\ (\frac{1}{x} \ne 0)` is `FALSE AT x = 0`.
-  In a statement with `\mathbb{C}` or `\mathrm{i}` a root or a logarithm of such
-  a number has a principal value, which this computation does not know: the
-  comparison is unknown.
+  Complex notation, including a free `i`, calls for the principal branch.
+  A comparison stays unknown when this computation cannot evaluate it.
 - **Unknown parts.** What cannot be computed (a quantifier inside the
   statement, a sign the intervals cannot separate) is unknown, and the
   connectives follow three-valued logic: "false and unknown" is false,
@@ -1040,6 +1039,11 @@ declares it, and makes it a letter like the others, is
 
 The arguments of a definition or of a map, `f(x, i) = x^{2} i` and `(x, i) \mapsto x i`,
 are letters for the methods that read them.
+
+The scope of each occurrence matters. In `\sum_{i=1}^{3} i + i` the
+last `i` is free. The first term uses an integer index. In the indexed
+family `(a_{i})_{i=1}^{n}` the subscript declares the index of the
+entries. The declaration ends with the family.
 
 Many methods read their letters as real numbers: integrals, derivatives and partial
 derivatives, the parameters of a law, the requests on polynomials and the
@@ -24099,8 +24103,8 @@ The first two give `PROVED by expansions and residues; certificate checked`, the
   tensors `\bar{x}^{i}` names a second system of coordinates: neither makes a
   statement complex.
 
-  The methods for real numbers read a statement with `\mathbb{C}` or `\mathrm{i}`
-  too, for example when the complex letter occurs in no comparison, or stands in
+  The methods for real numbers also read statements containing a free `i`,
+  `\mathbb{C}` or `\mathrm{i}`, even when the complex letter occurs in no comparison or stands in
   another part of a conjunction. In such a statement they read a root, a
   logarithm, an inverse sine or cosine, or a power whose exponent is not an
   integer only where its argument is a written number that has a real value, as
@@ -24113,6 +24117,12 @@ The first two give `PROVED by expansions and residues; certificate checked`, the
   \forall x \in \mathbb{R}\ (\sqrt{x}^{2} = x \iff x \ge 0) \land \forall z \in \mathbb{C}\ (z = z)     % false, at x = -1: no answer
   ```
 - **Principal values.** In a statement with complex notation `\sqrt[n]{u}`, a power with a fractional exponent and `\ln u` are principal values, with `-\pi < \operatorname{Im}(\ln u) \le \pi`. An odd root of a negative real number is refused, since books use it for the real root too.
+  This applies to every odd index greater than one throughout the statement,
+  even across entries of a matrix. The real identity `\sqrt[3]{-8}=-2` is
+  provable. The request `\sqrt[3]{-8}+i=-2+i` stays open because cancellation
+  cannot choose the branch. Real and imaginary parts and conjugation also
+  establish the complex reading. A positive radical such as
+  `\sqrt[3]{8}+i=2+i` keeps its exact value.
 - **When the value exists.** Every zero of a denominator must be known in closed form, inside and outside the contour, and none may lie on the contour: then the verdict is `NOT PROVED: a singularity lies on the contour: the integral is not defined`. An integral along an open path needs an integrand without denominators that contain the variable. A residue, an order or a limit of a function that contains the conjugate of the variable is `UNSUPPORTED`. The limit at an essential singularity does not exist and gives `NOT PROVED`.
 - **Real integrals.** They are computed with residues when the methods for real functions have left the formula open. The integrand must have one of these shapes:
   1. on a period, or on half or a quarter of it when the integrand is symmetric about the ends, a rational function of `\sin(kt)` and `\cos(kt)` times exponentials, sines and cosines of trigonometric polynomials;

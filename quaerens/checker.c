@@ -931,7 +931,10 @@
  * esatta. Il controllo si fa per x<0, x=0, x>0. I radicali sono
  * confrontati mediante quadrati razionali, senza ricerca di fattori.
  * exact-algebraic (201) il valore o la verità di un'espressione
- * chiusa in un campo multiquadratico; program-transform (204) che due
+ * chiusa in un campo multiquadratico. Qui e nelle matrici di 201f
+ * e 300, con notazione complessa nella sorgente una radice reale
+ * di indice maggiore di uno richiede il segno non negativo.
+ * program-transform (204) che due
  * programmi di Quaerens CS, uno ottenuto dall'altro con regole di
  * trasformazione, falliscono, divergono o finiscono insieme con le stesse
  * lettere osservate, da ogni stato; program-analysis (204) le letture,
@@ -114008,6 +114011,7 @@ typedef struct {
     int used;            /* testimoni già consumati dalla lettura della sorgente */
     int witness_mode;    /* 2 mentre si legge la risposta: solo radici della base */
     int complex_scope;   /* 1 dentro value_C: radice quadrata principale complessa */
+    int principal, negative_odd; /* segni complessi e radici dispari negative della sorgente intera */
     int depth, nodes;    /* profondità e nodi letti: i limiti della grammatica */
     CkNum d[CK_AE_RANK]; /* i radicandi della base */
     CkAeValue *root;     /* i testimoni, nell'ordine di lettura */
@@ -114223,7 +114227,10 @@ static CkAeValue ck_ae_root(CkAeContext *q,CkAeValue x,int n) {
         if (real<0||(!real&&imaginary<0)) ck_ae_error(q,"the square-root witness is not on the principal complex branch");
     } else {
         if (!ck_ae_zero(&result.im)||!ck_ae_zero(&x.im)) ck_ae_error(q,"a real radical witness has a nonzero imaginary component");
-        else if (!(n&1)&&ck_ae_sign(q,&result.re)<0) ck_ae_error(q,"an even real radical witness is negative");
+        else if (n>1 && ck_ae_sign(q,&result.re)<0) {
+            if (!(n&1)) ck_ae_error(q,"an even real radical witness is negative");
+            else q->negative_odd=1;
+        }
     }
     return result;
 }
@@ -114539,6 +114546,7 @@ static CkAeValue ck_ae_primary(CkAeContext *q) {
     else if (ck_ae_take(q,"\\tan")) result=ck_ae_trigonometric(q,3);
     else if (ck_ae_take(q,"\\cot")) result=ck_ae_trigonometric(q,4);
     else if (ck_ae_take(q,"\\overline")) {
+        if (!q->witness_mode) q->principal=1;
         result=ck_ae_group(q); result.im=ck_ae_scale(&result.im,ck_num_int(-1));
     } else if (ck_ae_take(q,"\\lfloor")||ck_ae_take(q,"\\lceil")) {
         int ceiling=!strncmp(q->at-6,"\\lceil",6);
@@ -114550,6 +114558,7 @@ static CkAeValue ck_ae_primary(CkAeContext *q) {
         CkAeValue square={ck_ae_add(&rr,&ii,0),ck_ae_real(ck_num_int(0))}; result=ck_ae_root(q,square,2);
     } else if (ck_ae_take(q,"\\mathrm")) {
         char name[16]; if (!ck_ae_name(q,name,sizeof name)||strcmp(name,"i")) { ck_ae_error(q,"only the explicit imaginary constant is a closed algebraic roman symbol"); goto done; }
+        if (!q->witness_mode) q->principal=1;
         result.im.c[0]=ck_num_int(1);
     } else if (ck_ae_take(q,"\\operatorname")||ck_ae_take(q,"\\Re")||ck_ae_take(q,"\\Im")) {
         char name[32];
@@ -114566,6 +114575,7 @@ static CkAeValue ck_ae_primary(CkAeContext *q) {
             q->at++; if (!ck_ae_expect(q,"}")||(braced&&!ck_ae_expect(q,"}"))) goto done;
             q->complex_scope=domain=='C';
         }
+        if (!q->witness_mode && (domain=='C'||!strcmp(name,"Re")||!strcmp(name,"Im")||!strcmp(name,"conj"))) q->principal=1;
         if (!ck_ae_expect(q,"(")) goto done;
         CkAeValue a=ck_ae_sum(q);
         if (!strcmp(name,"min")||!strcmp(name,"max")) {
@@ -114589,6 +114599,7 @@ static CkAeValue ck_ae_primary(CkAeContext *q) {
         } else { ck_ae_error(q,"the operator is outside the closed exact algebraic grammar"); goto done; }
         q->complex_scope=previous; (void)ck_ae_expect(q,")");
     } else if (*q->at=='i'&&!isalpha((unsigned char)q->at[1])) {
+        if (!q->witness_mode) q->principal=1;
         q->at++; result.im.c[0]=ck_num_int(1);
     } else if (isdigit((unsigned char)*q->at) || (*q->at=='.' && (isdigit((unsigned char)q->at[1]) || ck_ae_period(q->at+1)))) {
         result=ck_ae_value(ck_ae_literal(q)); form=1;
@@ -114673,6 +114684,7 @@ static int ck_ae_parse(CkAeContext *q,const char *source,CkAeValue *value,int *r
             if (!ck_ae_expect(q,"\\mathbb")||!ck_ae_expect(q,"{")) return 0;
             ck_ae_space(q); char field=*q->at;
             if (field!='Q'&&field!='R'&&field!='C') return ck_ae_error(q,"closed algebraic membership requires Q, R or C");
+            if (!q->witness_mode && field=='C') q->principal=1;
             q->at++; if (!ck_ae_expect(q,"}")) return 0;
             *truth=field=='C'||(ck_ae_zero(&value->im)&&(field=='R'||ck_ae_rational(&value->re)));
             if (kind==8) *truth=!*truth;
@@ -114892,6 +114904,7 @@ static int ck_ae_matrix_claim(CkAeContext *q,const char *source,const char *answ
         if (!ck_ae_take(q,"_")||!ck_ae_take(q,"{")||!ck_ae_take(q,"\\mathbb")) return 0;
         real=ck_ae_take(q,"{R}");
         if ((!real&&!ck_ae_take(q,"{C}"))||!ck_ae_take(q,"}")) return 0;
+        if (!real) q->principal=1;
     }
     int group=ck_ae_take(q,"("),ok=0;
     CkAeMatrix a={0},b={0};
@@ -114967,6 +114980,14 @@ static CkAnswer ck_exact_algebraic(const char **text,const char **why,long long 
             ck_reject("the complete written algebraic value differs from the original expression"); goto done;
         }
     }
+    }
+    /* Una radice reale negativa w di indice dispari n>1 ha argomento pi,
+     * mentre la principale di w^n ha argomento pi/n. L'identità delle
+     * potenze da sola non distingue i due rami. Il segno complesso può
+     * seguire il radicale, anche in un'altra colonna o dopo una cancellazione.
+     * In questa grammatica chiusa ogni i letta come atomo è libera. */
+    if (q.principal && q.negative_odd) {
+        ck_reject("a negative real odd root is not the principal complex root"); goto done;
     }
     ck_expect_theorem(expected,source,relation?(truth?"true":"false"):answer);
     if (!ck_word("end")||!ck_tr_line()) goto done;
@@ -176581,6 +176602,7 @@ typedef struct {
     CkLaSource s;
     CkLaWork *work;
     int atoms, witnesses, used, names, symbols, tables, power, explicit, boxed[CK_WY_LEVELS];
+    int principal, negative_odd; /* segni della sorgente, indipendenti dall'ordine delle entrate */
     CkWyAtom atom[CK_WY_ATOMS];
     CkIv *box[CK_WY_LEVELS];
     CkWyPoly *witness;
@@ -177123,6 +177145,9 @@ static CkWyValue ck_wy_root(CkWy *q,CkWyValue x,long long n) {
         if (q->atom[k].kind==CK_WY_IMAGINARY && w.n.term[i].e[k]) ck_reject("the witness of a real root is not real");
     if (ck_status==CK_ACCEPTED && (!ck_wy_equal(q,power,x) || (n%2==0 && (!ck_wy_sign(q,&w.n,&sign) || sign<0))))
         ck_reject("the witness of a real root does not satisfy its definition");
+    /* Per n dispari > 1, con un segno complesso serve anche la prova
+     * w >= 0. Se manca, resta valida solo la lettura reale (201f). */
+    if (!q->explicit && n>1 && n%2 && ck_status==CK_ACCEPTED && (!ck_wy_sign(q,&w.n,&sign) || sign<0)) q->negative_odd=1;
     return w;
 }
 /* cos(turn pi) con un testimone. Teacher: posto u = 2w, l'identita'
@@ -177501,6 +177526,7 @@ static int ck_wy_field(CkWy *q) {
         (void)ck_la_expect(&q->s,"}");
     }
     if (brace) (void)ck_la_expect(&q->s,"}");
+    if (!q->explicit && field=='C') q->principal=1;
     return field;
 }
 /* Riconosce \operatorname{name} e avanza. */
@@ -177663,6 +177689,7 @@ static CkWyMatrix ck_wy_form(CkWy *q) {
     if (letter=='i') {
         int k=ck_wy_find(q,CK_WY_IMAGINARY,0);
         if (k<0) { ck_reject("the certificate has no atom for the imaginary unit"); return bad; }
+        if (!q->explicit) q->principal=1;
         return ck_wy_scalar(q,(CkWyValue){ck_wy_atom_poly(q,k,1),ck_wy_constant(q,ck_num_int(1))});
     }
     if (letter=='e') {
@@ -178310,6 +178337,9 @@ static CkAnswer ck_wy_certificate(const CkWyMethod *method,const char **text,con
     if (!method->claim(q,answer)) goto done;
     ck_la_space(&q->s);
     if (*q->s.at || q->used!=q->witnesses) goto done;
+    if (q->principal && q->negative_odd) {
+        ck_reject("the real odd root has no proof of the principal branch in this matrix"); goto done;
+    }
     ck_expect_theorem(expected,source,answer);
     verified=ck_status==CK_ACCEPTED;
 done:
