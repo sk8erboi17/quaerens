@@ -588,7 +588,7 @@
  *        test_finite_cohomology, test_integral_cohomology_pullbacks, test_finite_cohomology_uct, test_finite_morse, test_finite_surfaces, test_homology_manifolds_ht, test_surface_mesh_figures,
  *        test_finite_regions, test_finite_ball_unions, test_finite_polygon_cw, test_finite_van_kampen
  *   32b. Architettura hardware: test_hardware_cache_access_time, test_hardware_cache_addresses, test_hardware_boolean_covers, test_hardware_lenient_circuits, test_hardware_lru_traces
- *        test_hardware_cmos_timing, test_hardware_cmos_profiles, test_hardware_minimum_switches_ht, test_hardware_pin_wiring_ht, test_hardware_processes_ht, test_hardware_task_schedules_ht, test_hardware_timelines_ht, test_hardware_page_maps_ht, test_hardware_word_programs_ht, test_hardware_pipelines_ht, test_hardware_shared_memory_ht, test_hardware_branch_prediction_ht, test_hardware_issue_schedules_ht, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
+ *        test_hardware_cmos_timing, test_hardware_cmos_profiles, test_hardware_minimum_switches_ht, test_hardware_pin_wiring_ht, test_hardware_processes_ht, test_hardware_task_schedules_ht, test_hardware_timelines_ht, test_hardware_page_maps_ht, test_hardware_word_programs_ht, test_hardware_pipelines_ht, test_hardware_shared_memory_ht, test_hardware_branch_prediction_ht, test_hardware_issue_schedules_ht, test_hardware_shortest_schedules_ht, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
  *        test_hardware_strided_traces, test_hardware_cache_conflicts, test_hardware_cache_way_tables, test_hardware_gate_bases, test_hardware_gate_minima
  *   32. Spazi metrici
  *       32.1 test_metric_spaces
@@ -938,6 +938,7 @@
  *       25.1099 test_homology_manifold_certificates
  *       25.1100 test_branch_predictor_certificates
  *       25.1102 test_issue_schedule_certificates
+ *       25.1103 test_shortest_schedule_certificates
  *       25.147k test_pipeline_cut_certificates
  *       25.147j test_moore_partition_certificates
  *       25.147i test_gate_catalog_certificates
@@ -48998,6 +48999,17 @@ static int test_hardware_issue_schedules_ht(void) {
         "issue schedules and long-run cycles per iteration certified");
 }
 
+/* Il minor numero di cicli di M3.4.B e delle macchine a parola lunga e
+ * vettoriali di M5, con e senza iterazioni sovrapposte. */
+static int test_hardware_shortest_schedules_ht(void) {
+    static const char *const values[]={
+        "15", NULL, "true", "13", "12", "12", "3", "true", NULL, "5", "3", "3", "3", "4", "3", "8", "4", "4", "5", "4", NULL, "29", "39", "10", "9",
+        "9", "10", NULL, "3", "1", "1", "5", "3", "3", "3", "4", "4", "2", "4", "true", "!unsupported", "!unsupported", "!unsupported",
+        "!unsupported", "!unsupported", "!unsupported", "!no schedule satisfies", "!no schedule satisfies", "!no schedule satisfies"};
+    return hardware_value_block("tests/hardware_architecture/hardware_shortest_schedules.tex",values,sizeof values/sizeof *values,
+        "shortest schedules and initiation intervals certified");
+}
+
 /* I circuiti sono dati come archi fra morsetti. Un circuito aperto
  * conserva Z e un corto altrove nella rete invalida entrambi i binari. */
 static int test_hardware_switch_networks(void) {
@@ -71900,6 +71912,84 @@ static int test_issue_schedule_certificates(void) {
 #undef HT_PACE
 #undef HT_CHAIN
 #undef HT_WAR
+}
+
+/* 25.1103. Orari: un arco o una risorsa non rispettati, un orario giusto ma
+ * non minimo, e alberi che chiudono un caso possibile, saltano un ramo o
+ * finiscono troppo presto. */
+static int test_shortest_schedule_certificates(void) {
+#define HT_LINE(S,J,A) "\\operatorname{ShortestSchedule}(" S "," J "," A ")"
+#define HT_LOOP(S,J,A) "\\operatorname{InitiationInterval}(" S "," J "," A ")"
+#define HT_PAIR HT_LINE("(1)","((1),(1))","((1,2,3))")
+#define HT_RING HT_LOOP("(1)","((1),(1))","((1,2,2,0),(2,1,1,1))")
+#define HT_ORDER(S) HT_LINE(S,"((1),(1),((1,2)))","((1,2,2))")
+    static const struct { const char *source,*evidence,*answer; int good; } trial[]={
+        {HT_PAIR,"starts 0 3\ntree 1 0\n","4",1},{HT_PAIR,"starts 5 8\ntree 1 0\n","4",1},
+        {HT_PAIR,"starts 0 2\ntree 1 0\n","3",0},                 /* l'arco */
+        {HT_PAIR,"starts 0 4\ntree 1 0\n","5",0},                 /* non minimo: quattro cicli bastano */
+        {HT_PAIR,"starts 0 4\ntree 3 1 0 0\n","5",0},
+        {HT_PAIR,"starts 0 3\ntree 0\n","4",0},{HT_PAIR,"starts 0 3\ntree 2 0 0\n","4",0},
+        {HT_PAIR,"starts 0 3\ntree 1 0\n","3",0},{HT_PAIR,"starts 0\ntree 1 0\n","4",0},{HT_PAIR,"starts 0 3\ntree 1 3\n","4",0},
+        /* Tre operazioni su una copia: il conto basta. */
+        {HT_LINE("(1)","((1),(1),(1))","()"),"starts 2 0 1\ntree 1 0\n","3",1},
+        {HT_LINE("(1)","((1),(1),(1))","()"),"starts 1 0 1\ntree 1 0\n","2",0},
+        {HT_LINE("(2)","((1),(1),(1))","()"),"starts 0 0 1\ntree 1 0\n","2",1},
+        {HT_LINE("(2)","((1),(1),(1))","()"),"starts 0 0 0\ntree 0\n","1",0},
+        /* Una copia tenuta per due cicli. */
+        {HT_LINE("(1)","(((1,2)),((1,2)))","()"),"starts 0 2\ntree 1 0\n","3",1},
+        {HT_LINE("(1)","(((1,2)),((1,2)))","()"),"starts 0 1\ntree 1 0\n","2",0},
+        /* Un arco negativo: la seconda al più due cicli prima. */
+        {HT_LINE("(1)","((1),(1))","((1,2,-2),(2,1,1))"),"starts 1 0\ntree 1 0\n","2",1},
+        {HT_LINE("(1)","((1),(1))","((1,2,-2),(2,1,1))"),"starts 3 0\ntree 1 0\n","4",0},
+        /* I casi chiusi sono davvero chiusi? */
+        {HT_LINE("(\\infty)","((1),(1))","()"),"starts 0 1\ntree 1 0\n","2",0},
+        {HT_LINE("(\\infty)","((1),(1))","()"),"starts 0 2\ntree 5 1 2 0 0 0\n","3",0},
+        /* Un ciclo: due cicli di distanza, uno per tornare. */
+        {HT_RING,"starts 0 2\ntree 2 0 0\n","3",1},{HT_RING,"starts 0 2\ntree 1 0\n","2",0},{HT_RING,"starts 0 2\ntree 3 0 0 0\n","4",0},
+        {HT_RING,"starts 0 3\ntree 2 0 0\n","3",0},{HT_RING,"starts 0 1\ntree 2 0 0\n","3",0},{HT_RING,"starts 1 3\ntree 2 0 0\n","3",1},
+        /* I=2 non va perché le due partenze hanno lo stesso resto: lo si
+         * vede solo scegliendo i resti. */
+        {HT_LOOP("(1)","((1),(1))","((1,2,2,0),(2,1,-2,0))"),"starts 0 2\ntree 5 0 1 2 0 0\n","3",1},
+        {HT_LOOP("(1)","((1),(1))","((1,2,2,0),(2,1,-2,0))"),"starts 0 2\ntree 2 0 0\n","3",0},
+        {HT_LOOP("(1)","((1),(1))","((1,2,2,0),(2,1,-2,0))"),"starts 0 2\ntree 4 0 1 2 0\n","3",0},
+        {HT_LOOP("(1)","((1),(1))","((1,2,2,0),(2,1,-2,0))"),"starts 0 2\ntree 5 0 1 1 0 0\n","3",0},
+        {HT_LOOP("(1)","((1),(1))","((1,2,2,0),(2,1,-2,0))"),"starts 0 2\ntree 1 0\n","2",0},
+        /* Tenere tre cicli con intervallo due occupa due copie in un ciclo. */
+        {HT_LOOP("(1)","(((1,3)))","()"),"starts 0\ntree 2 0 0\n","3",1},{HT_LOOP("(1)","(((1,3)))","()"),"starts 0\ntree 1 0\n","2",0},
+        /* L'ordine di due operazioni. Il nodo 6 è la coppia (1,3) di tre
+         * operazioni, il 4 la coppia (1,2) di due: serve una risorsa di una
+         * copia sola, servono tutti i rami e, in un ciclo, due distanze. */
+        {HT_ORDER("(1)"),"starts 0 2 3\ntree 3 6 0 0\n","4",1},{HT_ORDER("(1)"),"starts 0 2 3\ntree 1 0\n","4",0},{HT_ORDER("(1)"),"starts 0 2 3\ntree 2 6 0\n","4",0},
+        {HT_ORDER("(1)"),"starts 0 2 3\ntree 3 8 0 0\n","4",0},{HT_ORDER("(1)"),"starts 0 2 3\ntree 3 10 0 0\n","4",0},{HT_ORDER("(1)"),"starts 0 2 3\ntree 3 13 0 0\n","4",0},
+        {HT_ORDER("(2)"),"starts 0 2 3\ntree 3 6 0 0\n","4",0},{HT_ORDER("(\\infty)"),"starts 0 2 3\ntree 3 6 0 0\n","4",0},{HT_ORDER("(1)"),"starts 0 2 4\ntree 3 6 0 0\n","5",0},
+        {HT_LOOP("(1)","((1),(1))","((1,2,2,0),(2,1,-2,0))"),"starts 0 2\ntree 2 0 4\n","3",1},
+        {HT_LOOP("(1)","((1),(1))","()"),"starts 0 1\ntree 1 0\n","2",1},{HT_LOOP("(1)","((1),(1))","()"),"starts 0 1\ntree 2 0 4\n","3",0},
+        {HT_RING,"starts 0 2\ntree 4 0 0 4 0\n","4",0},{HT_RING,"starts 0 2\ntree 3 0 0 4\n","4",0},
+        {HT_LOOP("(2)","(((1,3)))","()"),"starts 0\ntree 1 0\n","2",1},{HT_LOOP("(2)","(((1,3)))","()"),"starts 0\ntree 2 0 0\n","3",0},
+    };
+    int passed=1;
+    for (size_t j=0;j<sizeof trial/sizeof *trial;j++) {
+        CkAnswer got=hardware_fixture("shortest-schedule",trial[j].source,trial[j].evidence,trial[j].answer,NULL,0);
+        if (got!=(trial[j].good?CK_ACCEPTED:CK_REJECTED)) {printf("shortest schedule %zu: wrong checker answer\n",j);passed=0;}
+    }
+    static const struct { const char *source,*evidence,*claim,*answer,*result; } said[]={
+        {HT_PAIR,"starts 0 3\ntree 1 0\n","=4","4","true"},{HT_PAIR,"starts 0 3\ntree 1 0\n","<4","4","false"},{HT_PAIR,"starts 0 3\ntree 1 0\n","\\ge 4","4","true"},
+        {HT_RING,"starts 0 2\ntree 2 0 0\n","\\le 2","3","false"},
+    };
+    for (size_t j=0;j<sizeof said/sizeof *said;j++) for (int right=0;right<2;right++) {
+        char source[300];
+        snprintf(source,sizeof source,"%s%s",said[j].source,said[j].claim);
+        CkExpected expected={source,right?said[j].result:said[j].result[0]=='t'?"false":"true"};
+        if (hardware_fixture("shortest-schedule",source,said[j].evidence,said[j].answer,&expected,0)!=(right?CK_ACCEPTED:CK_REJECTED)) {printf("shortest schedule claim %zu: wrong checker answer\n",j);passed=0;}
+    }
+    passed=passed && hardware_fixture("shortest-schedule",HT_PAIR,"starts 0 3\ntree 1 0\n","4",NULL,60)==CK_UNSUPPORTED;
+    printf("%s: schedules, case trees, overlapped loops, claims and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+#undef HT_LINE
+#undef HT_LOOP
+#undef HT_PAIR
+#undef HT_RING
+#undef HT_ORDER
 }
 
 /* 25.147o. La sola equazione dispari ammette tre minimi di peso uno.
@@ -305661,6 +305751,7 @@ static const Test tests[] = {
     {"checker/test_homology_manifold_certificates", CHECKER_ONLY, IN_CHECKER(test_homology_manifold_certificates)},
     {"checker/test_branch_predictor_certificates", CHECKER_ONLY, IN_CHECKER(test_branch_predictor_certificates)},
     {"checker/test_issue_schedule_certificates", CHECKER_ONLY, IN_CHECKER(test_issue_schedule_certificates)},
+    {"checker/test_shortest_schedule_certificates", CHECKER_ONLY, IN_CHECKER(test_shortest_schedule_certificates)},
     {"checker/test_parity_channel_certificates", CHECKER_ONLY, IN_CHECKER(test_parity_channel_certificates)},
     {"checker/test_fixed_word_certificates", CHECKER_ONLY, IN_CHECKER(test_fixed_word_certificates)},
     {"checker/test_huffman_certificates", CHECKER_ONLY, IN_CHECKER(test_huffman_certificates)},
@@ -306912,6 +307003,7 @@ static const Test tests[] = {
     {"hardware_architecture/test_shared_memory_ht", WITH_ENGINE, IN_ENGINE(test_hardware_shared_memory_ht)},
     {"hardware_architecture/test_branch_prediction_ht", WITH_ENGINE, IN_ENGINE(test_hardware_branch_prediction_ht)},
     {"hardware_architecture/test_issue_schedules_ht", WITH_ENGINE, IN_ENGINE(test_hardware_issue_schedules_ht)},
+    {"hardware_architecture/test_shortest_schedules_ht", WITH_ENGINE, IN_ENGINE(test_hardware_shortest_schedules_ht)},
     {"hardware_architecture/test_switch_networks", WITH_ENGINE, IN_ENGINE(test_hardware_switch_networks)},
     {"hardware_architecture/test_digital_voltages", WITH_ENGINE, IN_ENGINE(test_hardware_digital_voltages)},
     {"hardware_architecture/test_digital_curves", WITH_ENGINE, IN_ENGINE(test_hardware_digital_curves)},

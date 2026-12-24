@@ -17793,6 +17793,37 @@ instructions is left open.
 \operatorname{InOrderPeriod}_{1}(((4,0,0,2),(3,0,0,1)),(((1,1,()),(1,2,())),((2,3,(1,2)))))=5
 ```
 
+## Shortest schedules (chapter 813)
+
+`\operatorname{ShortestSchedule}((k_1,...),(o_1,...),(a_1,...))` is the
+least number of cycles, from the first start to the last one included, in
+which a program can be issued. Resource r has k_r copies, or `\infty`. An
+operation `(r,...)` takes one copy of each listed resource in its starting
+cycle; `(r,g)` in place of r keeps the copy for g cycles; `()` takes none.
+An arc `(i,j,d)` asks that operation j start at least d cycles after
+operation i. The delay d can be negative: `(i,j,-3)` lets j start at most
+three cycles before i. `()` is a program without arcs.
+
+`\operatorname{InitiationInterval}(...)` has the same data for a loop, with
+arcs `(i,j,d,m)`: operation j of an iteration must start at least d cycles
+after operation i of the m-th iteration before. The answer is the least I
+such that every iteration can use the same schedule, I cycles after the
+previous one, with the resources of all the overlapped iterations counted
+together. If a register is written once per iteration and not renamed, the
+arc from a reader to the next writer, with delay 1 minus the latency of the
+writer, keeps the old value until it is read. The arcs `(i,j,1,1)` for all
+pairs forbid the overlap of two iterations.
+
+Both accept the comparisons `=`, `<`, `>`, `\ne`, `\le` and `\ge` with a
+natural number. The certificate has a schedule and a case tree that excludes
+every smaller value. There can be at most 32 operations and 8 resources. A
+program whose only operation takes no resource, `(())`, is not read.
+
+```latex
+\operatorname{ShortestSchedule}((1,1),((1,2),(1,2),(1)),((1,3,3),(2,3,3)))=5
+\operatorname{InitiationInterval}((1),((1),(1)),((1,2,2,0),(2,1,1,1)))=3
+```
+
 ## Binary error detection and correction (chapter 28ab-8)
 
 A binary codebook is an ordered list of distinct equal-width words. Write a word as `\mathtt{0101}`, retaining every leading zero. The empty string has width zero.

@@ -701,6 +701,8 @@
  * processore che legge prima di risolvere i salti.
  * issue-schedule certifica i cicli di emissione, scrittura e ritiro delle
  * istruzioni di un programma e il numero di cicli per iterazione.
+ * shortest-schedule certifica il minor numero di cicli, o il minimo
+ * intervallo fra due iterazioni, con archi e risorse dati.
  * pipeline-cuts certifica un circuito aciclico con ritardi interi,
  * pin fisici distinti e blocchi sincroni a latenza esplicita. A profondità
  * fissata o libera certifica il periodo e il costo minimo in registri
@@ -2431,6 +2433,7 @@
  *  810. Predittori di salto, risaliti dalla fine della traccia.
  *  811. Lettura anticipata delle istruzioni, un posto per stadio.
  *  812. Emissione delle istruzioni, una istruzione alla volta.
+ *  813. Orari più brevi: orario e albero dei casi impossibili.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
  *  28aa-1b. Insiemi soluzione di prodotti separabili sugli interi.
  *  28aa-2. Divisibilità su una semiretta naturale.
@@ -138144,6 +138147,340 @@ done:
     return status;
 }
 
+/* 813. ORARI PIÙ BREVI E CICLI SOVRAPPOSTI
+ *
+ * Teorema certificato: gli orari scritti rispettano archi e risorse, e
+ * nessun orario è più corto; per un ciclo, nessun intervallo più piccolo
+ * ammette orari.
+ *
+ * L'orario si controlla contando, arco per arco e ciclo per ciclo. Che meno
+ * non basti lo dice l'albero di casi del certificato: zero chiude un caso,
+ * j lo divide secondo la partenza dell'operazione j. Il verificatore non
+ * sceglie nulla: a ogni zero ricalcola da solo la contraddizione.
+ *
+ * Senza ripetizione i casi restringono, per ogni operazione, la prima e
+ * l'ultima partenza. Chi parte fra e e l, e dura g, occupa [a,b) almeno per
+ * min(g, b-a, e+g-a, b-l) cicli: è il minore fra ciò che resta spostandolo
+ * tutto a sinistra o tutto a destra. Se la somma supera le copie per b-a,
+ * il caso è impossibile. Chi non parte in e parte da e+1 in poi: i due rami
+ * coprono tutto.
+ *
+ * Con la ripetizione ogni I<I* ha il suo albero, e j ha un ramo per ogni
+ * resto modulo I. Le disuguaglianze s_j-s_i >= D si sommano lungo le catene
+ * e, se i resti di i e j sono noti, D sale al primo valore di quel resto;
+ * D>0 da un'operazione a sé stessa è assurdo. Spostando tutti gli orari di
+ * una stessa quantità archi e risorse non cambiano: la prima operazione
+ * scelta può avere resto zero, e ha un ramo solo.
+ *
+ * Un caso si divide anche secondo l'ordine di i e j, che tengono per g e h
+ * cicli una risorsa con una copia sola. Senza ripetizione uno finisce prima
+ * che l'altro cominci: s_j >= s_i+g, oppure s_i >= s_j+h. Con la ripetizione
+ * sia m la parte intera di (s_j-s_i)/I ed e = s_j-s_i-m*I, fra 0 e I-1. Se
+ * e<g, nel ciclo e della ripetizione i tiene ancora la copia; se e+h>I, j la
+ * tiene quando i ricomincia. Dunque m*I+g <= s_j-s_i <= (m+1)*I-h. Dalle
+ * distanze già dimostrate, D <= s_j-s_i <= D', seguono i soli m possibili,
+ * uno per ramo, in ordine crescente: se non ce ne sono, il caso è chiuso.
+ * Anche questi vincoli riguardano solo differenze, quindi il resto zero
+ * della prima operazione scelta resta lecito. Se le risorse in comune sono
+ * più di una l'ordine è lo stesso per tutte, e vale la durata più lunga.
+ */
+#define CK_HT_JOBS 32
+#define CK_HT_KINDS 8
+/* Un arco: s_to + turns*I >= s_from + delay. */
+typedef struct { size_t from,to; long long delay,turns; } CkHtArc;
+/* La richiesta. use[j][r] sono i cicli in cui j tiene una copia di r;
+ * length la durata o l'intervallo da escludere; nodes i nodi dell'albero
+ * ancora da leggere dal certificato. In coda agli archi della sorgente
+ * stanno quelli dei rami aperti; room dice quanti ne entrano in tutto. */
+typedef struct {
+    CkLaWork *work;
+    size_t jobs,kinds,arcs,room;
+    long long copies[CK_HT_KINDS],use[CK_HT_JOBS][CK_HT_KINDS],length,nodes;
+    CkHtArc *arc;
+} CkHtPlan;
+
+/* Legge risorse, operazioni e archi. */
+static int ck_ht_plan(CkLaSource *s,CkHtPlan *q,int loop) {
+    if (!ck_la_take(s,"(") || !ck_la_take(s,"(")) return 0;
+    do if (q->kinds==CK_HT_KINDS || !ck_ht_limit(s,&q->copies[q->kinds++])) return 0; while (ck_la_take(s,","));
+    if (!ck_la_take(s,")") || !ck_la_take(s,",") || !ck_la_take(s,"(")) return 0;
+    do {
+        if (q->jobs==CK_HT_JOBS || !ck_la_take(s,"(")) return 0;
+        long long *use=q->use[q->jobs++];
+        if (ck_la_take(s,")")) continue;
+        do {
+            long long r,g=1;
+            int pair=ck_la_take(s,"(");
+            if (!ck_la_bound_integer(s,&r,0,0) || r<1 || (size_t)r>q->kinds || use[r-1]) return 0;
+            if (pair && (!ck_la_take(s,",") || !ck_la_bound_integer(s,&g,0,0) || g<1 || g>1000 || !ck_la_take(s,")"))) return 0;
+            use[r-1]=g;
+        } while (ck_la_take(s,","));
+        if (!ck_la_take(s,")")) return 0;
+    } while (ck_la_take(s,","));
+    if (!ck_la_take(s,")") || !ck_la_take(s,",") || !ck_la_take(s,"(")) return 0;
+    q->room=strlen(s->at)/4+1+CK_HT_JOBS*CK_HT_JOBS;
+    if (!(q->arc=ck_la_alloc(q->work,q->room,sizeof *q->arc))) return 0;
+    if (ck_la_take(s,")")) return ck_la_take(s,")");
+    do {
+        CkHtArc *a=&q->arc[q->arcs++];
+        long long i,j;
+        *a=(CkHtArc){0};
+        if (!ck_la_take(s,"(") || !ck_la_bound_integer(s,&i,0,0) || i<1 || (size_t)i>q->jobs || !ck_la_take(s,",") ||
+            !ck_la_bound_integer(s,&j,0,0) || j<1 || (size_t)j>q->jobs || !ck_la_take(s,",") || !ck_la_bound_integer(s,&a->delay,1,0) ||
+            a->delay>1000 || a->delay< -1000 || (loop && (!ck_la_take(s,",") || !ck_la_bound_integer(s,&a->turns,1,0) || a->turns>1000 || a->turns< -1000)) ||
+            !ck_la_take(s,")")) return 0;
+        a->from=(size_t)i-1;
+        a->to=(size_t)j-1;
+    } while (ck_la_take(s,","));
+    return ck_la_take(s,")") && ck_la_take(s,")");
+}
+
+/* Controlla gli orari per la durata o l'intervallo length. */
+static int ck_ht_plan_fits(CkHtPlan *q,const long long *start,int loop) {
+    for (size_t k=0;k<q->arcs;k++) {
+        const CkHtArc *a=&q->arc[k];
+        if (start[a->to]+a->turns*(loop?q->length:0)<start[a->from]+a->delay) return 0;
+    }
+    /* Senza ripetizione le operazioni finiscono al più a length+999. */
+    long long span=loop?q->length:q->length+1000,*busy=ck_la_alloc(q->work,(size_t)span,sizeof *busy);
+    int good=busy!=NULL;
+    for (size_t r=0;good && r<q->kinds;r++) {
+        memset(busy,0,(size_t)span*sizeof *busy);
+        for (size_t j=0;j<q->jobs && good;j++) for (long long t=0;t<q->use[j][r] && good;t++)
+            good=ck_la_spend(q->work,1) && ++busy[(start[j]+t)%span]<=q->copies[r];
+    }
+    free(busy);
+    return good;
+}
+
+/* Vero se nelle finestre nessun orario è possibile: una si svuota seguendo
+ * gli archi, o un intervallo è troppo pieno. */
+static int ck_ht_no_line(CkHtPlan *q,long long *first,long long *last) {
+    int moved=1;
+    while (moved) {
+        moved=0;
+        if (!ck_la_spend(q->work,q->arcs+1)) return 0;
+        for (size_t k=0;k<q->arcs;k++) {
+            const CkHtArc *a=&q->arc[k];
+            long long low=first[a->from]+a->delay,high=last[a->to]-a->delay;
+            if (low>first[a->to]) {first[a->to]=low;moved=1;}
+            if (high<last[a->from]) {last[a->from]=high;moved=1;}
+            if (first[a->to]>last[a->to] || first[a->from]>last[a->from]) return 1;
+        }
+    }
+    for (size_t r=0;r<q->kinds;r++) for (size_t x=0;x<q->jobs && q->copies[r]<LLONG_MAX;x++) for (size_t y=0;y<q->jobs;y++) {
+        long long a=first[x],b=last[y]+q->use[y][r],need=0;
+        if (!q->use[x][r] || !q->use[y][r] || b<=a) continue;
+        if (!ck_la_spend(q->work,q->jobs)) return 0;
+        for (size_t j=0;j<q->jobs;j++) {
+            long long g=q->use[j][r],left=first[j]+g-a,right=b-last[j],in=b-a;
+            in=g<in?g:in;in=left<in?left:in;in=right<in?right:in;
+            need+=in>0?in:0;
+        }
+        if (need>0 && (need-1)/(b-a)>=q->copies[r]) return 1;
+    }
+    return 0;
+}
+/* Legge un nodo dell'albero; -1 se è finito o non è valido. */
+static long long ck_ht_case(CkHtPlan *q) {
+    long long v;
+    return q->nodes-->0 && ck_tr_ll(&v,0,(long long)(q->jobs*(q->jobs+1)))?v:-1;
+}
+/* Legge da un nodo oltre jobs due operazioni i<j e la loro durata più lunga
+ * sulle risorse di una copia in comune. Falso se non ne hanno, o se non c'è
+ * posto per altri due archi. */
+static int ck_ht_couple(const CkHtPlan *q,long long node,CkHtArc *c,long long *held) {
+    size_t code=(size_t)node-q->jobs-1;
+    *c=(CkHtArc){code/q->jobs,code%q->jobs,0,0};
+    *held=0;
+    if (c->from>=c->to || q->arcs+2>q->room) return 0;
+    for (size_t r=0;r<q->kinds;r++) if (q->copies[r]==1 && q->use[c->from][r] && q->use[c->to][r]) {
+        if (q->use[c->from][r]>c->delay) c->delay=q->use[c->from][r];
+        if (q->use[c->to][r]>*held) *held=q->use[c->to][r];
+    }
+    return c->delay>0;
+}
+/* Percorre l'albero di un caso senza ripetizione. */
+static int ck_ht_line_tree(CkHtPlan *q,long long *first,long long *last,int depth) {
+    for (;;) {
+        long long node=ck_ht_case(q);
+        int closed=node>=0 && ck_ht_no_line(q,first,last);
+        if (node<=0) return node==0 && closed;
+        if (closed || depth>CK_HT_JOBS*CK_HT_JOBS) return 0;
+        long long now[CK_HT_JOBS],most[CK_HT_JOBS];
+        if ((size_t)node>q->jobs) {
+            CkHtArc c;
+            long long held;
+            if (!ck_ht_couple(q,node,&c,&held)) return 0;
+            for (int side=0;side<2;side++) {
+                memcpy(now,first,sizeof now);
+                memcpy(most,last,sizeof most);
+                q->arc[q->arcs++]=side?(CkHtArc){c.to,c.from,held,0}:c;
+                if (!ck_ht_line_tree(q,now,most,depth+1)) return 0;
+                q->arcs--;
+            }
+            return 1;
+        }
+        size_t j=(size_t)node-1;
+        if (first[j]>=last[j]) return 0;
+        memcpy(now,first,sizeof now);
+        memcpy(most,last,sizeof most);
+        most[j]=now[j];
+        if (!ck_ht_line_tree(q,now,most,depth+1)) return 0;
+        first[j]++;
+    }
+}
+
+/* Vero se per l'intervallo length i resti scelti (-1 gli altri) superano
+ * già una risorsa. */
+static int ck_ht_crowded(CkHtPlan *q,const long long *rest) {
+    size_t n=q->jobs;
+    long long I=q->length;
+    for (size_t r=0;r<q->kinds;r++) {
+        long long all=0;
+        for (size_t j=0;j<n;j++) all+=q->use[j][r];
+        if (all>0 && (all-1)/I>=q->copies[r]) return 1;
+        for (long long c=0;c<I;c++) {
+            long long busy=0;
+            if (!ck_la_spend(q->work,n)) return 0;
+            /* Quanti t in [0,g) hanno rest+t = c modulo I. */
+            for (size_t j=0;j<n;j++) if (rest[j]>=0) {
+                long long gap=c>=rest[j]?c-rest[j]:c-rest[j]+I;
+                busy+=q->use[j][r]>gap?(q->use[j][r]-gap+I-1)/I:0;
+            }
+            if (busy>q->copies[r]) return 1;
+        }
+    }
+    return 0;
+}
+#define CK_HT_FREE (LLONG_MIN/4)  /* nessuna distanza nota */
+/* Riempie far con le distanze minime s_j-s_i che seguono da archi e resti.
+ * Vero se si contraddicono. */
+static int ck_ht_far(CkHtPlan *q,const long long *rest,long long (*far)[CK_HT_JOBS]) {
+    size_t n=q->jobs;
+    long long I=q->length,none=CK_HT_FREE;
+    if (!ck_la_spend(q->work,2*n*n*n+q->arcs)) return 0;
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) far[i][j]=i==j?0:none;
+    for (size_t k=0;k<q->arcs;k++) {
+        const CkHtArc *a=&q->arc[k];
+        long long d=a->delay-a->turns*I;
+        if (d>far[a->from][a->to]) far[a->from][a->to]=d;
+    }
+    for (int again=0;again<2;again++) {
+        for (size_t k=0;k<n;k++) for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
+            if (far[i][k]!=none && far[k][j]!=none && far[i][k]+far[k][j]>far[i][j]) far[i][j]=far[i][k]+far[k][j];
+        for (size_t i=0;i<n;i++) if (far[i][i]>0) return 1;
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) if (rest[i]>=0 && rest[j]>=0 && far[i][j]!=none)
+            while ((far[i][j]-rest[j]+rest[i])%I) {
+                if (!ck_la_spend(q->work,1)) return 0;
+                far[i][j]++;
+            }
+    }
+    return 0;
+}
+/* Vero se nessun orario rispetta i resti e gli archi dei rami aperti. */
+static int ck_ht_no_loop(CkHtPlan *q,const long long *rest) {
+    long long far[CK_HT_JOBS][CK_HT_JOBS];
+    return ck_ht_crowded(q,rest) || ck_ht_far(q,rest,far);
+}
+/* Le due distanze che limitano s_to-s_from. Falso se una manca, o se il
+ * caso è già contraddittorio. */
+static int ck_ht_distance_range(CkHtPlan *q,const long long *rest,const CkHtArc *c,long long *low,long long *high) {
+    long long far[CK_HT_JOBS][CK_HT_JOBS];
+    if (ck_ht_far(q,rest,far) || ck_status!=CK_ACCEPTED || far[c->from][c->to]==CK_HT_FREE || far[c->to][c->from]==CK_HT_FREE) return 0;
+    *low=far[c->from][c->to];
+    *high=-far[c->to][c->from];
+    return 1;
+}
+/* Percorre l'albero di un intervallo; chosen conta i resti già scelti. */
+static int ck_ht_loop_tree(CkHtPlan *q,long long *rest,int chosen) {
+    long long node=ck_ht_case(q),I=q->length;
+    if (node<=0) return node==0 && ck_ht_no_loop(q,rest);
+    if ((size_t)node>q->jobs) {
+        CkHtArc c;
+        long long held,low,high;
+        if (!ck_ht_couple(q,node,&c,&held) || !ck_ht_distance_range(q,rest,&c,&low,&high)) return 0;
+        /* La divisione del C arrotonda verso zero: m parte da un valore che
+         * è sempre sotto il primo utile. */
+        for (long long m=low/I-1;m<=high/I;m++) {
+            long long least=c.delay+m*I,most=(m+1)*I-held;
+            if (!ck_la_spend(q->work,1)) return 0;
+            if ((least>low?least:low)>(most<high?most:high)) continue;
+            q->arc[q->arcs++]=(CkHtArc){c.from,c.to,least,0};
+            q->arc[q->arcs++]=(CkHtArc){c.to,c.from,-most,0};
+            if (!ck_ht_loop_tree(q,rest,chosen)) return 0;
+            q->arcs-=2;
+        }
+        return 1;
+    }
+    size_t j=(size_t)node-1;
+    if (rest[j]>=0) return 0;
+    for (long long c=0;c<(chosen?I:1);c++) {
+        rest[j]=c;
+        if (!ck_ht_loop_tree(q,rest,chosen+1)) return 0;
+    }
+    rest[j]=-1;
+    return 1;
+}
+
+/* Controlla un certificato della famiglia. */
+static CkAnswer ck_ht_shortest_schedule(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkHtPlan q={.work=&work};
+    char *source=NULL,*answer=NULL,written[32];
+    long long start[CK_HT_JOBS]={0},least=LLONG_MAX,most=0,found;
+    int verified=0,holds=1;
+    if (!ck_word("certificate") || !ck_word("shortest-schedule") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line() ||
+        !(source=ck_la_source_text(&work))) goto done;
+    CkLaSource s={.at=source,.work=&work};
+    int loop=ck_la_take(&s,"\\operatorname{InitiationInterval}");
+    if ((!loop && !ck_la_take(&s,"\\operatorname{ShortestSchedule}")) || !ck_ht_plan(&s,&q,loop) || !ck_word("starts")) goto done;
+    for (size_t j=0;j<q.jobs;j++) {
+        if (!ck_tr_ll(&start[j],0,1000000000)) goto done;
+        if (start[j]<least) least=start[j];
+        if (start[j]>most) most=start[j];
+    }
+    /* L'intervallo sta nella risposta, che viene dopo l'albero: lo dice il
+     * numero di alberi. La durata si legge dagli orari. */
+    if (!ck_tr_line() || !ck_word("tree") || !ck_tr_ll(&q.nodes,0,1000000)) goto done;
+    if (loop) {
+        for (q.length=1;q.nodes>0;q.length++) {
+            long long rest[CK_HT_JOBS];
+            for (size_t j=0;j<CK_HT_JOBS;j++) rest[j]=-1;
+            if (!ck_ht_loop_tree(&q,rest,0)) goto done;
+        }
+        found=q.length;
+    } else {
+        found=most-least+1;
+        q.length=found-1;
+        if (q.length>0) {
+            long long first[CK_HT_JOBS]={0},last[CK_HT_JOBS]={0};
+            for (size_t j=0;j<q.jobs;j++) last[j]=q.length-1;
+            if (!ck_ht_line_tree(&q,first,last,0)) goto done;
+        }
+        for (size_t j=0;j<q.jobs;j++) start[j]-=least;
+        q.length=found;
+    }
+    if (q.nodes || !ck_tr_line() || !ck_ht_plan_fits(&q,start,loop)) goto done;
+    snprintf(written,sizeof written,"%lld",found);
+    if (!(answer=ck_ls_answer_text(&work,0)) || strcmp(answer,written) || !ck_word("end") || !ck_tr_line()) goto done;
+    ck_la_space(&s);
+    int claim=*s.at!=0;
+    if (claim && !ck_ht_compared(&s,ck_num_int(found),&holds)) goto done;
+    ck_la_space(&s);
+    if (*s.at || ck_status!=CK_ACCEPTED) goto done;
+    ck_expect_theorem(expected,source,claim?(holds?"true":"false"):answer);
+    verified=1;
+done:
+    if (!verified && ck_status==CK_ACCEPTED) ck_reject("the schedule, the case tree or the claim failed");
+    free(source);free(answer);free(q.arc);
+    CkAnswer status=ck_status;
+    *text=ck_cursor;*why=ck_reason;
+    ck_finish();
+    return status;
+}
+
 /* 28ab-2. Il verificatore rilegge direttamente le coppie della sorgente.
  * Per ogni via conserva l'istante dell'ultimo accesso (oppure del
  * riempimento, per FIFO). Il minimo fra
@@ -254652,6 +254989,7 @@ static CkAnswer ck_check_family(const char **text,const char **why,long long ste
     if (!strncmp(start,"certificate branch-predictor",28) && isspace((unsigned char)start[28])) return ck_ht_branch_predictor(text,why,steps,expected);
     if (!strncmp(start,"certificate speculative-fetch",29) && isspace((unsigned char)start[29])) return ck_ht_speculative_fetch(text,why,steps,expected);
     if (!strncmp(start,"certificate issue-schedule",26) && isspace((unsigned char)start[26])) return ck_ht_issue_schedule(text,why,steps,expected);
+    if (!strncmp(start,"certificate shortest-schedule",29) && isspace((unsigned char)start[29])) return ck_ht_shortest_schedule(text,why,steps,expected);
     if ((!strncmp(start,"certificate memory-outcomes",27) && isspace((unsigned char)start[27])) ||
         (!strncmp(start,"certificate fence-minimum",25) && isspace((unsigned char)start[25]))) return ck_ht_shared_memory(text,why,steps,expected);
     if (!strncmp(start,"certificate parity-channel",26) && isspace((unsigned char)start[26])) return ck_parity_channel(text,why,steps,expected);

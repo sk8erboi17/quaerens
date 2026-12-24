@@ -1631,6 +1631,7 @@
  *  810. Predittori di salto: errori attesi, previsioni e frequenza a lungo andare.
  *  811. Lettura anticipata delle istruzioni, con le righe annullate.
  *  812. Emissione delle istruzioni, in ordine e fuori ordine.
+ *  813. Orari più brevi e cicli di programma sovrapposti.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
  *  28aa-1b. Insiemi soluzione di prodotti separabili sugli interi.
  *  28aa-2. Divisibilità di successioni polinomiali ed esponenziali.
@@ -324916,6 +324917,421 @@ done:
     return 1;
 }
 
+/* =============================================================================
+ * 813. ORARI PIÙ BREVI E CICLI SOVRAPPOSTI
+ * =============================================================================
+ *
+ * Un compilatore, o chi riordina le istruzioni a mano, sceglie il ciclo s_j
+ * in cui parte ogni operazione. Una risorsa r ha k_r copie; l'operazione j
+ * ne tiene una per g cicli da s_j. Un arco (i,j,d) chiede s_j >= s_i+d, con
+ * d di qualunque segno. Due domande:
+ *   (a) il numero minimo di cicli dalla prima partenza all'ultima;
+ *   (b) per un ciclo di programma, il minimo intervallo I: ogni iterazione
+ *       ripete gli stessi orari spostati di I, un arco (i,j,d,m) chiede
+ *       s_j+m*I >= s_i+d, e le risorse si contano modulo I.
+ *
+ * Che basti è mostrato da un orario. Che meno non basti va dimostrato, e
+ * il testimone è un albero di casi. Ogni foglia è impossibile per una di
+ * queste ragioni, che chiunque può ricontrollare:
+ *   (a) si tengono la prima e l'ultima partenza possibile di ogni
+ *       operazione, strette dagli archi. Se sono incompatibili, o se in un
+ *       intervallo di cicli le operazioni devono comunque occupare più di
+ *       quanto le copie offrono, il caso è chiuso. Un nodo sceglie
+ *       un'operazione: o parte subito, o dopo;
+ *   (b) da ogni catena di archi segue s_j-s_i >= D. Fra operazioni di cui
+ *       si è scelto il resto modulo I, D sale fino al resto giusto. Se da
+ *       un'operazione a sé stessa risulta D>0, o se una risorsa è superata,
+ *       il caso è chiuso. Un nodo sceglie un'operazione e prova tutti i
+ *       resti. Spostare tutto di un ciclo non cambia nulla: per la prima
+ *       scelta basta il resto zero;
+ *   (c) dividere per cicli fa crescere l'albero con la durata, anche quando
+ *       l'unica difficoltà è chi va prima. Se i e j tengono per g e h cicli
+ *       una risorsa con una copia sola, un nodo sceglie il loro ordine. In
+ *       (a): s_j >= s_i+g oppure s_i >= s_j+h. In (b), detta m la parte
+ *       intera di (s_j-s_i)/I, deve essere m*I+g <= s_j-s_i <= (m+1)*I-h:
+ *       le distanze note lasciano un numero finito di m, uno per ramo.
+ * Quando tutte le operazioni sono scelte e nessuna ragione vale, gli orari
+ * ricavati vanno bene: la ricerca è completa.
+ */
+#define HT_KINDS 8
+#define HT_JOBS 32
+#define HT_NEVER (LLONG_MIN/4)  /* nessun vincolo fra due operazioni */
+
+/* Un arco della sorgente. */
+typedef struct { int from,to; long long delay,turns; } HtArc;
+/* Una richiesta e la sua ricerca. length è la durata o l'intervallo in
+ * prova; span[j][r] i cicli per cui l'operazione j tiene una copia di r;
+ * start gli orari trovati; ordered le coppie di cui il ramo ha già scelto
+ * l'ordine, i cui archi stanno in coda ad arc. tree è l'albero delle prove
+ * di impossibilità: zero per una foglia, il numero j dell'operazione scelta
+ * per i suoi cicli, jobs+(i-1)*jobs+j per l'ordine fra i e j. */
+typedef struct {
+    LaWork work;
+    int loop,kinds,jobs;
+    char ordered[HT_JOBS][HT_JOBS];
+    size_t arcs,used,room;
+    long long copies[HT_KINDS],span[HT_JOBS][HT_KINDS],start[HT_JOBS],length;
+    HtArc *arc;
+    int *tree;
+} HtPlan;
+
+/* Legge ((u,...),...): ogni u è una risorsa, o una coppia (risorsa, cicli). */
+static int ht_plan_jobs(HtPlan *q) {
+    if (!hardware_delimiter('(')) return 0;
+    do {
+        if (q->jobs==HT_JOBS) return la_error(&q->work,"a schedule has at most 32 operations" RESOURCE_LIMIT(RESOURCE_WORK));
+        if (!hardware_delimiter('(')) return 0;
+        long long *span=q->span[q->jobs++];
+        if (hardware_delimiter(')')) continue;
+        do {
+            long long r,g=1;
+            int pair=hardware_delimiter('(');
+            if (!hardware_natural(&r) || r<1 || r>q->kinds || span[r-1]) return 0;
+            if (pair && (!hardware_delimiter(',') || !hardware_natural(&g) || g<1 || g>1000 || !hardware_delimiter(')'))) return 0;
+            span[r-1]=g;
+        } while (hardware_delimiter(','));
+        if (!hardware_delimiter(')')) return 0;
+    } while (hardware_delimiter(','));
+    return hardware_delimiter(')');
+}
+/* Legge (), oppure ((i,j,d),...), con la distanza m se è un ciclo. */
+static int ht_plan_arcs(HtPlan *q) {
+    if (!hardware_delimiter('(')) return 0;
+    if (hardware_delimiter(')')) return 1;
+    do {
+        HtArc *a=&q->arc[q->arcs++];
+        long long i,j;
+        *a=(HtArc){0};
+        if (!hardware_delimiter('(') || !hardware_natural(&i) || i<1 || i>q->jobs || !hardware_delimiter(',') || !hardware_natural(&j) || j<1 || j>q->jobs ||
+            !hardware_delimiter(',') || !ht_integer(&a->delay) || a->delay>1000 || a->delay< -1000 ||
+            (q->loop && (!hardware_delimiter(',') || !ht_integer(&a->turns) || a->turns>1000 || a->turns< -1000)) || !hardware_delimiter(')')) return 0;
+        a->from=(int)i-1;
+        a->to=(int)j-1;
+    } while (hardware_delimiter(','));
+    return hardware_delimiter(')');
+}
+
+/* Due operazioni di cui scegliere l'ordine, i<j, tenute per first e second
+ * cicli; low e high limitano s_j-s_i quando si ripete. Se j è -1 si sceglie
+ * invece il resto di i. */
+typedef struct { int i,j; long long first,second,low,high; } HtChoice;
+
+/* Riempie first e second con la durata più lunga sulle risorse di una copia
+ * che i e j usano entrambe. Falso se non ce ne sono. Basta la più lunga:
+ * chi parte dopo sull'una parte dopo anche sulle altre. */
+static int ht_shared(const HtPlan *q,HtChoice *c) {
+    c->first=c->second=0;
+    for (int r=0;r<q->kinds;r++) if (q->copies[r]==1 && q->span[c->i][r] && q->span[c->j][r]) {
+        if (q->span[c->i][r]>c->first) c->first=q->span[c->i][r];
+        if (q->span[c->j][r]>c->second) c->second=q->span[c->j][r];
+    }
+    return c->first>0;
+}
+/* Aggiunge un numero all'albero. */
+static int ht_tree_add(HtPlan *q,int node) {
+    if (q->used==q->room && !ht_wider(&q->work,(void **)&q->tree,&q->room,sizeof *q->tree)) return 0;
+    q->tree[q->used++]=node;
+    return 1;
+}
+
+/* Stringe le finestre con gli archi. Ritorna 0 se una resta vuota. */
+static int ht_windows(HtPlan *q,long long *early,long long *late) {
+    for (int changed=1;changed;) {
+        changed=0;
+        if (!la_spend(&q->work,q->arcs+1)) return 0;
+        for (size_t k=0;k<q->arcs;k++) {
+            const HtArc *a=&q->arc[k];
+            if (early[a->to]<early[a->from]+a->delay) {early[a->to]=early[a->from]+a->delay;changed=1;}
+            if (late[a->from]>late[a->to]-a->delay) {late[a->from]=late[a->to]-a->delay;changed=1;}
+            if (early[a->to]>late[a->to] || early[a->from]>late[a->from]) return 0;
+        }
+    }
+    return 1;
+}
+/* Vero se in un intervallo [a,b) le operazioni occupano per forza più di
+ * quanto offre una risorsa. Chi può partire fra e e l, e dura g, vi sta
+ * almeno min(g, b-a, e+g-a, b-l) cicli. Bastano gli intervalli da un primo
+ * inizio a un'ultima fine: con gli orari fissati, un ciclo superato è
+ * dentro quello comune a tutte le operazioni in corso. */
+static int ht_overloaded(HtPlan *q,const long long *early,const long long *late) {
+    for (int r=0;r<q->kinds;r++) for (int i=0;i<q->jobs;i++) for (int j=0;j<q->jobs;j++) {
+        long long a=early[i],b=late[j]+q->span[j][r],sum=0;
+        if (!q->span[i][r] || !q->span[j][r] || a>=b || q->copies[r]==LLONG_MAX) continue;
+        if (!la_spend(&q->work,(size_t)q->jobs)) return 0;
+        for (int k=0;k<q->jobs;k++) {
+            long long g=q->span[k][r],in=g<b-a?g:b-a;
+            if (early[k]+g-a<in) in=early[k]+g-a;
+            if (b-late[k]<in) in=b-late[k];
+            if (in>0) sum+=in;
+        }
+        if (sum/(b-a)>q->copies[r] || (sum/(b-a)==q->copies[r] && sum%(b-a))) return 1;
+    }
+    return 0;
+}
+/* La coppia con meno spazio fra quelle che le finestre non ordinano già.
+ * Ritorna 0 se non ce ne sono. */
+static int ht_line_pair(const HtPlan *q,const long long *early,const long long *late,HtChoice *best) {
+    long long least=LLONG_MAX;
+    for (int i=0;i<q->jobs;i++) for (int j=i+1;j<q->jobs;j++) {
+        HtChoice c={.i=i,.j=j};
+        if (q->ordered[i][j] || !ht_shared(q,&c) || early[j]-late[i]>=c.first || early[i]-late[j]>=c.second) continue;
+        long long before=late[j]-early[i]-c.first,after=late[i]-early[j]-c.second,room=before<after?before:after;
+        if (room<least) {least=room;*best=c;}
+    }
+    return least<LLONG_MAX;
+}
+/* Cerca gli orari nelle finestre. Ritorna 1 se li ha scritti in start, 0 se
+ * non ce ne sono, con la prova nell'albero, -1 a un limite. */
+static int ht_plan_line(HtPlan *q,long long *early,long long *late) {
+    for (;;) {
+        int pick=-1;
+        if (!ht_windows(q,early,late) || ht_overloaded(q,early,late)) return q->work.error[0] || !ht_tree_add(q,0)?-1:0;
+        if (q->work.error[0] || !la_spend(&q->work,(size_t)(q->jobs*q->jobs))) return -1;
+
+        /* Prima l'ordine sulle risorse di una copia: i prima di j, poi j
+         * prima di i. Ogni ramo ha il suo arco in più. */
+        HtChoice c;
+        if (ht_line_pair(q,early,late,&c)) {
+            int found=ht_tree_add(q,q->jobs*(c.i+1)+c.j+1)?0:-1;
+            q->ordered[c.i][c.j]=1;
+            for (int side=0;side<2 && !found;side++) {
+                long long first[HT_JOBS],last[HT_JOBS];
+                memcpy(first,early,sizeof first);
+                memcpy(last,late,sizeof last);
+                q->arc[q->arcs++]=side?(HtArc){c.j,c.i,c.second,0}:(HtArc){c.i,c.j,c.first,0};
+                found=ht_plan_line(q,first,last);
+                q->arcs--;
+            }
+            q->ordered[c.i][c.j]=0;
+            return found;
+        }
+        for (int j=0;j<q->jobs;j++) if (late[j]>early[j] && (pick<0 || late[j]-early[j]<late[pick]-early[pick])) pick=j;
+        if (pick<0) {memcpy(q->start,early,sizeof q->start);return 1;}
+
+        /* Subito, oppure più tardi: il secondo caso continua il giro. */
+        long long first[HT_JOBS],last[HT_JOBS];
+        memcpy(first,early,sizeof first);
+        memcpy(last,late,sizeof last);
+        last[pick]=first[pick];
+        if (!ht_tree_add(q,pick+1)) return -1;
+        int found=ht_plan_line(q,first,last);
+        if (found) return found;
+        early[pick]++;
+    }
+}
+
+/* Le distanze minime s_j-s_i dati i resti scelti (-1 se non ancora).
+ * Ritorna 0 se un'operazione dovrebbe partire dopo sé stessa. Un secondo
+ * giro basta: dopo il primo, ogni tratto fra due operazioni scelte che
+ * passa per le altre è già stato arrotondato. */
+static int ht_distances(HtPlan *q,const int *rest,long long (*least)[HT_JOBS]) {
+    int n=q->jobs;
+    if (!la_spend(&q->work,q->arcs+2*(size_t)(n*n*n))) return 0;
+    for (int i=0;i<n;i++) for (int j=0;j<n;j++) least[i][j]=i==j?0:HT_NEVER;
+    for (size_t k=0;k<q->arcs;k++) {
+        const HtArc *a=&q->arc[k];
+        long long d=a->delay-a->turns*q->length;
+        if (least[a->from][a->to]<d) least[a->from][a->to]=d;
+    }
+    for (int round=0;round<2;round++) {
+        for (int k=0;k<n;k++) for (int i=0;i<n;i++) for (int j=0;j<n && least[i][k]>HT_NEVER;j++)
+            if (least[k][j]>HT_NEVER && least[i][j]<least[i][k]+least[k][j]) least[i][j]=least[i][k]+least[k][j];
+        for (int i=0;i<n;i++) if (least[i][i]>0) return 0;
+        for (int i=0;i<n;i++) for (int j=0;j<n;j++) if (rest[i]>=0 && rest[j]>=0 && least[i][j]>HT_NEVER) {
+            long long off=(rest[j]-rest[i]-least[i][j])%q->length;
+            least[i][j]+=off<0?off+q->length:off;
+        }
+    }
+    return 1;
+}
+/* Vero se le operazioni scelte, o tutte insieme, superano una risorsa. */
+static int ht_loop_overloaded(HtPlan *q,const int *rest) {
+    if (!la_spend(&q->work,(size_t)(q->kinds*q->jobs)*(size_t)q->length)) return 0;
+    for (int r=0;r<q->kinds;r++) {
+        long long total=0;
+        for (int j=0;j<q->jobs;j++) total+=q->span[j][r];
+        if (q->copies[r]==LLONG_MAX) continue;
+        if ((total+q->length-1)/q->length>q->copies[r]) return 1;
+        for (long long c=0;c<q->length;c++) {
+            long long busy=0;
+            for (int j=0;j<q->jobs;j++) if (rest[j]>=0 && q->span[j][r]) {
+                long long from=(c-rest[j]+q->length)%q->length;
+                if (from<q->span[j][r]) busy+=(q->span[j][r]-1-from)/q->length+1;
+            }
+            if (busy>q->copies[r]) return 1;
+        }
+    }
+    return 0;
+}
+/* Quanti resti di j sono compatibili, uno alla volta, con le distanze dalle
+ * operazioni scelte. Serve solo a decidere chi scegliere. */
+static long long ht_open_rests(const HtPlan *q,const int *rest,long long (*least)[HT_JOBS],int j) {
+    long long count=0;
+    for (long long c=0;c<q->length;c++) {
+        int fits=1;
+        for (int i=0;i<q->jobs && fits;i++) if (rest[i]>=0 && least[i][j]>HT_NEVER && least[j][i]>HT_NEVER) {
+            long long off=(c-rest[i]-least[i][j])%q->length;
+            fits=least[i][j]+(off<0?off+q->length:off)<=-least[j][i];
+        }
+        count+=fits;
+    }
+    return count;
+}
+/* Vero se s_j-s_i può avere parte intera m rispetto all'intervallo. */
+static int ht_turn_fits(const HtPlan *q,const HtChoice *c,long long m) {
+    long long low=c->first+m*q->length,high=(m+1)*q->length-c->second;
+    return (low>c->low?low:c->low)<=(high<c->high?high:c->high);
+}
+/* Quanti ordini restano alla coppia, o -1 se le distanze non la limitano,
+ * se sono troppi, o se uno solo resta e gli archi lo impongono già. */
+static long long ht_open_turns(const HtPlan *q,const HtChoice *c) {
+    long long from=pq_floor(c->low,q->length),to=pq_floor(c->high,q->length),count=0;
+    if (to-from>HT_JOBS) return -1;
+    for (long long m=from;m<=to;m++) if (ht_turn_fits(q,c,m)) {
+        if (c->low>=c->first+m*q->length && c->high<=(m+1)*q->length-c->second) return -1;
+        count++;
+    }
+    return count;
+}
+/* Sceglie come dividere il caso: la coppia o l'operazione con meno rami.
+ * Ritorna 0 se il caso è impossibile, 1 se c'è una scelta, 2 se non ne
+ * servono altre, con gli orari in start, -1 a un limite. Sta a parte perché
+ * la tabella delle distanze non resti sulla pila di ogni livello. */
+static int ht_loop_choice(HtPlan *q,const int *rest,HtChoice *choice) {
+    long long least[HT_JOBS][HT_JOBS],best=LLONG_MAX;
+    if (ht_loop_overloaded(q,rest) || !ht_distances(q,rest,least)) return q->work.error[0]?-1:0;
+    if (!la_spend(&q->work,(size_t)(q->jobs*q->jobs)*(size_t)(q->length+HT_JOBS))) return -1;
+    for (int i=0;i<q->jobs;i++) for (int j=i+1;j<q->jobs;j++) {
+        HtChoice c={.i=i,.j=j,.low=least[i][j],.high=-least[j][i]};
+        if (q->ordered[i][j] || least[i][j]==HT_NEVER || least[j][i]==HT_NEVER || !ht_shared(q,&c)) continue;
+        long long open=ht_open_turns(q,&c);
+        if (open>=0 && open<best) {best=open;*choice=c;}
+    }
+    for (int j=0;j<q->jobs;j++) if (rest[j]<0) {
+        long long open=ht_open_rests(q,rest,least,j);
+        if (open<best) {best=open;*choice=(HtChoice){.i=j,.j=-1};}
+    }
+    if (best==LLONG_MAX) {
+        /* Ogni arco vale: s_i+D_ij <= s_j, perché D contiene anche le catene. */
+        for (int j=0;j<q->jobs;j++) {
+            q->start[j]=rest[j];
+            for (int i=0;i<q->jobs;i++) if (least[i][j]>HT_NEVER && q->start[j]<rest[i]+least[i][j]) q->start[j]=rest[i]+least[i][j];
+        }
+        return 2;
+    }
+    return 1;
+}
+/* Come ht_plan_line, per l'intervallo in prova. */
+static int ht_plan_loop(HtPlan *q,int *rest,int chosen) {
+    HtChoice c;
+    int kind=ht_loop_choice(q,rest,&c),found=0;
+    if (kind!=1) return kind==2?1:kind<0 || !ht_tree_add(q,0)?-1:0;
+    if (c.j<0) {
+        if (!ht_tree_add(q,c.i+1)) return -1;
+        for (int k=0;k<(chosen?q->length:1);k++) {
+            rest[c.i]=k;
+            if ((found=ht_plan_loop(q,rest,chosen+1))) return found;
+        }
+        rest[c.i]=-1;
+        return 0;
+    }
+
+    /* Un ramo per ogni parte intera possibile, con i suoi due archi. */
+    if (!ht_tree_add(q,q->jobs*(c.i+1)+c.j+1)) return -1;
+    q->ordered[c.i][c.j]=1;
+    for (long long m=pq_floor(c.low,q->length);m<=pq_floor(c.high,q->length) && !found;m++) if (ht_turn_fits(q,&c,m)) {
+        q->arc[q->arcs++]=(HtArc){c.i,c.j,c.first+m*q->length,0};
+        q->arc[q->arcs++]=(HtArc){c.j,c.i,c.second-(m+1)*q->length,0};
+        found=ht_plan_loop(q,rest,chosen);
+        q->arcs-=2;
+    }
+    q->ordered[c.i][c.j]=0;
+    return found;
+}
+
+/* Prova durate o intervalli crescenti fino al primo che basta. Nell'albero
+ * lascia la prova che quelli più piccoli non bastano. */
+static int ht_plan_least(HtPlan *q) {
+    long long limit=1;
+    for (int j=0;j<q->jobs;j++) for (int r=0;r<q->kinds;r++) limit+=q->span[j][r];
+    for (size_t k=0;k<q->arcs;k++) if (q->arc[k].delay>0) limit+=q->arc[k].delay;
+    for (q->length=1;q->length<=limit;q->length++) {
+        size_t mark=q->used;
+        int found;
+        if (q->loop) {
+            int rest[HT_JOBS];
+            for (int j=0;j<HT_JOBS;j++) rest[j]=-1;
+            found=ht_plan_loop(q,rest,0);
+        } else {
+            long long early[HT_JOBS]={0},late[HT_JOBS]={0};
+            for (int j=0;j<q->jobs;j++) late[j]=q->length-1;
+            found=ht_plan_line(q,early,late);
+        }
+        if (found>0) q->used=mark;
+        if (found) return found>0;
+        /* Se non bastano T cicli non ne bastano meno: resta l'ultimo
+         * albero. Per gli intervalli servono tutti. */
+        if (!q->loop) {
+            q->used-=mark;
+            memmove(q->tree,q->tree+mark,q->used*sizeof *q->tree);
+        }
+    }
+    return la_error(&q->work,"no schedule satisfies the arcs and the resources within the search range");
+}
+
+/* Riconosce le due domande. Ritorna 0 se la sorgente non le contiene. */
+static int prove_plan(const char *source,Verdict *answer) {
+    static char detail[32],evidence[1<<17];
+    if (!strstr(source,"{ShortestSchedule}") && !strstr(source,"{InitiationInterval}")) return 0;
+    matrix_start(source);
+    HtPlan q={.work=la_work(),.room=1024};
+    const char *after=operator_word_ahead("ShortestSchedule");
+    if (!after) {after=operator_word_ahead("InitiationInterval");q.loop=1;}
+    if (!after) {syntax_error=NULL;return 0;}
+    cursor=after;
+    next_token();
+    /* Oltre agli archi scritti, un ramo ne ha al più due per ogni coppia. */
+    size_t text=strlen(source)/4+1+HT_JOBS*HT_JOBS,spare=0;
+    int claim=0,holds=1,relation=0;
+    long long bound;
+    q.work.operation_limit*=20;
+    if (qa_budget_left()<q.work.operation_limit) q.work.operation_limit=qa_budget_left();
+    detail[0]=evidence[0]=0;
+    *answer=(Verdict){.outcome=UNSUPPORTED,.reason="a schedule needs the copies of each resource, the operations with their resources (or (resource, cycles)), the arcs (before, after, delay) or (before, after, delay, iterations), and a well-formed claim"};
+    if (!hardware_delimiter('(') || !hardware_delimiter('(')) goto done;
+    do if (q.kinds==HT_KINDS || !ht_limit(&q.copies[q.kinds++])) goto done; while (hardware_delimiter(','));
+    if (!hardware_delimiter(')') || !hardware_delimiter(',') || !(q.arc=la_allocate(&q.work,text,sizeof *q.arc)) || !(q.tree=la_allocate(&q.work,q.room,sizeof *q.tree)) ||
+        !ht_plan_jobs(&q) || !hardware_delimiter(',') || !ht_plan_arcs(&q) || !hardware_delimiter(')')) goto done;
+    claim=token.kind!=T_END;
+    if (claim && (!ht_relation(&relation) || !hardware_natural(&bound))) goto done;
+    if (token.kind!=T_END || syntax_error || !ht_plan_least(&q)) goto done;
+    if (claim) holds=ht_compare(q.length,relation,bound);
+    snprintf(detail,sizeof detail,"%lld",q.length);
+
+    /* Il testimone: gli orari, poi l'albero di ciò che non basta. */
+    if (!text_add(evidence,sizeof evidence,"starts")) goto done;
+    for (int j=0;j<q.jobs;j++) if (!text_add(evidence,sizeof evidence," %lld",q.start[j])) goto done;
+    if (!text_add(evidence,sizeof evidence,"\ntree %zu",q.used)) goto done;
+    spare=strlen(evidence);
+    for (size_t k=0;k<q.used;k++) {
+        int n=snprintf(evidence+spare,sizeof evidence-spare," %d",q.tree[k]);
+        if (n<0 || (size_t)n+2>=sizeof evidence-spare) {la_error(&q.work,"the proof that fewer cycles do not suffice exceeds its text length" RESOURCE_LIMIT(RESOURCE_LENGTH));goto done;}
+        spare+=(size_t)n;
+    }
+    snprintf(evidence+spare,sizeof evidence-spare,"\n");
+    if (!ht_deliver("shortest-schedule",source,evidence,detail,claim,holds,"by a schedule and a case tree that excludes every shorter one",answer)) goto done;
+    proof_add(q.loop?"Every iteration repeats the starting cycles $(":"Start the operations in cycles $(");
+    for (int j=0;j<q.jobs;j++) proof_add("%s%lld",j?",":"",q.start[j]);
+    proof_add(q.loop?")$, $%lld$ cycles after the previous one; all arcs and resources are respected. ":")$; all arcs and resources are respected and the length is $%lld$. ",q.length);
+    if (q.length>1) proof_add("No smaller value works: a tree of %zu cases ends every time with contradictory arcs or an overloaded resource.",q.used);
+    answer->proof=proof_text;
+done:
+    ht_finish(&q.work,"schedules",answer);
+    la_release(&q.work,q.arc,text*sizeof *q.arc);
+    la_release(&q.work,q.tree,q.room*sizeof *q.tree);
+    return 1;
+}
+
 /* 18n-2. L'INDUZIONE SCRITTA CON IL QUANTIFICATORE
  *
  * "\forall n \in \mathbb{N}\ (2^{n} \ge n + 1)" chiede di dimostrare
@@ -400545,6 +400961,8 @@ static Verdict prove_core_body(const Item *item) {
             return nfd_route("speculative fetches (chapter 811)","the distances of prediction and resolution, a predictor and a program",transfer_result);
         if (prove_issue_schedule(formula,&transfer_result))
             return nfd_route("issue schedules (chapter 812)","the widths of a machine, its units and a program",transfer_result);
+        if (prove_plan(formula,&transfer_result))
+            return nfd_route("shortest schedules (chapter 813)","the copies of each resource, the operations and their delays",transfer_result);
         Verdict channel_result;
         if (prove_parity_channel(formula,&channel_result))
             return nfd_route("affine parity codes","binary parity-check rows and a received syndrome",channel_result);
