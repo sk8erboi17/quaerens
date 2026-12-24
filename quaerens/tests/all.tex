@@ -42642,6 +42642,39 @@ and a division by zero.
 \item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Uniform}(0,1)}(X) = \frac{1}{0}$
 \end{enumerate}
 
+% FILE: expectation_admission
+\subsection{Common domains of statements with expectations}
+The first eight identities have no common domain. The following six have
+admissible points, including a boundary point where two roots vanish.
+Three comparisons fail at admissible points. Two pairs of laws have disjoint
+domains, even when both expectation values are constant. The last four
+require sampling a boundary or the interior of a narrow interval.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(m)}(X)=m+0\cdot\sqrt{-m}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(m)}(X)=m+0\cdot\sqrt{-m-1}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(m,v)}(X)=m+0\cdot\sqrt{-v}$
+\item $\displaystyle \operatorname{Var}_{X\sim\operatorname{N}(m,v)}(X)=v+0\cdot\sqrt{-v}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(3,p)}(X)=3p+0\cdot\sqrt{p-1}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(m)}(X)=m+0\cdot\ln(-m)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(m)}(X)=m+0\cdot\sqrt{m-2}=m+0\cdot\sqrt{1-m}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(m,v)}(X)=m+0\cdot\sqrt{m}+0\cdot\sqrt{-m}+\frac{0}{m}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(m,v)}(X)=m+0\cdot\sqrt{m}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(m,v)}(X)=m+\sqrt{m}^{2}-m$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(m,v)}(X)=m+0\cdot\sqrt{-m-1}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(m)}(X)=m+0\cdot\sqrt{1-m}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(m)}(X)=m+0\cdot\sqrt{m-2}=m+0\cdot\sqrt{2-m}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Bin}(3,p)}(X)=3p+0\cdot\ln(p)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(m)}(X)=m+1+0\cdot\sqrt{1-m}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(m,v)}(X)=m+1+0\cdot\sqrt{-m-1}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(m)}(X)=2+0\cdot\sqrt{m-2}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(m)}(X)+\operatorname{Mean}_{Y\sim\operatorname{Poisson}(-m)}(Y)=0$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(m)}(1)=\operatorname{Mean}_{Y\sim\operatorname{Poisson}(-m)}(1)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(n)}(X)=n+1+0\cdot\ln(2n-6)+0\cdot\sqrt{20-5n}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(t)}(X)=t+0\cdot\ln(17t-200)+0\cdot\ln(201-17t)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{Poisson}(t)}(X)=t+0\cdot\sqrt{7t-13}+0\cdot\sqrt{13-7t}$
+\item $\displaystyle 0+2+0\cdot\sqrt{22w-12}+0\cdot\sqrt{18-33w}=\operatorname{Mean}_{X\sim\operatorname{N}(0,w)}(X)$
+\end{enumerate}
+
 
 % FILE: binomial_log_limit
 \subsection{Almost sure and Gaussian limits for a binomial logarithm}

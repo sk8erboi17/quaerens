@@ -43607,7 +43607,10 @@ static int test_expectation_statements(void) {
     const char *parts[sizeof outcomes] = {NULL};
     static const char *const values[] = {"\\frac{1}{12}", "s", "\\frac{5}{2}", "\\frac{28}{5}", "\\ln"};
     for (int i = 0; i < 5; i++) parts[24 + i] = values[i];
-    return test_checked_block("expectation_statements", "certificate composition\n", outcomes, parts);
+    static const char admitted[] = "NNNNNNNNPPPPPPFFFNNFPPF";
+    static const char *const common[sizeof admitted] = {NULL};
+    return test_checked_block("expectation_statements", "certificate composition\n", outcomes, parts) ||
+           test_checked_block("expectation_admission", "certificate composition\n", admitted, common);
 }
 
 /* 16.25. Punti di massimo e di minimo e stime di massima verosimiglianza
@@ -148931,7 +148934,7 @@ static int test_statement_mean_certificates(void) {
     static const CompositionCase cases[] = {
         {1, "a variance", VAR_OF("Uniform}(0,1)", "X") "=\\frac{1}{12}", "true", {UNIFORM_MEANS}, NULL},
         {1, "a false variance", VAR_OF("Uniform}(0,1)", "X") "=\\frac{1}{10}", "false", {UNIFORM_MEANS}, NULL},
-        {1, "the value of a binomial variance", VAR_OF("Bin}(n,p)", "X"), "np(1-p)", {BINOMIAL_MEANS}, NULL},
+        {1, "the value of a binomial variance", VAR_OF("Bin}(n,p)", "X"), "np(1-p)", {BINOMIAL_MEANS}, "admit 2 n 2 p (/ 1 2)"},
         {1, "a normal variance refuted at a point", VAR_OF("N}(m,s)", "X") "=s^2", "false", {NORMAL_MEANS}, "point 2 m 1 s 2"},
         {1, "Jensen's inequality", RECIPROCAL ">\\frac{2}{3}", "true", {{RECIPROCAL, "\\ln 2", LOG_EVIDENCE}}, NULL},
         {1, "an infinite mean", DIVERGENT "=+\\infty", "true", {{DIVERGENT, "+\\infty", INFINITE_EVIDENCE}}, NULL},
@@ -148977,6 +148980,20 @@ static int test_statement_mean_certificates(void) {
         {0, "a point with a negative variance", VAR_OF("N}(m,s)", "X") ">0", "false", {NORMAL_MEANS}, "point 2 m 1 s (neg 1)"},
         {0, "a point with half an observation", VAR_OF("Bin}(n,p)", "X") "\\ge\\frac{1}{4}\\cdot p^2", "false", {BINOMIAL_MEANS}, "point 2 n (/ 1 100) p (/ 1 2)"},
         {0, "a point for a true statement", VAR_OF("N}(m,s)", "X") "=s", "true", {NORMAL_MEANS}, "point 2 m 1 s 2"},
+        {1, "a common point for a symbolic identity", VAR_OF("N}(m,s)", "X") "=s", "true", {NORMAL_MEANS}, "admit 2 m 1 s 2"},
+        {0, "a single equality is not an identity", VAR_OF("N}(m,s)", "X") "=s^2", "true", {NORMAL_MEANS}, "admit 2 m 1 s 1"},
+        {0, "a missing law parameter", VAR_OF("N}(m,s)", "X") "=s", "true", {NORMAL_MEANS}, "admit 1 s 1"},
+        {0, "two different values of the same parameter", VAR_OF("N}(m,s)", "X") "=s", "true", {NORMAL_MEANS}, "admit 2 s 1 s 2"},
+        {0, "an old proof on an empty domain", VAR_OF("N}(m,s)", "X") "=s+0\\cdot\\sqrt{-s}", "true", {NORMAL_MEANS}, NULL},
+        {0, "an invalid radicand after cancellation", VAR_OF("N}(m,s)", "X") "=s+0\\cdot\\sqrt{-s}", "true", {NORMAL_MEANS}, "admit 2 m 1 s 2"},
+        {0, "a negative variance making the root real", VAR_OF("N}(m,s)", "X") "=s+0\\cdot\\sqrt{-s}", "true", {NORMAL_MEANS}, "admit 2 m 1 s (neg 2)"},
+        {1, "a root at the boundary", VAR_OF("N}(m,s)", "X") "=s+0\\cdot\\sqrt{m}", "true", {NORMAL_MEANS}, "admit 2 m 0 s 2"},
+        {0, "a false comparison at an excluded point", VAR_OF("N}(m,s)", "X") "=s^2+0\\cdot\\sqrt{m}", "false", {NORMAL_MEANS}, "point 2 m (neg 1) s 2"},
+        {0, "a zero divisor in an erased summand", VAR_OF("N}(m,s)", "X") "=s+\\frac{0}{s-2}", "true", {NORMAL_MEANS}, "admit 2 m 1 s 2"},
+        {0, "a logarithm of zero in a third member", VAR_OF("N}(m,s)", "X") "=s=s+0\\cdot\\ln(m)", "true", {NORMAL_MEANS}, "admit 2 m 0 s 2"},
+        {0, "a real exponent evaluated at an integer", VAR_OF("N}(m,s)", "X") "=s+0\\cdot(-s)^m", "true", {NORMAL_MEANS}, "admit 2 m 2 s 2"},
+        {0, "a conditional law used unconditionally", TAIL_VARIANCE "=\\frac{k c^{2}}{(k-1)^{2}(k-2)}", "true", {TAIL_MEANS}, "admit 2 c 1 k 3"},
+        {0, "an undefined expression for the value", VAR_OF("N}(m,s)", "X"), "s+0\\cdot\\sqrt{-s}", {NORMAL_MEANS}, "admit 2 m 1 s 2"},
         {0, "a point that leaves a letter free", VAR_OF("N}(m,s)", "X") "=s^2", "false", {NORMAL_MEANS}, "point 1 m 1"},
         {0, "a Pareto mean that may be infinite", MEAN_OF("Pareto}(g,k)", "X") "=\\frac{kg}{k-1}", "true", {{MEAN_OF("Pareto}(g,k)", "X"), "\\frac{kg}{k-1}", NULL}}, NULL},
         {0, "an inverse gamma moment that may be infinite", MEAN_OF("Gamma}(a,b)", "\\frac{1}{X}") "=\\frac{1}{b(a-1)}", "true",
@@ -148993,15 +149010,15 @@ static int test_statement_mean_certificates(void) {
         {0, "a Poisson law with a negative mean", MEAN_OF("Poisson}(-1)", "X") "=-1", "true", {{MEAN_OF("Poisson}(-1)", "X"), "-1", NULL}}, NULL},
         {0, "a variance that is never positive", MEAN_OF("N}(m,-v^{2})", "X") "=m", "true", {{MEAN_OF("N}(m,-v^{2})", "X"), "m", NULL}}, NULL},
         {0, "a number of trials that is a probability", MEAN_OF("Bin}(n,n)", "X") "=n^2", "true", {{MEAN_OF("Bin}(n,n)", "X"), "n^2", "general m q (* m q)"}}, NULL},
-        {1, "a probability that depends on the number of trials", MEAN_OF("Bin}(n,\\frac{t}{n})", "X") "=t", "true", {{MEAN_OF("Bin}(n,\\frac{t}{n})", "X"), "t", "general m q (* m q)"}}, NULL},
+        {1, "a probability that depends on the number of trials", MEAN_OF("Bin}(n,\\frac{t}{n})", "X") "=t", "true", {{MEAN_OF("Bin}(n,\\frac{t}{n})", "X"), "t", "general m q (* m q)"}}, "admit 2 n 2 t 1"},
         {0, "a binomial law with half a trial", MEAN_OF("Bin}(\\frac{1}{2},\\frac{1}{2})", "X") "=\\frac{1}{4}", "true",
          {{MEAN_OF("Bin}(\\frac{1}{2},\\frac{1}{2})", "X"), "\\frac{1}{4}", "general n p (* n p)"}}, NULL},
         {0, "a wrong general binomial moment", MEAN_OF("Bin}(10,\\frac{1}{2})", "X") "=10", "true",
          {{MEAN_OF("Bin}(10,\\frac{1}{2})", "X"), "10", "general n p (* 2 (* n p))"}}, NULL},
         {1, "a function divided by its sample size", MEAN_OF("Bin}(n,\\frac{1}{3})", "\\frac{X}{n}") "=\\frac{1}{3}", "true",
-         {{MEAN_OF("Bin}(n,\\frac{1}{3})", "\\frac{X}{n}"), "\\frac{1}{3}", "general m q (* m q)\nover n X"}}, NULL},
+         {{MEAN_OF("Bin}(n,\\frac{1}{3})", "\\frac{X}{n}"), "\\frac{1}{3}", "general m q (* m q)\nover n X"}}, "admit 1 n 2"},
         {1, "a function divided by another letter", MEAN_OF("Bin}(n,p)", "\\frac{X+c}{t-c}") "=\\frac{n p+c}{t-c}", "true",
-         {{MEAN_OF("Bin}(n,p)", "\\frac{X+c}{t-c}"), "\\frac{n p+c}{t-c}", "general m q (+ (* m q) c)\nover (- t c) (+ X c)"}}, NULL},
+         {{MEAN_OF("Bin}(n,p)", "\\frac{X+c}{t-c}"), "\\frac{n p+c}{t-c}", "general m q (+ (* m q) c)\nover (- t c) (+ X c)"}}, "admit 4 n 2 p (/ 1 2) t 1 c 0"},
         {0, "another function over the divisor", MEAN_OF("Bin}(n,\\frac{1}{3})", "\\frac{X}{n}") "=\\frac{2}{3}", "true",
          {{MEAN_OF("Bin}(n,\\frac{1}{3})", "\\frac{X}{n}"), "\\frac{2}{3}", "general m q (* 2 (* m q))\nover n (* 2 X)"}}, NULL},
         {0, "a divisor that is always zero", MEAN_OF("Bin}(n,p)", "\\frac{X(t-t)}{t-t}") "=0", "true",
@@ -149039,7 +149056,7 @@ static int test_statement_mean_certificates(void) {
     int passed = 1;
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
         const CompositionCase *c = &cases[i];
-        snprintf(text, sizeof text, "certificate composition\nversion 1\n");
+        snprintf(text, sizeof text, "certificate composition\nversion %d\n", c->point && !strncmp(c->point, "admit", 5) ? 2 : 1);
         expectation_entry(text, sizeof text, "source", c->source);
         expectation_entry(text, sizeof text, "answer", c->answer);
         composition_children(text, sizeof text, c->child, 3);

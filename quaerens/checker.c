@@ -186313,14 +186313,15 @@ static CkAnswer ck_estimability(const char **text, const char **why, long long s
  * scrivere al suo posto. Quel che resta è un confronto tra espressioni.
  *
  *     certificate composition
- *     version 1
+ *     version 1 oppure 2
  *     source N ...             l'enunciato, in esadecimale
  *     answer N ...             true, false, o il valore richiesto
  *     children K
  *       request N ...          una media, in esadecimale
  *       written N ...          il suo valore
  *       child-bytes N          il certificato che la lega al valore
- *     point K c q ...          facoltativo: un valore q per ognuna di K lettere
+ *     point K c q ...          versione 1: confutazione o condizioni della risposta
+ *     admit K c q ...          versione 2: esistenza del dominio comune
  *     end
  *
  * 419a. LA RISCRITTURA. Il verificatore percorre la sorgente da sinistra a
@@ -186381,9 +186382,11 @@ static CkAnswer ck_estimability(const char **text, const char **why, long long s
  * non vale. Un membro che è per intero \pm\infty si confronta come nella retta
  * estesa; in una somma o in un prodotto non è un numero, e non si legge.
  *
- * Il teorema. Con answer true ogni confronto della catena vale, con false ce
- * n'è uno che non vale, con un valore la sorgente è uguale a quel valore, dove
- * valgono le condizioni scritte. */
+ * Il teorema. Il dominio comune delle leggi e dei termini scritti, con le
+ * condizioni dichiarate, contiene almeno un punto. Su quel dominio, con
+ * answer true ogni confronto della catena vale, con un valore la sorgente è
+ * uguale a quel valore. Con false un confronto fallisce nel punto fornito.
+ * Senza coordinate si ammettono solo espressioni chiuse. */
 
 #define CK_COMP_CHILDREN 24
 #define CK_COMP_POINT 8
@@ -186925,23 +186928,111 @@ static int ck_comp_point(char name[CK_COMP_POINT], CkNum given[CK_COMP_POINT], i
     return ck_tr_line();
 }
 
+/* 419c. Si sostituiscono le coordinate nelle foglie, prima che un prodotto
+ * per zero o una cancellazione possa nascondere un termine senza valore.
+ * Per induzione sui termini (Harrison 3.4, lemma 3.5), valutare il termine
+ * così ottenuto equivale a valutarlo con quell'assegnazione. Le guardie
+ * delle operazioni parziali sono quelle della notazione 4.4. La lettera
+ * observed, se presente, è legata: il certificato del figlio giustifica
+ * l'integrazione in essa, qui si controllano i termini nei soli parametri. */
+static const CkNode *ck_comp_at(const CkNode *n, const CkNode *const *with, int observed) {
+    if (!n || ck_status != CK_ACCEPTED || !ck_finite_step()) return n;
+    if (n->kind == CK_LETTER) {
+        if (n->name == observed) return n;
+        if (!with[(unsigned char)n->name]) { ck_reject("the common point omits a free parameter"); return n; }
+        return with[(unsigned char)n->name];
+    }
+    if (n->kind == CK_NUMBER || n->kind == CK_PI) return n;
+    CkNode *v = ck_node(n->kind);
+    *v = *n;
+    v->a = ck_comp_at(n->a, with, observed);
+    v->b = ck_comp_at(n->b, with, observed);
+    v->c = ck_comp_at(n->c, with, observed);
+    if (ck_status != CK_ACCEPTED) return v;
+    const CkNode *guard;
+    int signs;
+    long long k;
+    switch (n->kind) {
+    case CK_NEG: case CK_ADD: case CK_SUB: case CK_MUL: case CK_EXP: case CK_ABS:
+    case CK_NCDF: case CK_MIN: case CK_MAX: case CK_SIN: case CK_COS: case CK_ATAN: return v;
+    case CK_DIV: guard = v->b; signs = CK_NEGATIVE_BIT | CK_POSITIVE_BIT; break;
+    case CK_LN: guard = v->a; signs = CK_POSITIVE_BIT; break;
+    case CK_SQRT: guard = v->a; signs = CK_ZERO_BIT | CK_POSITIVE_BIT; break;
+    case CK_RADICAL:
+        if (!ck_exponent(n->a, &k) || k < 2) { ck_unsupported("the degree of a root is not known"); return v; }
+        if (k % 2) return v;
+        guard = v->b; signs = CK_ZERO_BIT | CK_POSITIVE_BIT; break;
+    case CK_POW:
+        guard = v->a;
+        if (!ck_exponent(n->b, &k)) signs = CK_POSITIVE_BIT;
+        else if (k < 0) signs = CK_NEGATIVE_BIT | CK_POSITIVE_BIT;
+        else return v;
+        break;
+    default:
+        if (observed && ck_mentions(v, (char)observed)) return v;
+        if (!ck_comp_defined(v)) ck_unsupported("a term is not known to be defined at the common point");
+        return v;
+    }
+    if (observed && ck_mentions(guard, (char)observed)) return v;
+    CkNum q;
+    int sign = ck_ha_rational(guard, &q) ? ck_num_sign(q) : ck_constant_sign(guard);
+    if (sign == 2) ck_unsupported("the sign of a domain condition is unknown at the common point");
+    else if (!(signs & (sign < 0 ? CK_NEGATIVE_BIT : sign ? CK_POSITIVE_BIT : CK_ZERO_BIT)))
+        ck_reject("a term is undefined at the common point");
+    /* Al bordo, un intervallo diadico per una coordinata razionale può
+     * sconfinare sotto zero. Il radicando esattamente nullo dà la radice
+     * zero nella sola copia usata per il punto. */
+    else if (!sign && (n->kind == CK_RADICAL || n->kind == CK_SQRT)) return ck_number_node(0);
+    return v;
+}
+
+/* La sostituzione nel membro serve al solo controllo d'esistenza. Si usa il
+ * membro sostituito nel confronto solo per verificare una confutazione. */
+static void ck_comp_admit(CkCompSide *side, const CkNode *const *with, int refute) {
+    if (side->infinite) return;
+    const CkNode *value = ck_comp_at(side->value, with, 0);
+    if (refute) side->value = value;
+}
+
 /* Vuole che nel punto dato esista la legge di source, una di quelle con densità (417a):
  * ck_moment_law() non legge quelle senza momenti, come Cauchy. Ritorna 0 se source non ha
  * questa forma. */
-static int ck_comp_density_domain(CkLaWork *work, const char *source, const char *name, const CkNum *given, int points) {
+static int ck_comp_density_domain(CkLaWork *work, const char *source, const CkNode *const *coords) {
     const CkNode *letters[256] = {0}, *with[256] = {0};
     CkScReader r = {.input = {.at = source, .work = work}, .coordinates = letters, .tuple = 1, .exponential = 1};
     int observed;
     for (int i = 0; i < 128; i++) if (isalpha(i) && i != 'e' && i!='i') letters[i] = ck_tp_variable(i);
-    for (int k = 0; k < points; k++) letters[(unsigned char)name[k]] = ck_num_tree(given[k]);
     (void)ck_la_take(&r.input, "\\displaystyle");
     if ((!ck_la_take(&r.input, "\\operatorname{Mean}") && !ck_la_take(&r.input, "\\operatorname{Prob}")) || !ck_la_take(&r.input, "_") || !ck_la_take(&r.input, "{") ||
         !ck_lu_letter(&r.input, &observed) || !ck_la_take(&r.input, "\\sim") || !ck_la_take(&r.input, "\\operatorname{")) return 0;
     const CkDensityLaw *law = ck_ev_law(&r, with);
     if (!law || ck_status != CK_ACCEPTED) return 0;
-    if (!ck_only_letter(with['p'], 0) || !ck_only_letter(with['q'], 0)) ck_reject("the point does not give a value to every parameter of a law");
-    else ck_ev_domain(&(CkExpectation){0}, law, with);
+    with['p'] = ck_comp_at(with['p'], coords, 0);
+    with['q'] = ck_comp_at(with['q'], coords, 0);
+    if (ck_status == CK_ACCEPTED) ck_ev_domain(&(CkExpectation){0}, law, with);
     return 1;
+}
+
+/* I termini nei soli parametri di una funzione o degli estremi di un evento
+ * devono avere valore nello stesso punto della legge, anche quando il momento
+ * o la probabilità non li contengono più. La correttezza dell'integrazione
+ * o della somma sull'osservazione resta a carico del figlio. */
+static void ck_comp_arguments(CkLaWork *work, const char *request, const CkNode *const *coords) {
+    CkCompTerm term;
+    if (!ck_comp_term(request, &term)) { ck_reject("a request of the composition is malformed"); return; }
+    const CkNode *letters[256] = {0};
+    for (int c = 0; c < 128; c++) if (isalpha(c) && c != 'e' && (c != 'i' || c == term.observed)) letters[c] = ck_tp_variable(c);
+    CkScReader r = {.input = {.at = term.function, .work = work}, .coordinates = letters, .normal = 1, .gamma = 1,
+                    .exponential = 1, .extrema = 1, .disjunction = 1};
+    int event = !strcmp(term.head, "\\operatorname{Prob}");
+    do {
+        const CkNode *u = ck_sc_sum_source(&r);
+        if (!u) { ck_unsupported("a parameter of an expectation cannot be checked"); return; }
+        (void)ck_comp_at(u, coords, term.observed);
+        ck_la_space(&r.input);
+    } while (event && ck_status == CK_ACCEPTED && (ck_comp_relation(&r.input) || ck_la_take(&r.input, "\\land") || ck_la_take(&r.input, "\\lor")));
+    if (ck_status == CK_ACCEPTED && r.input.at != term.function + term.function_length)
+        ck_unsupported("a term in the expectation was not checked at the common point");
 }
 
 /* Il controllo del certificato composition. */
@@ -186951,21 +187042,22 @@ static CkAnswer ck_composition(const char **text, const char **why, long long st
     CkPbText plain = {0};
     char name[CK_COMP_POINT];
     CkNum given[CK_COMP_POINT];
-    int points = 0;
+    int points = 0, admission = 0;
     long long count = 0;
     ck_begin(*text, steps);
     CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
 
     /* Le voci, e i figli verificati uno alla volta. */
-    if (!ck_word("certificate") || !ck_word("composition") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line() ||
+    if (!ck_word("certificate") || !ck_word("composition") || !ck_tr_line() || !ck_word("version") || (!(admission = ck_word("2")) && !ck_word("1")) || !ck_tr_line() ||
         !(source = ck_la_source_text(&work)) || !(answer = ck_ls_answer_text(&work, 0))) { ck_reject("malformed certificate: the header of the composition"); goto done; }
     if (!ck_word("children") || !ck_tr_ll(&count, 1, CK_COMP_CHILDREN) || !ck_tr_line()) { ck_reject("malformed certificate: the children of the composition"); goto done; }
     if (!(c.child = calloc((size_t)count, sizeof *c.child))) { ck_unsupported("not enough memory for the children of the composition"); goto done; }
     while (c.count < count) if (!ck_ey_child_read(&c.child[c.count++])) { ck_reject("malformed child of the composition"); goto done; }
     if (!ck_ey_children_check(c.child, c.count, ck_cursor, steps)) goto done;
-    if (ck_word("point")) {
+    if (ck_word(admission ? "admit" : "point")) {
         if (!ck_comp_point(name, given, &points)) { if (ck_status == CK_ACCEPTED) ck_reject("malformed point of the composition"); goto done; }
     }
+    if (admission && !points) { ck_reject("a common point is required"); goto done; }
     if (!ck_word("end") || !ck_tr_line()) { ck_reject("the end of the composition is missing"); goto done; }
 
     /* La sorgente con i valori al posto delle medie. */
@@ -186975,45 +187067,56 @@ static CkAnswer ck_composition(const char **text, const char **why, long long st
     int claim = !strcmp(answer, "true") ? 1 : !strcmp(answer, "false") ? 0 : 2, holds, links = 0, broken = 0;
     whole = claim == 2 ? ck_comp_copy(answer, strlen(answer)) : NULL;
     const char *stated = whole ? ck_comp_cut(whole) : NULL;
+    if (admission && !claim) ck_reject("an admission point is not a refutation");
+    if (claim && !stated && c.conditions) ck_reject("an unconditional claim cannot assume a condition of an expectation");
     if (ck_status == CK_ACCEPTED && stated && !points) ck_reject("a value with conditions needs a point where they hold");
     ck_comp_conditions(&c, &work, stated, name, given, points);
     if (ck_status != CK_ACCEPTED) goto done;
 
     /* Il punto sta nel dominio di ogni legge. */
-    for (int i = 0; points && i < c.count && ck_status == CK_ACCEPTED; i++) {
+    const CkNode *coords[256] = {0};
+    for (int k = 0; k < points; k++) coords[(unsigned char)name[k]] = ck_num_tree(given[k]);
+    for (int i = 0; i < c.count && ck_status == CK_ACCEPTED; i++) {
         CkMoment m;
+        ck_comp_arguments(&work, c.child[i].request, coords);
+        if (ck_status != CK_ACCEPTED) goto done;
         if (!ck_moment_law(&m, &work, c.child[i].request)) {
-            if (ck_status == CK_ACCEPTED && ck_comp_density_domain(&work, c.child[i].request, name, given, points)) continue;
+            if (ck_status == CK_ACCEPTED && ck_comp_density_domain(&work, c.child[i].request, coords)) continue;
             ck_unsupported("the domain of a law at the point is not known");
             goto done;
         }
-        for (int k = 0; k < points; k++)
-            for (int j = 0; j < 2; j++)
-                if (m.parameter[j]) m.parameter[j] = ck_prim_at(m.parameter[j], name[k], ck_num_tree(given[k]));
-        if (!ck_moment_domain(&m)) ck_reject("the point is outside the domain of a law");
+        for (int j = 0; j < 2; j++) m.parameter[j] = ck_comp_at(m.parameter[j], coords, 0);
+        if (ck_status == CK_ACCEPTED && !ck_moment_domain(&m) && !ck_moment_exists(m.law, m.parameter[0], m.parameter[1]))
+            ck_reject("the point is outside the domain of a law");
     }
+    if (ck_status != CK_ACCEPTED) goto done;
 
     /* La catena dei confronti, o il valore richiesto. */
     const CkNode *letters[256] = {0};
     for (int i = 0; i < 128; i++) if (isalpha(i) && i != 'e' && i!='i') letters[i] = ck_tp_variable(i);
-    for (int k = 0; k < points && !claim; k++) letters[(unsigned char)name[k]] = ck_num_tree(given[k]);
     CkScReader r = {.input = {.at = plain.text, .work = &work}, .coordinates = letters, .normal = 1, .gamma = 1, .exponential = 1, .extrema = 1};
     CkCompSide left, right;
     (void)ck_la_take(&r.input, "\\displaystyle");
     if (!ck_comp_side(&r, &left)) { ck_unsupported("the source with the values in place is not a comparison of real expressions"); goto done; }
+    ck_comp_admit(&left, coords, !claim);
     for (; ck_status == CK_ACCEPTED && (holds = ck_comp_relation(&r.input)); links++, left = right) {
         if (!ck_comp_side(&r, &right)) { ck_unsupported("the source with the values in place is not a comparison of real expressions"); goto done; }
+        ck_comp_admit(&right, coords, !claim);
+        if (ck_status != CK_ACCEPTED) goto done;
         int sign = ck_comp_compare(left, right);
         broken |= sign && !(sign & holds);
     }
     ck_la_space(&r.input);
     if (ck_status == CK_ACCEPTED && (*r.input.at || (claim == 2) != !links)) ck_unsupported("the source with the values in place is not a comparison of real expressions");
-    if (ck_status == CK_ACCEPTED && points && claim && !stated) ck_reject("a point can only show that a statement is false, or that conditions can hold");
+    if (ck_status == CK_ACCEPTED && points && !admission && claim && !stated) ck_reject("a point can only show that a statement is false, or that conditions can hold");
     if (ck_status == CK_ACCEPTED && claim < 2 && claim == broken) ck_reject("the comparison does not have the stated truth value");
     if (ck_status == CK_ACCEPTED && claim == 2) {
         r.input.at = whole ? whole : "";
         if (!ck_comp_side(&r, &right) || (ck_la_space(&r.input), *r.input.at)) ck_reject("the answer is not one real expression");
-        else if (ck_comp_compare(left, right) != CK_ZERO_BIT && ck_status == CK_ACCEPTED) ck_reject("the source does not have the stated value");
+        else {
+            ck_comp_admit(&right, coords, 0);
+            if (ck_status == CK_ACCEPTED && ck_comp_compare(left, right) != CK_ZERO_BIT && ck_status == CK_ACCEPTED) ck_reject("the source does not have the stated value");
+        }
     }
     ck_expect_theorem(expected, source, answer);
 done:;

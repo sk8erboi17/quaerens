@@ -376750,8 +376750,9 @@ static Verdict law_expectation(const char *formula) {
  *      al suo posto nel testo;
  *   c. quel che resta è un confronto tra espressioni, o un'espressione da
  *      calcolare: lo decidono i conti esatti e gli intervalli. Se restano i
- *      parametri delle leggi, un'uguaglianza vera è un'identità, e per una
- *      falsa si cerca un punto in cui non vale;
+ *      parametri delle leggi, un'uguaglianza vera è un'identità sul dominio
+ *      comune dei termini scritti. Si esibisce un punto del dominio, che per
+ *      un enunciato falso deve anche smentire il confronto;
  *   d. una media che esiste solo sotto condizioni le passa alla risposta. Un
  *      confronto che vale solo dove valgono non è vero per tutti i parametri, e
  *      non si dimostra.
@@ -376776,6 +376777,7 @@ typedef struct {
 typedef struct {
     DtText children, shown, request[COMPOSITION_CHILDREN], written[COMPOSITION_CHILDREN];
     int count, conditions, listed, renamed;
+    char parameters[24];
     const char *const *given;
     CompositionCondition condition[COMPOSITION_CONDITIONS];
     const char *why;
@@ -376862,6 +376864,13 @@ static void composition_rename(char *s,char from,char to) {
 static int composition_child(Composition *c, const char *request, const CompositionTerm *t, char *value) {
     const char *why = NULL, *method = "by the moments of the law";
     if (c->given) return snprintf(value, ANSWER_BYTES, "%s", c->given[c->count++]) < ANSWER_BYTES;
+    /* A questo punto le medie interne sono già state sostituite. L'unica
+     * lettera legata è quella di questa richiesta. Un parametro della
+     * legge resta necessario anche se scompare dal momento calcolato. */
+    if (!c->listed) for (int k = 'A'; k <= 'z'; k++) {
+        if (!isalpha(k) || k == 'e' || k == 'i' || k == t->observed) continue;
+        if (composition_letter(request, strlen(request), k)) letters_add(c->parameters, sizeof c->parameters, k);
+    }
     const char *original=request;
     char *copy=NULL, fresh=0;
     CompositionTerm local;
@@ -376981,9 +376990,12 @@ static int composition_sign(const CompositionChain *chain, int i) {
         Node *gap = node_new(N_SUB, chain->tree[i], chain->tree[i + 1]);
         Rat exact = eval(gap);
         int zero = !failure && poly_vanishes(exact.num);
+        Num q;
+        int rational = !failure && rat_number(exact, &q) && frac_is_zero(q.im);
         Range value;
         failure = NULL;
         if (zero) return 2;
+        if (rational) return frac_sign(q.re) < 0 ? 1 : frac_sign(q.re) ? 4 : 2;
         if (!only_letters(gap, 0) || !constant_value(gap, 0, &value) || !range_side(value, &side) || !side) return 0;
     }
     return side < 0 ? 1 : side ? 4 : 2;
@@ -377006,7 +377018,7 @@ static const char *composition_certify(const char *source, const char *answer, c
     certificate_length = 0;
     certificate_broken = certificate_sequences = 0;
     cert_real = 0;
-    cert_add("certificate composition\nversion 1\n");
+    cert_add("certificate composition\nversion %d\n", !strncmp(point, "admit ", 6) ? 2 : 1);
     cert_hex_entry("source", source);
     cert_hex_entry("answer", answer);
     cert_add("children %d\n", c->count);
@@ -377017,53 +377029,110 @@ static const char *composition_certify(const char *source, const char *answer, c
     return ck_check(&text, &why, checker_steps()) == CK_ACCEPTED ? NULL : why;
 }
 
-/* Cerca un punto, valori delle lettere letters, in cui le medie esistono e, se
- * plain non è NULL, la catena plain è falsa: poche frazioni per ogni lettera, in un
- * ordine fisso. Se una è nel dominio delle leggi lo dice il verificatore.
- * Scrive in shown il punto e ritorna 1 se il certificato di answer passa. */
-static int composition_point(const char *source, const char *answer, const char *plain, const char *letters, const Composition *c, char *shown, size_t size) {
-    static const Frac values[] = {{2, 1}, {1, 2}, {3, 1}, {1, 3}, {1, 1}, {5, 1}, {-1, 1}};
-    enum { VALUES = sizeof values / sizeof *values };
+/* Prima della cancellazione dei fattori, scarta i candidati che violano
+ * un vincolo di segno. Il controllo completo spetta al verificatore. */
+static int composition_possible(const Node *n) {
+    if (!n) return 1;
+    if (!composition_possible(n->a) || !composition_possible(n->b) || !composition_possible(n->c)) return 0;
+    if (n->kind == N_DIV) return numeric_side(n->b) != 0;
+    if (n->kind != N_CALL) return 1;
+    if (n->op == FN_LN) return numeric_side(n->a) > 0;
+    if (n->op == FN_ROOT && n->b && n->b->kind == N_NUM && !(n->b->value % 2)) return numeric_side(n->a) >= 0;
+    return 1;
+}
+
+/* Per le condizioni affini in una lettera, i segni sono costanti negli
+ * intervalli fra zeri consecutivi. Si provano anche gli zeri, perché il
+ * dominio di più radici può ridursi a un solo punto. Si conservano solo
+ * frazioni piccole, indipendenti dall'arena che viene azzerata a ogni prova. */
+enum { COMPOSITION_CUTS = 8 };
+static void composition_cuts(const Node *n, const char *letters, Frac cuts[], int *count) {
+    if (!n || *count >= COMPOSITION_CUTS) return;
+    const Node *u = n->kind == N_DIV ? n->b : n->kind == N_POW ||
+        (n->kind == N_CALL && (n->op == FN_ROOT || n->op == FN_LN)) ? n->a : NULL;
+    if (u) {
+        Rat term = eval(u);
+        for (const char *p = letters; *p && !failure; p++) {
+            Frac a, b;
+            if (!rat_affine_in(term, atom_var(*p), &a, &b)) continue;
+            Frac root = frac_div(frac_neg(b), a);
+            if (failure || frac_is_big(root)) break;
+            int i = 0;
+            while (i < *count && frac_cmp(cuts[i], root)) i++;
+            if (i == *count) cuts[(*count)++] = root;
+            break;
+        }
+        failure = NULL;
+    }
+    composition_cuts(n->a, letters, cuts, count);
+    composition_cuts(n->b, letters, cuts, count);
+    composition_cuts(n->c, letters, cuts, count);
+}
+
+/* Cerca un punto comune per tutte le leggi e tutti i membri originali.
+ * Per una confutazione deve anche rendere falsa la catena. Per una prova
+ * serve solo a mostrare l'esistenza del dominio (Harrison 3.4, lemma 3.5):
+ * l'identità si controlla ancora sulle lettere. Prima si varia a turno ogni
+ * coordinata, poi si provano le combinazioni, con un limite di lavoro. */
+static int composition_point(const char *source, const char *answer, const char *plain, const char *letters, const Composition *c, int refute, char *shown, size_t size) {
+    static const Frac initial[] = {{2, 1}, {1, 2}, {3, 1}, {1, 3}, {1, 1}, {5, 1}, {-1, 1}, {0, 1}, {-2, 1}, {100, 1}, {1, 100}};
+    enum { INITIAL = sizeof initial / sizeof *initial };
     int count = (int)strlen(letters), total = 1, tried = 0;
-    for (int i = 0; i < count; i++) total *= VALUES;
-    for (int code = 0; code < total && tried < COMPOSITION_POINTS; code++) {
+    if (!count || count > COMPOSITION_LETTERS) return 0;
+    Frac cuts[COMPOSITION_CUTS] = {{0, 1}}, values[INITIAL + 2 * COMPOSITION_CUTS + 1];
+    memcpy(values, initial, sizeof initial);
+    int boundaries = 1, choices = INITIAL;
+    CompositionChain original;
+    integral_reset();
+    if (!composition_chain(plain, &original)) return 0;
+    for (int k = 0; k < original.sides; k++) composition_cuts(original.tree[k], letters, cuts, &boundaries);
+    qsort(cuts, (size_t)boundaries, sizeof *cuts, fraction_order);
+    for (int i = 0; i <= 2 * boundaries; i++) {
+        Frac v = !i ? frac_add(cuts[0], frac_int(-1)) : i == 2 * boundaries ? frac_add(cuts[boundaries - 1], frac_int(1)) :
+                 i % 2 ? cuts[i / 2] : frac_div(frac_add(cuts[i / 2 - 1], cuts[i / 2]), frac_int(2));
+        if (!failure && !frac_is_big(v)) {
+            int j = 0;
+            while (j < choices && frac_cmp(values[j], v)) j++;
+            if (j == choices) values[choices++] = v;
+        }
+        failure = NULL;
+    }
+    for (int i = 0; i < count; i++) total *= choices;
+    int singles = 1 + count * (choices - 1);
+    for (int code = 0; code < total + singles && code < 2048 && tried < COMPOSITION_POINTS; code++) {
         CompositionChain chain;
         char point[256] = "";
+        Frac given[COMPOSITION_LETTERS];
         int holds = 1;
+        if (code >= singles) {
+            int different = 0;
+            for (int i = 0, rest = code - singles; i < count; i++, rest /= choices) different += rest % choices != 0;
+            if (different < 2) continue;
+        }
         integral_reset();
-        if (!composition_chain(plain ? plain : "0=1", &chain)) return 0;
-        text_add(point, sizeof point, "point %d", count);
+        if (!composition_chain(plain, &chain)) return 0;
+        text_add(point, sizeof point, "%s %d", refute ? "point" : "admit", count);
         shown[0] = 0;
-        for (int i = 0, rest = code; i < count; i++, rest /= VALUES) {
-            Frac q = values[rest % VALUES];
+        for (int i = 0, rest = code - singles; i < count; i++, rest /= choices) {
+            int index = code >= singles ? rest % choices : code && i == (code - 1) % count ? 1 + (code - 1) / count : 0;
+            Frac q = given[i] = values[index];
             for (int k = 0; k < chain.sides; k++) if (chain.tree[k]) chain.tree[k] = node_replace(chain.tree[k], letters[i], frac_node(q));
             text_add(point, sizeof point, " %c (/ %lld %lld)", letters[i], (long long)frac_num(q), (long long)frac_den(q));
             text_add(shown, size, frac_is_int(q) ? "%s%c=%lld" : "%s%c=\\frac{%lld}{%lld}", i ? ",\\ " : "", letters[i], (long long)frac_num(q), (long long)frac_den(q));
         }
         text_add(point, sizeof point, "\n");
+        for (int k = 0; k < chain.sides && holds; k++) holds = composition_possible(chain.tree[k]);
         for (int k = 0; k < c->conditions && holds; k++) {
             char text[400];
             Node *tree = composition_condition(c, k, 0, text, sizeof text) ? text_tree(text) : NULL;
-            for (int i = 0, rest = code; i < count && tree; i++, rest /= VALUES) tree = node_replace(tree, letters[i], frac_node(values[rest % VALUES]));
+            for (int i = 0; i < count && tree; i++) tree = node_replace(tree, letters[i], frac_node(given[i]));
             holds = tree && numeric_side(tree) == 1;
         }
-        if (!holds || composition_truth(&chain) != 0) continue;
+        if (!holds || (refute && composition_truth(&chain) != 0)) continue;
         tried++;
         if (!composition_certify(source, answer, c, point)) return 1;
     }
     return 0;
-}
-
-/* Aggiunge a letters le lettere di source, tranne le osservazioni delle leggi:
- * anche un parametro che sparisce dal valore ha bisogno di un punto. */
-static void composition_parameters(const char *source, char *letters, size_t size) {
-    size_t length = strlen(source);
-    for (int k = 'A'; k <= 'z'; k++) {
-        CompositionTerm t;
-        int bound = !isalpha(k) || k == 'e' || k == 'i' || !composition_letter(source, length, k);
-        for (const char *s = source; *s && !bound; s++) bound = *s == '\\' && composition_term(s, &t) && t.observed == k;
-        if (!bound) letters_add(letters, size, k);
-    }
 }
 
 /* Decide un enunciato che contiene medie, probabilità o varianze con il loro
@@ -377106,7 +377175,7 @@ static int solve_composition(const char *formula, Verdict *verdict) {
     }
     syntax_error = failure = NULL;
     for (int i = 0; !c.why && i < chain.sides; i++) if (chain.tree[i]) expectation_letters(chain.tree[i], 0, letters, sizeof letters);
-    if (!c.why && (c.conditions || (chain.sides > 1 && *letters))) composition_parameters(source, letters, sizeof letters);
+    for (const char *p = c.parameters; *p; p++) letters_add(letters, sizeof letters, *p);
     if (!c.why && chain.sides == 1) {
         Rat exact = chain.tree[0] ? eval(chain.tree[0]) : rat_int(0);
         int written = chain.tree[0] && !failure && ((*letters && binomial_moment_formula(exact, answer, sizeof answer)) || rat_latex(exact, answer, sizeof answer));
@@ -377117,13 +377186,15 @@ static int solve_composition(const char *formula, Verdict *verdict) {
             fits &= composition_condition(&c, k, 1, text, sizeof text) && text_add(answer, sizeof answer, "%s%s", k ? ",\\ " : composition_joint, text);
         }
         if (!written || !fits) c.why = "the value of the expression cannot be written";
-        else if (!c.conditions) c.why = composition_certify(source, answer, &c, "");
-        else if (strlen(letters) > COMPOSITION_LETTERS || !composition_point(source, answer, NULL, letters, &c, shown, sizeof shown)) c.why = "no values of the parameters were found for which the expectations exist";
+        else if (!*letters) c.why = composition_certify(source, answer, &c, "");
+        else if (!composition_point(source, answer, plain.text, letters, &c, 0, shown, sizeof shown)) c.why = "no common point for the laws and expressions was certified";
     } else if (!c.why) {
         truth = composition_truth(&chain);
-        if (truth >= 0 && !c.conditions) c.why = composition_certify(source, truth ? "true" : "false", &c, "");
-        else if (truth > 0) c.why = "the expectations exist only under conditions on the parameters, so the statement does not hold for all of them";
-        else if (*letters && strlen(letters) <= COMPOSITION_LETTERS && composition_point(source, "false", plain.text, letters, &c, shown, sizeof shown)) truth = 0;
+        if (truth >= 0 && !c.conditions && !*letters) c.why = composition_certify(source, truth ? "true" : "false", &c, "");
+        else if (truth > 0 && c.conditions) c.why = "the expectations exist only under conditions on the parameters, so the statement does not hold for all of them";
+        else if (truth > 0) {
+            if (!composition_point(source, "true", plain.text, letters, &c, 0, shown, sizeof shown)) c.why = "no common point for the laws and expressions was certified";
+        } else if (*letters && composition_point(source, "false", plain.text, letters, &c, 1, shown, sizeof shown)) truth = 0;
         else c.why = "with the values in place of the expectations the comparison is not decided";
     }
 
@@ -377133,10 +377204,11 @@ static int solve_composition(const char *formula, Verdict *verdict) {
         proof_add("\\textbf{%s} %s", truth ? "Proof." : "Refutation.", strstr(source, "\\operatorname{Var}") ? "The variance of $g$ is $\\mathbb{E}[g^{2}]-\\mathbb{E}[g]^{2}$. " : "");
         proof_add("Each expectation is a number, or a function of the parameters of its law:\n%s", c.shown.text);
         proof_add("With these values in their places the statement is\n$$%s$$\n", skip_layout(plain.text));
-        if (chain.sides == 1) proof_add("%s and the exact computation gives $%s$. $\\Box$", c.conditions ? "The expectations exist under the conditions written after their values," : "", answer);
-        else if (truth) proof_add("%s $\\Box$", *letters ? "and the exact computation shows that it holds for all the parameters in the domain of the laws."
+        if (*letters && truth) proof_add("The common domain contains $%s$. ", shown);
+        if (chain.sides == 1) proof_add("On this domain the exact computation gives $%s$. $\\Box$", answer);
+        else if (truth) proof_add("%s $\\Box$", *letters ? "The identity holds for all admissible parameters where all the written terms are defined."
                                                          : "which holds by exact computation and certified bounds.");
-        else if (*letters && strstr(certificate_text, "\npoint ")) proof_add("which fails at $%s$, where the laws are defined%s. $\\Box$", shown, c.conditions ? " and the expectations exist" : "");
+        else if (*letters && strstr(certificate_text, "\npoint ")) proof_add("which fails at $%s$, where the laws and all written terms are defined%s. $\\Box$", shown, c.conditions ? " and the expectations exist" : "");
         else proof_add("which is false by exact computation and certified bounds. $\\Box$");
         if (proof_broken) c.why = "proof too long" RESOURCE_LIMIT(RESOURCE_LENGTH);
     }

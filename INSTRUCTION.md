@@ -4718,12 +4718,18 @@ An observation is local to the function or event of its law. A free
 `i` denotes the imaginary unit. A real location or other real parameter
 named `i` needs an explicit declaration such as `\forall i\in\mathbb{R}`.
 
-The letters that remain are the parameters of the laws, and the statement is
-about every value allowed by the laws in it. Each expectation is computed with
-the moments (chapter 44) or with an integral (chapter 417), its value takes its
-place, and the comparison that remains is decided: an equality with letters as
-an identity, a comparison between numbers with certified intervals, a false
-statement with letters by a point of the domain where it fails. A variance is
+In an unquantified comparison the free parameters range over the **common
+domain** of every law and every written term. This domain must contain at
+least one point. Multiplying a root by zero does not remove its domain
+condition. For example, with a Poisson parameter $m>0$, a term
+$0\cdot\sqrt{1-m}$ restricts the comparison to $0<m\le 1$. A term
+$0\cdot\sqrt{-m}$ leaves no admissible value and the statement stays
+unproved.
+
+Each expectation is computed with the moments (chapter 44) or an integral
+(chapter 417). Its value takes its place. The engine checks an equality with
+letters as an identity, compares numbers with certified intervals and refutes
+a false statement with letters at a point of its domain. A variance is
 `E[g^2]-E[g]^2`. Inequalities with letters are refuted by a point but not yet
 proved, and the statement stays without a verdict when an expectation may not
 exist for some of the values, when an infinite value enters a sum or a product,
@@ -4731,8 +4737,13 @@ or when the inner law of a nested expectation depends on the outer observation.
 
 The certificate (`certificate composition`, chapter 419 of `checker.c`) holds
 the statement, the answer, the certificate of every expectation in the order of
-the substitution, and the point of a refutation. The checker finds the
-expectations in the text and repeats the substitution itself.
+the substitution, and a common point whenever parameters occur. Version 2
+uses an admission point for a proof or a value. The checker checks the laws
+and every member of the comparison at that point before replaying the
+identity with symbolic parameters. Version 1 accepts a counterexample, a
+point for a conditional answer, or a closed expression. Older parameterized
+proofs without a point need regeneration. The engine can miss a domain
+when its bounded rational search finds no admissible assignment.
 
 **Expectations that depend on a quantified letter** (chapters 432 and 433). The letter of a
 set, or of a `\forall` over the reals, may stand in an end of the event or in a parameter of the
