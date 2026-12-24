@@ -487103,7 +487103,7 @@ static int phy_events_find(const char *source, const char **answer, const char *
  * modello di riferimento risolto, solved[1] quello più semplice, se è un
  * altro; NULL quando mancano. Li azzera phy_decide() prima di leggere la voce. */
 static struct {
-    int built, flow, kind, equilibrium, reachable, branch, initialize, observed;
+    int built, flow, kind, equilibrium, reachable, branch, initialize, observed, event;
     PhySolution *solved[2];
     int *monotone;        /* P13: ordine della derivata, negativo per il verso opposto */
     int sample_top, sample_bottom;   /* P13: eventuale istante positivo della smentita in secondi */
@@ -488131,6 +488131,12 @@ static int phy_flow_read(PhyFlow *f, const char *source) {
                 return phy_expected("an initial cell count from 1 to 64");
             f->cells = (int)frac_num(k);
             phy_next();
+        }
+        if (phy_take_word(PHY_T_KEYWORD, "until")) {
+            if (f->n != f->declared) return phy_error("a certified event requires first-order states");
+            if (!phy_flow_conditions(f, &f->stop, &f->stops, 1)) return 0;
+            if (f->stops != 1 || f->stop->relation != PHY_EQ)
+                return phy_error("expected a single event equality");
         }
     } else if (phy_take_word(PHY_T_KEYWORD, "equilibrium")) {
         f->kind = PHY_ENCLOSE;
@@ -490373,6 +490379,14 @@ static QpPoly *phy_dae_lift(const PhyFlow *source, PhyFlow *augmented, PhyText *
  */
 enum { PHY_BOX_BITS = 96, PHY_BOX_ORDER = 5, PHY_BOX_SLOTS = 160 };
 
+/* Una finestra di evento può interessare più pannelli. Il primo
+ * intervallo di hit è il tempo, gli altri sono coordinate di stato. */
+typedef struct {
+    int side;
+    MbJet *point;
+    Mb *hit;
+} PhyBoxEvent;
+
 /* Un campo in unità SI. Nel caso esplicito rhs[i] è f_i di x'_i=f_i.
  * Nel caso implicito si conservano i fattori della matrice dei tassi.
  * Per l'equilibrio si può chiedere lo zero di una differenza, con sub[i] il sottraendo.
@@ -490383,6 +490397,7 @@ typedef struct {
     const PhyFlow *f;
     const PhyNode *rhs[32], *sub[32];
     MbJet *state, *tube, *temp;
+    PhyBoxEvent *event;                  /* solo per una guardia da certificare */
     int centered;                    /* trasporto delle differenze su campi espliciti */
     MbJet *moving;                    /* getti dal punto di riferimento */
     Mb *spread;                       /* scarti iniziali e operatori intervallari */
@@ -490996,6 +491011,162 @@ static int phy_spread_step(PhyBox *b, const Mb *t, const Mb *span, const Mb *h, 
     return !failure;
 }
 
+/* P18f. Primo zero di g(t,x(t)) lungo l'integrazione. Applicazione di
+ * Moore, Kearfott e Cloud, §§6.2, 6.4, 8.1, 9.3 e 10.2. Sul pannello
+ * usiamo il parametro crescente s in [0,1], t=a+hs anche per h negativo.
+ * Le leggi del campo hanno già dato un tubo stretto e i getti di Taylor.
+ * L'uguaglianza si deve poter valutare sull'intero tubo. */
+#define PHY_EVENT_GRID (1LL<<40)
+
+static int phy_box_event_value(PhyBox *b, const Mb *time, const MbJet *x, int order, Mb *v) {
+    const PhyLaw *g = b->f->stop;
+    return phy_box_eval(b, g->left, time, x, order, 0) &&
+           phy_box_eval(b, g->right, time, x, order, 1) &&
+           mb_add(v, b->temp->c+order, b->temp[1].c+order, -1, PHY_BOX_BITS) && phy_box_regular(v);
+}
+
+/* (9.21) a un tempo qualunque del passo, con lo stesso resto di grado
+ * cinque sul tubo completo. Una frazione della griglia è diadica esatta. */
+static int phy_box_event_dense(PhyBox *b, const Mb *start, const Mb *h,
+                               long long lo, long long hi, Mb *time) {
+    Mb s, dt;
+    mb_set_ll(&s, lo);
+    mf_set_ll(&s.hi, hi);
+    if (lo) s.lo.e -= 40;
+    if (hi) s.hi.e -= 40;
+    if (!mb_mul(&dt, h, &s, PHY_BOX_BITS) || !mb_add(time, start, &dt, 1, PHY_BOX_BITS) ||
+        !phy_box_regular(time)) return 0;
+    for (int i = 0; i < b->f->n; i++) {
+        const Mb *tube = b->tube[i].c;
+        Mb *v = b->event->point[i].c;
+        mb_copy(v, tube+PHY_BOX_ORDER);
+        for (int k = PHY_BOX_ORDER-1; k >= 0; k--)
+            if (!mb_mul(v, v, &dt, PHY_BOX_BITS) ||
+                !mb_add(v, v, b->state[i].c+k, 1, PHY_BOX_BITS)) return 0;
+        if (!phy_box_regular(v) || !mb_clip(v, &tube->lo, &tube->hi)) return 0;
+    }
+    return 1;
+}
+
+static int phy_box_event_at(PhyBox *b, const Mb *t, const Mb *h, long long s, Mb *v) {
+    Mb time;
+    return phy_box_event_dense(b, t, h, s, s, &time) &&
+           phy_box_event_value(b, &time, b->event->point, 0, v);
+}
+
+/* Il segno debole ammette l'evento su una faccia del tempo o dei dati. */
+static int phy_box_event_side(const Mb *v, int sign) {
+    return sign > 0 ? v->lo.sign >= 0 : v->hi.sign <= 0;
+}
+
+/* Ricerca dei due segni interni. Il certificato porta solo le due
+ * posizioni finali, sulle quali il verificatore ricalcola i segni. */
+static int phy_box_event_edge(PhyBox *b, const Mb *t, const Mb *h, int sign, int upper, long long *edge) {
+    long long a = 0, z = PHY_EVENT_GRID;
+    while (a+1 < z) {
+        long long m = (a+z)/2;
+        Mb value;
+        if (!phy_box_event_at(b, t, h, m, &value)) return 0;
+        if (phy_box_event_side(&value, sign) == upper) z = m;
+        else a = m;
+    }
+    *edge = upper ? z : a;
+    return 1;
+}
+
+/* Newton intervallare nello stato al tempo dell'evento, (8.7)-(8.8).
+ * Fissate le altre coordinate e il tempo, usiamo il bordo sinistro
+ * del tubo come riferimento e la derivata parziale sul tubo intero.
+ * L'identità g=0 riguarda ogni evento, anche con dati iniziali incerti. */
+static int phy_box_event_contract(PhyBox *b, const Mb *start, const Mb *span, Mb *time) {
+    PhyBoxEvent *e = b->event;
+    /* Anche il tempo è una coordinata della guardia. Qui la derivata
+     * parziale rispetto al tempo non contiene i tassi degli stati. */
+    Mb slope_t;
+    for (int j = 0; j < b->f->n; j++) mb_set_ll(e->point[j].c+1, 0);
+    if (!phy_box_event_value(b, span, e->point, 1, &slope_t)) return 0;
+    if (mb_sign(&slope_t)) {
+        Mb value, correction, root, dt;
+        if (!phy_box_event_value(b, start, e->point, 0, &value) ||
+            !mb_div(&correction, &value, &slope_t, PHY_BOX_BITS) ||
+            !mb_add(&root, start, &correction, -1, PHY_BOX_BITS) || !phy_box_regular(&root) ||
+            !mb_clip(time, &root.lo, &root.hi) || !mb_add(&dt, time, start, -1, PHY_BOX_BITS)) return 0;
+        for (int i = 0; i < b->f->n; i++) {
+            Mb state;
+            mb_copy(&state, b->tube[i].c+PHY_BOX_ORDER);
+            for (int k = PHY_BOX_ORDER-1; k >= 0; k--)
+                if (!mb_mul(&state, &state, &dt, PHY_BOX_BITS) ||
+                    !mb_add(&state, &state, b->state[i].c+k, 1, PHY_BOX_BITS)) return 0;
+            if (!phy_box_regular(&state) || !mb_clip(e->point[i].c, &state.lo, &state.hi)) return 0;
+        }
+    }
+    for (int j = 0; j < b->f->n; j++) {
+        Mb slope, before, value, correction, root;
+        b->seed = -j-1;
+        int ok = phy_box_event_value(b, span, b->tube, 1, &slope);
+        b->seed = 0;
+        if (!ok) return 0;
+        if (!mb_sign(&slope)) continue;
+        Mb *x = e->point[j].c;
+        mb_copy(&before, x);
+        mb_set_mf(x, &b->tube[j].c->lo);
+        if (!phy_box_event_value(b, time, e->point, 0, &value) ||
+            !mb_div(&correction, &value, &slope, PHY_BOX_BITS) ||
+            !mb_add(&root, x, &correction, -1, PHY_BOX_BITS) || !phy_box_regular(&root) ||
+            !mb_clip(&root, &before.lo, &before.hi)) return 0;
+        mb_copy(x, &root);
+    }
+    return 1;
+}
+
+/* Prima della finestra ogni pannello deve essere privo di zeri. Nella
+ * finestra la derivata orientata ha segno stretto costante. Si richiede
+ * un segno debole comune all'apertura e quello opposto alla chiusura:
+ * ogni traiettoria ha esattamente uno zero nel tratto così delimitato.
+ * Il valore 2 conclude la foglia: non occorre proseguire dopo l'evento. */
+static int phy_box_event_step(PhyBox *b, const Mb *t, const Mb *h, const Mb *span, int first, PhyText *proof) {
+    PhyBoxEvent *e = b->event;
+    Mb range, a, z, slope;
+    if (!phy_box_event_value(b, span, b->tube, 0, &range)) return 0;
+    if (!e->side && mb_sign(&range)) { phy_put(proof, "clear\n"); return 1; }
+    if (!phy_box_event_value(b, t, b->state, 0, &a)) return 0;
+    Frac left, right;
+    if (first && (mb_is_zero(&a) ||
+        (!mb_sign(&a) && phy_flow_fixed(b->f, b->f->stop->left, &left, 0) &&
+         phy_flow_fixed(b->f, b->f->stop->right, &right, 0) && frac_same(left, right)))) {
+        phy_put(proof, "initial\n");
+        mb_copy(e->hit, t);
+        return 2;
+    }
+    if (!phy_box_event_value(b, span, b->tube, 1, &slope) || !mb_sign(&slope) ||
+        !phy_box_event_at(b, t, h, PHY_EVENT_GRID, &z)) return 0;
+    int side = -mb_sign(&slope)*mb_sign(h);
+    if (!e->side && mb_sign(&a) && mb_sign(&a) == mb_sign(&z)) {
+        phy_put(proof, "away\n");
+        return 1;
+    }
+    if (e->side ? side != e->side : !phy_box_event_side(&a, side)) return 0;
+    int final = phy_box_event_side(&z, -side);
+    long long lo = 0, hi = PHY_EVENT_GRID;
+    if (phy_box_event_side(&z, side)) lo = PHY_EVENT_GRID;
+    else if (mb_sign(&a) == side && !phy_box_event_edge(b, t, h, side, 0, &lo)) return 0;
+    if (phy_box_event_side(&a, -side)) hi = 0;
+    else if (final && !phy_box_event_edge(b, t, h, -side, 1, &hi)) return 0;
+    Mb time;
+    if (lo > hi || !phy_box_event_dense(b, t, h, lo, hi, &time) ||
+        !phy_box_event_contract(b, t, span, &time)) return 0;
+    phy_put(proof, "cross %d %d %lld %lld\n", side, final, lo, hi);
+    for (int j = 0; j <= b->f->n; j++) {
+        const Mb *v = j ? e->point[j-1].c : &time;
+        if (!e->side) mb_copy(e->hit+j, v);
+        else mb_hull(e->hit+j, e->hit+j, v);
+    }
+    e->side = side;
+    if (!final) return 1;
+    for (int i = 0; i < b->f->n; i++) mb_copy(b->state[i].c, e->hit+i+1);
+    return 2;
+}
+
 /* Applica l'inclusione di Taylor (9.21) su una partizione uniforme. Ogni
  * passo riparte dalla scatola ottenuta, non dal suo centro (§10.2, p. 155).
  * Il tempo iniziale e il passo sono intervalli contenenti i valori esatti.
@@ -491009,6 +491180,7 @@ static int phy_box_integrate(PhyBox *b, int steps, PhyText *proof) {
         !ln_mb_fraction(&b->work, delta, PHY_BOX_BITS, &h) ||
         !ln_mb_fraction(&b->work, f->start, PHY_BOX_BITS, &t) ||
         !phy_box_regular(&h) || mb_sign(&h) != frac_sign(delta) || !phy_box_regular(&t)) return 0;
+    if (b->event) b->event->side = 0;
     if (b->centered && !phy_spread_start(b)) return 0;
     phy_put(proof, "%s %d\n", b->centered ? "transport" : "taylor", steps);
     for (int j = 0; j < steps; j++) {
@@ -491022,6 +491194,11 @@ static int phy_box_integrate(PhyBox *b, int steps, PhyText *proof) {
                 !phy_box_implicit(b, &t, b->state, 1, PHY_BOX_ORDER-1, 0)) return 0;
         } else if (!phy_box_derive(b, &t, b->state, PHY_BOX_ORDER-1) ||
                    !phy_box_derive(b, &span, b->tube, PHY_BOX_ORDER)) return 0;
+        if (b->event) {
+            int result = phy_box_event_step(b, &t, &h, &span, !j, proof);
+            if (!result || failure) return 0;
+            if (result == 2) return 1;
+        }
         for (int i = 0; i < f->n; i++) {
             Mb v;
             mb_copy(&v, b->tube[i].c + PHY_BOX_ORDER);
@@ -491034,7 +491211,7 @@ static int phy_box_integrate(PhyBox *b, int steps, PhyText *proof) {
         if (b->centered && !phy_spread_step(b, &t, &span, &h, proof)) return 0;
         mb_copy(&t, &next);
     }
-    return !failure;
+    return !failure && !b->event;
 }
 
 /* Equilibrio scalare: f o il residuo della legge algebrica e, se
@@ -491619,6 +491796,10 @@ static int phy_box_cover(PhyBox *b, PhyFlow *x, const PhyFlow *domain, int leave
     if (!qa_work(x->n)) return 0;
     if (leaves == 1) {
         if (!phy_box_piece(b, proof)) return 0;
+        if (b->event) {
+            if (first) mb_copy(merged+x->n, b->event->hit);
+            else mb_hull(merged+x->n, merged+x->n, b->event->hit);
+        }
         for (int i = 0; i < x->n; i++) {
             if (first) mb_copy(merged+i, b->state[i].c);
             else mb_hull(merged+i, merged+i, b->state[i].c);
@@ -491655,14 +491836,17 @@ static int phy_box_partition(PhyBox *b, PhyText *proof) {
     int active[32] = {0};
     for (int i = 0; i < f->laws; i++)
         if (!phy_box_inputs(f, f->law[i].left, active) || !phy_box_inputs(f, f->law[i].right, active)) return 0;
+    if (b->event && (!phy_box_inputs(f, f->stop->left, active) ||
+                     !phy_box_inputs(f, f->stop->right, active))) return 0;
     PhyFlow *x = arena_alloc(sizeof *x);
-    Mb *merged = arena_alloc((size_t)f->n*sizeof *merged);
+    Mb *merged = arena_alloc((size_t)(f->n + (b->event != NULL))*sizeof *merged);
     if (!x || !merged) return 0;
     *x = *f;
     b->f = x;
     phy_put(proof, "partition %d\n", f->cells);
     int ok = phy_box_cover(b, x, f, f->cells, active, merged, 1, proof);
     b->f = f;
+    if (ok && b->event) mb_copy(b->event->hit, merged+f->n);
     if (ok) for (int i = 0; i < f->n; i++) mb_copy(b->state[i].c, merged+i);
     return ok;
 }
@@ -491720,11 +491904,27 @@ static Verdict phy_flow_box(const PhyFlow *f) {
                 memset(b.constraint, 0, sizeof b.constraint);
             }
         }
+        if (f->stop && !f->output && !b.branch_source) {
+            b.event = arena_alloc(sizeof *b.event);
+            if (!b.event) return (Verdict){.outcome=NOT_PROVED, .reason=OUT_OF_MEMORY};
+            b.event->point = arena_alloc((size_t)f->n*sizeof *b.event->point);
+            b.event->hit = arena_alloc((size_t)(f->n+1)*sizeof *b.event->hit);
+            if (!b.event->point || !b.event->hit) return (Verdict){.outcome=NOT_PROVED, .reason=OUT_OF_MEMORY};
+        }
         if (!phy_box_partition(&b, &proof))
-            return (Verdict){.outcome=NOT_PROVED, .reason=f->cells ?
+            return (Verdict){.outcome=NOT_PROVED, .reason=b.event ?
+                "could not certify a first event for every initial state in the requested direction" : f->cells ?
                 "could not validate the trajectory on every requested initial cell" : b.implicit ?
                 "no verified regular rate matrix and Taylor tube on the whole time interval" :
                 "no regular tube and Taylor enclosure on the whole time interval"};
+    }
+    if (b.event) {
+        phy_put(&answer, "t \\in [");
+        int ok = phy_box_decimal(&b, &answer, &b.event->hit->lo, 0);
+        phy_put(&answer, ",");
+        if (!ok || !phy_box_decimal(&b, &answer, &b.event->hit->hi, 1))
+            return (Verdict){.outcome=NOT_PROVED, .reason="event time outside the decimal answer range"};
+        phy_put(&answer, "], ");
     }
     for (int i = 0; i < (f->output ? phy.goals : f->n); i++) {
         const PhyFlow *source = b.branch_source ? b.branch_source : f;
@@ -491754,6 +491954,8 @@ static Verdict phy_flow_box(const PhyFlow *f) {
     if (b.branch_source)
         return phy_flow_checked(b.branch_source, SOLVED, "certified C2 branch endpoint and rates in SI",
                                 answer.text, trace);
+    if (b.event)
+        return phy_flow_checked(f, SOLVED, "certified first event time and state in SI", answer.text, trace);
     return phy_flow_checked(f, SOLVED, f->equilibrium ?
                             (f->n == 1 ? "unique equilibrium in the search interval, in SI" :
                                          "unique equilibrium in the search box, in SI") :
@@ -493147,6 +493349,7 @@ static Verdict phy_flow_decide(const char *source) {
                          .reason = failure ? failure : syntax_error ? syntax_error : "physical flow reading stopped"};
     phy_found.kind = f.kind;
     phy_found.equilibrium = f.equilibrium;
+    phy_found.event = f.kind == PHY_ENCLOSE && !f.output && f.stop != NULL;
     phy_found.reachable = f.reachable;
     phy_found.branch = f.branch;
     phy_found.initialize = f.initialize;
@@ -493902,6 +494105,12 @@ static void phy_doc_extra(PhyText *t, const char *line, int terms, int sign) {
  * le cifre, non si convertono in numeri di macchina. */
 static void phy_doc_flow(PhyText *t) {
     phy_put(t, "\\textbf{Verified steps.} ");
+    if (phy_found.event) {
+        phy_put(t, "Cover all initial states and verify every time step up to a first event. "
+                   "Check an initial zero directly or exclude every earlier panel and bracket a strictly monotone crossing. "
+                   "Use the signed step and interval Taylor bounds for the event time and state.\\par\n");
+        return;
+    }
     if (phy_found.observed)
         phy_put(t, "Use the reference fragments. Derive the state equations from the component and connection laws. "
                    "Reconstruct every dependent quantity and check the initial data. ");
@@ -494063,7 +494272,7 @@ static void phy_doc_intervals(PhyText *t) {
         phy_put(t, "\\par\n");
     }
     const char *start = phy_found.intervals, *p = start;
-    phy_put(t, "\\textbf{%s in SI.}\\par\n", phy_found.equilibrium ? "Equilibria" : "Endpoint");
+    phy_put(t, "\\textbf{%s in SI.}\\par\n", phy_found.equilibrium ? "Equilibria" : phy_found.event ? "First event" : "Endpoint");
     while (*p && !failure) {
         if (!strncmp(p, "], ", 3) || !strncmp(p, ") \\lor ", 7)) {
             long length = (long)(p-start) + (*p == ']' ? 2 : 1);
@@ -494115,6 +494324,9 @@ static void phy_doc_guarantee(PhyText *t, const Verdict *v) {
         else if (phy_found.kind == PHY_TANGENT)
             phy_put(t, "The checker verified the local consistency decision and any reported initial rates at the given point. "
                        "This gives no bound on the time of existence.");
+        else if (phy_found.event)
+            phy_put(t, "Every admissible initial state reaches the event. The intervals contain its first time "
+                       "in the requested direction and the corresponding state. No continuation past the event is asserted.");
         else if (phy_found.kind == PHY_ENCLOSE && phy_found.equilibrium == 2)
             phy_put(t, "Every equilibrium in the search box belongs to exactly one reported enclosure. "
                        "Each enclosure contains one such equilibrium. An empty answer proves absence.");

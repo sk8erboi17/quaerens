@@ -108445,6 +108445,67 @@ the correct endpoint, rank loss, poles and malformed time bounds.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{enclose}\ 1000\,\mathrm{ms}\ge t\ge 0\ \mathbf{steps}\ 1$
 \end{enumerate}
 
+% FILE: flow_event
+\subsection{The first event for every admissible initial state}
+Initial and terminal zeros count. Reversing time can select a different
+root of the same expression. Some uncertain families require several
+time panels to reach the guard. Examples include an implicit mass matrix,
+an algebraic constraint, nonconstant rates and a finite escape after
+the event. A pole, a missed trajectory or a tangency can prevent proof.
+The final two cases exercise the signed fifth Taylor coefficient.
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,1];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,1];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{cells}\ 4\ \mathbf{until}\ x=1.5$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,1];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=3$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=2$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=\frac{1}{3}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x^2=2$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x^2=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ (x-1)^2=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 4\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ (x-1)(x-3)=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[4,4];\ \mathbf{enclose}\ 4\,\mathrm{s}\ge t\ge 0\ \mathbf{steps}\ 8\ \mathbf{until}\ (x-1)(x-3)=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[2,3];\ \mathbf{enclose}\ 1\,\mathrm{s}\ge t\ge -2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[2,3];\ \mathbf{enclose}\ 1\,\mathrm{s}\ge t\ge -2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{cells}\ 4\ \mathbf{until}\ x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[-1,1];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ t=1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[-1,1];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ (t\,\mathrm{Hz})^2=2$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[1,1];\ \mathbf{enclose}\ 0\le t\le 4\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ \sin(x)=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ \frac{1}{x-1}=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ 2\dot{x}=2\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,2];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{cells}\ 2\ \mathbf{until}\ x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,1.1];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ \dot{x}=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=0,x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=\frac{1}{2-t\,\mathrm{Hz}}\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 3\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=\frac{1}{(1-t\,\mathrm{Hz})^2+1}\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 3\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=x^2\,\mathrm{Hz};\ \mathbf{box}\ x\in[1,1];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=1.5$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\ge t\ge -2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=-1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\ge t\ge -3\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=-1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(t\,\mathrm{Hz})\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=0.5$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=-x\,\mathrm{Hz};\ \mathbf{box}\ x\in[1,1],y\in[0,0];\ \mathbf{enclose}\ 0\le t\le 4\,\mathrm{s}\ \mathbf{steps}\ 32\ \mathbf{until}\ x=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=-x\,\mathrm{Hz};\ \mathbf{box}\ x\in[0.9,1.1],y\in[0,0];\ \mathbf{enclose}\ 0\le t\le 4\,\mathrm{s}\ \mathbf{steps}\ 32\ \mathbf{cells}\ 2\ \mathbf{until}\ x=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=2x;\ \mathbf{box}\ x\in[0,0],y\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ y=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,p\colon 1;\ \mathbf{laws}\ \dot{x}=p\,\mathrm{Hz},\dot{p}=0;\ \mathbf{box}\ x\in[0,0],p\in[1,2];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,p\colon 1;\ \mathbf{laws}\ \dot{x}=p\,\mathrm{Hz},\dot{p}=0;\ \mathbf{box}\ x\in[0,0],p\in[1,2];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{cells}\ 4\ \mathbf{until}\ x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,p\colon 1;\ \mathbf{laws}\ p\dot{x}=1\,\mathrm{Hz},\dot{p}=0;\ \mathbf{box}\ x\in[0,0],p\in[1,2];\ \mathbf{enclose}\ 0\le t\le 3\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=0.1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{until}\ x=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[\frac{1}{3},\frac{1}{3}];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=\frac{1}{3}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ t=\frac{1}{3}\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x+t\,\mathrm{Hz}=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 4\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{until}\ (x-1)(x-3)=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=t\,\mathrm{Hz}^2;\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=\frac{1}{t\,\mathrm{Hz}}\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\ \mathbf{until}\ x=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{box}\ x\in[-2,-2];\ \mathbf{enclose}\ 0\le t\le 4\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{until}\ x^2=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=5(t\,\mathrm{Hz})^4\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\le t\le 4\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{until}\ t=1\,\mathrm{s}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=5(t\,\mathrm{Hz})^4\,\mathrm{Hz};\ \mathbf{box}\ x\in[0,0];\ \mathbf{enclose}\ 0\ge t\ge -4\,\mathrm{s}\ \mathbf{steps}\ 1\ \mathbf{until}\ t=-1\,\mathrm{s}$
+\end{enumerate}
+
 % FILE: flow_transport
 \subsection{Propagation of uncertain data and coverage of the entire initial set}
 The initial rotations include a segment and a square. The exact widths

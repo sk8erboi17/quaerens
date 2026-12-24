@@ -1551,6 +1551,7 @@
  *       30.P17 test_flow_dae, dati compatibili e derivate iniziali
  *       30.P18 test_flow_box, inclusioni ed equilibri
  *       30.P18c test_flow_isolation, copertura e separazione degli zeri
+ *       30.P18f test_flow_event, primo evento per ogni traiettoria
  *       30.P18d-e test_flow_transport, scarti e copertura dei dati iniziali
  *       30.P19 test_flow_dl, invarianti e tracce esatte
  *       25.871-873 prove indipendenti di P17, P18 e P19
@@ -286246,6 +286247,73 @@ static int test_flow_dae(void) {
     return failures != before;
 }
 
+/* P18f. Il risultato riguarda il primo zero lungo il verso scritto.
+ * Due radici nello stesso orizzonte distinguono i due versi. I test
+ * coprono anche un polo dopo l'evento e famiglie solo in parte ammesse. */
+static int test_flow_event(void) {
+    engine_init();
+    const struct { Outcome outcome; const char *part; } cases[] = {
+        {SOLVED, "t \\in [1,1], x \\in [1,1]"}, {SOLVED, "t \\in [0,1], x \\in [1,1]"},
+        {SOLVED, "t \\in [0.5,1.5], x \\in [1.5,1.5]"}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL},
+        {SOLVED, "t \\in [0,0]"}, {SOLVED, "t \\in [2,2]"}, {SOLVED, "t \\in [0.3333333333"},
+        {SOLVED, "t \\in [1.414213562"}, {SOLVED, "t \\in [0,0]"}, {NOT_PROVED, NULL},
+        {SOLVED, "t \\in [1,1]"}, {SOLVED, "t \\in [3,3]"},
+        {SOLVED, "x \\in [1,1]"}, {SOLVED, "x \\in [1,1]"},
+        {SOLVED, "t \\in [1,1], x \\in [0,2]"}, {SOLVED, "t \\in [1.414213562"},
+        {SOLVED, "t \\in [2.1415926535"}, {NOT_PROVED, NULL}, {SOLVED, "t \\in [1,1]"},
+        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL},
+        {UNSUPPORTED, NULL}, {UNSUPPORTED, NULL}, {UNSUPPORTED, NULL},
+        {SOLVED, "t \\in [1.26"}, {SOLVED, "x \\in [1,1]"}, {SOLVED, "t \\in [0.333"},
+        {SOLVED, "t \\in [-1,-1]"}, {SOLVED, "x \\in [-1,-1]"}, {SOLVED, "t \\in [1,1]"},
+        {SOLVED, "t \\in [1.57079"}, {SOLVED, "x \\in [0,0]"},
+        {SOLVED, "t \\in [0.5,0.5], x \\in [0.5,0.5], y \\in [1,1]"},
+        {SOLVED, "t \\in [0.5,1], x \\in [1,1]"}, {SOLVED, "t \\in [0.5,1], x \\in [1,1]"},
+        {SOLVED, "x \\in [1,1], p \\in [1,2]"}, {SOLVED, "t \\in [0.09999999"},
+        {SOLVED, "t \\in [1,1]"}, {SOLVED, "t \\in [0,0]"},
+        {SOLVED, "t \\in [0.333333333333333,0.333333333333334]"},
+        {SOLVED, "t \\in [0.5,0.5]"}, {SOLVED, "t \\in [1,1]"},
+        {SOLVED, "t \\in [0,0]"}, {SOLVED, "t \\in [0,0]"}, {NOT_PROVED, NULL},
+        {SOLVED, "t \\in [1,1], x \\in [-1,-1]"},
+        {SOLVED, "t \\in [1,1], x \\in [0.999999999999999,1.000000000000001]"},
+        {SOLVED, "t \\in [-1,-1], x \\in [-1.000000000000001,-0.999999999999999]"}
+    };
+    char *data = read_domain_file("flow_event");
+    if (!data) return 1;
+    const char *position = data, *start, *end;
+    size_t i = 0, n = sizeof cases / sizeof *cases;
+    int before = failures;
+    while (i < n && next_item(&position, &start, &end)) {
+        Item item;
+        if (read_item(start, end, &item)) break;
+        Verdict v = phy_decide(item.formula);
+        int ok = v.outcome == cases[i].outcome;
+        if (ok && v.outcome == SOLVED) {
+            CkExpected expected = {item.formula, v.detail};
+            const char *cursor = v.certificate, *why = NULL;
+            ok = cursor && v.detail && strstr(v.detail, cases[i].part) &&
+                 ck_check_request(&cursor, &why, 0, &expected) == CK_ACCEPTED && !*cursor;
+            if (ok && !i) {
+                PhyText report = {0};
+                phy_doc_flow(&report);
+                phy_doc_guarantee(&report, &v);
+                ok = strstr(v.certificate, "\nclear\n") && strstr(v.certificate, "\ncross -1 1 ") &&
+                     report.text && strstr(report.text, "First event in SI") && strstr(report.text, "first time");
+            }
+            if (ok && i == 1) ok = strstr(v.certificate, "\ncross -1 0 ") != NULL;
+            if (ok && i == 2) ok = strstr(v.certificate, "\npartition 4\n") != NULL;
+            if (ok && i == 40) ok = strstr(v.certificate, "\ninitial\n") != NULL;
+            cursor = v.certificate;
+            ok = ok && ck_check_request(&cursor, &why, 1, NULL) != CK_ACCEPTED;
+        } else ok = ok && !v.certificate;
+        if (!ok) printf("  flow event %zu: %s\n", i+1, v.detail ? v.detail : v.reason ? v.reason : "?");
+        check(ok, "first event, directed time, interval state and independent proof replay");
+        i++;
+    }
+    check(i == n && !next_item(&position, &start, &end), "every first event question was read");
+    free(data);
+    return failures != before;
+}
+
 /* P18d-e. Il segno di h, i parametri e i prodotti non commutativi
  * compaiono anche negli oracoli analitici separati. Qui si vincola
  * l'ampiezza dove la variante diretta allargava il dato di tre ordini. */
@@ -304459,6 +304527,87 @@ static int test_flow_box_certificates(void) {
     return failures != before;
 }
 
+/* 872f. Nessun salto di pannello, intervallo vuoto o selezione
+ * di una sola traiettoria può dimostrare il primo evento di tutte. */
+static int test_flow_event_certificates(void) {
+    const char *line = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{box}\\ x\\in[0,0];"
+        "\\ \\mathbf{enclose}\\ 0\\le t\\le 2\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    char forward[512], zero[512], no[512], two[512], pole[512], extra[512];
+    snprintf(forward, sizeof forward, "%s\\ \\mathbf{until}\\ x=1", line);
+    snprintf(zero, sizeof zero, "%s\\ \\mathbf{until}\\ x=0", line);
+    snprintf(no, sizeof no, "%s\\ \\mathbf{until}\\ x=3", line);
+    snprintf(two, sizeof two, "%s\\ \\mathbf{until}\\ (x-0.5)(x-1.5)=0", line);
+    snprintf(pole, sizeof pole, "%s\\ \\mathbf{until}\\ \\frac{1}{x-1}=0", line);
+    snprintf(extra, sizeof extra, "%s,x=0", forward);
+    const char *back = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{box}\\ x\\in[2,2];"
+        "\\ \\mathbf{enclose}\\ 2\\,\\mathrm{s}\\ge t\\ge 0\\ \\mathbf{until}\\ x=1";
+    const char *family = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{box}\\ x\\in[0,1];"
+        "\\ \\mathbf{enclose}\\ 0\\le t\\le 2\\,\\mathrm{s}\\ \\mathbf{until}\\ x=1.5";
+    const char *hit = "t \\in [1,1], x \\in [1,1]";
+    const char *start = "t \\in [0,0], x \\in [0,0]";
+    const char *full = "t \\in [0,2], x \\in [0,2]";
+    const char *proof = "taylor 1\ntube -1 0 3 0\ncross -1 1 549755813888 549755813888\n";
+    const char *reverse = "taylor 1\ntube -1 0 3 0\ncross 1 1 549755813888 549755813888\n";
+    const char *initial = "taylor 1\ntube -1 0 3 0\ninitial\n";
+    const char *window = "taylor 2\ntube -1 0 3 0\ncross -1 0 549755813888 1099511627776\n"
+                         "tube 0 0 4 0\ncross -1 1 0 549755813888\n";
+    const struct { const char *source, *answer, *proof; int valid; } cases[] = {
+        {forward, hit, proof, 1},
+        {forward, hit, reverse, 0},
+        {back, hit, reverse, 1},
+        {back, hit, proof, 0},
+        {line, hit, proof, 0},
+        {forward, start, proof, 0},
+        {forward, "x \\in [1,1]", proof, 0},
+        {forward, "t \\in [0,0], x \\in [1,1]", proof, 0},
+        {forward, "t \\in [1,1], x \\in [0,0]", proof, 0},
+        {forward, full, "taylor 1\ntube -1 0 3 0\ncross -1 1 0 1099511627776\n", 1},
+        {forward, full, "taylor 1\ntube -1 0 3 0\ncross -1 1 0 549755813887\n", 0},
+        {forward, full, "taylor 1\ntube -1 0 3 0\ncross -1 1 549755813889 1099511627776\n", 0},
+        {forward, full, "taylor 1\ntube -1 0 3 0\ncross -1 1 0 1099511627777\n", 0},
+        {forward, full, "taylor 1\ntube -1 0 3 0\ncross -1 1 8 7\n", 0},
+        {forward, full, "taylor 1\ntube -1 0 3 0\ncross -1 0 0 1099511627776\n", 0},
+        {forward, full, "taylor 1\ntube -1 0 3 0\nclear\n", 0},
+        {forward, full, "taylor 1\ntube -1 0 3 0\naway\n", 0},
+        {forward, full, "taylor 1\ntube -1 0 3 0\n", 0},
+        {forward, full, "taylor 2\ntube -1 0 3 0\naway\ntube 0 0 4 0\ninitial\n", 0},
+        {forward, full, "taylor 2\ntube -1 0 3 0\ncross -1 1 0 1099511627776\nclear\n", 0},
+        {forward, start, initial, 0},
+        {zero, start, initial, 1},
+        {no, full, proof, 0},
+        {two, full, proof, 0},
+        {pole, full, proof, 0},
+        {extra, full, proof, 0},
+        {family, "t \\in [0.5,1.5], x \\in [1.5,1.5]", window, 1},
+        {family, "t \\in [0.5,1], x \\in [1.5,1.5]", window, 0},
+        {family, "t \\in [1,1.5], x \\in [1.5,1.5]", window, 0},
+        {family, full, "taylor 2\ntube -1 0 3 0\ncross -1 1 0 1099511627776\n", 0},
+        {family, full, "taylor 2\ntube -1 0 3 0\ncross -1 0 0 1099511627776\ntube 0 0 4 0\nclear\n", 0}
+    };
+    int before = failures;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const char *source = cases[i].source, *answer = cases[i].answer;
+        size_t size = 4096;
+        char *cert = malloc(size);
+        if (!cert) return 1;
+        size_t used = (size_t)snprintf(cert, size, "certificate physical-flow\nversion 1\n");
+        if (!pc_add_field(&cert, &used, &size, "source", source, strlen(source), 0) ||
+            !pc_add_field(&cert, &used, &size, "answer", answer, strlen(answer), 0)) { free(cert); return 1; }
+        snprintf(cert + used, size - used, "%send\n", cases[i].proof);
+        const char *cursor = cert, *why = NULL;
+        CkAnswer result = ck_check_request(&cursor, &why, 0, NULL);
+        if (result != (cases[i].valid ? CK_ACCEPTED : CK_REJECTED) || (cases[i].valid && *cursor)) {
+            printf("  flow event certificate %zu: %s\n", i+1, why ? why : "?");
+            check(0, "independent verification of first events, signs and enclosure bounds");
+        }
+        free(cert);
+    }
+    return failures != before;
+}
+
 /* 872d-e. Lo stesso dominio può ammettere più partizioni, ma ogni
  * dichiarazione va verificata per intero. Il punto di riferimento può
  * differire dal centro: la correzione è essenziale per la validità. */
@@ -305058,6 +305207,8 @@ static const Test tests[] = {
     {"physics/test_physical_quantities", WITH_ENGINE, IN_ENGINE(test_physical_quantities)},
     {"physics/test_flow_box", WITH_ENGINE, IN_ENGINE(test_flow_box)},
     {"checker/test_flow_box_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_box_certificates)},
+    {"physics/test_flow_event", WITH_ENGINE, IN_ENGINE(test_flow_event)},
+    {"checker/test_flow_event_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_event_certificates)},
     {"physics/test_flow_transport", WITH_ENGINE, IN_ENGINE(test_flow_transport)},
     {"checker/test_flow_transport_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_transport_certificates)},
     {"physics/test_flow_isolation", WITH_ENGINE, IN_ENGINE(test_flow_isolation)},

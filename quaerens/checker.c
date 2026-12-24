@@ -58,6 +58,9 @@
  * per quel getto e gli intervalli finali delle coordinate e dei tassi.
  * Non si escludono soluzioni che partono con altre velocità.
  * Una inclusione copre al tempo finale tutti i dati della scatola iniziale.
+ * Con until si certificano invece il tempo del primo zero nella direzione
+ * richiesta e lo stato corrispondente per ciascun dato. Si prova
+ * l'esistenza fino all'evento senza garantire il resto dell'orizzonte.
  * Per una ripartizione è obbligatorio coprire entrambi i figli di ogni
  * taglio. Il trasporto degli scarti dal centro usa lo jacobiano sul tubo
  * intero e un resto maggiorato, anche per coefficienti variabili.
@@ -2661,7 +2664,7 @@
  *       condizioni valid, il segno delle osservazioni e delle derivate, le tolleranze, gli eventi.
  *  870. Dinamica in coordinate: sorgente, dati e tipo della domanda.
  *  871. Equazioni differenziali e algebriche, coerenza locale e completamento dei dati.
- *  872. Inclusioni, scarti, partizioni dei dati e isolamento di tutti gli zeri.
+ *  872. Inclusioni, scarti, partizioni, primi eventi ed equilibri.
  *  872d. Proiezioni di reti con tubi verificati.
  *  873. Programmi ibridi e invarianti differenziali.
  *   16. main
@@ -250663,6 +250666,7 @@ typedef struct {
     CkNum rate[32];                      /* tassi del getto in unità coerenti */
     CkNum lo[32], hi[32], start, end;   /* estremi iniziali SI, tempi in secondi */
     int cells;                            /* foglie richieste per la scatola iniziale */
+    const CkNetLaw *event;                /* prima uguaglianza da raggiungere */
     int steps, equilibrium, reachable;    /* numero di passi o 0, varianti della domanda */
     int modes, domains, guards, choices, cuts, goals; /* domains e guards sono totali */
     const CkNetLaw *cut, *goal;
@@ -251035,6 +251039,13 @@ static int ck_flow_read(CkFlow *f, const char *source) {
                 ck_num_sign(k) < 1 || ck_num_cmp(k, ck_num_int(64)) > 0) return 0;
             f->cells = (int)k.num128;
             ck_net_next(q);
+        }
+        if (ck_net_take(q, "\\mathbf{until}")) {
+            int count = 0;
+            q->asking = 1;
+            f->event = ck_flow_list(f, &count, 1);
+            q->asking = 0;
+            if (f->n != f->declared || !f->event || count != 1 || f->event->relation != CK_NET_ZERO) return 0;
         }
     } else if (ck_net_take(q, "\\mathbf{equilibrium}")) f->equilibrium = 1;
     else if (ck_net_take(q, "\\mathbf{isolate}")) f->equilibrium = 2;
@@ -251708,8 +251719,10 @@ static int ck_dae_lift(const CkFlow *source, CkFlow *augmented, CkPoly *triangle
  * ============================================================================
  *
  * Teorema per enclose. Per ogni dato iniziale nella scatola scritta esiste
- * un'unica soluzione su tutto il tratto e il suo valore finale è negli
- * intervalli della risposta (unità SI). Per equilibrium, la scatola
+ * un'unica soluzione sul tratto dichiarato fino all'estremo richiesto
+ * oppure, con until, fino al primo zero nella direzione di integrazione.
+ * La risposta include lo stato a quell'istante e con until anche il tempo
+ * del primo zero, in unità SI. Per equilibrium, la scatola
  * iniziale contiene un unico zero del sistema autonomo e lo zero è
  * nella scatola scritta. Per isolate le scatole della risposta sono
  * disgiunte, ciascuna contiene un unico zero nel dominio della ricerca
@@ -251723,6 +251736,14 @@ static int ck_dae_lift(const CkFlow *source, CkFlow *augmented, CkPoly *triangle
  */
 enum { CK_BOX_BITS = 144, CK_BOX_ORDER = 5, CK_BOX_DEPTH = 200 };
 
+/* side è nullo finché tutti i pannelli letti hanno escluso lo zero.
+ * hit registra tempo e coordinate dell'intera finestra. */
+typedef struct {
+    int first, side, done;
+    CkJt *point;
+    CkIv *hit;
+} CkBoxEvent;
+
 /* rhs[i] è il campo della derivata i o il termine della legge i;
  * minus[i] è il sottraendo di un residuo algebrico. La pila dei getti e i getti
  * di stato e sul tratto sono nell'arena del certificato. */
@@ -251730,6 +251751,7 @@ typedef struct {
     const CkFlow *flow;
     const CkNetNode *rhs[32], *minus[32];
     CkJt *stack, *y, *tube, *rates;
+    CkBoxEvent *event;            /* solo quando la sorgente contiene until */
     CkIv *matrix;                 /* fattori triangolari e termine noto */
     int centered;                 /* inclusione con differenze trasportate */
     CkJt *moving;                 /* punto testimone per il singolo passo */
@@ -252213,6 +252235,149 @@ static int ck_spread_step(CkFlowBox *b, const CkIv *t, const CkIv *span,
     return ck_net_fine();
 }
 
+/* 872f. Evento al primo zero nella direzione del passo. Moore, Kearfott
+ * e Cloud, §§6.2, 6.4, 8.1, 9.3 e 10.2. Le leggi della sorgente danno
+ * un getto per ogni soluzione del pannello. Con ordine uno si ottiene
+ * la derivata totale d(g(t,x(t)))/dt. A tempo congelato e con un seme
+ * unitario al posto delle velocità si ottiene la derivata parziale. */
+#define CK_EVENT_GRID (1LL<<40)
+
+static int ck_box_event_value(CkFlowBox *b, const CkIv *t, const CkJt *x, int degree, CkIv *v) {
+    const CkNetLaw *g = b->flow->event;
+    if (!ck_box_term(b, g->left, t, x, degree, 0)) return 0;
+    ck_iv_copy(v, b->stack->c+degree);
+    return ck_box_term(b, g->right, t, x, degree, 0) &&
+           ck_iv_add(v, v, b->stack->c+degree, 1, CK_BOX_BITS) && ck_box_bounded(v);
+}
+
+/* Una finestra [l,u] su una griglia di 2^40 parti dell'intero pannello.
+ * Si passa al tempo fisico con dt dotato di segno. Per ogni istante
+ * intermedio il quinto coefficiente sul tubo racchiude il resto. */
+static int ck_box_event_region(CkFlowBox *b, const CkIv *start, const CkIv *dt,
+                               long long l, long long u, CkIv *time) {
+    const int bits = CK_BOX_BITS;
+    CkIv s, h;
+    if (!ck_rd_span(ck_num_make(l, CK_EVENT_GRID), ck_num_make(u, CK_EVENT_GRID), bits, &s) ||
+        !ck_iv_mul(&h, &s, dt, bits) || !ck_iv_add(time, start, &h, 0, bits) || !ck_box_bounded(time)) return 0;
+    for (int i = 0; i < b->flow->n; i++) {
+        CkIv *v = b->event->point[i].c;
+        ck_iv_copy(v, b->tube[i].c+CK_BOX_ORDER);
+        for (int k = CK_BOX_ORDER; k > 0; k--)
+            if (!ck_iv_mul(v, &h, v, bits) || !ck_iv_add(v, b->y[i].c+k-1, v, 0, bits)) return 0;
+        if (!ck_spread_clip(v, b->tube[i].c)) return 0;
+    }
+    return ck_net_fine();
+}
+
+static int ck_box_event_test(CkFlowBox *b, const CkIv *t, const CkIv *h, long long s, int side, int strict) {
+    CkIv time, v;
+    if (!ck_box_event_region(b, t, h, s, s, &time) ||
+        !ck_box_event_value(b, &time, b->event->point, 0, &v)) return 0;
+    if (strict) return ck_iv_sign(&v) == side;
+    return side > 0 ? ck_dy_sign(&v.lo) >= 0 : ck_dy_sign(&v.hi) <= 0;
+}
+
+/* Nel residuo g=0 si lascia libera la sola coordinata j. Per il valor
+ * medio essa è in m-g(...,m,...)/D_j g, con m il bordo inferiore del
+ * tubo. La derivata si calcola su tutto il tubo, che contiene anche il
+ * segmento fra m e lo stato. L'operazione non presuppone che ogni
+ * combinazione di stato e tempo corrisponda a un evento. */
+static int ck_box_event_contract(CkFlowBox *b, const CkIv *start, const CkIv *span, CkIv *time) {
+    const int n = b->flow->n;
+    CkJt *point = b->event->point;
+    /* Newton sul tempo tenendo fisse le altre coordinate. L'inclusione
+     * ottenuta consente un secondo calcolo di Taylor sul tempo contratto. */
+    CkIv partial;
+    for (int i = 0; i < n; i++) ck_iv_int(point[i].c+1, 0);
+    if (!ck_box_event_value(b, span, point, 1, &partial)) return 0;
+    if (ck_iv_sign(&partial)) {
+        CkIv v, delta;
+        if (!ck_box_event_value(b, start, point, 0, &v) || !ck_iv_div(&v, &v, &partial, CK_BOX_BITS) ||
+            !ck_iv_add(&v, start, &v, 1, CK_BOX_BITS) || !ck_spread_clip(time, &v) ||
+            !ck_iv_add(&delta, time, start, 1, CK_BOX_BITS)) return 0;
+        for (int i = 0; i < n; i++) {
+            ck_iv_copy(&v, b->tube[i].c+CK_BOX_ORDER);
+            for (int k = CK_BOX_ORDER; k > 0; k--)
+                if (!ck_iv_mul(&v, &delta, &v, CK_BOX_BITS) ||
+                    !ck_iv_add(&v, b->y[i].c+k-1, &v, 0, CK_BOX_BITS)) return 0;
+            if (!ck_spread_clip(point[i].c, &v)) return 0;
+        }
+    }
+    for (int i = 0; i < n; i++) ck_iv_copy(point[i].c+1, b->tube[i].c+1);
+    for (int j = 0; j < n; j++) {
+        CkIv d, v, correction, x, *p = point[j].c;
+        for (int i = 0; i < n; i++) ck_iv_int(b->tube[i].c+1, i == j);
+        b->partial = 1;
+        if (!ck_box_event_value(b, span, b->tube, 1, &d)) return 0;
+        b->partial = 0;
+        if (!ck_iv_sign(&d)) continue;
+        ck_iv_copy(&x, p);
+        ck_iv_point(p, &b->tube[j].c->lo);
+        if (!ck_box_event_value(b, time, point, 0, &v) ||
+            !ck_iv_div(&correction, &v, &d, CK_BOX_BITS) ||
+            !ck_iv_add(p, p, &correction, 1, CK_BOX_BITS) || !ck_spread_clip(p, &x)) return 0;
+    }
+    for (int i = 0; i < n; i++) ck_iv_copy(b->tube[i].c+1, point[i].c+1);
+    return ck_net_fine();
+}
+
+/* Una foglia chiude solo allo zero iniziale o alla fine di una finestra.
+ * Prima della finestra ogni pannello deve escludere lo zero, con il
+ * segno sul tubo o con la monotonia e i due segni stretti. Nella
+ * finestra la derivata rispetto a s ha segno stretto opposto a side.
+ * I due segni deboli agli estremi della finestra implicano che ogni
+ * soluzione vi ha esattamente uno zero. Gli estremi interni proposti
+ * su un pannello lo conservano grazie alla stessa monotonia.
+ * Nessun successivo pannello può cancellare un evento già possibile. */
+static int ck_box_event_step(CkFlowBox *b, const CkIv *start, const CkIv *dt, const CkIv *span) {
+    CkBoxEvent *e = b->event;
+    CkIv range, value;
+    if (!ck_box_event_value(b, span, b->tube, 0, &range)) return 0;
+    if (ck_word("initial")) {
+        if (!e->first || !ck_tr_line() || !ck_box_event_value(b, start, b->y, 0, &value)) return 0;
+        if (!ck_iv_zero(&value)) {
+            const CkNetLaw *g = b->flow->event;
+            if (ck_iv_sign(&value)) return 0;
+            CkNum a = ck_flow_fixed(b->flow, g->left), z = ck_flow_fixed(b->flow, g->right);
+            if (!ck_net_fine() || !ck_num_same(a, z)) return 0;
+        }
+        ck_iv_copy(e->hit, start);
+        e->done = 1;
+        return 1;
+    }
+    if (ck_word("clear")) return !e->side && ck_tr_line() && ck_iv_sign(&range);
+    if (!ck_box_event_value(b, span, b->tube, 1, &value) || !ck_iv_sign(&value)) return 0;
+    if (ck_word("away")) {
+        CkIv v;
+        if (e->side || !ck_tr_line() || !ck_box_event_value(b, start, b->y, 0, &v) ||
+            !ck_iv_sign(&v)) return 0;
+        return ck_box_event_test(b, start, dt, CK_EVENT_GRID, ck_iv_sign(&v), 1);
+    }
+    int side, final;
+    long long lo, hi;
+    if (!ck_word("cross") || !ck_tr_int(&side, -1, 1) || side != -ck_iv_sign(&value)*ck_iv_sign(dt) ||
+        !ck_tr_int(&final, 0, 1) || !ck_tr_ll(&lo, 0, CK_EVENT_GRID) ||
+        !ck_tr_ll(&hi, lo, CK_EVENT_GRID) || !ck_tr_line()) return 0;
+    if (e->side ? side != e->side : !ck_box_event_test(b, start, dt, 0, side, 0)) return 0;
+    if (final && !ck_box_event_test(b, start, dt, CK_EVENT_GRID, -side, 0)) return 0;
+    if ((lo && !ck_box_event_test(b, start, dt, lo, side, 0)) ||
+        (hi < CK_EVENT_GRID && !ck_box_event_test(b, start, dt, hi, -side, 0))) return 0;
+    CkIv time;
+    if (!ck_box_event_region(b, start, dt, lo, hi, &time) ||
+        !ck_box_event_contract(b, start, span, &time)) return 0;
+    for (int i = 0; i <= b->flow->n; i++) {
+        const CkIv *v = i ? e->point[i-1].c : &time;
+        CkIv merged;
+        if (e->side) ck_iv_hull(&merged, e->hit+i, v);
+        else ck_iv_copy(&merged, v);
+        ck_iv_copy(e->hit+i, &merged);
+    }
+    e->side = side;
+    e->done = final;
+    if (final) for (int i = 0; i < b->flow->n; i++) ck_iv_copy(b->y[i].c, e->hit+i+1);
+    return ck_net_fine();
+}
+
 /* Verifica di un passo. Su T×B il campo regolare è localmente lipschitziano
  * nello stato. Per H inviluppo di 0 e h, l'inclusione di Y+H F(T,B)
  * nell'interno di B impedisce l'uscita in entrambi i versi. Per h<0 si
@@ -252267,6 +252432,10 @@ static int ck_box_step(CkFlowBox *b, const CkIv *start, const CkIv *dt) {
                 !ck_iv_div(b->tube[i].c+r, b->stack->c+r-1, &scale, bits)) return 0;
         }
     }
+    if (b->event) {
+        if (!ck_box_event_step(b, start, dt, &span)) return 0;
+        if (b->event->done) return ck_net_fine();
+    }
     for (int i = 0; i < n; i++) {
         CkIv result;
         const CkIv *v = b->tube[i].c;
@@ -252299,12 +252468,15 @@ static int ck_box_trajectory(CkFlowBox *b) {
     CkIv dt;
     int direction = ck_num_cmp(f->end, f->start) < 0 ? -1 : 1;
     if (!ck_rd_span(h, h, CK_BOX_BITS, &dt) || !ck_box_bounded(&dt) || ck_iv_sign(&dt) != direction) return 0;
+    if (b->event) b->event->done = b->event->side = 0;
     for (int k = 0; k < count; k++) {
+        if (b->event) b->event->first = !k;
         CkIv t;
         CkNum at = ck_num_add(f->start, ck_num_mul(ck_num_int(k), h));
         if (!ck_rd_span(at, at, CK_BOX_BITS, &t) || !ck_box_bounded(&t) || !ck_box_step(b, &t, &dt)) return 0;
+        if (b->event && b->event->done) return ck_net_fine();
     }
-    return 1;
+    return !b->event;
 }
 
 /* Controlla l'equilibrio senza ripetere la ricerca di Newton: la derivata
@@ -252761,6 +252933,12 @@ static int ck_box_cover(CkFlowBox *b, CkFlow *x, int leaves, CkIv *merged, int f
     for (int j = 0; j < x->n; j++)
         if (!ck_rd_span(x->lo[j], x->hi[j], CK_BOX_BITS, b->y[j].c) || !ck_box_bounded(b->y[j].c)) return 0;
     if (!ck_box_trajectory(b)) return 0;
+    if (b->event) {
+        CkIv result;
+        if (first) ck_iv_copy(&result, b->event->hit);
+        else ck_iv_hull(&result, merged+x->n, b->event->hit);
+        ck_iv_copy(merged+x->n, &result);
+    }
     for (int j = 0; j < x->n; j++) {
         CkIv result;
         if (first) ck_iv_copy(&result, b->y[j].c);
@@ -252776,12 +252954,13 @@ static int ck_box_partition(CkFlowBox *b) {
     int count;
     if (!ck_word("partition") || !ck_tr_int(&count, 1, 64) || count != f->cells || !ck_tr_line()) return 0;
     CkFlow *x = ck_net_array(1, sizeof *x);
-    CkIv *merged = ck_net_array(f->n, sizeof *merged);
+    CkIv *merged = ck_net_array(f->n + (b->event != NULL), sizeof *merged);
     if (!x || !merged) return 0;
     *x = *f;
     b->flow = x;
     int ok = ck_box_cover(b, x, count, merged, 1);
     b->flow = f;
+    if (ok && b->event) ck_iv_copy(b->event->hit, merged+f->n);
     if (ok) for (int i = 0; i < f->n; i++) ck_iv_copy(b->y[i].c, merged+i);
     return ok && ck_net_fine();
 }
@@ -252856,7 +253035,20 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
         }
     }
     if (f->equilibrium == 2) return ck_box_isolate(&b, answer);
+    if (f->event) {
+        b.event = ck_net_array(1, sizeof *b.event);
+        if (!b.event) return 0;
+        b.event->point = ck_net_array(f->n, sizeof *b.event->point);
+        b.event->hit = ck_net_array(f->n+1, sizeof *b.event->hit);
+        if (!b.event->point || !b.event->hit) return 0;
+    }
     if (!f->equilibrium && !ck_box_partition(&b)) return 0;
+    if (b.event) {
+        CkNum l, u;
+        if (!ck_box_bounds(&answer, 0, "t", 1, &l, &u) ||
+            ck_num_cmp(l, ck_fz_dyadic(&b.event->hit->lo)) > 0 ||
+            ck_num_cmp(u, ck_fz_dyadic(&b.event->hit->hi)) < 0) return 0;
+    }
     if (f->equilibrium && f->n > 1 && !ck_box_krawczyk(&b, 0, 0)) return 0;
     const CkFlow *source = b.branch_source ? b.branch_source : f;
     for (int i = 0; i < f->n; i++) {
@@ -252868,7 +253060,7 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
             name = label;
         }
         CkNum l, u;
-        if (!ck_box_bounds(&answer, i, name, strlen(name), &l, &u)) return 0;
+        if (!ck_box_bounds(&answer, i + (b.event != NULL), name, strlen(name), &l, &u)) return 0;
         if (f->equilibrium && f->n == 1) {
             if (!ck_box_equilibrium(&b, l, u)) return 0;
         } else if (ck_num_cmp(l, ck_fz_dyadic(&b.y[i].c->lo)) > 0 ||

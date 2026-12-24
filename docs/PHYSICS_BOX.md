@@ -23,8 +23,7 @@ For each exact initial vector in the Cartesian product of the specified
 intervals there is a unique solution throughout the time window. Its
 **final state** belongs to the answer, here
 `x \in [-3,7], v \in [-2,3]`. The individual step boxes in the certificate
-cover the intermediate trajectory. The answer gives no event or safety
-verdict. The radius of any printed component interval bounds the absolute
+cover the intermediate trajectory. Without `until`, this answer gives no event or safety verdict. The radius of any printed component interval bounds the absolute
 error of using its midpoint as an estimate for that component.
 
 For `a \le t \le b` use $a<b$. For `a \ge t \ge b` use $a>b$.
@@ -157,6 +156,53 @@ failed to certify this span. The transport method alone gives
 `[0.198904866704057,0.223354044688539]`. Both results received
 independent checks. More cells can increase cost and need not improve
 every bound.
+
+## First event
+
+A direct first-order `enclose` question can end with
+`\mathbf{until}\ A=B`. Write one equality in state coordinates and
+time, with compatible dimensions on both sides. Position it after
+the optional `steps` and `cells` counts. It applies to explicit fields,
+regular implicit rates and supported algebraic constraints. The
+question asks about **every** admissible initial state. Each trajectory
+can reach the equality at a different time.
+
+```tex
+\mathbf{system}\ \mathbf{variables}\ x\colon 1;
+\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};
+\ \mathbf{box}\ x\in[0,1];
+\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8\
+\mathbf{cells}\ 4\ \mathbf{until}\ x=1.5
+```
+
+The result is `t \in [0.5,1.5], x \in [1.5,1.5]`. In SI units the
+trajectory is $x(t)=x_0+t$, with first event at $1.5-x_0$. The time
+interval comes first in seconds, then the state intervals in declaration
+order. Decimal bounds are outward and always printed in increasing order.
+
+```tex
+\mathbf{system}\ \mathbf{variables}\ x\colon 1;
+\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};
+\ \mathbf{box}\ x\in[4,4];
+\ \mathbf{enclose}\ 4\,\mathrm{s}\ge t\ge 0\
+\mathbf{steps}\ 8\ \mathbf{until}\ (x-1)(x-3)=0
+```
+
+The first zero while integrating backward gives `t \in [3,3], x \in [3,3]`.
+Starting instead from $x(0)=0$ toward $t=4$ gives the first zero at 1.
+The initial and final instants both count. The result asserts existence
+up to the first event, with no promise of continuation to the requested
+horizon. For $\dot x=x^2$ in SI units, $x(0)=1$ reaches $x=3/2$ at
+$t=1/3$. An event enclosure can succeed on a search horizon ending at
+$t=2$ even though the solution has a pole at $t=1$.
+
+The proof below requires an initial identity or a verified monotone
+crossing. Tangencies away from the initial instant, overlapping signs,
+a possible pole, or a family in which some initial states never reach
+the equality can leave the question `NOT PROVED`. Such a result gives
+no guarantee that an event is absent. Lists of alternative guards are
+available for numerical `simulate` only. No sample or numerical
+crossing estimate enters this certificate.
 
 ## Complete isolation
 
@@ -357,6 +403,83 @@ width of that coordinate. The checker accepts any valid split. It
 combines the verified endpoints by the componentwise interval hull.
 The result can include unattained combinations of final coordinates.
 A single unverified leaf keeps the full question open.
+
+### Proof of the first zero
+
+The proof in P18f and 872f adapts the subdivision and mean value rules
+of §§6.2 and 6.4, the single-coordinate Newton inclusion of §8.1,
+(8.3)–(8.8) and Theorem 8.1 on pp. 105–106, Taylor's remainder
+(9.21) in §9.3, and the step enclosures of §10.2. The event proof and
+its four instructions are specific to this implementation.
+
+For a signed step $h$ beginning at $a_j$, use increasing
+$s\in[0,1]$ and $t=a_j+hs$. Let $g=A-B$ be the equality residual.
+The usual `taylor N` or `transport N` header sets the grid over the
+requested span. Each visited panel must verify the usual tube and
+any implicit solve. It must also verify the domain of $g$ throughout
+the tube. The complete prefix up to the accepted event is mandatory.
+The event instruction follows `tube` and any `solve`. In a transport
+proof the usual `base` follows that instruction only if integration
+continues.
+
+On a subinterval $S$ of the panel, the signed Taylor expression
+
+$$
+Y(S)= B\cap\left(\sum_{k=0}^4 Y_k(hS)^k + Y_5(T,B)(hS)^5\right)
+$$
+
+encloses all the states there, with $B$ the verified tube. The checker
+reuses the full tube remainder, including on backward steps. Evaluating
+$g$ with the first time jet of the entire tube encloses
+$g_t+g_x\dot x$. Multiplying its sign by the sign of $h$ gives the
+direction of change in $s$.
+
+* `initial` is legal only on the first panel. All initial states must
+  satisfy the equality exactly. A rational identity at fixed coordinates
+  can establish this after the interval domain checks.
+* `clear` excludes zero from the residual on the entire tube.
+* `away` uses a strict derivative sign on the whole panel and the same
+  strict residual sign at both endpoints. These two exclusions are
+  legal only before the crossing window opens.
+* `cross d final lo hi` opens or continues a window of consecutive
+  panels. The sign $d$ is $1$ or $-1$. The first left endpoint must
+  satisfy $dg\ge0$. Every panel of the window must have a strictly
+  negative derivative of $dg$ in $s$, with the same $d$. A closing flag
+  of 1 requires $dg\le0$ at the final right endpoint. By continuity and
+  strict monotonicity every trajectory has exactly one zero in this
+  window. The preceding exclusions prove it is the first.
+
+The two integers `lo` and `hi` specify ordered fractions of the panel
+on a grid of $2^{40}$ parts. If the lower fraction exceeds zero,
+the checker verifies $dg\ge0$ there. If the upper fraction is below
+one, it verifies $dg\le0$ there. Each actual zero on this panel must
+lie between the two fractions. Bisection only proposes these fractions.
+All signs are checked with the dense inclusion above. The grid limits
+search resolution. It gives no independent accuracy guarantee.
+
+To tighten the event box, use the known identity $g=0$. At fixed
+values of the other coordinates, the mean value rule for coordinate
+$j$ gives the inclusion
+
+$$
+X_j \gets X_j\cap\left(m-\frac{g(\ldots,m,\ldots)}{D_jg}\right)
+$$
+
+whenever the derivative interval excludes zero. For the time coordinate
+the reference is $a_j$ and the derivative is the partial derivative
+with the state fixed. A tighter time bound allows a second evaluation
+of the signed Taylor expression. For state coordinates the reference
+is the lower edge of the verified tube, with the partial derivative
+evaluated on that entire tube. In both cases the derivative domain
+contains the segment to the actual root coordinate.
+
+Each leaf collects time and state bounds for every panel in its
+crossing window. A partition collects the hull over all leaves. A
+missing closing flag, omitted panel or unverified initial cell leaves
+the request unproved. The checker reads the time enclosure and all
+state entries back as exact decimals. Additional workspace is one
+state jet per coordinate and $n+1$ intervals per leaf, reused between
+leaves. A partition stores one additional interval for the time hull.
 
 ### Implicit laws and constraints
 
@@ -569,6 +692,18 @@ tubes, row permutations when needed and reference points on transport
 steps. Certificate size grows with the sum of step counts across leaves.
 Each transport step includes $O(n^3)$ interval matrix work and Jacobian
 evaluation.
+
+`physics/test_flow_event` covers signed time, multiple roots,
+uncertainty across panels and initial cells, implicit and algebraic
+laws, poles, tangencies and the signed fifth remainder.
+`checker/test_flow_event_certificates` alters sign witnesses, skips
+panels, changes bracket endpoints by one grid unit and attempts to
+discard part of an uncertain family. The independent generator compares
+first times and states with exact rational solution formulas.
+
+```sh
+python3 -I tools/fuzz/fuzz_flow_event.py "$PROGRAM" "$CHECKER" 1056 267517 "$WORK/event"
+```
 
 `physics/test_flow_transport` and
 `checker/test_flow_transport_certificates` cover forward and backward
