@@ -4,7 +4,7 @@
 
 The programs history through `51c98e1` adds recursive calls, closed forms, array verification and a bounded search for datatype lemmas. The integrated engine uses precondition equalities to propose initial array cells for counterexamples. A refutation still requires a concrete execution and replay. In `programs/test_program_synthesis_books`, all 49 positive inputs require the expected completion and checked certificates for every verification condition. Leino 12.1 retains the lower bound on `k` and checks eleven conditions. The additional input whose invariant is beyond the search must remain undecided.
 
-Whole-program certificates cover a restricted language. Records, references, floating-point operations and several collection operations still require separate work. The datatype search can stop without finding a necessary lemma. Rebuild the exercise inventory with datatype blocks included before reporting new book coverage.
+Whole-program certificates cover a restricted language. Records, references, floating-point operations and several collection operations still require separate work. The datatype search can stop without finding a necessary lemma.
 
 ## Earlier checkpoint
 
@@ -12,16 +12,16 @@ The integration base for this checkpoint is `3197125`. The PPA change introduces
 
 ## Verification books
 
-The source maps count exercise parts. They split some questions across multiple rows. The `after_E` snapshot counted 155 rows in scope. Its successor `after_F` contains 258 rows in total, including 160 in scope. Leino 5.11, 5.12, 5.13, 5.14 and 7.9 entered the scope when structural-induction proofs were added. The following table reproduces the latter map, before subsequent work.
+The map of the 258 book rows was rebuilt on `6615540`, with the datatype blocks included. Each verdict in it was asked again from the program. "Engine" means that the engine found what the exercise asks: a condition, an invariant, a measure, a refutation, or a proof of a statement printed in the book. "Checked" means that the transcriber wrote the program, the invariant or the lemma, and the engine only checked it. A row is decided only if a block of `all.tex` shows it. The full map, with the block and the verdict of each row, is `local/work/cs-handoffs/evidence/verification/map.tsv` in the main checkout, outside Git.
 
-| Book | Rows | Engine | Transcriber supplied a construction, engine checked it | Waiting | Excluded by that map |
-|---|---:|---:|---:|---:|---:|
-| Leino, *Program Proofs* | 224 | 83 | 37 | 20 | 84 |
-| Nipkow and Klein, *Concrete Semantics*, chapter 12 | 24 | 9 | 2 | 0 | 13 |
-| Zhang and Zhang, *Logic in Computer Science*, chapter 9 | 10 | 4 | 1 | 4 | 1 |
-| Total | 258 | 96 | 40 | 24 | 98 |
+| Book | Rows | Decided: engine | Decided: checked | Partly | Open | Needs notation | Not formalizable |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Leino, *Program Proofs* | 224 | 94 | 68 | 1 | 48 | 6 | 7 |
+| Nipkow and Klein, *Concrete Semantics*, chapter 12 | 24 | 9 | 2 | 0 | 0 | 0 | 13 |
+| Zhang and Zhang, *Logic in Computer Science*, chapter 9 | 10 | 5 | 4 | 1 | 0 | 0 | 0 |
+| Total | 258 | 108 | 74 | 2 | 48 | 6 | 20 |
 
-Of the 24 historically waiting rows, 17 had dedicated data in the integration base. This continuation adds checked evidence for Leino 13.2, 13.9 and 13.11. The data include independently checked proof obligations, exact refutations or signed execution oracles, depending on the exercise. Several use invariants or program bodies supplied by the transcriber. The following list identifies their current evidence without reclassifying those constructions as automatic synthesis.
+Blocks of earlier rows whose number does not stand in the block name:
 
 | Leino | Evidence in `quaerens/tests/all.tex` |
 |---|---|
@@ -40,14 +40,18 @@ Of the 24 historically waiting rows, 17 had dedicated data in the integration ba
 | 16.11 | `book_nested_grinders` |
 | 17.2 | `book_extensible_array` |
 
-Four historically waiting rows have these specific open or partial requirements.
+The test `programs/test_program_specification_books` (24a.170) adds the rows of loops, arrays and specifications: Leino 2.8(a), 2.40(a), 2.41, 2.42, 3.8, 3.9, 5.3, 5.7, 11.8, 11.9, 15.0, 15.2, 15.3, 16.5, 17.11 and Zhang 9.1(d,e), 9.4, 9.5(ex.4), 9.7, 9.8. The engine found the conditions and the measures by itself. The invariants, programs and lemmas that an exercise leaves to the reader are the transcriber's.
 
-| Book and row | Remaining verification |
+Open or partial rows of this group:
+
+| Book and row | What is missing |
 |---|---|
-| Zhang 9.1(d,e) | Part (d) is in book_routine_requests. Part (e), including the exact middle conditions for both branches and the signed domains of its division, lacks a matching book fixture. |
-| Zhang 9.4 | The first power program is in book_synthesis_triples. book_synthesis_not_proved retains the second program with holes. Recheck the requested invariant and measure synthesis on the original program. |
-| Zhang 9.5(ex.4) | The preceding two power programs need their generated verification conditions matched to the exercise. Existing fixtures named 9.5(ex.3) concern the two different counting programs. |
-| Zhang 9.8 | Transcribe Example 9.4.2 and check selection sort obtained by the requested change of inner invariant and exit guard. Other sorting programs provide arithmetic and multiset regressions. |
+| Leino 15.6 | The sort through a priority queue stops at `mset(q, 0, d) = mset(a, 0, 0)` with `d = 0`. The count of a range (18p-180, checker chapter 80) is not known to be zero when its bounds are equal only by hypothesis. |
+| Leino 15.1 | Proved in a probe; it has no block. |
+| Zhang 9.4, second program | Proved with the invariant `z Pow(x, y) = Pow(a, b)` and the lemma `Pow(c c, n) = Pow(c, 2n)`, both written by the transcriber. With holes it stays in `book_synthesis_not_proved`: the engine finds neither. |
+| Zhang 9.7 | The loop formula of Max-Sum with indices from 1 is not proved. The program with indices from 0 is, in `book_array_function_triples`. The Prolog text of the exercise is outside the notation. |
+
+Open rows of Leino: 4.8, 4.10, 5.15, 5.16, 5.17, 5.18, 5.19, 5.20, 5.21, 8.6, 9.0, 9.1, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 10.0, 10.1, 10.3, 10.5, 14.7, 14.13, 15.1, 15.6, 16.0, 16.1, 16.2, 16.3, 16.4, 16.6, 16.7, 16.9, 16.12, 17.0, 17.1, 17.3, 17.4, 17.5, 17.6, 17.7, 17.8, 17.9, 17.10, 17.12, 17.13, 17.14. Most need objects, inductive datatypes or lemma search. Rows that need notation: 3.11, 14.4, 14.10, 14.14, 14.15, 14.16.
 
 Nipkow–Klein has eleven historical in-scope rows, including the split 12.17 and 12.20. The remaining thirteen rows concern substitution, rules for logics, soundness, completeness and metatheory. They need a representation of IMP syntax, states and derivations before a proof about arbitrary programs can be checked. The notation for individual Hoare triples already covers individual programs. Other historically excluded rows include items outside the original verification scope, such as a request for a Prolog implementation, and independently testable datatype lemmas. Local transcripts preserve the original reason for each row.
 
@@ -55,7 +59,7 @@ Current capability gaps include symbolic sequence-order implications, strongest 
 
 ### Row index at the historical mapping revision
 
-The row IDs preserve the original split parts. The evidence and remaining work above supersede the corresponding historical waiting status.
+The row IDs preserve the original split parts. These are the categories of the old map `after_F`; the table above supersedes them.
 
 | Book | Historical category | Row IDs |
 |---|---|---|
@@ -92,6 +96,15 @@ The fixed-index group checks twelve solved requests, four proved triples and fou
 
 The affine group adds thirteen solved requests, four proved triples and four exact refutations. It checks all equality patterns of three indices on 576 final states and includes a coefficient larger than a signed machine integer. The standalone checker replayed all 598 emitted certificates and rejected an altered index bound and an altered cell equality. A UBSan build produced identical verdicts and certificates. The seven focused groups passed. Seeds 612617 and 612618 compared 160 generated affine requests with direct enumeration of finite arrays and final states. Seeds 612619 and 612620 checked 80 fixed-index and 65 preceding-length requests. Four unrestricted input indices in one replacement still exhaust the case limit. The certificates establish the generated Math verification conditions. The array translation from source to verification conditions remains outside the independent program checker.
 
+## Unfinished engine change
+
+`local/work/cs-handoffs/evidence/verification/unfold_and_witness.patch` applies to `main.c` of `6615540` and is not part of this branch. It has two parts, both in code that every domain uses:
+
+- Rule 18p-22j opens the recursive definitions of the terms of the conclusion, one level per round, when the elimination gives no point. With it the law `Pow(c c, n) = Pow(c, 2n)` is proved without the assertions that spell out the two steps.
+- In 18p-181a, a chain of "there is" also takes the arguments of one-argument maps as candidate witnesses. It is meant for the loop formula of Max-Sum with indices from 1, and was not rerun on it.
+
+It was compiled and tried on a few probes only. Its effect on time is unknown, no test group ran with it, and it has no fixtures. Measure `pw.tex` and `sq.tex` in the same folder before and after, then run the groups of 18p-22, 18p-140 and 18p-181 with their negative controls.
+
 ## Validation and resume
 
 The new groups are `programs/test_induced_integer_widening` and `checker/test_induced_widening_certificates`. Regression groups cover interval Galois connections, finite Galois tables, labelled interval analysis, interval candidates and fixed-point interval systems. The widening oracle in `tools/fuzz/fuzz_galois_intervals.py` enumerates all admissible intervals and selects the smallest one by containment. Set `FUZZ_GALOIS_WIDENING_ONLY=1` to run it separately.
@@ -106,6 +119,6 @@ In 13.9 the original loop guarantees a lower bound for every incoming out-parame
 
 The three exercises have five proved triples with 99 certified obligations, three exact refutations and two invalid annotations left unproved at the expected obligations. The standalone checker accepted all 179 arithmetic certificates exported by that batch, including successful conditions from items with a different final verdict. The array triples are outside the whole-program certificate core.
 
-The Zhang rows in the table are the remaining historically waiting verification-book tasks. The PPA table lists the open abstract-domain and type-system work.
+The PPA table lists the open abstract-domain and type-system work.
 
 The local transcription maps are in `local/work/sandbox/csbooks4_work/maps/` of the main repository. The isolated worktree also has the full row matrix in `local/work/quaerens_cs_resume.md`. It includes the historical status of every row, evidence present in the current data and the next check for each outstanding row.
