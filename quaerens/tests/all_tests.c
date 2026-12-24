@@ -286428,12 +286428,17 @@ static int test_flow_dl(void) {
                  (!strstr(phy_found.proof, "\nblock ") || strstr(report.text, "homogeneous linear system")) &&
                  (!strstr(phy_found.proof, "\ncoupled ") || strstr(report.text, "off-diagonal coefficients"));
         }
+        if (ok && v.certificate && phy_found.proof && strstr(phy_found.proof, "\nrootmove ")) {
+            PhyText report = {0};
+            phy_doc_flow(&report);
+            ok = report.text && strstr(report.text, "unique comparison root");
+        }
         if (!ok) printf("  hybrid item %d expected %s, got %d: %s\n", count, wanted, v.outcome, v.reason ? v.reason : "?");
         check(ok, "the hybrid verdict and its certificate agree with the source");
         free(wanted);
     }
     free(data);
-    check(count == 179, "all hybrid items were checked");
+    check(count == 226, "all hybrid items were checked");
     return failures != before;
 }
 
@@ -303864,9 +303869,55 @@ static int test_flow_dl_certificates(void) {
         "row 0\nsum 0 1\npiece 1 0 1 1 0\n";
     const char *by_product = "answer 4 74727565\ninduction 0\nmode 1\nflow 1 0\nsum 0 0\nreset 1\nsum 0 1\npiece 1 2 1 1 0\n";
     const char *by_scaled = "answer 4 74727565\ninduction 0\nmode 1\nflow 1 1\nterm -1 1 0 0 0\nsum 0 0\n";
+    /* Un solo istante deve soddisfare l'intera congiunzione. Anche un
+     * estremo che annulla un altro confronto invalida l'isolante. */
+    const char *irr = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{reachable}\\ x^{2}=2";
+    const char *multiple = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;"
+        "\\ \\mathbf{reachable}\\ (x^{2}-2)^{2}=0,x^{4}=4";
+    const char *separate = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;"
+        "\\ \\mathbf{reachable}\\ x^{2}=2,x^{2}=3";
+    const char *two_roots = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;"
+        "\\ \\mathbf{reachable}\\ (x^{2}-2)\\cdot(x^{2}-3)=0";
+    const char *lower_root = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;"
+        "\\ \\mathbf{reachable}\\ x^{2}=2,x>1";
+    const char *upper_root = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;"
+        "\\ \\mathbf{reachable}\\ x^{2}=2,x<2";
+    const char *no_root = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{reachable}\\ x>0";
+    const char *refute_irr = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{invariant}\\ x^{2}\\ne 2";
+    const char *refute_bad = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;"
+        "\\ \\mathbf{invariant}\\ x^{2}\\ne 2,x^{2}\\ne 3";
+    const char *root_domain = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;"
+        "\\ \\mathbf{domain}\\ x^{2}\\le 2;\\ \\mathbf{reachable}\\ x^{2}=2";
+    const char *root_strict = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;"
+        "\\ \\mathbf{domain}\\ x^{2}<2;\\ \\mathbf{reachable}\\ x^{2}=2";
+    const char *root_gap = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;"
+        "\\ \\mathbf{domain}\\ (2x-1)^{2}>0;\\ \\mathbf{reachable}\\ x^{2}=2";
+    const char *root_guard = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz},\\dot{y}=0;\\ \\mathbf{initially}\\ x=0,y=0;"
+        "\\ \\mathbf{guard}\\ x^{2}\\ge 2;\\ \\mathbf{reset}\\ x=0,y=x;\\ \\mathbf{reachable}\\ y^{2}=2,x=0";
+    const char *root_blocked = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz},\\dot{y}=0;\\ \\mathbf{initially}\\ x=0,y=0;"
+        "\\ \\mathbf{guard}\\ x^{2}>2;\\ \\mathbf{reset}\\ x=0,y=x;\\ \\mathbf{reachable}\\ y^{2}=2,x=0";
+    const char *by_root = "answer 4 74727565\ntrace\nrootmove 1 1 1 2 1\naxis 1 1\naxis 1 1\ndone\n";
+    const char *by_root_false = "answer 5 66616c7365\ntrace\nrootmove 1 1 1 2 1\naxis 1 1\naxis 1 1\ndone\n";
+    const char *by_root_guard = "answer 4 74727565\ntrace\nrootmove 1 1 1 2 1\naxis 1 1\naxis 0 1\naxis 1 1\njump\ndone\n";
     const char *segment = "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n";
     const char *right = "answer 4 74727565\nloop\ngoal 1 ghost 1\nterm -1 1 2 0\n";
     const char *family = "physical-flow";
+    check(source_answer_fixture(family, irr, by_root, NULL, NULL, 1) == CK_UNSUPPORTED,
+          "an exhausted check cannot establish a root duration");
     check(source_answer_fixture(family, rotate, by_block, NULL, NULL, 1) == CK_UNSUPPORTED,
           "an exhausted check cannot establish a vector identity");
     check(source_answer_fixture(family, dense, segment, NULL, NULL, 0) == CK_UNSUPPORTED,
@@ -303877,6 +303928,27 @@ static int test_flow_dl_certificates(void) {
     request.source = cut;
     check(source_answer_fixture(family, ghost, right, NULL, &request, 0) == CK_REJECTED, "another source is not interchangeable");
     const struct { const char *source, *body, *name; int accepted; } cases[] = {
+        {irr, by_root, "a root duration isolated by rational endpoints", 1},
+        {multiple, by_root, "a repeated root shared by two constraints", 1},
+        {separate, by_root, "a different root cannot satisfy each comparison", 0},
+        {two_roots, by_root, "two distinct roots of the same polynomial", 0},
+        {lower_root, by_root, "the lower endpoint is a root of a different comparison", 0},
+        {upper_root, by_root, "the upper endpoint is a root of a different comparison", 0},
+        {lower_root, "answer 4 74727565\ntrace\nrootmove 1 5 4 2 1\naxis 1 1\naxis 1 1\ndone\n", "a refined bracket excludes the unrelated endpoint root", 1},
+        {no_root, by_root, "an open cell does not define a root", 0},
+        {refute_irr, by_root_false, "a forbidden isolated time refutes a disequality", 1},
+        {refute_bad, by_root_false, "an invalid bracket cannot refute a conjunction", 0},
+        {root_domain, by_root, "a weak domain permits its algebraic boundary", 1},
+        {root_strict, by_root, "a strict domain excludes its algebraic boundary", 0},
+        {root_gap, by_root, "an excluded instant before the isolator disconnects the domain", 0},
+        {root_guard, by_root_guard, "a symbolic reset copies the old value at the same instant", 1},
+        {root_blocked, by_root_guard, "a strict guard excludes the zero of its polynomial", 0},
+        {irr, "answer 4 74727565\ntrace\nrootmove 1 2 1 1 1\naxis 1 1\naxis 1 1\ndone\n", "reversed duration bracket", 0},
+        {irr, "answer 4 74727565\ntrace\nrootmove 1 0 1 2 1\naxis 1 1\naxis 1 1\ndone\n", "the isolating lower endpoint must be positive", 0},
+        {irr, "answer 4 74727565\ntrace\nrootmove 1 1 1 2 0\naxis 1 1\naxis 1 1\ndone\n", "a root time with zero upper denominator", 0},
+        {irr, "answer 4 74727565\ntrace\nrootmove 1 1 1 2 1\naxis 1 1\naxis 0 1\ndone\n", "the clock still has derivative one at algebraic duration", 0},
+        {irr, "answer 4 74727565\ntrace\nrootmove 1 1 1 2 1\naxis 1 1\naxis 1 1\nmove 1 1 1\naxis 1 1\naxis 1 1\ndone\n", "the algebraic move must be the final continuous step", 0},
+        {guided_guard, by_root, "a rational route cannot be replaced by an algebraic duration", 0},
         {auto_cut, by_cut, "a synthesized auxiliary must be proved first", 1},
         {auto_cut, "answer 4 74727565\ninduction 1\nextra 6 1\nterm 1 1 1 0 0\nmode 1\nflow 1 0\nsum 0 0\nflow 2 0\nsum 0 0\n", "premature use of an auxiliary inequality", 0},
         {auto_cut, "answer 4 74727565\ninduction 1\nextra 4 1\nterm 1 1 1 0 0\nmode 1\nflow 2 0\nsum 0 0\nflow 1 0\nsum 0 0\n", "a strict auxiliary false at the initial point", 0},

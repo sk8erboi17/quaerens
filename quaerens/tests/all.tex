@@ -110769,6 +110769,8 @@ of even and odd multiplicity and narrow forbidden intervals between samples.
 Further cases require polynomial combinations of several premises, generated
 cuts, different proof orders in different modes, simultaneous equality and
 inequality proofs and validation of strict margins through guarded resets.
+Algebraic durations include repeated irrational roots, a narrow open cell,
+a rational prefix, strict evolution boundaries and symbolic reset tails.
 The group checks the verdict and replays every certificate with the original
 source and the required answer. It prints one line, PASS or FAIL.
 
@@ -111131,6 +111133,100 @@ source and the required answer. It prints one line, PASS or FAIL.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(x)\,\mathrm{Hz},\dot{z}=(y)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{reset}\ x=0,y=0;\ \mathbf{invariant}\ z\ge 0$
 % EXPECT: false
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(x)\,\mathrm{Hz},\dot{z}=(y)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{reset}\ x=-1,y=0;\ \mathbf{invariant}\ z\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x^{2}=2$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x^{3}=2$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ (x^{2}-2)^{2}=0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ (x^{2}-2)^{4}\le 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x^{2}=2,x^{4}=4,x>1,x<2$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x^{2}=2,x^{4}=5$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x^{2}=2,x^{2}>2$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x^{2}\le 2;\ \mathbf{reachable}\ x^{2}=2$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x^{2}<2;\ \mathbf{reachable}\ x^{2}=2$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x^{2}\ne 2;\ \mathbf{reachable}\ x^{2}=2$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ (x^{2}-1)\cdot(x^{2}-3)\ge 0;\ \mathbf{reachable}\ x^{2}=5$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ (x^{2}-2)^{2}\ge 0;\ \mathbf{reachable}\ x^{2}=5$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ (x^{2}-2)^{2}>0;\ \mathbf{reachable}\ x^{2}=5$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x^{5}-x-1=0,x>1$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{invariant}\ x^{2}\ne 2$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{invariant}\ (x^{2}-2)^{2}>0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x^{2}\le 2;\ \mathbf{invariant}\ x^{2}<2$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x^{2}<2;\ \mathbf{invariant}\ x^{2}<2$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x^{2}=2;\ \mathbf{via}\ \mathbf{move}(1,1\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x^{2}>2,x^{2}<\frac{2000001}{1000000}$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=-5;\ \mathbf{reachable}\ x^{2}=2,x>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=-5;\ \mathbf{reachable}\ x^{2}=2,x<0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(-1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x^{2}=2,x<0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(2x)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{reachable}\ y=2,x>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(5x^{4})\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{reachable}\ y=2,x>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(5x^{4})\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{domain}\ y\le 2;\ \mathbf{reachable}\ y=2,x>0$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(5x^{4})\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{domain}\ y< 2;\ \mathbf{reachable}\ y=2,x>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{guard}\ x^{2}=2;\ \mathbf{reset}\ x=0,y=x;\ \mathbf{reachable}\ y^{2}=2,y>0,x=0$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{guard}\ x^{2}>2;\ \mathbf{reset}\ x=0,y=x;\ \mathbf{reachable}\ y^{2}=2,y>0,x=0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{guard}\ x^{2}\ge 2;\ \mathbf{reset}\ x=0,y=x;\ \mathbf{reachable}\ y^{2}=2,y>0,x=0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{guard}\ x^{2}=2;\ \mathbf{reset}\ x=0,y=x;\ \mathbf{invariant}\ y^{2}\ne 2$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{guard}\ x^{2}=2;\ \mathbf{reset}\ x=0,y=x;\ \mathbf{guard}\ y^{4}=4;\ \mathbf{reset}\ y=0,z=y;\ \mathbf{reachable}\ z^{2}=2,y=0,x=0$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{guard}\ x^{2}=2;\ \mathbf{reset}\ x=0,y=x;\ \mathbf{guard}\ y^{4}=5;\ \mathbf{reset}\ y=0,z=y;\ \mathbf{reachable}\ z^{2}=2,y=0,x=0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{guard}\ (x^{2}-2)^{2}=0;\ \mathbf{reset}\ y=1;\ \mathbf{reachable}\ y=1$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{domain}\ x\le 1;\ \mathbf{mode}\ \dot{x}=0,\dot{y}=(1)\,\mathrm{Hz};\ \mathbf{domain}\ x=1;\ \mathbf{reachable}\ y^{2}=2,x=1$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x\le 1;\ \mathbf{mode}\ \dot{x}=(2)\,\mathrm{Hz};\ \mathbf{domain}\ x\ge 1;\ \mathbf{reachable}\ x^{2}=2$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x<1;\ \mathbf{mode}\ \dot{x}=(2)\,\mathrm{Hz};\ \mathbf{domain}\ x\ge 1;\ \mathbf{reachable}\ x^{2}=2$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x^{2}\ge 0,x^{2}\le 2;\ \mathbf{reachable}\ x^{2}=2,x^{2}\le 2$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x^{2}=2,x<\frac{1414214}{1000000},x>\frac{1414213}{1000000}$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x^{2}=2,x<\frac{1414213}{1000000}$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ (x^{2}-2)^{2}=0,x^{3}=2x,x^{4}=4$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(3x^{2})\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{reachable}\ x^{2}=2,y=x^{3}$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(3x^{2})\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{reachable}\ x^{2}=2,y=x^{3}+1$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=-1;\ \mathbf{domain}\ x^{2}\le 2;\ \mathbf{reachable}\ x^{2}=2,x>0$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=-1;\ \mathbf{domain}\ x^{2}>0;\ \mathbf{reachable}\ x^{2}=2,x>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=-1;\ \mathbf{domain}\ x^{2}\ge 0;\ \mathbf{reachable}\ x^{2}=2,x>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x^{2}=2,t^{2}=2\,\mathrm{s^{2}}$
 \end{enumerate}
 
 % FILE: physical_system_document

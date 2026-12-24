@@ -22709,6 +22709,15 @@ after removing powers of elapsed time and compressing common exponent
 steps. At larger degrees a sufficient range bound can still prove a
 condition. An inconclusive check leaves the proposed witness open.
 
+Automatic search can also isolate an exact algebraic duration for the
+last continuous move, including a time when several comparisons vanish
+together. A rational prefix and subsequent guarded resets are allowed.
+The checker verifies every domain point from the start of the move,
+the isolated endpoint and the later guards and target at that same
+time. For instance, with $x'=1$ and $x(0)=0$ the target $x^2=2$
+requires an irrational duration. See [algebraic times and symbolic
+resets](docs/PHYSICS_DL.md#algebraic-times-and-symbolic-resets).
+
 Use the optional `via` suffix to supply a nonempty finite execution
 in place of automatic witness search. Number the modes and resets
 separately in declaration order, starting at 1. Always write the index

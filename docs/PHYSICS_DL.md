@@ -406,6 +406,91 @@ The domain check applies independently on each move, even for an
 execution supplied with `via`. A valid final point cannot repair an
 invalid segment.
 
+## Algebraic times and symbolic resets
+
+Suppose $x'=1$, $x(0)=0$ and the target is $x^2=2$. No rational
+duration can reach the target. An exact polynomial solution still
+determines a witness because $x(s)=s$ and $s^2-2$ has one positive
+root in $(1,2)$. The same duration refutes the proposed invariant
+$x^2\ne2$, even though every rational sample satisfies it.
+
+~~~tex
+\mathbf{system}\ \mathbf{variables}\ x,y\colon 1;
+\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=0;
+\ \mathbf{initially}\ x=0,y=0;
+\ \mathbf{guard}\ x^{2}=2;
+\ \mathbf{reset}\ x=0,y=x;
+\ \mathbf{reachable}\ y^{2}=2,y>0,x=0
+~~~
+
+Here the final move ends at the positive zero of $s^2-2$. The guard
+holds there. Simultaneous assignment then gives $x=0,\ y=s$. All three
+comparisons in the target hold at that same root. Replacing the guard
+with $x^2>2$ would exclude the endpoint.
+
+### How P19 finds a duration
+
+P19 can follow a rational prefix with a polynomial move of unknown
+duration $s>0$ and a finite sequence of resets. It substitutes the
+solution into the evolution domain. It then applies each proposed
+reset symbolically, preserving $s$ as the only indeterminate, and
+records every guard in the state before its reset. Finally it
+substitutes the resulting state into the whole target conjunction.
+
+Platzer §21.5, Figure 21.3 and Note 85 on pp. 620–621 motivate the
+partition into critical points and open intervals. Theorem 21.1 is for
+quadratics. P19 extends the partition to bounded univariate polynomial
+degrees with the existing Math chapter 291 Sturm operations. In
+particular, a single goal polynomial may omit the only boundary
+relevant to a different comparison.
+
+The solver collects the nonconstant polynomials in all of these
+comparisons. It removes powers of $s$, which are strictly positive
+on this search interval. Zero time is considered separately by the
+ordinary trace search. Taking the least common multiple of the
+square-free parts preserves the union of the positive root sets,
+including roots that occur with even multiplicity. A Cauchy bound
+contains every positive root. Sturm counts partition this interval
+into ordered rational brackets, each containing exactly one distinct
+root and no roots at its endpoints. A split avoids all roots by
+trying more distinct rational points than the degree of the product.
+
+For each bracket $(a,b)$ the solver tests the root and a rational
+point after it. The left endpoint of the first bracket also tests
+the initial open interval. For instance, a target
+$2<x^2<2+10^{-6}$ excludes both boundary roots but has a rational
+witness between them. The solver sends an ordinary rational move
+in that case. These representatives handle signs for one fixed
+symbolic path. The path search itself remains incomplete.
+
+### What the checker proves
+
+Chapter 873c receives only the two rational endpoints $0<a<b$ and
+the usual trajectory coefficients. It reconstructs the polynomials
+from the source and computes the root counts separately with chapter
+12a. A nonzero polynomial must be nonzero at both endpoints. It may
+have zero or one distinct root inside. The first polynomial with a
+root anchors the duration. Whenever another polynomial has a root,
+its greatest common divisor with the anchor must have a root in the
+bracket. The gcd then becomes the new anchor. At least one polynomial
+must have a root. Thus all comparisons refer to a single real time
+$h\in(a,b)$. This characterization permits both rational and irrational
+algebraic times and does not infer irrationality.
+
+The zero polynomial has sign zero throughout. A nonzero polynomial
+with a root in the bracket has sign zero at $h$. All others have their
+sign at $a$ by continuity. The checker processes every comparison,
+even when one failed comparison is sufficient to refute a conjunction.
+An invalid isolation interval cannot serve as a refutation.
+
+For a domain condition the checker also establishes the comparison on
+the whole interval $[0,a]$ by the rational segment test. No nonzero
+domain polynomial can have a root in $(a,h)$, so the sign at $a$
+continues up to $h$, where the comparison is tested again. A forbidden
+point before $a$ or a strict boundary at $h$ therefore prevents the
+move. No domain condition is imposed after a jump. Subsequent guards
+and the final goal are evaluated on symbolic images at the same $h$.
+
 ## Certificate replay
 
 The `physical-flow` envelope binds source and answer by their exact bytes.
@@ -476,11 +561,11 @@ sum 0 0
 ~~~
 
 
-A witness starts with `trace`, contains a sequence of `jump` and `move`
-steps, and ends with `done`. A single alternative uses `jump`.
+A witness starts with `trace`, contains a sequence of `jump`, `move`
+or `rootmove` steps, and ends with `done`. A single alternative uses `jump`.
 With several alternatives each jump needs its one-based index as in
 `jump 2` for the third example. Its answer is `true` for reachability and
-`false` for a safety counterexample. With several fields each `move`
+`false` for a safety counterexample. With several fields each continuous step
 must immediately follow a `mode j` line naming its field. A move
 supplies a degree and a
 positive rational duration $h$. Each `axis` row gives the rational
@@ -525,6 +610,25 @@ that bound is inconclusive, the checker applies the exact sign procedure
 above within its degree limits. The checker substitutes $h$ to get
 the next point. A jump reevaluates the guard and all assignments. The
 final test evaluates exactly the conjunction in the question.
+
+An automatic trace may replace its last continuous step by
+`rootmove degree a_num a_den b_num b_den`. Its two positive
+rationals bound the isolated duration in seconds. It uses exactly
+the same `axis` rows and mode marker rules as `move`. Only jumps
+can follow. The guard and reset example above has the payload
+
+~~~text
+trace
+rootmove 1 1 1 2 1
+axis 1 1
+axis 0 1
+axis 1 1
+jump
+done
+~~~
+
+A route supplied with `via` has specified rational durations, so
+`rootmove` is unavailable for its replay.
 
 A `trace` certificate for a query with `via` uses the same rows as
 an automatically discovered execution. Chapter 873 reads the suffix
@@ -571,6 +675,13 @@ or `induction` certificate verifies universal safety independently of any route.
   a switch requiring $11<x<12$ can occur at $23/2$ even though neither
   boundary permits it. The checker accepts arbitrary finite concatenations
   within its work, exponent and memory limits.
+* For the last move the algebraic search tries up to 32 symbolic
+  reset sequences per candidate field, including the empty sequence.
+  It allows up to eight resets and up to 128 symbolic paths per
+  continuous search depth. Each comparison after removing the
+  initial power of elapsed time and the square-free union polynomial
+  must fit degree 48. The isolation loop bounds subdivision work.
+  Earlier moves still need rational durations.
 * With `via` the solver processes the steps in order without the depth
   or branching limits of automatic search. It still needs exact polynomial
   curves and a verified domain on every move. Input, work and memory
@@ -622,6 +733,18 @@ or `induction` certificate verifies universal safety independently of any route.
   boundaries in that variable. This includes isolated irrational zeros
   in $x$ and avoids polynomial expansion and Sturm computations.
 
+* The algebraic duration campaign uses positive roots of prime
+  integers, monotone powers, translated states, ordered resets and
+  narrow open intervals. Seed 444130 gave 2,956 proofs and 1,044
+  exact refutations across 4,000 cases in eight families. The checker
+  accepted all 4,000 certificates. Of these, 3,485 used an isolated
+  root and 515 used a rational interior time. The checker rejected
+  all 6,970 reversed or collapsed brackets. An independent generator
+  used integer powers to classify 4,000 more certificates without
+  invoking the solver. The checker accepted 1,189 and rejected
+  2,811 as expected.
+
 ~~~sh
 python3 -I tools/fuzz/fuzz_physical_hybrid.py ./mathresearcher ./checker 8000 444121 "$workdir"
+python3 -I tools/fuzz/fuzz_physical_algebraic.py ./mathresearcher ./checker 4000 444130 "$workdir"
 ~~~

@@ -492586,7 +492586,8 @@ static int phy_dl_span(PhyDlRegion r, Frac h) {
 enum { PHY_DL_MOVES = 3, PHY_DL_JUMPS = 8, PHY_DL_TRIALS = 1536, PHY_DL_STATES = 128, PHY_DL_EDGES = 32768 };
 typedef struct {
     int jumps, mode, degree, choice[PHY_DL_JUMPS];
-    Frac duration;
+    int algebraic;
+    Frac duration, upper;
     QpPoly axis[QP_VARS];
 } PhyDlLeg;
 
@@ -492679,11 +492680,211 @@ static int phy_dl_durations(const PhyFlow *f, const PhyDl *m, const QpPoly *curv
     return count;
 }
 
+/* P19c. Ultimo tratto con durata algebrica e coda di soli salti.
+ *
+ * Platzer, §21.5, fig. 21.3 e nota 85. Si considerano i punti critici
+ * di TUTTI i confronti e gli intervalli fra punti consecutivi. Il teorema
+ * 21.1 tratta le quadratiche. Qui si usa Sturm di 291b per l'estensione
+ * univariata, senza supporre una formula per le radici. */
+enum { PHY_DL_SUFFIXES = 32, PHY_DL_CELLS = 128 };
+
+/* In s>0 il segno è quello del polinomio dopo la raccolta della
+ * potenza minima di s. In particolare lo zero non è una sua radice. */
+static int phy_dl_positive_part(QpPoly p, FzPoly *q) {
+    if (!p.count) { q->degree = -1; return 1; }
+    int start = p.t[p.count - 1].e[0];
+    q->degree = p.t[0].e[0] - start;
+    if (q->degree > FZ_DEG) return 0;
+    for (int i = 0; i <= q->degree; i++) q->c[i] = frac_int(0);
+    for (int i = 0; i < p.count; i++) q->c[p.t[i].e[0] - start] = p.t[i].c;
+    return 1;
+}
+
+/* Minimo comune multiplo delle parti senza fattori ripetuti. Basta
+ * isolare una volta ogni istante, anche se soddisfa più uguaglianze
+ * o è uno zero multiplo che non cambia il segno del confronto. */
+static int phy_dl_boundaries(const PhyDlRegion *r, int count, FzPoly *product) {
+    *product = fz_constant(frac_int(1));
+    for (int i = 0; i < count && !failure && !fz.reason && qa_work(1); i++) {
+        FzPoly p;
+        if (!phy_dl_positive_part(r[i].p, &p)) return 0;
+        if (p.degree < 1) continue;
+        FzPoly g = fz_gcd(p, fz_slope(&p));
+        p = fz_quotient(p, &g);
+        g = fz_gcd(*product, p);
+        p = fz_quotient(p, &g);
+        if (p.degree < 0 || p.degree + product->degree > FZ_DEG) return 0;
+        *product = fz_times(product, &p);
+        fz_primitive(product);
+    }
+    return !failure && !fz.reason && !qa_stopped;
+}
+
+/* Isolamento dei soli tempi positivi. Il maggiorante di Cauchy è
+ * arrotondato per eccesso e il taglio non è mai una radice: fra d+1
+ * candidati distinti nel mezzo dell'intervallo almeno uno è valido.
+ * Si restringe anche un intervallo con una sola radice se inizia da
+ * zero, perché il suo estremo sinistro deve essere un tempo positivo
+ * nel primo intervallo aperto. La pila visita da sinistra a destra. */
+static int phy_dl_cells(const FzPoly *p, FzCell *out, int *n) {
+    Frac lo = frac_int(0), hi = frac_int(2);
+    for (int i = 0; i < p->degree; i++) {
+        Frac a = frac_div(p->c[i], p->c[p->degree]);
+        a = frac_add(frac_int(2), frac_sign(a) < 0 ? frac_neg(a) : a);
+        if (frac_cmp(a, hi) > 0) hi = a;
+    }
+    FzCell stack[FZ_DEG + 1];
+    int used = 0;
+    *n = 0;
+    fz_sturm(p);
+    if (failure || fz.reason || frac_is_zero(fz_at(p, hi))) return 0;
+    stack[used++] = (FzCell){lo, hi, fz_changes(lo), fz_changes(hi)};
+    for (int step = 0; used && !failure && !fz.reason && qa_work(1); step++) {
+        FzCell c = stack[--used];
+        int roots = c.at_lo - c.at_hi;
+        if (step > 2048 || roots < 0 || roots > p->degree) return 0;
+        if (!roots) continue;
+        if (roots == 1 && frac_sign(c.lo) > 0) {
+            if (*n == FZ_DEG) return 0;
+            out[(*n)++] = c;
+            continue;
+        }
+        Frac width = frac_add(c.hi, frac_neg(c.lo)), cut = c.lo;
+        for (int k = 0; k <= p->degree; k++) {
+            cut = frac_add(c.lo, frac_mul(width, frac_make(64 + k, 128)));
+            if (!frac_is_zero(fz_at(p, cut))) break;
+            if (k == p->degree) return 0;
+        }
+        int at = fz_changes(cut);
+        if (at < c.at_hi || at > c.at_lo || used + 2 > FZ_DEG + 1) return 0;
+        if (at > c.at_hi) stack[used++] = (FzCell){cut, c.hi, at, c.at_hi};
+        if (c.at_lo > at) stack[used++] = (FzCell){c.lo, cut, c.at_lo, at};
+    }
+    return !used && !failure && !fz.reason && !qa_stopped;
+}
+
+/* Al punto h isolato in (a,b), ogni polinomio che ha una radice
+ * nell'intervallo si annulla proprio in h. Altrimenti conserva il
+ * segno in a. Per il dominio si verifica anche TUTTO [0,a]: la
+ * mancanza di radici in (a,h) completa il tratto. Per un campione
+ * razionale basta applicare direttamente il test fino a quel tempo. */
+static int phy_dl_at_cell(const PhyDlRegion *r, int count, int domains, int goals, int reachable,
+                          Frac a, const Frac *b) {
+    int all = 1;
+    Frac value[QP_VARS] = {a};
+    for (int i = 0; i < count && !failure && !fz.reason && qa_work(1); i++) {
+        if (i < domains && !phy_dl_span(r[i], a)) return 0;
+        PhySign sign = phy_sign_frac(qp_eval(r[i].p, value));
+        if (b) {
+            FzPoly p;
+            if (!phy_dl_positive_part(r[i].p, &p)) return 0;
+            if (p.degree > 0 && fz_count(&p, a, *b)) sign = PHY_ZERO;
+        }
+        if (!(sign & r[i].signs)) {
+            if (i < count - goals) return 0;
+            all = 0;
+        }
+    }
+    return !failure && !fz.reason && !qa_stopped && all == reachable;
+}
+
+/* Si prova un rappresentante di ogni intervallo aperto e ciascuna
+ * radice. L'estremo destro di un isolante è nel successivo intervallo
+ * aperto, anche per l'ultima coda illimitata. */
+static int phy_dl_partition(const PhyDlRegion *r, int count, int domains, int goals, int reachable,
+                            PhyDlLeg *leg) {
+    FzPoly product;
+    FzCell cell[FZ_DEG];
+    int cells;
+    if (!phy_dl_boundaries(r, count, &product) || product.degree < 1 ||
+        !phy_dl_cells(&product, cell, &cells) || !cells) return 0;
+    leg->duration = cell[0].lo;
+    if (phy_dl_at_cell(r, count, domains, goals, reachable, leg->duration, NULL)) return 1;
+    for (int i = 0; i < cells && !failure && !fz.reason && qa_work(1); i++) {
+        leg->duration = cell[i].lo;
+        if (phy_dl_at_cell(r, count, domains, goals, reachable, cell[i].lo, &cell[i].hi)) {
+            leg->algebraic = 1;
+            leg->upper = cell[i].hi;
+            return 1;
+        }
+        leg->duration = cell[i].hi;
+        if (phy_dl_at_cell(r, count, domains, goals, reachable, leg->duration, NULL)) return 1;
+    }
+    return 0;
+}
+
+/* Propaga la stessa indeterminata s lungo la coda discreta. La guardia
+ * si legge prima di aggiornare le coordinate. Le equazioni di reset
+ * sono simultanee e possono menzionare anche il tempo globale. */
+static int phy_dl_suffix(const PhyFlow *f, const PhyDl *m, PhyDlLeg *leg,
+                         const PhyDlRegion *spans, int domains, const int *choice, int jumps) {
+    int count = domains;
+    PhyDlRegion *r = arena_alloc((size_t)(domains + f->goals + jumps * f->guards) * sizeof *r);
+    if (!r) return 0;
+    memcpy(r, spans, (size_t)domains * sizeof *r);
+    const QpPoly *state = leg->axis;
+    for (int k = 0; k <= jumps; k++) {
+        int j = k < jumps ? choice[k] : -1;
+        int n = j < 0 ? f->goals : f->choice[j].guards;
+        const PhyDlRegion *old = j < 0 ? m->claim + f->cuts : m->guard + m->first[j];
+        for (int i = 0; i < n; i++) {
+            if (!phy_dl_pullback(old[i].p, state, m->n, &r[count].p)) return 0;
+            r[count].signs = old[i].signs;
+            if (j >= 0 && mw_is_constant(r[count].p) &&
+                !(phy_sign_terms(r[count].p) & old[i].signs)) return -1;
+            count++;
+        }
+        if (j < 0) break;
+        QpPoly *next = arena_alloc((size_t)m->n * sizeof *next);
+        if (!next) return 0;
+        for (int i = 0; i < m->n; i++)
+            if (!phy_dl_pullback(m->jump[j][i], state, m->n, &next[i])) return 0;
+        state = next;
+    }
+    long long previous = fz.work;
+    const char *reason = fz.reason;
+    fz.work = 0;
+    fz.reason = NULL;
+    int found = phy_dl_partition(r, count, domains, f->goals, f->reachable, leg);
+    int completed = qp_spend(fz.work) && !fz.reason && qa_work((unsigned long long)fz.work);
+    fz.work = previous;
+    fz.reason = reason;
+    return found && completed;
+}
+
+/* Ampiezza limitata delle sequenze di scelte, indipendente dal numero
+ * di radici. Il fallimento non è una prova di irraggiungibilità. */
+static int phy_dl_terminal(const PhyFlow *f, const PhyDl *m, PhyDlLeg *leg,
+                           const PhyDlRegion *spans, int domains, int *budget) {
+    int sequence[PHY_DL_SUFFIXES][PHY_DL_JUMPS], length[PHY_DL_SUFFIXES] = {0}, size = 1;
+    for (int i = 0; i < size && *budget && !failure && !qp_exhausted && qa_work(1); i++) {
+        (*budget)--;
+        size_t mark = arena_used;
+        int jumps = length[i];
+        int found = phy_dl_suffix(f, m, leg, spans, domains, sequence[i], jumps);
+        if (found > 0) {
+            leg[1].jumps = jumps;
+            memcpy(leg[1].choice, sequence[i], (size_t)jumps * sizeof *sequence[i]);
+            return 1;
+        }
+        arena_used = mark;
+        leg->algebraic = 0;
+        if (found < 0 || jumps >= PHY_DL_JUMPS) continue;
+        for (int j = 0; j < f->choices && size < PHY_DL_SUFFIXES; j++) {
+            length[size] = jumps + 1;
+            memcpy(sequence[size], sequence[i], (size_t)jumps * sizeof *sequence[i]);
+            sequence[size++][jumps] = j;
+        }
+    }
+    return 0;
+}
+
+
 /* Si cercano esattamente moves tratti. Le sostituzioni di ogni tratto
  * ripartono dalla fine di quello precedente, dopo i salti intermedi.
  * L'ultimo test riguarda la sola tesi, mai un taglio facoltativo. */
 static int phy_dl_path(const PhyFlow *f, const PhyDl *m, const Frac *start,
-                       PhyDlLeg *leg, int moves, int prior, int *left, PhyDlVisit *queue, int room, int *edges) {
+                       PhyDlLeg *leg, int moves, int prior, int *left, PhyDlVisit *queue, int room, int *edges, int *cells) {
     int states = 1;
     queue[0].jumps = 0;
     memcpy(queue[0].point, start, sizeof *start * (size_t)m->n);
@@ -492702,6 +492903,7 @@ static int phy_dl_path(const PhyFlow *f, const PhyDl *m, const Frac *start,
             const PhyDlRegion *domain = m->domain + m->offset[mode];
             if (!phy_dl_holds(domain, n, point)) continue;
             leg->mode = mode;
+            leg->algebraic = 0;
             leg->degree = phy_dl_curve(m, mode, point, leg->axis);
             if (!leg->degree || failure || qp_exhausted) continue;
             PhyDlRegion spans[PHY_CONDITIONS];
@@ -492720,11 +492922,12 @@ static int phy_dl_path(const PhyFlow *f, const PhyDl *m, const Frac *start,
                 if (!inside) continue;
                 Frac end[QP_VARS], at[QP_VARS] = {duration[k]};
                 for (int i = 0; i < m->n; i++) end[i] = qp_eval(leg->axis[i], at);
-                if (phy_dl_path(f, m, end, leg + 1, moves - 1, mode, left, queue + room, room, edges)) {
+                if (phy_dl_path(f, m, end, leg + 1, moves - 1, mode, left, queue + room, room, edges, cells)) {
                     leg->duration = duration[k];
                     return 1;
                 }
             }
+            if (moves == 1 && phy_dl_terminal(f, m, leg, spans, n, cells)) return 1;
         }
     }
     return 0;
@@ -492741,8 +492944,9 @@ static void phy_dl_write_jump(const PhyFlow *f, int index, PhyText *s) {
  * punto d'arrivo del passo precedente, anche dopo un salto. */
 static void phy_dl_write_move(const PhyFlow *f, const PhyDlLeg *leg, PhyText *s) {
     if (f->modes > 1) phy_put(s, "mode %d\n", leg->mode + 1);
-    phy_put(s, "move %d", leg->degree);
+    phy_put(s, leg->algebraic ? "rootmove %d" : "move %d", leg->degree);
     phy_dl_fraction(s, leg->duration);
+    if (leg->algebraic) phy_dl_fraction(s, leg->upper);
     phy_put(s, "\n");
     for (int i = 0; i <= f->n; i++) {
         phy_put(s, "axis");
@@ -492811,8 +493015,8 @@ static int phy_dl_trace(const PhyFlow *f, const PhyDl *m, PhyText *s) {
     PhyDlVisit *queue = arena_alloc((size_t)(bound + 1) * (size_t)room * sizeof *queue);
     if (!queue) return 0;
     for (int moves = 0; moves <= bound && !failure && !qp_exhausted && !qa_stopped; moves++) {
-        int left = PHY_DL_TRIALS, edges = PHY_DL_EDGES;
-        if (!phy_dl_path(f, m, m->initial, path, moves, -1, &left, queue, room, &edges)) continue;
+        int left = PHY_DL_TRIALS, edges = PHY_DL_EDGES, cells = PHY_DL_CELLS;
+        if (!phy_dl_path(f, m, m->initial, path, moves, -1, &left, queue, room, &edges, &cells)) continue;
         phy_put(s, "trace\n");
         for (int k = 0; k <= moves && !failure; k++) {
             const PhyDlLeg *leg = path + k;
@@ -493730,6 +493934,14 @@ static void phy_doc_flow(PhyText *t) {
         else if (!strncmp(line, "reset\n", 6))
             phy_put(t, "Check preservation under the enabled reset. ");
         else if (!strncmp(line, "jump\n", 5)) phy_put(t, "Check the guard and apply the simultaneous reset. ");
+        else if (sscanf(line, "rootmove %d", &i) == 1) {
+            const char *a = strchr(line + 9, ' ') + 1, *b = strchr(a, ' ');
+            const char *c = strchr(b + 1, ' '), *d = strchr(c + 1, ' ');
+            phy_put(t, "Follow the polynomial solution of degree at most %d to the unique comparison root "
+                       "in $(\\frac{%.*s}{%.*s},\\frac{%.*s}{%.*s})$ seconds. The checker verified the domain "
+                       "up to that root, including the endpoint. ", i, (int)(b-a), a, (int)(c-b-1), b+1,
+                    (int)(d-c-1), c+1, (int)(end-d-1), d+1);
+        }
         else if (sscanf(line, "move %d", &i) == 1) {
             const char *a = strchr(line + 5, ' ') + 1, *b = strchr(a, ' ');
             phy_put(t, "Follow the polynomial solution of degree at most %d for $", i);

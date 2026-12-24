@@ -253106,13 +253106,81 @@ static int ck_dl_inside(CkPoly p, CkNum h, int wanted) {
     return ck_net_fine();
 }
 
+/* 873c. Una durata algebrica è l'unico punto critico in (lo,hi) fra
+ * tutti i confronti del dominio, delle guardie successive e della tesi.
+ * Gli estremi sono positivi e non annullano alcun polinomio non nullo.
+ * Il primo confronto che ha una radice fissa il punto. Ogni altro ne
+ * ha al più una, e se la ha il MCD deve avere una radice nello stesso
+ * intervallo. Il teorema di Sturm (12a) conta le radici distinte anche
+ * in presenza di molteplicità. Perciò tutti i confronti si leggono allo
+ * STESSO istante: segno zero se il polinomio si annulla, segno in lo
+ * altrimenti, per continuità. Un intervallo senza punto è rifiutato.
+ * Platzer, §21.5, fig. 21.3 e nota 85, pp. 620-621. */
+typedef struct { CkNum lo, hi; CkUni anchor; } CkDlRoot;
+
+static int ck_dl_root_sign(CkDlRoot *root, CkPoly p, int *sign) {
+    if (!ck_net_fine()) return 0;
+    if (!p.count) { *sign = CK_NET_ZERO; return 1; }
+    /* La potenza di s raccolta non si annulla fra due tempi positivi. */
+    CkUni q;
+    int base = p.term[0].e[0];
+    q.degree = p.term[p.count - 1].e[0] - base;
+    if (q.degree < 0 || q.degree > CK_MAX_DEGREE) {
+        ck_unsupported("the last move exceeds the algebraic sign degree");
+        return 0;
+    }
+    unsigned long long size = (unsigned long long)q.degree + 1;
+    if (!ck_net_work(size * size * size)) return 0;
+    for (int i = 0; i <= q.degree; i++) q.c[i] = ck_num_int(0);
+    for (int i = 0; i < p.count; i++) q.c[p.term[i].e[0] - base] = p.term[i].coef;
+    CkNum left = ck_uni_at(&q, root->lo);
+    if (ck_num_is_zero(left) || ck_num_is_zero(ck_uni_at(&q, root->hi)) || !ck_net_fine()) return 0;
+    int n = q.degree ? ck_roots(&q, &root->lo, &root->hi) : 0;
+    if (n < 0 || n > 1 || !ck_net_fine()) return 0;
+    if (!n) { *sign = ck_net_sign_of(left); return 1; }
+    if (root->anchor.degree < 1) root->anchor = q;
+    else {
+        unsigned long long other = (unsigned long long)root->anchor.degree + 1;
+        if (!ck_net_work(size * size * other + size * other * other)) return 0;
+        CkUni g = ck_uni_gcd(q, root->anchor);
+        if (!ck_net_fine() || g.degree < 1 || ck_roots(&g, &root->lo, &root->hi) != 1) return 0;
+        root->anchor = g;
+    }
+    *sign = CK_NET_ZERO;
+    return ck_net_fine();
+}
+
+/* Per le guardie e la conclusione si sostituiscono le coordinate
+ * polinomiali della stessa durata. Per il dominio si verifica anche
+ * [0,lo]. Tra lo e la radice non ci sono altri zeri, quindi neppure
+ * altre variazioni di segno. Il valore di verità è distinto dal buon
+ * esito del controllo, anche quando si verifica una smentita. */
+static int ck_dl_root_test(CkDlRoot *root, const CkNetFact *a, int count,
+                            const CkPoly *state, int n, int domain, int *holds) {
+    *holds = 1;
+    for (int i = 0; i < count && ck_net_work(1); i++) {
+        CkPoly p = ck_dl_at(a[i].p, state, n);
+        int sign;
+        if (!ck_dl_root_sign(root, p, &sign)) return 0;
+        if (domain && !ck_dl_inside(p, root->lo, a[i].sign)) return 0;
+        if (!(sign & a[i].sign)) *holds = 0;
+    }
+    return ck_net_fine();
+}
+
+
 /* Un tratto dimostra l'esistenza esibendo le coordinate come polinomi in s,
  * tempo trascorso. I termini costanti vengono dallo stato precedente. Anche
  * l'orologio deve avere derivata uno. L'identità delle derivate è completa. */
-static int ck_dl_move(const CkFlow *f, const CkDl *d, int mode, CkPoly *state, const CkFlowHint *hint) {
+static int ck_dl_move(const CkFlow *f, const CkDl *d, int mode, CkPoly *state, const CkFlowHint *hint, CkDlRoot *root) {
     int degree;
     CkNum h;
-    if (!ck_tr_int(&degree, 1, CK_MAX_EXPONENT) || !ck_dl_number(&h) || ck_num_sign(h) <= 0 || !ck_tr_line()) return 0;
+    if (!ck_tr_int(&degree, 1, CK_MAX_EXPONENT) || !ck_dl_number(&h) || ck_num_sign(h) <= 0) return 0;
+    if (root) {
+        root->lo = h;
+        if (hint || !ck_dl_number(&root->hi) || ck_num_cmp(h, root->hi) >= 0) return 0;
+    }
+    if (!ck_tr_line()) return 0;
     if (hint && (hint->jump || hint->index != mode + 1 || !ck_num_same(h, hint->seconds))) return 0;
     CkPoly x[CK_MAX_VARS];
     for (int i = 0; i < d->n && ck_net_fine(); i++) {
@@ -253132,6 +253200,12 @@ static int ck_dl_move(const CkFlow *f, const CkDl *d, int mode, CkPoly *state, c
         if (!ck_poly_equal(slope, ck_dl_at(d->rate[mode][i], x, d->n))) return 0;
     }
     const CkNetFact *domain = d->domain[mode];
+    if (root) {
+        int holds;
+        if (!ck_dl_root_test(root, domain, f->mode[mode].domains, x, d->n, 1, &holds) || !holds) return 0;
+        memcpy(state, x, (size_t)d->n * sizeof *state);
+        return ck_net_fine();
+    }
     for (int i = 0; i < f->mode[mode].domains && ck_net_fine(); i++)
         if (!ck_dl_inside(ck_dl_at(domain[i].p, x, d->n), h, domain[i].sign)) return 0;
     CkPoly end = ck_poly_number(h);
@@ -253146,7 +253220,8 @@ static int ck_dl_move(const CkFlow *f, const CkDl *d, int mode, CkPoly *state, c
  * oltre alla piena validità della traccia secondo la semantica. */
 static int ck_dl_execution(const CkFlow *f, CkDl *d) {
     CkPoly *state = d->start;
-    int used = 0;
+    int used = 0, algebraic = 0;
+    CkDlRoot root = {0};
     while (ck_net_work(1) && !ck_word("done")) {
         if (f->hints && used >= f->hints) return 0;
         const CkFlowHint *hint = f->hints ? &f->via[used++] : NULL;
@@ -253155,18 +253230,30 @@ static int ck_dl_execution(const CkFlow *f, CkDl *d) {
             if (!f->choices || (f->choices > 1 && !ck_tr_int(&index, 1, f->choices)) || !ck_tr_line()) return 0;
             if (hint && (!hint->jump || hint->index != index)) return 0;
             int j = index - 1;
-            if (!ck_dl_test(d->guard[j], f->choice[j].guards, state, d->n)) return 0;
+            if (algebraic) {
+                int holds;
+                if (!ck_dl_root_test(&root, d->guard[j], f->choice[j].guards, state, d->n, 0, &holds) || !holds) return 0;
+            } else if (!ck_dl_test(d->guard[j], f->choice[j].guards, state, d->n)) return 0;
             CkPoly next[CK_MAX_VARS];
             for (int i = 0; i < d->n; i++) next[i] = ck_dl_at(d->reset[j][i], state, d->n);
             memcpy(state, next, sizeof *next * (size_t)d->n);
         } else {
             int mode = 1;
             if (f->modes > 1 && (!ck_word("mode") || !ck_tr_int(&mode, 1, f->modes) || !ck_tr_line())) return 0;
-            if (!ck_word("move") || !ck_dl_move(f, d, mode - 1, state, hint)) return 0;
+            /* Un secondo tratto richiederebbe coefficienti algebrici. */
+            if (algebraic) return 0;
+            algebraic = ck_word("rootmove");
+            if ((!algebraic && !ck_word("move")) ||
+                !ck_dl_move(f, d, mode - 1, state, hint, algebraic ? &root : NULL)) return 0;
         }
     }
-    return used == f->hints && ck_tr_line() &&
-           ck_dl_test(d->inv + f->cuts, f->goals, state, d->n) == f->reachable && ck_net_fine();
+    if (used != f->hints || !ck_tr_line() || !ck_net_fine()) return 0;
+    if (algebraic) {
+        int holds;
+        return ck_dl_root_test(&root, d->inv + f->cuts, f->goals, state, d->n, 0, &holds) &&
+               root.anchor.degree > 0 && holds == f->reachable;
+    }
+    return ck_dl_test(d->inv + f->cuts, f->goals, state, d->n) == f->reachable && ck_net_fine();
 }
 
 /* Il verso della conclusione è vincolato tanto alla domanda quanto alla prova. */
