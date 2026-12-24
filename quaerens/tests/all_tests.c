@@ -59034,10 +59034,10 @@ static int test_program_synthesis_books(void) {
         "hole 1, $x := 0$\nloop 1, $300 - x$\nhole 3, $x := x + 2$", /* Leino 11.5 */
         "hole 1, $x := 0$\nloop 1, $x$\nhole 3, $x := x - 1$", /* Leino 11.5 */
         "hole 1, $x < y$\nhole 2, $z := y$\nhole 3, $z := x$", /* Nipkow-Klein 12.3 */
-        /* La sintesi conserva anche il limite inferiore di k. Segue
-         * dall'identità per k e da i non negativo. Si controllano tutte
-         * le undici condizioni, inclusa la conservazione di tale limite. */
-        "loop 1, $c = iii \\land i \\le n \\land m = 6 + 6i \\land k = 1 + 3i + 3i^{2} \\land 0 \\le i \\land 1 \\le k$\nloop 1, $n - i$", /* Leino 12.1 */
+        /* Antiregressione: 1 \le k segue dall'identità di k e da 0 \le i, e
+         * per qualche tempo la minimizzazione non lo toglieva, perché lo
+         * provava solo quando altre parti inutili c'erano ancora. */
+        "loop 1, $c = iii \\land i \\le n \\land m = 6 + 6i \\land k = 1 + 3i + 3i^{2} \\land 0 \\le i$\nloop 1, $n - i$", /* Leino 12.1 */
         "loop 1, $x \\le 102 \\land x \\bmod 3 = 0$", /* Leino 11.6 */
         "loop 1, $i \\le N$\nloop 1, $N - i$", /* Leino 11.7 */
         "loop 1, $i \\le N$\nloop 1, $N - i$", /* Leino 11.7 */

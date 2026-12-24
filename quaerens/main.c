@@ -457247,13 +457247,37 @@ static void cs_synth_invariant(CsTriple *t, CsSynth *r) {
     r->found = 1;
 }
 
+/* Ritorna 1 se la voce t, nella forma che ha ora, ha il certificato del
+ * programma intero (capitolo C21), come lo cercherà la decisione. Le
+ * condizioni si dimostrano da capo, perché la memoria di cs_synth_check()
+ * tiene le risposte e non i certificati; quelli scritti qui si tolgono. */
+static int cs_synth_whole(CsTriple *t) {
+    size_t certificates = cs_certificates.length;
+    const char *why;
+    int whole = cs_conditions_of(t);
+    for (int i = 0; i < cs_goal_count && whole; i++) {
+        cs_prove_goal(t, &cs_goals[i]);
+        whole = cs_goals[i].certified;
+    }
+    whole = whole && cs_whole_check(t, &why) == CK_ACCEPTED;
+    cs_certificates.length = certificates;
+    if (cs_certificates.text) cs_certificates.text[certificates] = 0;
+    return whole;
+}
+
 /* La minimizzazione (vedi (a) in testa): con la voce intera dimostrata,
  * toglie dall'invariante, o dalla postcondizione, del buco r le parti che
  * non servono, dall'ultima fonte alla prima, senza la cornice della
- * precondizione (cs_frame_paused). */
+ * precondizione (cs_frame_paused). Una parte può servire solo finché ne
+ * restano altre: con molte ipotesi una condizione vera può restare senza
+ * dimostrazione, e con meno trovarla. Per questo si gira in tondo finché
+ * ogni parte rimasta è stata provata dopo l'ultima tolta (tried le conta):
+ * alla fine nessuna si può togliere da sola. Una parte che le condizioni non
+ * chiedono, ma senza la quale si perde il certificato del programma intero,
+ * resta: un invariante più corto non vale una garanzia in meno. */
 static void cs_synth_minimize(CsTriple *t, CsSynth *r) {
-    int dropped = 0;
-    for (int i = r->parts - 1; i >= 0; i--) {
+    int dropped = 0, whole = r->parts && cs_synth_whole(t);
+    for (int i = r->parts - 1, tried = 0; tried < r->parts; i = i > 0 ? i - 1 : r->parts - 1) {
         const CsCond *part = r->part[i];
         memmove(&r->part[i], &r->part[i + 1], sizeof *r->part * (size_t)(r->parts - i - 1));
         r->parts--;
@@ -457262,12 +457286,19 @@ static void cs_synth_minimize(CsTriple *t, CsSynth *r) {
         int proved = cs_synth_proved(t, CS_CHECK_ALL, 0);
         cs_frame_paused = 0;
         if (proved) {
+            int now = cs_synth_whole(t);
+            proved = now || !whole;
+            if (proved) whole = now;
+        }
+        if (proved) {
             dropped = 1;
+            tried = 0;
             continue;
         }
         memmove(&r->part[i + 1], &r->part[i], sizeof *r->part * (size_t)(r->parts - i));
         r->part[i] = part;
         r->parts++;
+        tried++;
         cs_synth_place(t, r);
     }
     r->minimized = dropped;
@@ -465576,9 +465607,10 @@ CsVerdict cs_decide(const char *formula) {
     /* I buchi prima (capitolo C14): la voce si decide con ciò che la sintesi
      * ha messo al loro posto. Un buco di un comando che resta vuoto lascia
      * un programma che non si esegue né si dimostra, e il documento non
-     * registra una voce rimasta a metà. */
-    int filled = !t.holes || cs_synthesize(&t);
+     * registra una voce rimasta a metà. Il testo della voce serve già alla
+     * sintesi, per il certificato del programma intero (cs_synth_whole()). */
     cs_whole_source = formula;
+    int filled = !t.holes || cs_synthesize(&t);
     if (!filled) verdict.outcome = NOT_PROVED, verdict.reason = "";
     else verdict = t.ask ? cs_solve(&t) : cs_decide_triple(&t);
     cs_whole_source = NULL;
