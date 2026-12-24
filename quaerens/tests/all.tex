@@ -110382,6 +110382,8 @@ Each continuous mode must preserve the invariant using only its own domain.
 Traces can switch fields at a shared boundary or follow a location reset.
 Suggested executions include long sequences, incorrect choices and malformed
 durations. Universal proofs must remain independent of the proposed route.
+The final cases cover high-degree trajectories, cyclic dependencies, zeros
+of even and odd multiplicity and narrow forbidden intervals between samples.
 The group checks the verdict and replays every certificate with the original
 source and the required answer. It prints one line, PASS or FAIL.
 
@@ -110574,6 +110576,66 @@ source and the required answer. It prints one line, PASS or FAIL.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x=1;\ \mathbf{via}\ \mathbf{move}(1,1\,\mathrm{s}$
 % EXPECT: unsupported
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x=1;\ \mathbf{via}\ \mathbf{move}(1,1\,\mathrm{s}),\mathbf{move}(1,\frac{0}{0}\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=\frac{5t^{4}}{1\,\mathrm{s^{5}}};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x=243$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=\frac{5t^{4}}{1\,\mathrm{s^{5}}};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ x=\frac{243}{32};\ \mathbf{via}\ \mathbf{move}(1,\frac{3}{2}\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{z}=9x^{3}y\,\mathrm{Hz},\dot{y}=5x^{4}\,\mathrm{Hz},\dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{reachable}\ z=19683$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(x-y)\,\mathrm{Hz}+\frac{5t^{4}}{1\,\mathrm{s^{5}}},\dot{y}=(x-y)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{reachable}\ x=\frac{128}{3},y=\frac{32}{3};\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{z}=100x^{9}y^{9}\,\mathrm{Hz},\dot{y}=10x^{9}\,\mathrm{Hz},\dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{reachable}\ z=1;\ \mathbf{via}\ \mathbf{move}(1,1\,\mathrm{s})$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{z}=101x^{10}y^{9}\,\mathrm{Hz},\dot{y}=10x^{9}\,\mathrm{Hz},\dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{reachable}\ z=1;\ \mathbf{via}\ \mathbf{move}(1,1\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=5x^{4}\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{domain}\ x\le 2;\ \mathbf{guard}\ x=2;\ \mathbf{reset}\ x=0,y=y+1;\ \mathbf{reachable}\ x=1,y=34;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s}),\mathbf{jump}(1),\mathbf{move}(1,1\,\mathrm{s})$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=\frac{5t^{4}}{1\,\mathrm{s^{5}}};\ \mathbf{initially}\ x=0;\ \mathbf{invariant}\ x<243;\ \mathbf{via}\ \mathbf{move}(1,3\,\mathrm{s})$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=x\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{reachable}\ x>1;\ \mathbf{via}\ \mathbf{move}(1,1\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=5x^{4}\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{domain}\ (y-2)^{2}\ge 0;\ \mathbf{reachable}\ y=32;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=5x^{4}\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{domain}\ (y-2)^{2}>0;\ \mathbf{reachable}\ y=32;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ (x^{2}-2)^{2}\ge 0;\ \mathbf{reachable}\ x=2$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ (x^{2}-2)^{2}\ne 0;\ \mathbf{reachable}\ x=2$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ (x^{2}-2)^{2}+\frac{1}{1000000000000}>0;\ \mathbf{reachable}\ x=2;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ (x^{2}-2)^{2}-\frac{1}{1000000000000}\ge 0;\ \mathbf{reachable}\ x=2;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ (x^{2}-2)^{3}\cdot(x^{2}-3)^{3}\ge 0;\ \mathbf{reachable}\ x=2;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ (x^{2}-2)^{2}\cdot(x^{2}-3)^{4}\ge 0;\ \mathbf{reachable}\ x=2;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x^{3}\cdot(2-x)^{5}\cdot(x^{2}-2)^{2}\ge 0;\ \mathbf{reachable}\ x=2;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x^{3}\cdot(x-2)^{5}\cdot(x^{2}-2)^{2}\le 0;\ \mathbf{reachable}\ x=2;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x^{3}\cdot(x-2)^{5}\cdot(x^{2}-2)^{2}\ge 0;\ \mathbf{reachable}\ x=2;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x^{7}\cdot(1-x^{32})^{2}\ge 0;\ \mathbf{reachable}\ x=2;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ (1-x)^{24}\cdot(1-x)^{24}\ge 0;\ \mathbf{reachable}\ x=2;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ (1-x)^{25}\cdot(1-x)^{25}\ge 0;\ \mathbf{reachable}\ x=2;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ (x-2)^{4}>0;\ \mathbf{reachable}\ x=2;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ (x-2)^{5}\le 0;\ \mathbf{reachable}\ x=2;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ (x-3)^{3}<0;\ \mathbf{reachable}\ x=2;\ \mathbf{via}\ \mathbf{move}(1,2\,\mathrm{s})$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=(5x^{4}+y^{2}-x^{10})\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{reachable}\ y=243$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=x^{2}\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{mode}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{reachable}\ x=3$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=5x^{4}\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{domain}\ y\le 243;\ \mathbf{guard}\ y=243;\ \mathbf{reset}\ y=-1;\ \mathbf{reachable}\ y=-1$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=5x^{4}\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{invariant}\ y<243$
 \end{enumerate}
 
 % FILE: physical_system_document

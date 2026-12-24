@@ -252142,6 +252142,62 @@ static int ck_dl_induction(const CkFlow *f, const CkDl *d) {
     return ck_net_fine();
 }
 
+/* Decisione esatta del segno lungo una curva, cap. 12a. La sostituzione
+ * ha lasciato la sola indeterminata s. Si raccoglie la potenza minima m,
+ * poi si passa alla variabile u=s^k, crescente e suriettiva da [0,h] a
+ * [0,h^k]. Per s positivo il fattore s^m non influisce sul segno.
+ * Il termine di grado minimo dà il segno iniziale a destra dello zero.
+ *
+ * Platzer, §21.5, fig. 21.3: occorre coprire anche le regioni fra radici.
+ * In (0,h^k) una radice cambia segno se e solo se ha molteplicità dispari.
+ * Tolte le radici agli estremi, ck_roots conta tutte le radici distinte
+ * interne e l'ultimo termine della sua catena è il MCD con la derivata.
+ * In quel MCD ogni molteplicità positiva scende di uno. La somma alternata
+ * dei conteggi è dunque il numero delle sole radici dispari: una radice di
+ * molteplicità m vi contribuisce 1-1+... per m addendi. Il grado decresce
+ * strettamente. È una decisione finita, senza cercare punti campione. */
+static int ck_dl_signs(CkPoly p, CkNum h, int wanted) {
+    if (p.count < 2 || !ck_net_work((unsigned long long)p.count)) return 0;
+    int last = p.count - 1, m = p.term[0].e[0], k = 0;
+    if (m && !(wanted & CK_NET_ZERO)) return 0;
+    if (!(wanted & ck_net_sign_of(p.term[0].coef))) return 0;
+    for (int i = 1; i <= last; i++) k = (int)ck_gcd(k, p.term[i].e[0] - p.term[i - 1].e[0]);
+    if (k <= 0) return 0;
+    CkUni a = {.degree = (p.term[last].e[0] - m) / k};
+    if (a.degree > CK_MAX_DEGREE) {
+        ck_unsupported("the reduced evolution domain exceeds the exact sign degree");
+        return 0;
+    }
+    CkNum zero = ck_num_int(0), end = ck_num_integer_power(h, ck_num_int(k));
+    for (int i = 0; i <= a.degree; i++) a.c[i] = zero;
+    for (int i = 0; i <= last; i++) a.c[(p.term[i].e[0] - m) / k] = p.term[i].coef;
+    CkUni factor = {.degree = 1, .c = {ck_num_neg(end), ck_num_int(1)}};
+    while (a.degree > 0 && ck_net_work((unsigned long long)a.degree + 1)) {
+        CkNum right = ck_uni_at(&a, end);
+        if (!ck_num_is_zero(right)) break;
+        if (!(wanted & CK_NET_ZERO)) return 0;
+        CkUni quotient;
+        ck_uni_divide(&a, &factor, &quotient);
+        if (!ck_net_fine() || a.degree >= 0) return 0;
+        a = quotient;
+    }
+    int odd = 0, sign = 1;
+    while (a.degree > 0 && ck_net_fine()) {
+        unsigned long long size = (unsigned long long)a.degree + 1;
+        if (!ck_net_work(size * size * size)) return 0;
+        int roots = ck_roots(&a, &zero, &end);
+        if (!ck_net_fine() || roots < 0 || roots > a.degree) return 0;
+        if (!roots) break;
+        if (!(wanted & CK_NET_ZERO)) return 0;
+        odd += sign * roots;
+        sign = -sign;
+        CkUni next = ck_chain[ck_chain_length - 1];
+        if (next.degree < 0 || next.degree >= a.degree) return 0;
+        a = next;
+    }
+    return !odd && ck_net_fine();
+}
+
 /* Per 0<=s<=h la quantità c s^j, j positivo, sta fra 0 e c h^j.
  * Per una quadratica a s^2+b s+c la derivata affine ha segni opposti ai
  * capi se e solo se c'è un estremo isolato interno, di valore c-b^2/(4a).
@@ -252173,7 +252229,8 @@ static int ck_dl_inside(CkPoly p, CkNum h, int wanted) {
         if (!k || ck_num_sign(c) > 0) high = ck_num_add(high, c);
     }
     for (int s = ck_num_sign(low); s <= ck_num_sign(high); s++)
-        if (!(wanted & (1 << (s + 1)))) return 0;
+        if (!(wanted & (1 << (s + 1))))
+            return p.count && p.term[p.count - 1].e[0] > 2 && ck_dl_signs(p, h, wanted);
     return ck_net_fine();
 }
 

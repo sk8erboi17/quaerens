@@ -27,7 +27,7 @@ def example(rng):
     chiusa o con una piccola esecuzione esatta del solo programma discreto."""
     x, y = rng.sample("abcfghijkmnpqrsuvwxyz", 2)
     a, b, c, k = (rng.randint(1, 25) for _ in range(4))
-    family = rng.randrange(20)
+    family = rng.randrange(24)
     point = f"{x}={b}"
     names = x
     if family == 0:
@@ -229,6 +229,47 @@ def example(rng):
                  rf"\mathbf{{reachable}}\ {x}={target};\ \mathbf{{via}}\ ")
         query += ",".join(rf"\mathbf{{jump}}({j})" for j in jumps)
         true = True
+    elif family == 20:
+        # x=t e y=t^d. La frontiera non lineare si raggiunge a t=h,
+        # ricavato dal motore senza ricevere un istante candidato.
+        d, h = rng.randint(5, 16), rng.randint(3, 6)
+        names, point = f"{x},{y}", f"{x}=0,{y}=0"
+        laws = rf"\dot{{{y}}}={d} {x}^{{{d-1}}}\,\mathrm{{Hz}},\dot{{{x}}}=1\,\mathrm{{Hz}}"
+        query = rf"\mathbf{{reachable}}\ {y}={h**d}"
+        true = True
+    elif family == 21:
+        # Nel sistema ciclico la differenza x-y ha derivata d(d+1)t^(d-1).
+        # Ne segue x-y=(d+1)t^d e quindi y=t^(d+1).
+        d, h = rng.randint(5, 11), rng.randint(1, 4)
+        names, point = f"{x},{y}", f"{x}=0,{y}=0"
+        laws = (rf"\dot{{{x}}}=({x}-{y})\,\mathrm{{Hz}}+\frac{{{d*(d+1)}t^{{{d-1}}}}}{{1\,\mathrm{{s^{{{d}}}}}}},"
+                rf"\dot{{{y}}}=({x}-{y})\,\mathrm{{Hz}}")
+        true = bool(rng.randrange(2))
+        if true:
+            query = rf"\mathbf{{reachable}}\ {x}={h**d*(d+1+h)},{y}={h**(d+1)}"
+        else:
+            query = rf"\mathbf{{invariant}}\ {y}<{h**(d+1)}"
+        query += rf";\ \mathbf{{via}}\ \mathbf{{move}}(1,{h}\,\mathrm{{s}})"
+    elif family == 22:
+        # Tra 0 e h tutti i fattori sono non negativi. Gli zeri possono
+        # avere molteplicità dispari agli estremi, pari nell'interno.
+        h = rng.randint(2, 6)
+        r, s = rng.randint(1, 5), rng.randint(1, 5)
+        m, u = 2*rng.randint(1, 4), rng.randint(1, h*h-1)
+        point = f"{x}=0"
+        laws = rf"\dot{{{x}}}=1\,\mathrm{{Hz}}"
+        query = (rf"\mathbf{{domain}}\ {x}^{{{r}}}\cdot({h}-{x})^{{{s}}}\cdot({x}^{{2}}-{u})^{{{m}}}\ge 0;\ "
+                 rf"\mathbf{{reachable}}\ {x}={h};\ \mathbf{{via}}\ \mathbf{{move}}(1,{h}\,\mathrm{{s}})")
+        true = True
+    elif family == 23:
+        # Lungo la curva y=x^d si annulla il termine non lineare. La
+        # verifica indipendente usa la soluzione esplicita x=b+t.
+        d, h, start = rng.randint(5, 9), rng.randint(1, 3), rng.randint(0, 3)
+        names, point = f"{x},{y}", f"{x}={start},{y}={start**d}"
+        laws = (rf"\dot{{{x}}}=1\,\mathrm{{Hz}},\dot{{{y}}}=({d} {x}^{{{d-1}}}"
+                rf"+{a}\cdot({y}^{{2}}-{x}^{{{2*d}}}))\,\mathrm{{Hz}}")
+        query = rf"\mathbf{{reachable}}\ {y}={(start+h)**d};\ \mathbf{{via}}\ \mathbf{{move}}(1,{h}\,\mathrm{{s}})"
+        true = True
     else:
         # Per ogni t>=0, y=c+kb t+ka t²/2 >= c.
         names, point = f"{x},{y}", f"{y}={c},{x}={b}"
@@ -259,6 +300,57 @@ def crossing(rng):
     proof = (f"certificate physical-flow\nversion 1\nsource {len(source)} {source.encode().hex()}\n"
              f"answer 4 74727565\ntrace\nmode 2\nmove 1 {a+b} {v}\naxis {v} 1\naxis 1 1\ndone\nend\n")
     return proof, "ACCEPTED" if valid else "REJECTED"
+
+
+def high_domain(rng):
+    """I fattori sono noti all'oracolo prima dell'espansione. Si valutano
+    tutti gli zeri, gli estremi e un punto per intervallo in z=x oppure
+    z=x². Su x>=0 le due mappe percorrono tutto l'intervallo in z.
+    Ogni fattore conserva il segno fra due zeri consecutivi. I valori
+    razionali di z coprono quindi anche casi con zeri irrazionali in x."""
+    h, power, speed = rng.randint(2, 8), rng.randint(1, 2), rng.randint(1, 9)
+    end = h**power
+    roots = [rng.randint(-3, end+3) for _ in range(rng.randint(2, 4))]
+    powers = [rng.randint(1, 5) for _ in roots]
+    if rng.randrange(3) == 0:
+        powers = [2*rng.randint(1, 2) for _ in roots]
+    if sum(powers) < 3:
+        powers[0] += 1
+    sign = rng.choice((-1, 1))
+    cuts = sorted(set([0, end] + [u for u in roots if 0 <= u <= end]))
+    sample = cuts + [Fraction(u+v, 2) for u, v in zip(cuts, cuts[1:])]
+    values = []
+    for z in sample:
+        y = sign
+        for u, m in zip(roots, powers):
+            y *= (z-u)**m
+        values.append(y)
+    op = rng.choice([r"\le" if sign < 0 else r"\ge", r"\ge", r"\le", ">", "<", r"\ne"])
+    valid = all({r"\le": v <= 0, "<": v < 0, r"\ge": v >= 0, ">": v > 0, r"\ne": v != 0}[op] for v in values)
+    factor = "".join(rf"\cdot(x^{{{power}}}{-u:+d})^{{{m}}}" for u, m in zip(roots, powers))
+    source = (rf"\mathbf{{system}}\ \mathbf{{variables}}\ x\colon 1;\ \mathbf{{laws}}\ \dot{{x}}={speed}\,\mathrm{{Hz}};\ "
+              rf"\mathbf{{initially}}\ x=0;\ \mathbf{{domain}}\ {sign}{factor}{op} 0;\ \mathbf{{reachable}}\ x={h}")
+    proof = (f"certificate physical-flow\nversion 1\nsource {len(source)} {source.encode().hex()}\n"
+             f"answer 4 74727565\ntrace\nmove 1 {h} {speed}\naxis {speed} 1\naxis 1 1\ndone\nend\n")
+    return proof, "ACCEPTED" if valid else "REJECTED"
+
+
+def alter_curve(proof):
+    """Sulla seconda coordinata aggiunge s^(d-1)(h-s). I due estremi,
+    il tempo e il grado dichiarato rimangono gli stessi. Il confronto
+    delle derivate deve ancora riconoscere la curva falsa."""
+    lines = proof.splitlines()
+    pos = next(i for i, line in enumerate(lines) if line.startswith("move "))
+    degree, top, bottom = map(int, lines[pos].split()[1:])
+    axis = lines[pos+2].split()
+    if degree <= 2 or axis[0] != "axis" or len(axis) != 1+2*degree:
+        raise ValueError("Expected a complete high-degree second axis")
+    for term, delta in [(degree-1, Fraction(top, bottom)), (degree, -1)]:
+        k = 2*term-1
+        value = Fraction(int(axis[k]), int(axis[k+1])) + delta
+        axis[k:k+2] = [str(value.numerator), str(value.denominator)]
+    lines[pos+2] = " ".join(axis)
+    return "\n".join(lines)+"\n"
 
 
 def run(program, checker, count, seed, folder):
@@ -314,8 +406,16 @@ def run(program, checker, count, seed, folder):
     segments = folder / "hybrid-domains.cert"
     probes = [crossing(rng) for _ in range(count)]
     segments.write_text("".join(proof for proof, _ in probes))
+    higher = folder / "hybrid-higher.cert"
+    high = [high_domain(rng) for _ in range(count)]
+    higher.write_text("".join(proof for proof, _ in high))
+    # Le alterazioni mantengono gli estremi esatti.
+    curves = folder / "hybrid-curves.cert"
+    corrupt = [alter_curve(proof) for proof, (_, _, family) in zip(proofs, cases) if family in (20, 21, 23)]
+    curves.write_text("".join(corrupt))
     for file, expected in [(damaged, ["REJECTED"]*len(bad)), (routes, ["REJECTED"]*len(changed)),
-                           (segments, [result for _, result in probes])]:
+                           (segments, [result for _, result in probes]), (curves, ["REJECTED"]*len(corrupt)),
+                           (higher, [result for _, result in high])]:
         if not expected:
             continue
         proc = subprocess.run([checker, file], capture_output=True, text=True)

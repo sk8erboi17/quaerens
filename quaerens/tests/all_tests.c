@@ -285986,7 +285986,7 @@ static int test_flow_dl(void) {
         free(wanted);
     }
     free(data);
-    check(count == 94, "all hybrid items were checked");
+    check(count == 124, "all hybrid items were checked");
     return failures != before;
 }
 
@@ -303312,8 +303312,33 @@ static int test_flow_dl_certificates(void) {
         "\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{invariant}\\ x>0;\\ \\mathbf{via}\\ \\mathbf{move}(1,0\\,\\mathrm{s})";
     const char *bad_hint = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;"
         "\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{invariant}\\ x>0;\\ \\mathbf{via}\\ \\mathbf{move}(1,1\\,\\mathrm{s}),";
+    /* La curva è fornita direttamente. I casi avversi conservano gli
+     * estremi o il bersaglio, ma falliscono nell'interno del tratto. */
+    const char *fifth = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=\\frac{5t^{4}}{1\\,\\mathrm{s^{5}}};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{reachable}\\ x=243";
+    const char *even = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ (x^{2}-2)^{2}\\ge 0;\\ \\mathbf{reachable}\\ x=2";
+    const char *isolated = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ (x^{2}-2)^{2}\\ne 0;\\ \\mathbf{reachable}\\ x=2";
+    const char *tiny = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ (x^{2}-2)^{2}\\ge\\frac{1}{1000000000000};\\ \\mathbf{reachable}\\ x=2";
+    const char *odd = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ (x^{2}-2)^{3}\\cdot(x^{2}-3)^{3}\\ge 0;\\ \\mathbf{reachable}\\ x=2";
+    const char *ends = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ x^{3}\\cdot(2-x)^{5}\\cdot(x^{2}-2)^{2}\\ge 0;\\ \\mathbf{reachable}\\ x=2";
+    const char *backs = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ x^{3}\\cdot(x-2)^{5}\\cdot(x^{2}-2)^{2}\\ge 0;\\ \\mathbf{reachable}\\ x=2";
+    const char *strict_end = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ (2-x)^{4}>0;\\ \\mathbf{reachable}\\ x=2";
+    const char *compressed = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ x^{7}\\cdot(1-x^{32})^{2}\\ge 0;\\ \\mathbf{reachable}\\ x=2";
+    const char *dense = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ (1-x)^{25}\\cdot(1-x)^{25}\\ge 0;\\ \\mathbf{reachable}\\ x=2";
+    const char *segment = "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n";
     const char *right = "answer 4 74727565\nloop\ngoal 1 ghost 1\nterm -1 1 2 0\n";
     const char *family = "physical-flow";
+    check(source_answer_fixture(family, dense, segment, NULL, NULL, 0) == CK_UNSUPPORTED,
+          "an inconclusive sign beyond the supported degree cannot yield a proof");
     CkExpected request = {ghost, "true"};
     check(source_answer_fixture(family, ghost, right, NULL, &request, 0) == CK_ACCEPTED, "a polynomial cofactor proves a strict inequality");
     check(source_answer_fixture(family, ghost, right, NULL, &request, 1) == CK_UNSUPPORTED, "exhaustion cannot prove a hybrid claim");
@@ -303388,6 +303413,17 @@ static int test_flow_dl_certificates(void) {
         {bad_unit, "answer 4 74727565\nloop\ngoal 1 induct\n", "a length cannot specify the duration of a move", 0},
         {bad_time, "answer 4 74727565\nloop\ngoal 1 induct\n", "a zero duration in a suggested move", 0},
         {bad_hint, "answer 4 74727565\nloop\ngoal 1 induct\n", "a missing final suggested step", 0},
+        {fifth, "answer 4 74727565\ntrace\nmove 5 3 1\naxis 0 1 0 1 0 1 0 1 1 1\naxis 1 1 0 1 0 1 0 1 0 1\ndone\n", "a quintic solution of the supplied field", 1},
+        {fifth, "answer 4 74727565\ntrace\nmove 5 3 1\naxis 0 1 0 1 0 1 3 1 0 1\naxis 1 1 0 1 0 1 0 1 0 1\ndone\n", "an incorrect quartic with the same endpoints", 0},
+        {fifth, "answer 4 74727565\ntrace\nmove 5 3 1\naxis 0 1 0 1 0 1 0 1 1 1\naxis 1 1 0 1 0 1 0 1 1 1\ndone\n", "an incorrect higher clock coefficient", 0},
+        {even, segment, "an admissible double irrational root", 1},
+        {isolated, segment, "a forbidden isolated irrational root", 0},
+        {tiny, segment, "a narrow negative interval around an irrational point", 0},
+        {odd, segment, "two distinct odd roots with equal endpoint signs", 0},
+        {ends, segment, "odd endpoint roots and an even interior root", 1},
+        {backs, segment, "a negative interior between two allowed endpoint zeros", 0},
+        {strict_end, segment, "a strict comparison at the right endpoint", 0},
+        {compressed, segment, "a sparse high degree domain after a monotone substitution", 1},
         {hole, "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n", "an inadmissible intermediate point", 0},
         {hole, "answer 5 66616c7365\ntrace\ndone\n", "failure of one execution cannot refute reachability", 0}
     };

@@ -490334,40 +490334,191 @@ static Frac phy_dl_coef(QpPoly p, int k) {
     return frac_int(0);
 }
 
-/* Cerca un tratto polinomiale esatto. In x'=f(x) il coefficiente di s^k
- * a destra fissa quello di s^(k+1) in x. A ogni grado si confronta
- * l'intero polinomio, senza troncamenti. Se il confronto non riesce,
- * nessun valore del tentativo entra nel cammino. */
+/* Grado massimo di una coordinata nel linguaggio dei certificati. La
+ * composizione è univariata in s. Si controlla il grado di ogni monomio
+ * prima di formare potenze che eccederebbero la rappresentazione. */
+enum { PHY_DL_DEGREE = 100 };
+static int phy_dl_pullback(QpPoly p, const QpPoly *curve, int n, QpPoly *out) {
+    for (int i = 0; i < p.count; i++) {
+        int degree = 0;
+        for (int j = 0; j < n; j++) if (p.t[i].e[j] && curve[j].count)
+            degree += p.t[i].e[j] * curve[j].t[0].e[0];
+        if (degree > PHY_DL_DEGREE) return 0;
+    }
+    *out = phy_dl_image(p, curve, n);
+    return !failure && !qp_exhausted && !qa_stopped;
+}
+
+/* Data la velocità come polinomio del tempo trascorso, la si integra
+ * termine a termine a partire dal punto corrente. Spostare di uno tutti
+ * gli esponenti conserva l'ordine decrescente. L'unico termine costante
+ * viene dal punto, quindi l'identità delle derivate vale per costruzione. */
+static int phy_dl_integrate(QpPoly rate, Frac value, QpPoly *out) {
+    if (rate.count && rate.t[0].e[0] >= PHY_DL_DEGREE) return 0;
+    if (!qp_spend(rate.count + 1)) return 0;
+    QpTerm *t = qp_alloc(rate.count + 1);
+    if (!t) return 0;
+    int n = 0;
+    for (; n < rate.count; n++) {
+        t[n] = rate.t[n];
+        t[n].e[0]++;
+        t[n].c = frac_div(t[n].c, frac_int(t[n].e[0]));
+    }
+    if (!frac_is_zero(value)) t[n++] = (QpTerm){.c = value};
+    *out = (QpPoly){n, t};
+    return !failure;
+}
+
+/* Platzer, proposizione 2.1, pp. 55-56. Per le u coordinate residue di
+ * x'=A x+b(s), con A costante, i coefficienti dopo il grado di b seguono
+ * la ricorrenza omogenea. Se si annullano definitivamente lo fanno dopo
+ * al più u moltiplicazioni per A: i nuclei delle potenze di A crescono
+ * fino alla stabilizzazione. Il limite vale anche per un solo dato
+ * iniziale nel nucleo di una potenza. Per i cicli non lineari il limite
+ * viene dalla rappresentazione, senza ipotizzare la terminazione. */
+static int phy_dl_series_limit(const PhyDl *m, int mode, const QpPoly *curve, const int *known, int u) {
+    int forcing = 0;
+    for (int i = 0; i < m->n; i++) if (!known[i]) {
+        QpPoly p = m->rate[mode][i];
+        for (int k = 0; k < p.count; k++) {
+            int order = 0, degree = 0;
+            for (int j = 0; j < m->n; j++) if (p.t[k].e[j]) {
+                if (!known[j]) order += p.t[k].e[j];
+                else if (curve[j].count) degree += p.t[k].e[j] * curve[j].t[0].e[0];
+            }
+            if (order > 1 || (order && degree)) return PHY_DL_DEGREE;
+            if (degree > forcing) forcing = degree;
+        }
+    }
+    return forcing + u < PHY_DL_DEGREE ? forcing + u : PHY_DL_DEGREE;
+}
+
+/* Si risolvono prima le dipendenze in ordine topologico. Appena tutte
+ * le coordinate di un tasso sono note, anche se non lineare il tasso è
+ * un polinomio in s. L'orologio e i tassi costanti aprono il procedimento.
+ * Le equazioni di un ciclo residuo si trattano insieme: il coefficiente
+ * di s^k di ciascun tasso fissa quello di s^(k+1) della coordinata.
+ * Prima di usare un tratto si confrontano tutte le derivate con i tassi
+ * dopo sostituzione, senza troncamenti. */
 static int phy_dl_curve(const PhyDl *m, int mode, const Frac *point, QpPoly *curve) {
-    QpPoly velocity[QP_VARS], highest = qp_constant(frac_int(1));
+    QpPoly velocity[QP_VARS];
+    int known[QP_VARS] = {0}, left = m->n, degree = 0;
     for (int i = 0; i < m->n; i++) {
         curve[i] = qp_constant(point[i]);
         velocity[i] = qp_zero();
     }
-    for (int d = 0; d <= 4 && !qp_exhausted && !failure; d++) {
+    while (left && !failure && !qp_exhausted) {
+        int before = left;
+        for (int i = 0; i < m->n; i++) if (!known[i]) {
+            QpPoly p = m->rate[mode][i];
+            int ready = 1;
+            for (int k = 0; k < p.count && ready; k++)
+                for (int j = 0; j < m->n; j++) if (p.t[k].e[j] && !known[j]) { ready = 0; break; }
+            if (!ready) continue;
+            if (!phy_dl_pullback(p, curve, m->n, &velocity[i]) ||
+                !phy_dl_integrate(velocity[i], point[i], &curve[i])) return 0;
+            known[i] = 1;
+            left--;
+            int d = qp_degree_in(curve[i], 0);
+            if (d > degree) degree = d;
+        }
+        if (left == before) break;
+    }
+    int limit = left ? phy_dl_series_limit(m, mode, curve, known, left) : 0;
+    QpPoly highest = qp_constant(frac_int(1));
+    for (int d = 0; d <= limit && !qp_exhausted && !failure && qa_work(1); d++) {
         int exact = 1;
         QpPoly next[QP_VARS], power = qp_mul(highest, qp_variable(0));
-        for (int i = 0; i < m->n; i++) {
-            QpPoly r = phy_dl_image(m->rate[mode][i], curve, m->n);
+        for (int i = 0; i < m->n; i++) if (!known[i]) {
+            QpPoly r;
+            if (!phy_dl_pullback(m->rate[mode][i], curve, m->n, &r)) return 0;
             if (!qp_equal(velocity[i], r)) exact = 0;
             Frac c = phy_dl_coef(r, d);
             velocity[i] = qp_add_scaled(velocity[i], highest, c);
             next[i] = qp_add_scaled(curve[i], power, frac_div(c, frac_int(d + 1)));
         }
-        if (exact) return d;
-        memcpy(curve, next, sizeof *next * (size_t)m->n);
+        if (exact) {
+            for (int i = 0; i < m->n; i++) if (known[i]) {
+                QpPoly r;
+                if (!phy_dl_pullback(m->rate[mode][i], curve, m->n, &r) || !qp_equal(velocity[i], r)) return 0;
+            }
+            return degree > d ? degree : d;
+        }
+        for (int i = 0; i < m->n; i++) if (!known[i]) curve[i] = next[i];
         highest = power;
     }
     return 0;
 }
 
+/* Platzer, §21.5, fig. 21.3. Per un polinomio continuo il segno è
+ * costante fra due radici successive. Per decidere il segno su TUTTI
+ * gli intervalli si riusa Sturm di 291b. Gli estremi sono già stati
+ * controllati. P non si annulla in zero. Si tolgono gli eventuali
+ * fattori dell'altro estremo, così il conteggio riguarda solo l'interno.
+ *
+ * Se lo zero è vietato basta escludere tutte le radici. Altrimenti solo
+ * una radice di molteplicità dispari può cambiare il segno. All'inizio
+ * del passo j, distinct contiene una volta le radici di molteplicità
+ * almeno j, rest quelle di molteplicità m>j, m-j volte. Dividere distinct
+ * per il loro MCD separa quelle di molteplicità esattamente j. */
+static int phy_dl_no_crossing(FzPoly p, Frac end, int allow_zero) {
+    Frac zero = frac_int(0);
+    FzPoly edge = {.degree = 1, .c = {frac_neg(end), frac_int(1)}};
+    while (p.degree > 0 && !failure && !fz.reason && frac_is_zero(fz_at(&p, end)))
+        p = fz_quotient(p, &edge);
+    if (failure || fz.reason || p.degree < 0) return 0;
+    if (!allow_zero) return fz_count(&p, zero, end) == 0;
+    FzPoly rest = fz_gcd(p, fz_slope(&p)), distinct = fz_quotient(p, &rest);
+    for (int j = 1; distinct.degree > 0 && !failure && !fz.reason; j++) {
+        if (j > p.degree || !qa_work(1)) return 0;
+        FzPoly common = fz_gcd(distinct, rest);
+        if (j % 2 && common.degree < distinct.degree) {
+            FzPoly layer = fz_quotient(distinct, &common);
+            if (layer.degree <= 0 || fz_count(&layer, zero, end) != 0) return 0;
+        }
+        rest = fz_quotient(rest, &common);
+        distinct = common;
+    }
+    return distinct.degree == 0;
+}
+
+/* Per s>0 si può scrivere p(s)=s^r q(s^k) con k MCD delle differenze
+ * degli esponenti. Il segno è quello di q, e s^k percorre tutto (0,h^k].
+ * Si controllano anche lo zero iniziale e il segno subito alla sua destra.
+ * Il lavoro di 291 si addebita al bilancio corrente, senza lasciare
+ * impostati contatori o errori per altre domande. */
+static int phy_dl_signs(PhyDlRegion r, Frac h) {
+    QpPoly p = r.p;
+    if (p.count < 2) return 0;
+    int base = p.t[p.count - 1].e[0], k = 0;
+    if (base && !(r.signs & PHY_ZERO)) return 0;
+    if (!(phy_sign_frac(p.t[p.count - 1].c) & r.signs)) return 0;
+    for (int i = 0; i + 1 < p.count; i++) k = (int)gcd128(k, p.t[i].e[0] - base);
+    if (!k || (p.t[0].e[0] - base) / k > FZ_DEG) return 0;
+    FzPoly q = {.degree = (p.t[0].e[0] - base) / k};
+    for (int i = 0; i <= q.degree; i++) q.c[i] = frac_int(0);
+    for (int i = 0; i < p.count; i++) q.c[(p.t[i].e[0] - base) / k] = p.t[i].c;
+    Frac end = frac_integer_power(h, frac_int(k));
+    long long previous = fz.work;
+    const char *reason = fz.reason;
+    fz.work = 0;
+    fz.reason = NULL;
+    int ok = (phy_sign_frac(fz_at(&q, end)) & r.signs) &&
+             phy_dl_no_crossing(q, end, r.signs & PHY_ZERO);
+    int completed = qp_spend(fz.work) && !fz.reason && qa_work((unsigned long long)fz.work);
+    fz.work = previous;
+    fz.reason = reason;
+    return ok && completed;
+}
+
 /* Verifica su [0,h]. Fino al grado due la derivata cambia segno solo al
  * vertice. Basta includere gli estremi e quel punto, se interno (Platzer,
- * lemma 10.4). Negli altri casi si limita ogni potenza s^j tra 0 e h^j.
- * Una stima inconcludente scarta il cammino. */
+ * lemma 10.4). Negli altri casi si limita prima ogni potenza s^j tra 0 e
+ * h^j. Se non basta si tenta la decisione esatta di 291. */
 static int phy_dl_span(PhyDlRegion r, Frac h) {
     Frac low = phy_dl_coef(r.p, 0), high = low;
-    if (qp_degree_in(r.p, 0) <= 2) {
+    int degree = qp_degree_in(r.p, 0);
+    if (degree <= 2) {
         Frac at[QP_VARS] = {h}, a = phy_dl_coef(r.p, 2);
         for (int i = 0; i < 2; i++) {
             if (i) {
@@ -490388,7 +490539,7 @@ static int phy_dl_span(PhyDlRegion r, Frac h) {
     }
     PhySign signs = phy_sign_frac(low) | phy_sign_frac(high);
     if (frac_sign(low) < 0 && frac_sign(high) > 0) signs |= PHY_ZERO;
-    return !failure && !(signs & ~r.signs);
+    return !failure && (!(signs & ~r.signs) || (degree > 2 && phy_dl_signs(r, h)));
 }
 
 /* Ricerca per profondità crescente nel numero di tratti continui. Un
@@ -490462,7 +490613,7 @@ static void phy_dl_interiors(Frac *list, int *count) {
     list[(*count)++] = frac_add(lo, frac_int(1));
 }
 
-/* Intersezioni affini e quadratiche di un tratto con le frontiere delle
+/* Intersezioni affini, quadratiche o binomie di un tratto con le frontiere delle
  * guardie, degli obiettivi e dei domini. Il bordo di un altro dominio
  * può abilitare il cambio di campo senza salto. In assenza di una
  * radice razionale restano i campioni diadici. */
@@ -490471,8 +490622,17 @@ static int phy_dl_durations(const PhyFlow *f, const PhyDl *m, const QpPoly *curv
     for (int i = 0; i < n + f->domains && !failure && !qp_exhausted; i++) {
         QpPoly p = i < f->guards ? m->guard[i].p :
                    i < n ? m->claim[f->cuts + i - f->guards].p : m->domain[i - n].p;
-        QpPoly z = phy_dl_image(p, curve, m->n);
+        QpPoly z;
+        if (!phy_dl_pullback(p, curve, m->n, &z)) continue;
         int d = qp_degree_in(z, 0);
+        /* Fattorizzata la potenza comune di s, un binomio ha al più
+         * una radice positiva. Si usa solo una radice razionale esatta. */
+        if (d > 2 && z.count == 2) {
+            Frac v = frac_neg(frac_div(z.t[1].c, z.t[0].c)), root;
+            int k = d - z.t[1].e[0];
+            if (frac_sign(v) > 0 && (k == 1 || fz_exact_root(v, k, &root)))
+                phy_time_add(list, &count, k == 1 ? v : root);
+        }
         if (d != 1 && d != 2) continue;
         Frac c = phy_dl_coef(z, 0), b = phy_dl_coef(z, 1);
         phy_time_roots(list, &count, d == 2 ? phy_dl_coef(z, 2) : frac_int(0), b, c);
@@ -490508,8 +490668,12 @@ static int phy_dl_path(const PhyFlow *f, const PhyDl *m, const Frac *start,
             leg->degree = phy_dl_curve(m, mode, point, leg->axis);
             if (!leg->degree || failure || qp_exhausted) continue;
             PhyDlRegion spans[PHY_CONDITIONS];
-            for (int i = 0; i < n; i++)
-                spans[i] = (PhyDlRegion){phy_dl_image(domain[i].p, leg->axis, m->n), domain[i].signs};
+            int complete = 1;
+            for (int i = 0; i < n && complete; i++) {
+                spans[i].signs = domain[i].signs;
+                complete = phy_dl_pullback(domain[i].p, leg->axis, m->n, &spans[i].p);
+            }
+            if (!complete) continue;
             Frac duration[PHY_DL_TIMES];
             int count = phy_dl_durations(f, m, leg->axis, duration);
             for (int k = 0; k < count && *left && !failure && !qp_exhausted && qa_work(1); k++) {
@@ -490582,8 +490746,7 @@ static int phy_dl_guided(const PhyFlow *f, const PhyDl *m, PhyText *s, const cha
             }
             for (int i = 0; i < f->mode[j].domains; i++) {
                 PhyDlRegion r = m->domain[m->offset[j] + i];
-                r.p = phy_dl_image(r.p, leg.axis, m->n);
-                if (failure || qp_exhausted || !phy_dl_span(r, h->duration)) {
+                if (!phy_dl_pullback(r.p, leg.axis, m->n, &r.p) || !phy_dl_span(r, h->duration)) {
                     *why = phy_say("domain condition %d of mode %d could not be verified at step %d", i + 1, j + 1, k + 1);
                     return 0;
                 }

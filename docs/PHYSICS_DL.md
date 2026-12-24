@@ -160,6 +160,7 @@ search and certificate encodings are Quaerens adaptations.
 
 | Reference | Application |
 | --- | --- |
+| Proposition 2.1, pp. 55–56 and Theorem 2.2, p. 54 | P19c uses closure under polynomial integration and termination for nilpotent linear dynamics. Dependency ordering and coefficient tests for coupled and nonlinear systems are local extensions. A proposed solution still has to satisfy the entire system. |
 | Definitions 3.2 and 3.3, pp. 79–80, §4.4.2, p. 112 | P19a and 873 give tests, assignments, choice, composition, repetition, flows and the two modalities the semantics above. Simultaneous assignment is equivalent to saving the old values in fresh variables before the updates. |
 | Exercise 3.18, pp. 91–92, especially parts 3–6 | The optional location encoding uses a state coordinate with zero rate and distinct rational values for locations. Guards restrict edges and resets update the location. Without a location coordinate the choices are unrestricted except for the stated guards and domains. |
 | §5.3, Lemmas 5.1, 5.2, 5.5 and 5.6, pp. 144–153 | A universal proof covers every branch. Each reset uses only its own precondition and all right-hand sides read the old state. A witness identifies one enabled branch at each step. |
@@ -171,6 +172,7 @@ search and certificate encodings are Quaerens adaptations.
 | §11.8, Lemma 11.6, p. 349 | Differential cut adds a proved comparison to the evolution domain for later comparisons. The checker processes cuts first and goals second. It never assumes the comparison under proof for its own derivative obligation. |
 | §12.4, Lemma 12.2, p. 379 and §12.6, p. 386 | P19b finds a polynomial cofactor by exact division. Chapter 873 checks the product identity, which admits a fresh scalar linear differential ghost. |
 | §21.5, Theorem 21.1, pp. 618–621 | P19c uses the sign intervals between roots to try interior points as well as boundaries. The implementation searches using the rational roots it found. It does not implement full virtual substitution or infer impossibility from missed witnesses. |
+| §21.5, Figure 21.3 and the discussion on pp. 620–621 | The full-segment test accounts for every root and every region of constant sign. The higher-degree algorithm uses the existing rational Sturm procedures of Quaerens Math 291 and checker 12a. The book motivates the sign partition, while the multiplicity algorithms below are Quaerens adaptations. |
 | Definition 3.3 and §4.4.2 | P19c proposes concrete paths. Chapter 873 checks every transition and the final point. A path proves reachability or refutes an invariant. |
 
 For the ghost rule, if $L_fp=g p$, extend each continuous segment by a fresh
@@ -192,6 +194,81 @@ particular, no domain condition is available merely because it was needed
 on a continuous segment. The engine reuses the rational polynomial
 operations of chapter 91 and the P5 sign rules. Chapter 873 uses the
 checker's own chapter 4 polynomials and chapter 848 sign reasoning.
+
+## Constructing polynomial moves
+
+The elapsed time $s$ starts at zero on each move. The global clock starts
+at its previous value $t_0$ and advances as $t_0+s$. Every rate whose
+arguments have already been solved becomes a polynomial in $s$. For a
+rate $\sum_k a_k s^k$ the corresponding coordinate is
+
+$$
+X(s)=X(0)+\sum_k\frac{a_k}{k+1}s^{k+1}.
+$$
+
+Repeating this operation in dependency order solves triangular fields
+even when the declarations are in reverse order or the rates are nonlinear.
+
+~~~tex
+\mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;
+\ \mathbf{laws}\ \dot{z}=9x^{3}y\,\mathrm{Hz},\dot{y}=5x^{4}\,\mathrm{Hz},\dot{x}=1\,\mathrm{Hz};
+\ \mathbf{initially}\ x=0,y=0,z=0;
+\ \mathbf{reachable}\ z=19683
+~~~
+
+With time measured in seconds, the three coordinates are $s$, $s^5$
+and $s^9$. The last equation of the query gives $s^9=19683$. The
+positive root $s=3$ supplies the duration.
+
+For remaining coupled equations the solver builds the coefficients
+simultaneously. The coefficient of $s^k$ in a rate determines that of
+$s^{k+1}$ in its coordinate. At every order the solver tests the whole
+polynomial identity. A zero coefficient alone cannot establish that the
+series ends.
+
+When the remaining $u$ equations have the form $X'=A X+b(s)$ with
+constant $A$ and polynomial forcing of degree at most $d$, the coefficient
+recurrence is homogeneous above the forcing degree. The sequence then
+follows powers of $A$ up to nonzero rational factors. The kernels of
+those powers form an increasing chain of subspaces that stabilizes by
+power $u$. If the solution terminates, degree $d+u$ suffices. This also
+covers initial data for which the series terminates even though $A$
+itself is not nilpotent. For nonlinear cycles the solver can continue
+up to its exponent and work limits, with no assertion of termination.
+
+## Checking the whole domain
+
+After substituting the trajectory, each comparison becomes a sign
+condition on a rational polynomial $p(s)$ over $[0,h]$. Tests at a finite
+set of sample times can miss a single forbidden point or a narrow gap.
+For example, with $x(s)=s$, the condition $(x^2-2)^2>0$ fails only at
+$\sqrt 2$ in $[0,2]$. It passes at both endpoints and every rational
+sample. The non-strict version holds on the whole segment.
+
+A nonzero polynomial can be written as $p(s)=s^r q(s^k)$, with $r$ its
+smallest exponent and $k$ the greatest common divisor of the remaining
+exponent differences. For a single term the range bound already suffices.
+The point $s=0$ is checked separately. For $s>0$ the factor $s^r$ is
+positive, and $s^k$ covers $(0,h^k]$. The sign of $q(0)$ gives the sign
+immediately after the start. Any root at the final point must be allowed
+by the comparison. The solver and checker remove its factors before
+counting interior roots.
+
+* Strict inequalities and disequalities exclude all roots.
+* For weak inequalities an interior root changes the sign exactly when
+  its multiplicity is odd. The solver separates square-free factors by
+  multiplicity with polynomial greatest common divisors and counts roots
+  of the odd layers by Sturm's theorem.
+* The checker instead counts distinct interior roots of $q$, then of
+  $\gcd(q,q')$, and repeats on the successive greatest common divisors.
+  Each step lowers every positive multiplicity by one. The alternating sum
+  of root counts is the number of roots with odd multiplicity. This
+  deterministic check needs no proposed isolating intervals.
+* Equality over a positive duration requires the zero polynomial.
+
+The domain check applies independently on each move, even for an
+execution supplied with `via`. A valid final point cannot repair an
+invalid segment.
 
 ## Certificate replay
 
@@ -260,8 +337,9 @@ and $t'(s)=1$. It substitutes the trajectory in the selected domain. On
 $[0,h]$ the range of a polynomial of degree at most two follows exactly
 from the endpoints and any interior vertex. For higher degrees each
 nonconstant term $c s^k$ lies between zero and $c h^k$. The sum of these
-rational intervals and the constant term bounds the full range. This
-higher-degree test can be inconclusive. The checker substitutes $h$ to get
+rational intervals and the constant term bounds the full range. If
+that bound is inconclusive, the checker applies the exact sign procedure
+above within its degree limits. The checker substitutes $h$ to get
 the next point. A jump reevaluates the guard and all assignments. The
 final test evaluates exactly the conjunction in the question.
 
@@ -287,25 +365,29 @@ certificate verifies universal safety independently of any route.
   Duplicate targets within a reset, a guard without a reset and cuts on
   a reachability query are unsupported.
 * Automatic search tries the empty path and up to three polynomial solution
-  segments of degree at most four. Each segment may be preceded and
+  segments of degree at most 100. Each segment may be preceded and
   followed by at most eight consecutive jumps. Breadth-first exploration
   keeps up to 128 distinct exact states per jump sequence search. The
   search increases the number of segments, with up to 1,536 duration
   trials and 32,768 discrete branch tests at each depth.
-  It derives coefficients by comparing powers in the ODE and checks the
-  complete identities. Candidate durations are positive rational zeros
-  of affine or quadratic target, guard or domain expressions along the flow
-  when the discriminant has a supported exact square root. The search
-  tries the midpoints between consecutive known positive roots, half
-  the first root and one second beyond the last, as well as powers of
+  Candidate durations include positive rational zeros of affine and
+  quadratic target, guard or domain expressions along the flow, and
+  binomials of higher degree when the required exact root is supported.
+  The search tries the midpoints between consecutive known positive roots,
+  half the first root and one second beyond the last, as well as powers of
   two from $2^{-8}$ to $2^8$. For instance, if $x'=1$ and $x(0)=0$,
   a switch requiring $11<x<12$ can occur at $23/2$ even though neither
   boundary permits it. The checker accepts arbitrary finite concatenations
   within its work, exponent and memory limits.
 * With `via` the solver processes the steps in order without the depth
   or branching limits of automatic search. It still needs exact polynomial
-  curves of degree at most four and a verified domain on every move.
-  Input, work and memory limits remain in force in both executables.
+  curves and a verified domain on every move. Input, work and memory
+  limits remain in force in both executables.
+* The trajectory degree and intermediate substituted monomials must
+  fit the exponent bound of 100. The solver can stop before combining
+  terms that would cancel beyond that bound. The exact sign test accepts
+  reduced polynomials of degree at most 48. A higher degree can still
+  pass the initial range bound. Otherwise the proof remains open.
 * Invariant proofs cover every finite execution. They imply neither
   termination nor existence for all future times. Failed induction, a
   false cut, missed witnesses and exhausted resources never imply a
@@ -314,7 +396,8 @@ certificate verifies universal safety independently of any route.
 * `physics/test_flow_dl` and `checker/test_flow_dl_certificates` cover
   exact executions, polynomial conservation, ghost and cut conditions,
   mode switching with and without resets, domain and guard scope, quadratic
-  extrema, simultaneous swaps, long suggested routes, incorrect durations,
+  extrema, cyclic polynomial trajectories, odd and even root multiplicities,
+  simultaneous swaps, long suggested routes, incorrect durations,
   disabled jumps, open questions, forged proofs and
   exhausted budgets. The source group is `physical_hybrid` in
   `quaerens/tests/all.tex`.
@@ -322,20 +405,26 @@ certificate verifies universal safety independently of any route.
   separable flows, guarded threshold crossings, rotations, uniform
   acceleration, finite counters, ordered integrals, repeated resets and
   quadratic crossings, finite transition graphs, overlapping guards,
-  switched fields, open domains and long suggested routes. With seed
-  225412 all 6,000 verdicts across 20 families matched the oracles.
-  Of these, 5,149 were proved and 851 refuted. The run included 1,191
-  queries with suggested routes. The checker accepted all 6,000 proofs,
-  rejected all 6,000 inverted answers and rejected 2,299 proofs with
-  a missing or invalid mode index. Another 891 mutations selected a
-  different admissible field, reset or duration. These executions
-  still reached the target but violated the proposed route. The
-  checker rejected all 891. For a separate set of 6,000 traces
-  generated without the engine, it accepted 2,958 and rejected 3,042
-  as expected. Their quadratic domain tests use squares centered
-  at half-integers. An independent oracle enumerates a grid containing
-  both endpoints and every interior extremum.
+  switched fields, open domains, long suggested routes, triangular
+  fields, nilpotent systems, polynomial domains and nonlinear feedback.
+  With seed 244411 all 6,000 verdicts across 24 families matched the
+  oracles. Of these, 5,155 were proved and 845 refuted. The run included
+  1,753 queries with suggested routes. The checker accepted all 6,000
+  proofs and rejected all 6,000 inverted answers and 2,023 proofs with a
+  missing or invalid mode index. Another 816 mutations selected a different
+  admissible field, reset or duration. These executions still reached
+  the target but violated the proposed route. The checker rejected all
+  816. It also rejected 814 altered curves that retained both endpoints.
+* For 6,000 additional traces with quadratic domains, generated without
+  the engine, the checker accepted 2,976 and rejected 3,024 as expected.
+  An oracle evaluates a grid that includes both endpoints and every
+  quadratic extremum. For 6,000 higher-degree domains the checker
+  accepted 1,309 and rejected 4,691 as expected. The oracle constructs
+  products of factors with known zeros in $x$ or $x^2$ for nonnegative
+  $x$. It evaluates each boundary and one point between consecutive
+  boundaries in that variable. This includes isolated irrational zeros
+  in $x$ and avoids polynomial expansion and Sturm computations.
 
 ~~~sh
-python3 -I tools/fuzz/fuzz_physical_hybrid.py ./mathresearcher ./checker 6000 225412 "$workdir"
+python3 -I tools/fuzz/fuzz_physical_hybrid.py ./mathresearcher ./checker 6000 244411 "$workdir"
 ~~~

@@ -22581,6 +22581,16 @@ the pre-jump state and leave unassigned coordinates and the clock unchanged.
 A cut on an invariant must be proved. It adds no assumption to the input.
 A failed search for a finite execution cannot establish unreachability.
 
+For a witness, the engine integrates polynomial rates in dependency
+order and solves remaining coupled equations by comparing coefficients.
+A move can have degree up to 100. Intermediate substitutions must also
+fit the exponent and work limits. The checker verifies the complete
+differential equations and the domain at every time in the move.
+It can decide a univariate sign condition exactly through degree 48
+after removing powers of elapsed time and compressing common exponent
+steps. At larger degrees a sufficient range bound can still prove a
+condition. An inconclusive check leaves the proposed witness open.
+
 Use the optional `via` suffix to supply a nonempty finite execution
 in place of automatic witness search. Number the modes and resets
 separately in declaration order, starting at 1. Always write the index
