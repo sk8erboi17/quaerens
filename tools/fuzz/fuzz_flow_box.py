@@ -1,6 +1,6 @@
 r"""Controlli indipendenti di propagazione intervallare, equilibri e testimoni falsi.
 
-Uso: python3 -I tools/fuzz/fuzz_flow_box.py PROGRAM CHECKER COUNT SEED FOLDER [vector|mass|wide]
+Uso: python3 -I tools/fuzz/fuzz_flow_box.py PROGRAM CHECKER COUNT SEED FOLDER [vector|mass|wide|backward]
 
 Ogni traiettoria positiva segue da una primitiva o da una formula razionale
 verificabile per derivazione. Gli estremi esatti delle immagini sono calcolati
@@ -222,6 +222,82 @@ def generate_wide(rng):
     return source, names, bounds if shape < 2 else None, None
 
 
+def generate_backward(rng):
+    """Primitiva nota o vincolo esatto con il dato al tempo maggiore."""
+    x, y = rng.sample("abcdhkmnopruvxyz", 2)
+    dx, dy = rf"\dot{{{x}}}", rf"\dot{{{y}}}"
+    hz, time = r"\,\mathrm{Hz}", r"(t\,\mathrm{Hz})"
+    n = rng.choice((3, 4, 8, 16))
+    j = rng.randrange(-1, n+1)
+    t0, t1 = Fraction(j, n), Fraction(j-1, n)
+    h = t1-t0
+    a = rng.randint(-4, 4)
+    b = a + rng.randint(0, 3)
+    k = rng.choice((-3, -1, 1, 2))
+    p = rng.randint(2, 7)
+    tau = rf"({time}-\frac{{{j}}}{{{n}}})"
+    shape = rng.randrange(11)
+    names = [x]
+    box = [rf"{x}\in[{a},{b}]"]
+    bounds = None
+    if shape == 0:
+        laws = [rf"{dx}={k}{hz}"]
+        bounds = [(a+k*h, b+k*h)]
+    elif shape == 1:
+        # x(t)-x(t0)=k*(t^p-t0^p), con p anche oltre il grado del resto.
+        laws = [rf"{dx}={k*p}{time}^{p-1}{hz}"]
+        area = k*(t1**p-t0**p)
+        bounds = [(a+area, b+area)]
+    elif shape == 2:
+        names.append(y)
+        box.append(rf"{y}\in[-1,2]")
+        laws = [rf"{dy}={k}{hz}", rf"{dx}={y}{hz}"]
+        # Il tempo negativo inverte gli estremi del termine h*y0.
+        area = k*h*h/2
+        bounds = [(a+2*h+area, b-h+area), (-1+k*h, 2+k*h)]
+    elif shape == 3:
+        laws = [rf"(2+{time})^2{dx}={k}{hz}"]
+        area = k*(1/(2+t0)-1/(2+t1))
+        bounds = [(a+area, b+area)]
+    elif shape == 4:
+        mass = f"(32+{x}^2)"
+        laws = [rf"{mass}{dx}={k}{mass}{hz}"]
+        bounds = [(a+k*h, b+k*h)]
+    elif shape in (5, 6):
+        names.append(y)
+        laws = [rf"{dx}={y}{hz}", rf"{y}={k}{tau}^{p}"]
+        # Il dato di y dipende dal primo estremo. Nell'altro caso
+        # imponiamo per errore il dato che varrebbe al tempo finale.
+        if shape == 5:
+            box.append(rf"{y}\in[0,0]")
+            area = k*h**(p+1)/(p+1)
+            bounds = [(a+area, b+area), (k*h**p, k*h**p)]
+        else:
+            wrong = rf"\frac{{{k*(-1)**p}}}{{{n**p}}}"
+            box.append(rf"{y}\in[{wrong},{wrong}]")
+    elif shape == 7:
+        names.append(y)
+        box.append(rf"{y}\in[-1,2]")
+        laws = [rf"{dx}+{dy}=({k}+1){hz}", rf"2{dx}-{dy}=({2*k}-1){hz}"]
+        bounds = [(a+k*h, b+k*h), (-1+h, 2+h)]
+    elif shape == 8:
+        # All'istante intermedio il coefficiente di x' si annulla.
+        laws = [rf"({2*n}{tau}+1)^2{dx}=0"]
+    elif shape == 9:
+        laws = [rf"{dx}=\frac{{1}}{{{2*n}{tau}+1}}{hz}"]
+    else:
+        # Il polo della soluzione cade strettamente tra i due tempi.
+        box = [rf"{x}\in[1,1]"]
+        laws = [rf"{dx}={-2*n}{x}^2{hz}"]
+    rng.shuffle(laws)
+    rng.shuffle(box)
+    source = (rf"\displaystyle \mathbf{{system}}\ \mathbf{{variables}}\ {','.join(names)}\colon 1;"
+              rf"\ \mathbf{{laws}}\ {','.join(laws)};\ \mathbf{{box}}\ {','.join(box)};"
+              rf"\ \mathbf{{enclose}}\ \frac{{{j}}}{{{n}}}\,\mathrm{{s}}\ge t\ge \frac{{{j-1}}}{{{n}}}\,\mathrm{{s}}"
+              rf"\ \mathbf{{steps}}\ {rng.choice((1, 2, 3))}")
+    return source, names, bounds, None
+
+
 def parse_answer(answer, names):
     """Rilegge gli intervalli finali, compreso l'ordine delle coordinate."""
     values = []
@@ -254,7 +330,16 @@ def alter(cert):
     else:
         # Una scatola con il bordo superiore minore di quello inferiore.
         rows[5] = "tube 1 0 0 0 " + " ".join(rows[5].split()[5:])
-    return "\n".join(forged) + "\n", "\n".join(rows) + "\n"
+    result = ["\n".join(forged) + "\n", "\n".join(rows) + "\n"]
+    source = bytes.fromhex(rows[2].split()[2]).decode()
+    if r"\ge t\ge " in source:
+        # Conserviamo prova, risposta e tempi, ma cambiamo le due relazioni.
+        # Una catena con gli estremi nell'ordine sbagliato non è un quesito.
+        reversed_order = source.replace(r"\ge t\ge ", r"\le t\le ").encode()
+        changed = cert.splitlines()
+        changed[2] = f"source {len(reversed_order)} {reversed_order.hex()}"
+        result.append("\n".join(changed) + "\n")
+    return result
 
 
 def main(program, checker, count, seed, folder, factory):
@@ -316,7 +401,8 @@ def main(program, checker, count, seed, folder, factory):
 
 if __name__ == "__main__":
     _, program, checker, count, seed, folder, *mode = sys.argv
-    families = {(): generate, ("vector",): generate_vector, ("mass",): generate_mass, ("wide",): generate_wide}
+    families = {(): generate, ("vector",): generate_vector, ("mass",): generate_mass, ("wide",): generate_wide,
+                ("backward",): generate_backward}
     if tuple(mode) not in families:
-        raise ValueError("expected vector, mass or wide")
+        raise ValueError("expected vector, mass, wide or backward")
     sys.exit(main(program, checker, int(count), int(seed), Path(folder), families[tuple(mode)]))

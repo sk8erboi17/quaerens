@@ -285700,7 +285700,23 @@ static int test_flow_box(void) {
         {SOLVED, "x_{16} \\in [1.777777777777777,1.777777777777778]"},
         {SOLVED, "x_{32} \\in [0.111111111111111,0.111111111111112]"},
         {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {UNSUPPORTED, NULL},
-        {SOLVED, "k \\in [4.20170"}, {SOLVED, "k \\in [4.20170"}
+        {SOLVED, "k \\in [4.20170"}, {SOLVED, "k \\in [4.20170"},
+        /* Con h negativo, ogni ordine dispari cambia segno. Per
+         * x'=5t^4 in t=0 conta il solo termine di resto. */
+        {SOLVED, "x \\in [-1,-1]"}, {SOLVED, "x \\in [-5.0"},
+        {SOLVED, "x \\in [-1,-1], y \\in [2,2]"}, {SOLVED, "x \\in [-1,4], y \\in [-3,0]"},
+        {SOLVED, "y \\in [0.84147"}, {SOLVED, "x \\in [-0.000000000000001,0.000000000000001]"},
+        {SOLVED, "x \\in [-1.000000000000001,-0.999999999999999]"},
+        {SOLVED, "x \\in [-1.000000000000001,-0.999999999999999]"},
+        {SOLVED, "x \\in [3,3]"}, {SOLVED, "x \\in [-0.000000000000001,0.000000000000001]"},
+        {SOLVED, "x \\in [1,1]"}, {SOLVED, "x \\in [-1,-1]"}, {SOLVED, "x \\in [-0.693147"},
+        {SOLVED, "x \\in [0,0], y \\in [0,0]"}, {SOLVED, "x \\in [0,0], y \\in [0,0]"},
+        {NOT_PROVED, NULL}, {SOLVED, "x \\in [0.707106"}, {SOLVED, "x \\in [0,0], y \\in [0,0]"},
+        {SOLVED, "x \\in [-0.5,-0.5], y \\in [0.86602"},
+        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL},
+        {UNSUPPORTED, NULL}, {UNSUPPORTED, NULL}, {UNSUPPORTED, NULL}, {UNSUPPORTED, NULL}, {UNSUPPORTED, NULL},
+        {SOLVED, "x \\in [0.459697"}, {SOLVED, "x \\in [-3.000000000000001,-2.999999999999999], y \\in [1,1]"},
+        {SOLVED, "x \\in [0,0]"}
     };
     char *data = read_domain_file("flow_box");
     if (!data) return 1;
@@ -285728,7 +285744,8 @@ static int test_flow_box(void) {
             ok = ok && ck_check_request(&at, &why, 1, NULL) != CK_ACCEPTED;
             if (count == 23) ok = ok && strstr(v.certificate, "\nnewton 1 2\n");
             if (count >= 34 && count < 45) ok = ok && strstr(v.certificate, "\nkrawczyk 8\nmatrix ");
-            if (count >= 45) ok = ok && strstr(v.certificate, "\nsolve ");
+            if ((count >= 45 && count < 87) || count == 89 || (count >= 98 && count <= 107) || count == 117)
+                ok = ok && strstr(v.certificate, "\nsolve ");
             if (count == 85 || count == 86) {
                 PhyText report = {0};
                 if (phy_found.proof) phy_doc_flow(&report);
@@ -303180,12 +303197,59 @@ static int test_flow_box_certificates(void) {
         " -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0"
         " -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0 -1 0 1 0"
         "\nsolve 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16\n";
+    /* Lo stesso tubo contiene la soluzione nei due versi. Il controllo
+     * del solo tubo non basta a distinguere i due stati finali. */
+    const char *directed = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ %s;\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{enclose}\\ %s";
+    char reverse[512], weighted[512], disordered[512], mixed_sign[512], still[512];
+    const char *slope = "\\dot{x}=2\\,\\mathrm{Hz}", *descending = "1\\,\\mathrm{s}\\ge t\\ge 0";
+    snprintf(reverse, sizeof reverse, directed, slope, descending);
+    snprintf(weighted, sizeof weighted, directed, "2\\dot{x}=4\\,\\mathrm{Hz}", descending);
+    snprintf(disordered, sizeof disordered, directed, slope, "0\\ge t\\ge 1\\,\\mathrm{s}");
+    snprintf(mixed_sign, sizeof mixed_sign, directed, slope, "1\\,\\mathrm{s}\\ge t\\le 0");
+    snprintf(still, sizeof still, directed, slope, "0\\ge t\\ge 0");
+    const char *fifth = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=5(t\\,\\mathrm{Hz})^4\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{enclose}\\ 0\\ge t\\ge -1\\,\\mathrm{s}";
+    const char *timed = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=0,y=(t\\,\\mathrm{Hz})^2;"
+        "\\ \\mathbf{initially}\\ x=1,y=1;\\ \\mathbf{enclose}\\ 1\\,\\mathrm{s}\\ge t\\ge 0";
+    const char *other_end = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=0,y=(t\\,\\mathrm{Hz})^2;"
+        "\\ \\mathbf{initially}\\ x=1,y=0;\\ \\mathbf{enclose}\\ 1\\,\\mathrm{s}\\ge t\\ge 0";
+    const char *middle = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ (2t\\,\\mathrm{Hz}-1)^2\\dot{x}=0;"
+        "\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{enclose}\\ 1\\,\\mathrm{s}\\ge t\\ge 0";
+    const char *tube = "taylor 1\ntube -2 0 4 0\n", *factor = "taylor 1\ntube -2 0 4 0\nsolve 1\n";
+    const char *remainder = "taylor 1\ntube -6 0 6 0\n", *back = "x \\in [-1,-1]";
+    const char *clocked = "taylor 1\ntube -2 0 2 0 -3 0 2 0\nsolve 1 2\n";
     const char *two = "x \\in [1,1], y \\in [2,2]", *full = "x \\in [0,2], y \\in [1,3]";
     const char *matrix = "krawczyk 1\nmatrix 1 -1 1 -1\nmatrix 1 -1 -1 -1\n";
     const char *singular = "krawczyk 1\nmatrix 0 0 0 0\nmatrix 0 0 0 0\n";
     const char *line = "taylor 1\ntube 0 0 4 0\n", *point = "x \\in [3,3]";
     const char *bracket = "x \\in [1.414,1.415]", *newton = "newton 1 1\n";
     const struct { const char *source, *answer, *proof; int valid; } cases[] = {
+        {reverse, back, tube, 1},
+        {reverse, point, tube, 0},
+        {reverse, back, "taylor 1\ntube -1 0 4 0\n", 0},
+        {reverse, back, "taylor 2\ntube -1 0 2 0\ntube -2 0 1 0\n", 1},
+        {reverse, back, "taylor 2\ntube -2 0 1 0\ntube -1 0 2 0\n", 0},
+        {straight, point, tube, 1},
+        {straight, back, tube, 0},
+        {disordered, point, tube, 0},
+        {mixed_sign, back, tube, 0},
+        {still, "x \\in [1,1]", tube, 0},
+        {weighted, back, factor, 1},
+        {weighted, point, factor, 0},
+        {mass, point, factor, 1},
+        {mass, back, factor, 0},
+        {middle, "x \\in [1,1]", factor, 0},
+        {fifth, "x \\in [-1.1,-0.9]", remainder, 1},
+        {fifth, "x \\in [0.9,1.1]", remainder, 0},
+        {fifth, "x \\in [0,0]", remainder, 0},
+        {timed, "x \\in [1,1], y \\in [0,0]", clocked, 1},
+        {timed, "x \\in [1,1], y \\in [1,1]", clocked, 0},
+        {other_end, "x \\in [1,1], y \\in [-1,-1]", clocked, 0},
         {straight, point, line, 1},
         {straight, point, "taylor 2\ntube 0 0 4 0\ntube 0 0 4 0\n", 1},
         {straight, point, "taylor 2\ntube 0 0 4 0\n", 0},

@@ -22462,9 +22462,9 @@ initial value can also have its own rate equation, including a zero rate.
 ```text
 flowQuestion := \mathbf{simulate}\ directedSpan \mathbf{accuracy}\ eps [\mathbf{until}\ events]
               | \mathbf{tangent}\ t=a
-              | \mathbf{initialize}\ t=a [; \mathbf{enclose}\ span [\mathbf{steps}\ N]]
+              | \mathbf{initialize}\ t=a [; \mathbf{enclose}\ directedSpan [\mathbf{steps}\ N]]
               | \mathbf{branch}\ t=a; \mathbf{rates}\ \dot{x}=r, ...
-              | [box] \mathbf{enclose}\ span [\mathbf{steps}\ N]
+              | [box] \mathbf{enclose}\ directedSpan [\mathbf{steps}\ N]
               | [box] \mathbf{equilibrium}
               | [\mathbf{domain}\ comparisons;]
                 { \mathbf{mode}\ field; [\mathbf{domain}\ comparisons;] }
@@ -22498,8 +22498,8 @@ The special `rates` section assigns each first derivative exactly once.
 Write `x\cdot(y+1)` for a product in a condition. A form such as `x(0)`
 is refused there.
 
-Use finite rational times with `a<b` for `a \le t \le b`. Only `simulate`
-also accepts `a \ge t \ge b` with `a>b` for backward integration. The
+Use finite rational times with `a<b` for `a \le t \le b`. Both `simulate`
+and `enclose` accept `a \ge t \ge b` with `a>b` for backward integration. The
 initial state applies at the first written time `a` in both directions,
 at `a` in a tangent, initialize or branch query and at zero in a hybrid program.
 Numerical values use coherent SI units in declaration order.

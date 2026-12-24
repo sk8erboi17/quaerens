@@ -487157,7 +487157,7 @@ static int phy_flow_program(PhyFlow *f) {
     return phy_flow_conditions(f, &f->goal, &f->goals, 0);
 }
 
-/* Per la simulazione il primo estremo è sempre l'istante dei dati.
+/* Per simulate ed enclose il primo estremo è l'istante dei dati.
  * Le due relazioni concordi dichiarano il verso. Una catena con estremi
  * invertiti o con relazioni diverse non definisce l'intervallo voluto. */
 static int phy_flow_direction(PhyFlow *f) {
@@ -487172,15 +487172,15 @@ static int phy_flow_direction(PhyFlow *f) {
     const PhyNode *b = phy_read_sum(0);
     if (!phy_read_bound(b) || !phy_flow_constant(b, &f->end, 0)) return phy_expected("a rational ending time");
     int order = frac_cmp(f->start, f->end);
-    if (r == PHY_LE ? order >= 0 : order <= 0) return phy_error("simulation times must follow the indicated direction strictly");
+    if (r == PHY_LE ? order >= 0 : order <= 0) return phy_error("time bounds must follow the indicated direction strictly");
     return !failure;
 }
 
 /* L'intervallo di tempo è finito. La precisione della simulazione è un
  * parametro numerico nelle coordinate SI, mai una garanzia sull'errore. */
 static int phy_flow_span(PhyFlow *f) {
+    if (!phy_flow_direction(f)) return 0;
     if (f->kind == PHY_SIMULATE) {
-        if (!phy_flow_direction(f)) return 0;
         PhyDim d;
         if (!phy_take_word(PHY_T_KEYWORD, "accuracy")) return phy_expected("a simulation accuracy");
         const PhyNode *x = phy_read_sum(0);
@@ -487193,9 +487193,6 @@ static int phy_flow_span(PhyFlow *f) {
         }
         return 1;
     }
-    if (!phy_read_horizon() || !phy.until || !phy_flow_constant(phy.from, &f->start, 0) ||
-        !phy_flow_constant(phy.until, &f->end, 0) || frac_cmp(f->start, f->end) >= 0)
-        return phy_error("expected increasing finite rational times");
     if (phy_take_word(PHY_T_KEYWORD, "steps")) {
         Frac n = phy_token.value;
         if (phy_token.kind != PHY_T_NUMBER || !frac_is_int(n) || frac_sign(n) <= 0 || frac_cmp(n, frac_int(4096)) > 0)
@@ -489096,14 +489093,16 @@ static int phy_box_implicit(PhyBox *b, const Mb *t, MbJet *x, int first, int las
     return 1;
 }
 
-/* Per ogni tratto, cerca una scatola B con Y+[0,h]F(T,B) nell'interno
- * di B. Il margine di una frazione dello spostamento serve solo alla
+/* Per ogni tratto, cerca B con Y+H F(T,B) nel suo interno. H è [0,h]
+ * se il passo è positivo, [h,0] nel verso opposto. L'integrale orientato
+ * si racchiude moltiplicando la durata con segno per un valore medio.
+ * Il margine di una frazione dello spostamento serve solo alla
  * ricerca. Si riprova dopo ogni allargamento, anche quando gli estremi
  * sono già stati arrotondati per il certificato. */
 static int phy_box_tube(PhyBox *b, const Mb *time, const Mb *h, PhyText *proof) {
     Mb span, step, image;
     mb_copy(&span, h);
-    mf_zero(&span.lo);
+    mf_zero(mb_sign(h) > 0 ? &span.lo : &span.hi);
     for (int i = 0; i < b->f->n; i++) mb_copy(b->tube[i].c, b->state[i].c);
     for (int trial = 0; trial < 12; trial++) {
         int enclosed = 1;
@@ -489167,15 +489166,17 @@ static int phy_box_derive(PhyBox *b, const Mb *t, MbJet *y, int order) {
 
 /* Applica l'inclusione di Taylor (9.21) su una partizione uniforme. Ogni
  * passo riparte dalla scatola ottenuta, non dal suo centro (§10.2, p. 155).
- * Il tempo iniziale e il passo sono intervalli contenenti i valori esatti. */
+ * Il tempo iniziale e il passo sono intervalli contenenti i valori esatti.
+ * I getti sono sempre rispetto a t, anche tornando indietro. Lo schema di
+ * Horner usa h con segno a ogni ordine, compreso il resto di grado cinque. */
 static int phy_box_integrate(PhyBox *b, int steps, PhyText *proof) {
     const PhyFlow *f = b->f;
     Mb h, t, next, span;
     Frac delta = frac_div(frac_add(f->end, frac_neg(f->start)), frac_int(steps));
-    if (failure || frac_sign(delta) <= 0 || !phy_box_start(b) ||
+    if (failure || !frac_sign(delta) || !phy_box_start(b) ||
         !ln_mb_fraction(&b->work, delta, PHY_BOX_BITS, &h) ||
         !ln_mb_fraction(&b->work, f->start, PHY_BOX_BITS, &t) ||
-        !phy_box_regular(&h) || !phy_box_regular(&t)) return 0;
+        !phy_box_regular(&h) || mb_sign(&h) != frac_sign(delta) || !phy_box_regular(&t)) return 0;
     phy_put(proof, "taylor %d\n", steps);
     for (int j = 0; j < steps; j++) {
         if (!mb_add(&next, &t, &h, 1, PHY_BOX_BITS)) return 0;

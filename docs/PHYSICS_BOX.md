@@ -26,6 +26,20 @@ cover the intermediate trajectory. The answer gives no event or safety
 verdict. The radius of any printed component interval bounds the absolute
 error of using its midpoint as an estimate for that component.
 
+For `a \le t \le b` use $a<b$. For `a \ge t \ge b` use $a>b$.
+The data refer to the first written time $a$. The answer encloses
+the state at $b$. For example, integrating the following system from
+$t=2$ to $t=-1$ gives $y(t)=t^2$ and $x(t)=(t^3-8)/3$ in SI units.
+The final box encloses $(-3,1)$. The initial constraint must hold at
+$t=2$, so substituting $y=1$ for the initial $y=4$ fails.
+
+```tex
+\mathbf{system}\ \mathbf{variables}\ x,y\colon 1;
+\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},y=(t\,\mathrm{Hz})^2;
+\ \mathbf{initially}\ x=0,y=4;
+\ \mathbf{enclose}\ 2\,\mathrm{s}\ge t\ge -1\,\mathrm{s}\ \mathbf{steps}\ 3
+```
+
 Specify as many laws as states. They may give each first derivative
 explicitly, couple several derivatives with variable coefficients or
 constrain the coordinates algebraically. Constant uncertain parameters
@@ -125,13 +139,17 @@ No floating-point simulation is an input to these proofs.
 
 ### Validated time steps
 
-For step length $h>0$, start box $Y$ and time span $T$, the engine
-searches for a box $B$ satisfying
+For $N$ steps from $a$ to $b$ let $h=(b-a)/N$ be the signed increment.
+A step starts at $t_j=a+jh$ with box $Y$. Put
+$H=[\min(0,h),\max(0,h)]$ and $T=t_j+H$. The engine searches for a
+box $B$ satisfying
 
-$$Y + [0,h] F(T,B) \subset \operatorname{int}(B).$$
+$$Y + H F(T,B) \subset \operatorname{int}(B).$$
 
 Here $F$ encloses the exact vector field. This strict interior test is an
-adaptation of the integral argument in §10.2. The smooth field gives local
+adaptation of the integral argument in §10.2. For $h<0$, apply the
+same argument with elapsed time $s=t_j-t$ and field $-f(t_j-s,y)$.
+The resulting displacement lies in $[h,0] F(T,B)$. The smooth field gives local
 existence and uniqueness. At any first contact with the boundary the
 integral equation places the state strictly inside the box. Boundedness
 of the field on the compact tube gives a limit at any earlier finite end
@@ -149,9 +167,13 @@ $$Y_{\rm next} = B \cap
    \left(\sum_{k=0}^4 Y_k h^k + Y_5(T,B) h^5\right).$$
 
 Both enclosures contain every endpoint, so their intersection does too.
-The full result becomes the next start box. The step size is the exact
-time span divided by the partition count, enclosed outward. The checker
-recomputes each step's starting time directly from the initial time.
+The full result becomes the next start box. Taylor coefficients always
+use derivatives with respect to the original time $t$. Both programs
+evaluate the polynomial by Horner's rule with the outward enclosure of
+the **signed** $h$ at each order. In particular the fifth-order remainder
+has factor $h^5$ in both explicit and implicit systems. The checker
+derives the direction and each starting time from the source independently.
+The certificate lists tubes in the order of traversal from $a$ to $b$.
 
 The line `taylor N` precedes exactly $N$ lines beginning with `tube`.
 Each line provides two signed mantissa and exponent pairs per state in
@@ -294,19 +316,23 @@ For example, the checker limits tube exponents to $[-4096,4096]$ and
 decimal bounds to 35 digits. No assertion about a singularity follows
 from a failed tube search.
 
-`physics/test_flow_box` covers 85 queries in the `flow_box` block of
+`physics/test_flow_box` covers 119 queries in the `flow_box` block of
 `quaerens/tests/all.tex`, including refinement, SI conversion, uncertain
 data, a finite-time pole, an invalid root domain and dishonest answer
 bindings. It also exercises variable mass matrices, geometric constraints
 and consistent initial boxes, including a 32-coordinate system and a
 constraint discrepancy of $10^{-60}$ below the working precision.
-`checker/test_flow_box_certificates` tests 57 handcrafted certificates
+`checker/test_flow_box_certificates` tests 78 handcrafted certificates
 including a tube touching the boundary, an omitted step, a singular
 preconditioner, an image outside the original box, false row permutations,
-interior poles, rank loss and inconsistent constraints.
+interior poles, rank loss and inconsistent constraints. The backward tests
+include a time-dependent law with only the fifth Taylor term nonzero at
+the start, reversed tube order and a change of direction under the same
+candidate tube.
 The separate generative check compares exact rational extrema and root
 brackets against the public CLI and changes each accepted certificate
-twice. Run it from the repository root with binaries and a work directory
+twice. The backward family additionally reverses the comparisons while
+keeping the endpoints fixed. Run it from the repository root with binaries and a work directory
 outside the source tree.
 
 ```sh
@@ -314,4 +340,5 @@ python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 1152 73249 "$WORK/s
 python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 1152 83251 "$WORK/vector" vector
 python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 1152 94213 "$WORK/mass" mass
 python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 512 94241 "$WORK/wide" wide
+python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 1152 147197 "$WORK/backward" backward
 ```

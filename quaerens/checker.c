@@ -250110,15 +250110,18 @@ static const CkNetLaw *ck_flow_list(CkFlow *f, int *count, int kind) {
     return list;
 }
 
-/* Intervallo e partizione sono letti allo stesso modo anche quando
- * la richiesta segue il completamento dei dati iniziali. */
+/* Il primo estremo è l'istante dei dati. Si controlla il verso nella
+ * sorgente, indipendentemente dalle scatole proposte. La parola enclose
+ * è già stata letta. I due estremi devono essere tempi razionali. */
 static int ck_flow_span(CkFlow *f, const CkNetScope *still) {
     CkNet *q = f->q;
-    ck_net_read_span(q, still);
-    if (q->span != 2 || !ck_net_fine()) return 0;
-    f->start = ck_flow_scalar(q->lo_node);
-    f->end = ck_flow_scalar(q->hi_node);
-    if (!ck_net_fine() || ck_num_cmp(f->start, f->end) >= 0) return 0;
+    f->start = ck_flow_scalar(ck_net_read_edge(q, still));
+    int backward = ck_net_take(q, "\\ge");
+    if ((!backward && !ck_net_take(q, "\\le")) || !ck_net_take(q, "t") ||
+        !ck_net_take(q, backward ? "\\ge" : "\\le") || !ck_net_fine()) return 0;
+    f->end = ck_flow_scalar(ck_net_read_edge(q, still));
+    int order = ck_num_cmp(f->start, f->end);
+    if (!ck_net_fine() || (backward ? order <= 0 : order >= 0)) return 0;
     if (ck_net_take(q, "\\mathbf{steps}")) {
         CkNum n = q->now.value.scale;
         if (q->now.kind != CK_NET_T_NUMBER || !ck_num_is_int(n) || ck_num_sign(n) <= 0 ||
@@ -251065,22 +251068,27 @@ static int ck_box_tube(CkIv *v) {
 }
 
 /* Verifica di un passo. Su T×B il campo regolare è localmente lipschitziano
- * nello stato. Se Y+[0,h]F(T,B) è nell'interno di B, una soluzione che
- * parte da Y non può uscire da B: al primo contatto col bordo il valore
- * sarebbe ancora interno per l'equazione integrale (§10.2). Può dunque
+ * nello stato. Per H inviluppo di 0 e h, l'inclusione di Y+H F(T,B)
+ * nell'interno di B impedisce l'uscita in entrambi i versi. Per h<0 si
+ * applica lo stesso argomento al parametro s=t_0-t, con campo -F.
+ * Al primo contatto col bordo, la soluzione partita da Y sarebbe ancora
+ * interna per l'equazione integrale (§10.2). Può dunque
  * continuare fino alla fine del passo: il campo è limitato sul compatto,
  * quindi esiste un limite interno da cui ripartire se il tempo finisce prima.
  *
  * Per ogni ordine r, il getto di f di ordine r-1 diviso per r dà y_r.
- * Il getto sul tratto dà il resto di Taylor (9.20)-(9.21). L'intersezione
+ * Il getto sul tratto dà il resto di Taylor (9.20)-(9.21). Le derivate
+ * sono rispetto a t. Ogni prodotto in Horner usa il passo con il suo
+ * segno, anche quello che moltiplica il coefficiente del resto. Il taglio
  * con B conserva il valore finale: entrambe le inclusioni sono provate. */
 static int ck_box_step(CkFlowBox *b, const CkIv *start, const CkIv *dt) {
     CkIv span, elapsed, last;
     const int n = b->flow->n, bits = CK_BOX_BITS, order = CK_BOX_ORDER;
     if (!ck_word("tube") || !ck_iv_add(&last, start, dt, 0, bits)) return 0;
     ck_iv_hull(&span, start, &last);
-    ck_iv_copy(&elapsed, dt);
-    ck_dy_set(&elapsed.lo, 0);
+    CkIv zero;
+    ck_iv_int(&zero, 0);
+    ck_iv_hull(&elapsed, &zero, dt);
     for (int i = 0; i < n; i++) if (!ck_box_tube(b->tube[i].c)) return 0;
     if (!ck_tr_line()) return 0;
     if (b->implicit) {
@@ -251135,14 +251143,15 @@ static int ck_box_trajectory(CkFlowBox *b) {
     const CkFlow *f = b->flow;
     int count;
     if (!ck_word("taylor") || !ck_tr_int(&count, 1, 4096) || !ck_tr_line() ||
-        ck_num_cmp(f->start, f->end) >= 0) return 0;
+        ck_num_same(f->start, f->end)) return 0;
     if (f->steps) {
         int ratio = count / f->steps;
         if (count % f->steps || !ratio || (ratio & (ratio-1))) return 0;
     }
     CkNum h = ck_num_mul(ck_num_add(f->end, ck_num_neg(f->start)), ck_num_make(1, count));
     CkIv dt;
-    if (!ck_rd_span(h, h, CK_BOX_BITS, &dt) || ck_iv_sign(&dt) != 1 || !ck_box_bounded(&dt)) return 0;
+    int direction = ck_num_cmp(f->end, f->start) < 0 ? -1 : 1;
+    if (!ck_rd_span(h, h, CK_BOX_BITS, &dt) || !ck_box_bounded(&dt) || ck_iv_sign(&dt) != direction) return 0;
     for (int k = 0; k < count; k++) {
         CkIv t;
         CkNum at = ck_num_add(f->start, ck_num_mul(ck_num_int(k), h));
