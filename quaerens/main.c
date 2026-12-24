@@ -488204,7 +488204,7 @@ static Verdict phy_flow_dae(const PhyFlow *f) {
  * ============================================================================
  *
  * Moore, Kearfott e Cloud, Introduction to Interval Analysis, §§3.2, 5.4,
- * 8.1–2, 9.3 e 10.1-2. I due problemi usano lo stesso campo. Se il parametro
+ * 7.4, 8.1–2, 9.3 e 10.1-2. I due problemi usano lo stesso campo. Se il parametro
  * p è incerto lo si dichiara come stato con p' = 0 e p(0) in un intervallo.
  * La variabile indipendente del getto è il tempo nell'integrazione, la
  * coordinata dello stato nel passo di Newton. Non si campiona il campo:
@@ -488213,8 +488213,9 @@ static Verdict phy_flow_dae(const PhyFlow *f) {
  */
 enum { PHY_BOX_BITS = 96, PHY_BOX_ORDER = 5, PHY_BOX_SLOTS = 160 };
 
-/* Un campo esplicito, in unità SI. rhs[i] è f_i di x'_i=f_i; per l'equilibrio
- * si può anche chiedere lo zero di una differenza, con sub[i] il sottraendo.
+/* Un campo in unità SI. Nel caso esplicito rhs[i] è f_i di x'_i=f_i.
+ * Nel caso implicito si conservano i fattori della matrice dei tassi.
+ * Per l'equilibrio si può chiedere lo zero di una differenza, con sub[i] il sottraendo.
  * state e tube contengono i getti alle partenze e sui tratti. temp è la
  * pila dei getti intermedi, riusata dopo ogni valutazione. Le tre aree sono
  * nell'arena. work è la quota per la conversione dei razionali e le visite. */
@@ -488222,11 +488223,34 @@ typedef struct {
     const PhyFlow *f;
     const PhyNode *rhs[32], *sub[32];
     MbJet *state, *tube, *temp;
+    Mb *lu;                          /* fattori e colonna di lavoro per le leggi implicite */
+    int implicit, constraint[32], row[32], seed;
     LaWork work;
 } PhyBox;
 
-/* Per integrare serve una legge per derivata, per l'equilibrio un sistema
- * quadrato di residui. Una derivata annidata è rifiutata da phy_box_eval. */
+/* Le equazioni di moto ammettono somme di termini affini nei tassi.
+ * Il grado riguarda l'intero albero, anche quando il valore puntuale di
+ * un fattore è zero. Un denominatore o una funzione di un tasso non si
+ * possono linearizzare in un punto per dedurne la legge. */
+static int phy_box_rate_degree(const PhyNode *x) {
+    if (!x) return 0;
+    if (!qa_work(1)) return -1;
+    if (x->kind == PHY_N_PATH) return x->order == 0 || x->order == 1 ? x->order : -1;
+    int a = phy_box_rate_degree(x->a), d = phy_box_rate_degree(x->b);
+    if (a < 0 || d < 0) return -1;
+    if (!a && !d) return 0;
+    switch (x->kind) {
+    case PHY_N_ADD: case PHY_N_SUB: case PHY_N_NEG: return 1;
+    case PHY_N_MUL: return a+d == 1 ? 1 : -1;
+    case PHY_N_DIV: return d ? -1 : a;
+    case PHY_N_POWER: return x->order == 1 ? a : -1;
+    default: return -1;
+    }
+}
+
+/* Un sistema quadrato di residui. Se il campo è già esplicito, conserviamo
+ * il cammino diretto senza formare una matrice identità. Per l'equilibrio
+ * si ammettono ancora solo derivate isolate e residui algebrici. */
 static int phy_box_field(PhyBox *b) {
     const PhyFlow *f = b->f;
     if (f->laws != f->n) return 0;
@@ -488235,8 +488259,13 @@ static int phy_box_field(PhyBox *b) {
         const PhyNode *x = f->law[i].left, *y = f->law[i].right;
         if (f->law[i].relation != PHY_EQ) return 0;
         if (y->kind == PHY_N_PATH && y->order == 1) { const PhyNode *a = x; x = y; y = a; }
+        if (!f->equilibrium) {
+            int dx = phy_box_rate_degree(x), dy = phy_box_rate_degree(y);
+            if (dx < 0 || dy < 0) return 0;
+            b->constraint[i] = !dx && !dy;
+            if (dy || x->kind != PHY_N_PATH || x->order != 1) { b->implicit = 1; continue; }
+        }
         if (x->kind != PHY_N_PATH || x->order != 1) {
-            if (!f->equilibrium) return 0;
             b->rhs[i] = x;
             b->sub[i] = y;
         } else {
@@ -488280,13 +488309,26 @@ static int phy_box_eval(PhyBox *b, const PhyNode *x, const Mb *time, const MbJet
     case PHY_N_TIME:
         if (!time) return 0;
         mj_const(z, time, m);
-        if (m) mb_set_ll(&z->c[1], 1);
+        if (m && !b->seed) mb_set_ll(&z->c[1], 1);
         break;
     case PHY_N_PATH: {
         int i = phy_flow_index(b->f, x);
-        if (x->order || i < 0) return 0;
+        if (i < 0 || (x->order && (!b->implicit || x->order != 1))) return 0;
         z->order = m;
-        for (int j = 0; j <= m; j++) mb_copy(z->c+j, y[i].c+j);
+        if (b->seed) {
+            /* Derivata parziale: il tempo e le altre coordinate sono fissi. */
+            if (m != 1) return 0;
+            if (x->order) mb_set_ll(z->c, 0);
+            else mb_copy(z->c, y[i].c);
+            mb_set_ll(z->c+1, b->seed == (x->order ? i+1 : -i-1));
+        } else if (x->order) {
+            /* Parte nota di x': al grado m, x_{m+1} è ancora incognito. */
+            for (int j = 0; j < m; j++) {
+                mb_set_ll(&v, j+1);
+                if (!mb_mul(z->c+j, y[i].c+j+1, &v, bits)) return 0;
+            }
+            mb_set_ll(z->c+m, 0);
+        } else for (int j = 0; j <= m; j++) mb_copy(z->c+j, y[i].c+j);
         break;
     }
     case PHY_N_NEG:
@@ -488347,6 +488389,129 @@ static int phy_box_start(PhyBox *b) {
     return 1;
 }
 
+/* P18a. Massa variabile e vincoli regolari. Applichiamo il teorema 7.1
+ * di Moore, Kearfott e Cloud alla ricorrenza dei getti del §9.3. Per la
+ * legge i, ritorna il coefficiente k del residuo sinistra meno destra.
+ * Un seme positivo seleziona un tasso, uno negativo una coordinata.
+ * Senza seme si differenzia nel tempo lungo la traiettoria. */
+static int phy_box_law(PhyBox *b, int i, const Mb *t, const MbJet *x, int k, int seed, Mb *r) {
+    const PhyLaw *law = b->f->law+i;
+    b->seed = seed;
+    int ok = phy_box_eval(b, law->left, t, x, k, 0) && phy_box_eval(b, law->right, t, x, k, 1) &&
+             mb_add(r, b->temp->c+k, b->temp[1].c+k, -1, PHY_BOX_BITS);
+    b->seed = 0;
+    return ok && phy_box_regular(r);
+}
+
+/* Una riga senza tassi g(t,x)=0 sarà sostituita da Dg=0. L'equivalenza
+ * richiede g=0 inizialmente per OGNI punto della scatola. Se gli intervalli
+ * non bastano, P17 riduce il residuo razionale dopo aver sostituito solo
+ * il tempo e le coordinate puntuali. Non basta annullarsi al centro.
+ * I divisori sono verificati anche sui tubi, prima di ogni cancellazione. */
+static int phy_box_consistent(PhyBox *b) {
+    const PhyFlow *f = b->f;
+    const int n = f->n;
+    Mb t, v;
+    if (!phy_box_start(b) || !ln_mb_fraction(&b->work, f->start, PHY_BOX_BITS, &t)) return 0;
+    int exact = 0;
+    for (int i = 0; i < n; i++) if (b->constraint[i]) {
+        if (!phy_box_law(b, i, &t, b->state, 0, 0, &v)) return 0;
+        if (mb_is_zero(&v)) continue;
+        if (mb_sign(&v) || n > PHY_DAE_VARS) return 0;
+        if (!exact) {
+            qp_order_reset();
+            qp_work = qp_exhausted = 0;
+            qp_work_limit = QP_WORK;
+            exact = 1;
+        }
+        Frac at[QP_VARS];
+        for (int j = 0; j < n; j++) { at[j] = f->lo[j]; at[n+j] = frac_int(0); }
+        at[2*n] = f->start;
+        MwFraction a, d;
+        if (!phy_dae_expression(f, f->law[i].left, at, 0, &a) ||
+            !phy_dae_expression(f, f->law[i].right, at, 0, &d)) return 0;
+        QpPoly g = mw_fraction_add(a, d, -1).num;
+        if (qp_uses(g, 2*n)) g = qp_substitute(g, 2*n, qp_constant(f->start));
+        for (int j = 0; j < n && !failure && !qp_exhausted; j++)
+            if (frac_same(f->lo[j], f->hi[j]) && qp_uses(g, j))
+                g = qp_substitute(g, j, qp_constant(f->lo[j]));
+        if (g.count || failure || qp_exhausted || qa_stopped) return 0;
+    }
+    return 1;
+}
+
+/* A è la matrice dei tassi: M per le leggi differenziali, g_x per i
+ * vincoli. L'eliminazione con perni intervallari separati da zero prova
+ * il rango pieno su tutta la scatola. Si conserva L sotto la diagonale
+ * di U; la stessa fattorizzazione serve a tutti gli ordini. La scelta
+ * delle righe sul tubo diventa un testimone anche al tempo iniziale. */
+static int phy_box_factor(PhyBox *b, const Mb *t, const MbJet *x, int choose) {
+    const int n = b->f->n, bits = PHY_BOX_BITS;
+    for (int i = 0; i < n; i++) {
+        if (choose) b->row[i] = i;
+        for (int j = 0; j < n; j++)
+            if (!phy_box_law(b, i, t, x, 1, b->constraint[i] ? -j-1 : j+1, b->lu+i*n+j)) return 0;
+    }
+    for (int k = 0; k < n; k++) {
+        if (choose) {
+            int best = -1;
+            long long top = LLONG_MIN;
+            for (int i = k; i < n; i++) {
+                const Mb *v = b->lu+b->row[i]*n+k;
+                int sign = mb_sign(v);
+                if (!sign) continue;
+                long long e = mf_top(sign > 0 ? &v->lo : &v->hi);
+                if (e > top) { top = e; best = i; }
+            }
+            if (best < 0) return 0;
+            int swap = b->row[best]; b->row[best] = b->row[k]; b->row[k] = swap;
+        }
+        Mb *p = b->lu+b->row[k]*n;
+        if (!mb_sign(p+k)) return 0;
+        for (int i = k+1; i < n; i++) {
+            Mb *v = b->lu+b->row[i]*n, term;
+            if (!mb_div(v+k, v+k, p+k, bits) || !phy_box_regular(v+k)) return 0;
+            for (int j = k+1; j < n; j++)
+                if (!qa_work(1) || !mb_mul(&term, v+k, p+j, bits) ||
+                    !mb_add(v+j, v+j, &term, -1, bits) || !phy_box_regular(v+j)) return 0;
+        }
+    }
+    return 1;
+}
+
+/* Posto x_r=0 troviamo il termine noto all'ordine r-1 di M x'-b
+ * (da dividere per r), oppure all'ordine r di g. Il termine omesso è
+ * r M x_r, rispettivamente g_x x_r. Si risolve il sistema triangolare
+ * in due passate e si memorizzano gli x_r solo dopo aver letto tutte le
+ * righe. I prodotti di getti includono le variazioni di M nel tempo. */
+static int phy_box_implicit(PhyBox *b, const Mb *t, MbJet *x, int first, int last, int choose) {
+    const int n = b->f->n, bits = PHY_BOX_BITS;
+    Mb *v = b->lu+n*n;
+    if (first == 1 && !phy_box_factor(b, t, x, choose)) return 0;
+    for (int r = first; r <= last; r++) {
+        Mb scale, term;
+        mb_set_ll(&scale, r);
+        for (int i = 0; i < n; i++) mb_set_ll(x[i].c+r, 0);
+        for (int i = 0; i < n; i++) {
+            int row = b->row[i], algebraic = b->constraint[row];
+            if (!phy_box_law(b, row, t, x, algebraic ? r : r-1, 0, v+i)) return 0;
+            mb_neg(v+i, v+i);
+            if (!algebraic && !mb_div(v+i, v+i, &scale, bits)) return 0;
+            for (int j = 0; j < i; j++)
+                if (!qa_work(1) || !mb_mul(&term, b->lu+row*n+j, v+j, bits) ||
+                    !mb_add(v+i, v+i, &term, -1, bits)) return 0;
+        }
+        for (int i = n-1; i >= 0; i--) {
+            const Mb *u = b->lu+b->row[i]*n;
+            for (int j = i+1; j < n; j++)
+                if (!qa_work(1) || !mb_mul(&term, u+j, x[j].c+r, bits) ||
+                    !mb_add(v+i, v+i, &term, -1, bits)) return 0;
+            if (!mb_div(x[i].c+r, v+i, u+i, bits) || !phy_box_regular(x[i].c+r)) return 0;
+        }
+    }
+    return 1;
+}
+
 /* Per ogni tratto, cerca una scatola B con Y+[0,h]F(T,B) nell'interno
  * di B. Il margine di una frazione dello spostamento serve solo alla
  * ricerca. Si riprova dopo ogni allargamento, anche quando gli estremi
@@ -488358,10 +488523,11 @@ static int phy_box_tube(PhyBox *b, const Mb *time, const Mb *h, PhyText *proof) 
     for (int i = 0; i < b->f->n; i++) mb_copy(b->tube[i].c, b->state[i].c);
     for (int trial = 0; trial < 12; trial++) {
         int enclosed = 1;
+        if (b->implicit && !phy_box_implicit(b, time, b->tube, 1, 1, 1)) return 0;
         for (int i = 0; i < b->f->n; i++) {
             Mb *v = b->tube[i].c;
-            if (!phy_box_eval(b, b->rhs[i], time, b->tube, 0, 0) ||
-                !mb_mul(&step, &span, b->temp->c, PHY_BOX_BITS) ||
+            if ((!b->implicit && !phy_box_eval(b, b->rhs[i], time, b->tube, 0, 0)) ||
+                !mb_mul(&step, &span, b->implicit ? v+1 : b->temp->c, PHY_BOX_BITS) ||
                 !mb_add(&image, b->state[i].c, &step, 1, PHY_BOX_BITS)) return 0;
             if (mf_cmp(&v->lo, &image.lo) < 0 && mf_cmp(&v->hi, &image.hi) > 0) continue;
             enclosed = 0;
@@ -488388,6 +488554,11 @@ static int phy_box_tube(PhyBox *b, const Mb *time, const Mb *h, PhyText *proof) 
                         u->n ? u->sign * (long long)u->d[0] : 0, u->e);
             }
             phy_put(proof, "\n");
+            if (b->implicit) {
+                phy_put(proof, "solve");
+                for (int i = 0; i < b->f->n; i++) phy_put(proof, " %d", b->row[i]+1);
+                phy_put(proof, "\n");
+            }
             return !failure;
         }
     }
@@ -488425,9 +488596,14 @@ static int phy_box_integrate(PhyBox *b, int steps, PhyText *proof) {
     for (int j = 0; j < steps; j++) {
         if (!mb_add(&next, &t, &h, 1, PHY_BOX_BITS)) return 0;
         mb_hull(&span, &t, &next);
-        if (!phy_box_tube(b, &span, &h, proof) ||
-            !phy_box_derive(b, &t, b->state, PHY_BOX_ORDER-1) ||
-            !phy_box_derive(b, &span, b->tube, PHY_BOX_ORDER)) return 0;
+        if (!phy_box_tube(b, &span, &h, proof)) return 0;
+        if (b->implicit) {
+            /* La fattorizzazione sul tubo e il primo coefficiente sono
+             * quelli appena verificati nell'ultimo tentativo riuscito. */
+            if (!phy_box_implicit(b, &span, b->tube, 2, PHY_BOX_ORDER, 0) ||
+                !phy_box_implicit(b, &t, b->state, 1, PHY_BOX_ORDER-1, 0)) return 0;
+        } else if (!phy_box_derive(b, &t, b->state, PHY_BOX_ORDER-1) ||
+                   !phy_box_derive(b, &span, b->tube, PHY_BOX_ORDER)) return 0;
         for (int i = 0; i < f->n; i++) {
             Mb v;
             mb_copy(&v, b->tube[i].c + PHY_BOX_ORDER);
@@ -488667,7 +488843,7 @@ static int phy_box_decimal(PhyBox *b, PhyText *text, const Mf *edge, int upper) 
 static Verdict phy_flow_box(const PhyFlow *f) {
     PhyBox b = {.f = f, .work = la_work()};
     if (!phy_box_field(&b))
-        return (Verdict){.outcome=NOT_PROVED, .reason="expected one explicit equation per state or a square equilibrium system"};
+        return (Verdict){.outcome=NOT_PROVED, .reason="expected a square system affine in rates or a square equilibrium system"};
     b.temp = arena_alloc(PHY_BOX_SLOTS * sizeof *b.temp);
     b.state = arena_alloc(2 * (size_t)f->n * sizeof *b.state);
     if (!b.temp || !b.state) return (Verdict){.outcome=NOT_PROVED, .reason=OUT_OF_MEMORY};
@@ -488679,6 +488855,12 @@ static Verdict phy_flow_box(const PhyFlow *f) {
         if (f->n == 1 && !phy_box_newton(&b, &proof))
             return (Verdict){.outcome=NOT_PROVED, .reason="no certified simple equilibrium bracket on the given box"};
     } else {
+        if (b.implicit) {
+            b.lu = arena_alloc((size_t)f->n*(f->n+1)*sizeof *b.lu);
+            if (!b.lu) return (Verdict){.outcome=NOT_PROVED, .reason=OUT_OF_MEMORY};
+            if (!phy_box_consistent(&b))
+                return (Verdict){.outcome=NOT_PROVED, .reason="initial constraints could not be verified on the entire box"};
+        }
         /* Su un pannello troppo lungo l'inclusione può essere impossibile
          * anche se la soluzione esiste. Si dimezza ogni pannello e si
          * ricomincia dai dati esatti: si certifica la partizione usata. */
@@ -488688,7 +488870,9 @@ static Verdict phy_flow_box(const PhyFlow *f) {
             proof.used = 0;
             if (phy_box_integrate(&b, steps, &proof)) break;
             if (failure || qa_stopped || b.work.error[0] || steps > limit/2)
-                return (Verdict){.outcome=NOT_PROVED, .reason="no regular tube and Taylor enclosure on the whole time interval"};
+                return (Verdict){.outcome=NOT_PROVED, .reason=b.implicit ?
+                                 "no verified regular rate matrix and Taylor tube on the whole time interval" :
+                                 "no regular tube and Taylor enclosure on the whole time interval"};
         }
     }
     for (int i = 0; i < f->n; i++) {
@@ -488703,6 +488887,7 @@ static Verdict phy_flow_box(const PhyFlow *f) {
     return phy_flow_checked(f, SOLVED, f->equilibrium ?
                             (f->n == 1 ? "unique equilibrium in the search interval, in SI" :
                                          "unique equilibrium in the search box, in SI") :
+                            b.implicit ? "certified endpoint enclosure in SI by implicit interval Taylor integration" :
                             "certified endpoint enclosure in SI by interval Taylor integration", answer.text, proof.text);
 }
 

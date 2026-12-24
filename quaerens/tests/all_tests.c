@@ -285308,7 +285308,23 @@ static int test_flow_box(void) {
         {SOLVED, "x \\in [0,0], v \\in [0,0]"},
         {SOLVED, "x \\in [0.666666666666666,0.666666666666667], y \\in [2,2]"},
         {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL},
-        {NOT_PROVED, NULL}, {SOLVED, "x \\in [1,1], y \\in [1,1]"}
+        {NOT_PROVED, NULL}, {SOLVED, "x \\in [1,1], y \\in [1,1]"},
+        /* Massa costante o variabile, vincoli anche non lineari. */
+        {SOLVED, "x \\in [2,2]"}, {SOLVED, "x \\in [2,2], y \\in [1,1]"},
+        {SOLVED, "x \\in [2,2], y \\in [3,3]"}, {SOLVED, "x \\in [0.6931"},
+        {SOLVED, "x \\in [1.4142"}, {SOLVED, "x \\in [0.9999"},
+        {SOLVED, "y \\in [1.7777"}, {SOLVED, "x \\in [0.333333333333333,0.333333333333334], y \\in [1,1]"},
+        {SOLVED, "x \\in [1.4142"}, {SOLVED, "y \\in [0.84147"}, {SOLVED, "x \\in [1,1], y \\in [1,1]"},
+        {SOLVED, "y \\in [0.111111111111111,0.111111111111112]"},
+        {SOLVED, "x \\in [1,2], y \\in [0,0]"}, {SOLVED, "x \\in [1,3]"}, {SOLVED, "x \\in [0,0]"},
+        /* Una consistenza soltanto al centro, una perdita di rango o una
+         * dipendenza non affine dalle derivate non permettono la prova. */
+        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL},
+        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {SOLVED, "y \\in [0.86602"},
+        {NOT_PROVED, NULL}, {SOLVED, "x \\in [0.29289"}, {SOLVED, "z \\in [0.666666666666666,0.666666666666667]"},
+        {NOT_PROVED, NULL}, {SOLVED, "x \\in [-1,1]"}, {SOLVED, "v \\in [1.3862"},
+        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {SOLVED, "y \\in [0.9999"},
+        {SOLVED, "y \\in [0.49999"}, {SOLVED, "x \\in [0,0], y \\in [0,0]"}, {NOT_PROVED, NULL}
     };
     char *data = read_domain_file("flow_box");
     if (!data) return 1;
@@ -285335,7 +285351,8 @@ static int test_flow_box(void) {
             at = v.certificate;
             ok = ok && ck_check_request(&at, &why, 1, NULL) != CK_ACCEPTED;
             if (count == 23) ok = ok && strstr(v.certificate, "\nnewton 1 2\n");
-            if (count >= 34) ok = ok && strstr(v.certificate, "\nkrawczyk 8\nmatrix ");
+            if (count >= 34 && count < 45) ok = ok && strstr(v.certificate, "\nkrawczyk 8\nmatrix ");
+            if (count >= 45) ok = ok && strstr(v.certificate, "\nsolve ");
             if (count == 33) ok = ok && strstr(v.certificate, "\ntaylor 2\n");
         } else ok = ok && !v.certificate;
         if (!ok) printf("  flow box %zu: %s\n", count+1, v.detail ? v.detail : v.reason ? v.reason : "?");
@@ -302632,6 +302649,40 @@ static int test_flow_box_certificates(void) {
         "\\ \\mathbf{laws}\\ x+y=3,x-y=-1;\\ \\mathbf{box}\\ x\\in[-1,0],y\\in[1,3];\\ \\mathbf{equilibrium}";
     const char *many = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
         "\\ \\mathbf{laws}\\ x+y=3,x+y=3;\\ \\mathbf{box}\\ x\\in[0,2],y\\in[1,3];\\ \\mathbf{equilibrium}";
+    /* L'ordine delle righe è un dato da verificare. A parità di
+     * soluzione finale sono essenziali campo regolare, dati consistenti
+     * e stretta inclusione su tutto l'intervallo. */
+    const char *mass = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ 2\\dot{x}=4\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=1;"
+        "\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *loss = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ (2t\\,\\mathrm{Hz}-1)^2\\dot{x}=0;\\ \\mathbf{initially}\\ x=1;"
+        "\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *hidden = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\frac{\\dot{x}}{2t\\,\\mathrm{Hz}-1}=0;\\ \\mathbf{initially}\\ x=1;"
+        "\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *nonlinear = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}^2=4\\,\\mathrm{Hz}^2;\\ \\mathbf{initially}\\ x=1;"
+        "\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *permuted = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{y}=2\\,\\mathrm{Hz},2\\dot{x}=\\dot{y};"
+        "\\ \\mathbf{initially}\\ x=0,y=0;\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *consistent = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz},y=x^2;"
+        "\\ \\mathbf{initially}\\ x=0,y=0;\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *inconsistent = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz},y=x^2;"
+        "\\ \\mathbf{initially}\\ x=0,y=1;\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *center = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=0,y=x;\\ \\mathbf{box}\\ x\\in[-1,1],y\\in[0,0];"
+        "\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *variable = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ (1+t\\,\\mathrm{Hz})\\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
+    const char *simple = "taylor 1\ntube 0 0 4 0\nsolve 1\n";
+    const char *swap = "taylor 1\ntube -2 0 2 0 -3 0 6 0\nsolve 2 1\n";
+    const char *mixed = "taylor 1\ntube -2 0 2 0 -5 0 6 0\nsolve 1 2\n";
+    const char *both = "x \\in [1,1], y \\in [1,1]";
     const char *two = "x \\in [1,1], y \\in [2,2]", *full = "x \\in [0,2], y \\in [1,3]";
     const char *matrix = "krawczyk 1\nmatrix 1 -1 1 -1\nmatrix 1 -1 -1 -1\n";
     const char *singular = "krawczyk 1\nmatrix 0 0 0 0\nmatrix 0 0 0 0\n";
@@ -302673,7 +302724,25 @@ static int test_flow_box_certificates(void) {
         {pair, full, singular, 0},
         {many, full, singular, 0},
         {many, full, matrix, 0},
-        {absent, two, matrix, 0}
+        {absent, two, matrix, 0},
+        {mass, point, simple, 1},
+        {mass, point, line, 0},
+        {mass, point, "taylor 1\ntube 0 0 4 0\nsolve 0\n", 0},
+        {mass, point, "taylor 1\ntube 0 0 4 0\nsolve 1 1\n", 0},
+        {mass, point, "taylor 1\ntube 0 0 3 0\nsolve 1\n", 0},
+        {loss, "x \\in [1,1]", simple, 0},
+        {hidden, "x \\in [1,1]", simple, 0},
+        {nonlinear, point, simple, 0},
+        {permuted, two, swap, 1},
+        {permuted, two, mixed, 0},
+        {permuted, two, "taylor 1\ntube -2 0 2 0 -3 0 6 0\nsolve 2 2\n", 0},
+        {permuted, both, swap, 0},
+        {consistent, both, mixed, 1},
+        {consistent, two, mixed, 0},
+        {inconsistent, two, mixed, 0},
+        {center, "x \\in [-1,1], y \\in [0,0]", mixed, 0},
+        {variable, "x \\in [0,1]", "taylor 1\ntube -1 0 2 0\nsolve 1\n", 1},
+        {variable, "x \\in [1,1]", "taylor 1\ntube -1 0 2 0\nsolve 1\n", 0}
     };
     int before = failures;
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {

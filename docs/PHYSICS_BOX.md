@@ -26,8 +26,10 @@ cover the intermediate trajectory. The answer gives no event or safety
 verdict. The radius of any printed component interval bounds the absolute
 error of using its midpoint as an estimate for that component.
 
-Specify one explicit first derivative equation per state. Constant
-uncertain parameters can be additional states with zero derivatives.
+Specify as many laws as states. They may give each first derivative
+explicitly, couple several derivatives with variable coefficients or
+constrain the coordinates algebraically. Constant uncertain parameters
+can be additional states with zero derivatives.
 The same field evaluator treats coupled systems, nonlinear coefficients,
 time-dependent inputs and products or quotients of these quantities.
 All input endpoints are dimension-checked rational expressions. The field
@@ -38,6 +40,31 @@ a nonpositive power. Logarithms and square roots require strictly positive
 arguments. These conservative checks ensure smoothness in a neighborhood
 of each closed box. In particular, the nonunique square-root flow starting
 at zero in Example 10.2 (p. 152) cannot get this certificate.
+
+```tex
+\mathbf{system}\ \mathbf{variables}\ v\colon \mathrm{m/s};
+\ \mathbf{laws}\ (2\,\mathrm{kg}+t\,\mathrm{kg/s})\dot{v}=2\,\mathrm{N};
+\ \mathbf{initially}\ v=0;
+\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8
+```
+
+Here the coefficient of the derivative changes throughout each step.
+The exact final velocity in SI units is $2\log 2$. With eight steps
+the enclosure is `v \in [1.386284977102257,1.386296802663781]`.
+
+```tex
+\mathbf{system}\ \mathbf{variables}\ x,y\colon 1;
+\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},x^2+y^2=1;
+\ \mathbf{initially}\ x=0,y=1;
+\ \mathbf{enclose}\ 0\le t\le 0.5\,\mathrm{s}\ \mathbf{steps}\ 8
+```
+
+The constraint defines a branch through $(0,1)$ with final value
+$(1/2,\sqrt{3}/2)$. Extending the horizon to one second reaches
+$y=0$, where the differentiated constraint and the differential
+equation give linearly dependent rows of the rate matrix. The shorter horizon succeeds and the
+longer one remains open. Initial values must be supplied for **all**
+coordinates and satisfy every algebraic law simultaneously.
 
 ```tex
 \mathbf{system}\ \mathbf{variables}\ x \colon 1;
@@ -81,6 +108,7 @@ Page references are to the printed pages of Moore, Kearfott and Cloud,
 | --- | --- |
 | §2.3, pp. 10–14, §3.2, Definition 3.1, p. 22, §5.4, (5.24), pp. 45–47 | Interval operations, directed rounding, inclusion for rational expressions |
 | §6.2, pp. 53–56 | Subdivision to sharpen the enclosure of a derivative |
+| §7.4, Theorem 7.1, pp. 89–91 | Full rank and solution bounds for all coefficient matrices in an interval matrix by direct interval elimination |
 | §8.1, Theorem 8.1, (8.7)–(8.8), p. 106 | Scalar interval Newton contraction |
 | §§7.1, 7.4, pp. 85, 91, §8.2, Theorem 8.2, (8.13)–(8.15), pp. 116–118 | Preconditioned Jacobian, Krawczyk inclusion and contraction on a box |
 | §9.3, (9.18), (9.20)–(9.21), pp. 135–141 | Scaled derivatives and a finite Taylor expansion with an interval remainder |
@@ -134,6 +162,65 @@ The requested step count is a minimum. The engine starts with that count
 of 4096. The checker validates binary refinement of any explicit count.
 Inflating candidate tubes and selecting a partition are search heuristics.
 
+### Implicit laws and constraints
+
+This extension combines the direct interval solve of §7.4 with the
+scaled derivatives of §9.3 and the integration argument of §10.2.
+The reduction below is specific to these proof rules. It requires no
+general existence result for singular differential-algebraic systems.
+
+For the differential laws, both readers verify from the expression tree
+that the residual has the form $M(t,x)\dot x-b(t,x)$. Sums and differences
+may combine several rate terms. At most one factor of a product may
+depend on rates. A divisor, a nonlinear function argument or the base
+of a power other than one must be free of rates. A row containing no
+rates is an algebraic constraint $g_i(t,x)=0$.
+
+First both programs verify $g(t_0,x)=0$ for every $x$ in the input box.
+An interval evaluation equal to $[0,0]$ suffices. For rational expressions
+in up to 15 coordinates, P17 and checker chapter 871 can also establish
+the identity by substituting the initial time and all singleton coordinates
+into the residual numerator and checking for the zero polynomial in the
+remaining variables. Both routes require every original divisor to be
+defined before cancellation.
+
+Differentiating each constraint once gives a square system for the rates,
+
+$$ A(t,x)\dot x =
+ \begin{pmatrix}M(t,x)\\g_x(t,x)\end{pmatrix}\dot x
+ =\begin{pmatrix}b(t,x)\\-g_t(t,x)\end{pmatrix}. $$
+
+The rows can be interleaved in any order. Each column of $A$ is obtained
+by differentiating the corresponding law with respect to a rate or a
+coordinate, holding time fixed. At each step interval elimination must
+succeed with every pivot separated from zero on $T\times B$. By Theorem
+7.1, the system defines a unique vector field there, with an interval
+bound obtained by triangular solves. Smoothness follows from smooth
+coefficients and invertibility on the tube. Along a solution of this
+field the total derivative of each constraint vanishes, so its initial
+value is conserved. Conversely every differentiable solution of the
+original laws solves this field. Thus the same strict interior test and
+continuation argument apply. A purely algebraic system with invertible
+$g_x$ selects the differentiable branch through the prescribed initial
+point. Other isolated roots outside that branch may exist.
+
+For the normalized Taylor coefficient $x_r$ with $r\ge1$, set $x_r=0$
+temporarily and form the residual using known coefficients. For a
+differential law use degree $r-1$ with velocity coefficients
+$\dot x_j=(j+1)x_{j+1}$. Restoring $x_r$ adds $rM x_r$ to this residual.
+For an algebraic law use degree $r$, where restoring $x_r$ adds $g_x x_r$.
+Negate the known residuals and divide the differential rows by $r$.
+Solving with $A$ then encloses $x_r$. This accounts for derivatives of
+the mass matrix along a trajectory. The factors are reused within each
+expansion. The remainder uses a separate expansion over the full tube.
+
+For implicit laws each `tube` line is immediately followed by
+`solve p_1 ... p_n`, a permutation of the one-based input law numbers.
+The engine selects a pivot order for the tube. The checker validates
+the permutation, independently factors the interval matrix in that
+order by columns, and checks all coefficient solves on both the tube
+and the starting box. An explicit field needs no `solve` lines.
+
 ### Scalar contraction
 
 The engine bounds the derivative of the residual on the entire input
@@ -186,21 +273,28 @@ contractive preconditioner leaves the question open.
 
 ## Limits and regression checks
 
-The proof rules cover explicit systems with up to 32 scalar states and
+The proof rules cover regular flows with up to 32 scalar states and
 square equilibrium systems that pass the scalar monotonicity or vector
-contraction test. They can fail on regular systems
+contraction test. Nonlinear dependence on rates, hidden constraints
+requiring further differentiation, and uncertainty described by
+correlations beyond a Cartesian product lie outside these flow rules.
+The rank test is sufficient. A pivot interval containing zero can stop
+the proof even for a regular system. Other failures can occur
 due to dependency, wrapping, insufficiently sharp endpoint signs,
 step limits, finite precision, representation limits or the work budget.
 For example, the checker limits tube exponents to $[-4096,4096]$ and
 decimal bounds to 35 digits. No assertion about a singularity follows
 from a failed tube search.
 
-`physics/test_flow_box` covers 45 queries in the `flow_box` block of
+`physics/test_flow_box` covers 80 queries in the `flow_box` block of
 `quaerens/tests/all.tex`, including refinement, SI conversion, uncertain
 data, a finite-time pole, an invalid root domain and dishonest answer
-bindings. `checker/test_flow_box_certificates` tests 36 handcrafted
-certificates including a tube touching the boundary and an omitted step,
-a singular preconditioner and an image outside the original box.
+bindings. It also exercises variable mass matrices, geometric constraints
+and consistent initial boxes. `checker/test_flow_box_certificates` tests
+54 handcrafted certificates including a tube touching the boundary,
+an omitted step,
+a singular preconditioner, an image outside the original box, false
+row permutations, interior poles, rank loss and inconsistent constraints.
 The separate generative check compares exact rational extrema and root
 brackets against the public CLI and changes each accepted certificate
 twice. Run it from the repository root with binaries and a work directory
@@ -209,4 +303,5 @@ outside the source tree.
 ```sh
 python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 1152 73249 "$WORK/scalar"
 python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 1152 83251 "$WORK/vector" vector
+python3 -I tools/fuzz/fuzz_flow_box.py "$PROGRAM" "$CHECKER" 1152 94213 "$WORK/mass" mass
 ```

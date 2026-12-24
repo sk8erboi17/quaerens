@@ -250369,7 +250369,7 @@ static int ck_flow_dae(const CkFlow *f, const char *answer) {
  *
  * Si usano soltanto le leggi della voce controllate dimensionalmente da
  * 870. I getti sono quelli del capitolo 40, con arrotondamento esterno.
- * Riferimento: Moore, Kearfott e Cloud, §§5.4, 8.1–2, 9.3, 10.1 e 10.2.
+ * Riferimento: Moore, Kearfott e Cloud, §§5.4, 7.4, 8.1–2, 9.3, 10.1 e 10.2.
  */
 enum { CK_BOX_BITS = 144, CK_BOX_ORDER = 5, CK_BOX_DEPTH = 200 };
 
@@ -250379,7 +250379,9 @@ enum { CK_BOX_BITS = 144, CK_BOX_ORDER = 5, CK_BOX_DEPTH = 200 };
 typedef struct {
     const CkFlow *flow;
     const CkNetNode *rhs[32], *minus[32];
-    CkJt *stack, *y, *tube;
+    CkJt *stack, *y, *tube, *rates;
+    CkIv *matrix;                 /* fattori triangolari e termine noto */
+    int implicit, constraint[32], row[32], partial;
 } CkFlowBox;
 
 /* Per il teorema servono estremi finiti. Si rifiutano anche i diadici
@@ -250407,7 +250409,7 @@ static int ck_box_term(CkFlowBox *b, const CkNetNode *node, const CkIv *t, const
     case CK_NET_TIME:
         if (!t) return 0;
         ck_jt_const(out, t, n);
-        if (n) ck_iv_int(&out->c[1], 1);
+        if (n && !b->partial) ck_iv_int(&out->c[1], 1);
         break;
     case CK_NET_PI:
         if (!ck_iv_pi(&c, bits)) return 0;
@@ -250415,10 +250417,11 @@ static int ck_box_term(CkFlowBox *b, const CkNetNode *node, const CkIv *t, const
         break;
     case CK_NET_NAME: {
         int i = node->path->index;
-        if (node->power || i < 0 || i >= b->flow->n || node->path->parameter || node->path->parts ||
-            node->path->time || node->path->forever) return 0;
+        if ((node->power && (node->power != 1 || !b->implicit)) || i < 0 || i >= b->flow->n ||
+            node->path->parameter || node->path->parts || node->path->time || node->path->forever) return 0;
+        const CkJt *input = node->power ? b->rates : x;
         out->order = n;
-        for (int j = 0; j <= n; j++) ck_iv_copy(&out->c[j], &x[i].c[j]);
+        for (int j = 0; j <= n; j++) ck_iv_copy(&out->c[j], &input[i].c[j]);
         break;
     }
     case CK_NET_SUM: case CK_NET_PRODUCT:
@@ -250471,6 +250474,140 @@ static int ck_box_term(CkFlowBox *b, const CkNetNode *node, const CkIv *t, const
     return ck_net_fine();
 }
 
+/* 872a. Leggi implicite. Nessun campionamento delle velocità basta a
+ * provare che il sistema sia affine in esse. Il lettore 845 rappresenta
+ * un quoziente come prodotto con uno o più divisori marcati. Nessuno
+ * di questi può contenere una velocità. Una somma invece ammette più
+ * termini lineari. Il risultato è -1, 0 o 1: errore, vincolo, affine. */
+static int ck_box_rate_degree(const CkNetNode *node) {
+    if (!node || !ck_net_work(1)) return -1;
+    if (node->kind == CK_NET_NAME) return node->power == 0 || node->power == 1 ? node->power : -1;
+    int rate = 0;
+    for (const CkNetNode *p = node->child; p; p = p->next) {
+        int d = ck_box_rate_degree(p);
+        if (d < 0) return -1;
+        if (!d) continue;
+        if (node->kind == CK_NET_PRODUCT) {
+            if (rate || p->flag) return -1;
+        } else if (node->kind != CK_NET_SUM && !(node->kind == CK_NET_POWER && node->power == 1)) return -1;
+        rate = 1;
+    }
+    return rate;
+}
+
+/* Coefficiente d'ordine k del termine destro meno il sinistro. Per
+ * l'eliminazione servirà quello opposto nella matrice. */
+static int ck_box_forcing(CkFlowBox *b, int row, const CkIv *t, const CkJt *x, int k, CkIv *v) {
+    const CkNetLaw *law = b->flow->law+row;
+    if (!ck_box_term(b, law->right, t, x, k, 0)) return 0;
+    ck_iv_copy(v, b->stack->c+k);
+    return ck_box_term(b, law->left, t, x, k, 0) &&
+           ck_iv_add(v, v, b->stack->c+k, 1, CK_BOX_BITS) && ck_box_bounded(v);
+}
+
+/* L'identità g(t0,x0)=0 per l'intera scatola è indispensabile: senza
+ * di essa derivare g manterrebbe un valore costante forse diverso da zero.
+ * Si accetta il solo intervallo nullo oppure la cancellazione polinomiale
+ * esatta dopo aver fissato le sole coordinate determinate. L'esistenza
+ * dei quozienti resta verificata in ck_box_term anche sul tubo completo. */
+static int ck_box_constraints(CkFlowBox *b) {
+    const CkFlow *f = b->flow;
+    int n = f->n;
+    CkIv t;
+    if (!ck_rd_span(f->start, f->start, CK_BOX_BITS, &t) || !ck_box_bounded(&t)) return 0;
+    for (int i = 0; i < n; i++) if (b->constraint[i]) {
+        CkIv value;
+        if (!ck_box_forcing(b, i, &t, b->y, 0, &value)) return 0;
+        if (ck_iv_zero(&value)) continue;
+        if (ck_iv_sign(&value) || n > (CK_MAX_VARS-1)/2) return 0;
+        CkNum at[CK_MAX_VARS];
+        for (int j = 0; j < n; j++) { at[j] = f->lo[j]; at[n+j] = ck_num_int(0); }
+        at[2*n] = f->start;
+        CkRat a, d;
+        if (!ck_dae_read(f, f->law[i].left, at, &a) || !ck_dae_read(f, f->law[i].right, at, &d)) return 0;
+        CkPoly residual = ck_rat_add(a, d, 1).num;
+        for (int j = 0; j < n && ck_net_fine(); j++) if (ck_num_same(f->lo[j], f->hi[j]))
+            residual = ck_te_replace(residual, j, ck_poly_number(at[j]));
+        residual = ck_te_replace(residual, 2*n, ck_poly_number(f->start));
+        if (!ck_net_fine() || residual.count) return 0;
+    }
+    return ck_net_fine();
+}
+
+/* Per le leggi M x'=b il seme nel tasso j estrae M_ij. Per g(t,x)=0
+ * il seme nella coordinata j dà la riga di g_x. In entrambi i casi
+ * il tempo è fisso. Calcoliamo per colonne una fattorizzazione LU della
+ * matrice delle righe permutate, con diagonale unitaria in L. Ogni
+ * perno di U deve escludere zero. Per il teorema 7.1, ciò dimostra
+ * invertibilità per TUTTE le matrici puntuali comprese negli intervalli.
+ * La permutazione è letta, non cercata. */
+static int ck_box_factor(CkFlowBox *b, const CkIv *t, CkJt *x) {
+    const int n = b->flow->n, bits = CK_BOX_BITS;
+    CkIv *lu = b->matrix;
+    b->partial = 1;
+    for (int j = 0; j < n; j++) {
+        for (int k = 0; k < n; k++) {
+            ck_iv_int(x[k].c+1, 0);
+            ck_iv_int(b->rates[k].c, 0);
+            ck_iv_int(b->rates[k].c+1, j == k);
+        }
+        for (int i = 0; i < n; i++) {
+            int row = b->row[i];
+            CkIv *entry = lu+i*n+j;
+            ck_iv_int(x[j].c+1, b->constraint[row]);
+            if (!ck_box_forcing(b, row, t, x, 1, entry)) return 0;
+            ck_iv_neg(entry, entry);
+            for (int k = 0; k < i && k < j; k++) {
+                CkIv product;
+                if (!ck_net_work(1) || !ck_iv_mul(&product, lu+i*n+k, lu+k*n+j, bits) ||
+                    !ck_iv_add(entry, entry, &product, 1, bits)) return 0;
+            }
+            if (i > j && !ck_iv_div(entry, entry, lu+j*n+j, bits)) return 0;
+            if (!ck_box_bounded(entry) || (i == j && !ck_iv_sign(entry))) return 0;
+        }
+    }
+    b->partial = 0;
+    return 1;
+}
+
+/* Sul tubo, per l'invertibilità verificata, le righe differenziali e
+ * le derivate totali dei vincoli definiscono un campo regolare.
+ * L'uguaglianza Dg=0 conserva esattamente il valore iniziale di g.
+ * Con x_r=0, dall'ordine r-1 della legge differenziale manca r M x_r;
+ * dall'ordine r di g manca g_x x_r. Dividiamo le sole righe differenziali
+ * per r. Le due sostituzioni triangolari danno allora gli intervalli dei
+ * coefficienti x_r. Il seme del tasso all'ordine r-1 è r x_r e serve
+ * agli ordini successivi, anche quando M varia lungo la traiettoria. */
+static int ck_box_implicit(CkFlowBox *b, const CkIv *t, CkJt *x, int order) {
+    const int n = b->flow->n, bits = CK_BOX_BITS;
+    CkIv *lu = b->matrix, *v = lu+n*n;
+    if (!ck_box_factor(b, t, x)) return 0;
+    for (int r = 1; r <= order; r++) {
+        CkIv scale, product;
+        ck_iv_int(&scale, r);
+        for (int i = 0; i < n; i++) {
+            ck_iv_int(x[i].c+r, 0);
+            ck_iv_int(b->rates[i].c+r-1, 0);
+        }
+        for (int i = 0; i < n; i++) {
+            int row = b->row[i], d = b->constraint[row];
+            if (!ck_box_forcing(b, row, t, x, r-1+d, v+i)) return 0;
+            if (!d && !ck_iv_div(v+i, v+i, &scale, bits)) return 0;
+            for (int j = 0; j < i; j++)
+                if (!ck_net_work(1) || !ck_iv_mul(&product, lu+i*n+j, v+j, bits) ||
+                    !ck_iv_add(v+i, v+i, &product, 1, bits)) return 0;
+        }
+        for (int i = n-1; i >= 0; i--) {
+            for (int j = i+1; j < n; j++)
+                if (!ck_net_work(1) || !ck_iv_mul(&product, lu+i*n+j, x[j].c+r, bits) ||
+                    !ck_iv_add(v+i, v+i, &product, 1, bits)) return 0;
+            if (!ck_iv_div(x[i].c+r, v+i, lu+i*n+i, bits) || !ck_box_bounded(x[i].c+r) ||
+                !ck_iv_mul(b->rates[i].c+r-1, &scale, x[i].c+r, bits)) return 0;
+        }
+    }
+    return ck_net_fine();
+}
+
 /* Un estremo di una scatola testimone è m·2^e, esatto. Le due mantisse
  * sono firmate. Non si presume che la scatola proposta sia ordinata. */
 static int ck_box_tube(CkIv *v) {
@@ -250505,15 +250642,27 @@ static int ck_box_step(CkFlowBox *b, const CkIv *start, const CkIv *dt) {
     ck_dy_set(&elapsed.lo, 0);
     for (int i = 0; i < n; i++) if (!ck_box_tube(b->tube[i].c)) return 0;
     if (!ck_tr_line()) return 0;
+    if (b->implicit) {
+        if (!ck_word("solve")) return 0;
+        int used[32] = {0};
+        for (int i = 0; i < n; i++) {
+            int row;
+            if (!ck_tr_int(&row, 1, n) || used[row-1]) return 0;
+            b->row[i] = row-1;
+            used[row-1] = 1;
+        }
+        if (!ck_tr_line() || !ck_box_implicit(b, &span, b->tube, order) ||
+            !ck_box_implicit(b, start, b->y, order-1)) return 0;
+    }
     for (int i = 0; i < n; i++) {
         CkIv range;
         const CkIv *v = b->tube[i].c;
-        if (!ck_box_term(b, b->rhs[i], &span, b->tube, 0, 0) ||
-            !ck_iv_mul(&range, b->stack->c, &elapsed, bits) ||
+        if ((!b->implicit && !ck_box_term(b, b->rhs[i], &span, b->tube, 0, 0)) ||
+            !ck_iv_mul(&range, b->implicit ? v+1 : b->stack->c, &elapsed, bits) ||
             !ck_iv_add(&range, &range, b->y[i].c, 0, bits) || !ck_box_bounded(&range) ||
             ck_dy_cmp(&v->lo, &range.lo) >= 0 || ck_dy_cmp(&range.hi, &v->hi) >= 0) return 0;
     }
-    for (int r = 1; r <= order; r++) {
+    for (int r = 1; !b->implicit && r <= order; r++) {
         CkIv scale;
         ck_iv_int(&scale, r);
         for (int i = 0; i < n; i++) {
@@ -250713,7 +250862,7 @@ static int ck_box_decimal(const char **p, CkNum *value) {
     return ck_net_fine();
 }
 
-/* Accetta solo una legge esplicita per stato o un sistema quadrato da
+/* Accetta solo un sistema quadrato con tassi affini o residui da
  * annullare. Legge le coordinate SI nello stesso ordine della dichiarazione,
  * e confronta gli estremi esatti, mai gli arrotondamenti della risposta. */
 static int ck_flow_box(const CkFlow *f, const char *answer) {
@@ -250724,6 +250873,12 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
         const CkNetNode *a = f->law[i].left, *d = f->law[i].right;
         if (f->law[i].relation != CK_NET_ZERO) return 0;
         if (a->kind == CK_NET_NAME && a->power == 1) { const CkNetNode *p = a; a = d; d = p; }
+        if (!f->equilibrium) {
+            int da = ck_box_rate_degree(a), dd = ck_box_rate_degree(d);
+            if (da < 0 || dd < 0) return 0;
+            b.constraint[i] = !(da || dd);
+            if (da || d->kind != CK_NET_NAME || d->power != 1) { b.implicit = 1; continue; }
+        }
         if (d->kind == CK_NET_NAME && d->power == 1) {
             int j = d->path->index;
             if (j < 0 || j >= f->n || seen[j] || d->path->parameter || d->path->parts ||
@@ -250740,8 +250895,13 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
     if (!b.stack || !b.y) return 0;
     b.tube = b.y + f->n;
     for (int i = 0; i < f->n; i++)
-        if (!b.rhs[i] || ck_num_cmp(f->lo[i], f->hi[i]) > 0 ||
+        if ((!b.implicit && !b.rhs[i]) || ck_num_cmp(f->lo[i], f->hi[i]) > 0 ||
             !ck_rd_span(f->lo[i], f->hi[i], CK_BOX_BITS, b.y[i].c) || !ck_box_bounded(b.y[i].c)) return 0;
+    if (b.implicit) {
+        b.rates = ck_net_array(f->n, sizeof *b.rates);
+        b.matrix = ck_net_array((size_t)f->n*(f->n+1), sizeof *b.matrix);
+        if (!b.rates || !b.matrix || !ck_box_constraints(&b)) return 0;
+    }
     if (!f->equilibrium && !ck_box_trajectory(&b)) return 0;
     if (f->equilibrium && f->n > 1 && !ck_box_krawczyk(&b)) return 0;
     for (int i = 0; i < f->n; i++) {

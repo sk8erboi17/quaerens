@@ -107845,7 +107845,10 @@ items deliberately violate regularity, uniqueness or the input contract.
 Item 35 formalizes the two autonomous residuals and initial rectangle
 in Moore, Kearfott and Cloud, Example 8.4, pages 117–118. The remaining
 systems vary the units, coupling, row order and existence of a unique
-equilibrium. The final case has a root on a corner of the box.
+equilibrium. Item 45 has a root on a corner of the box.
+The last 35 cases exercise regular implicit flows, changing masses,
+nonlinear algebraic constraints, uncertain initial conditions,
+row permutations, and singularities on the boundary or in the interior.
 \begin{enumerate}
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=2\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{enclose}\ 0 \le t \le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=-2\,\mathrm{Hz};\ \mathbf{box}\ x \in [-1,1];\ \mathbf{enclose}\ 1\,\mathrm{s} \le t \le 2\,\mathrm{s}\ \mathbf{steps}\ 2$
@@ -107892,6 +107895,41 @@ equilibrium. The final case has a root on a corner of the box.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ x=y,y=t\,\mathrm{Hz};\ \mathbf{box}\ x\in[-1,1],y\in[-1,1];\ \mathbf{equilibrium}$
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ x=1,y=4;\ \mathbf{box}\ x\in[-1,1],y\in[-1,1];\ \mathbf{equilibrium}$
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ x=y,y=1;\ \mathbf{box}\ x\in[0,1],y\in[1,2];\ \mathbf{equilibrium}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ 2\dot{x}=4\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}+\dot{y}=3\,\mathrm{Hz},\dot{x}-\dot{y}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{y}=3\,\mathrm{Hz},2\dot{x}+\dot{y}=7\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ (1+t\,\mathrm{Hz})\dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 8$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ 2x \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 8$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ (2+\sin(t\,\mathrm{Hz}))\dot{x}=(2+\sin(t\,\mathrm{Hz}))\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},y=x^2;\ \mathbf{initially}\ x=1,y=1;\ \mathbf{enclose}\ 0\le t\le 0.25\,\mathrm{s}\ \mathbf{steps}\ 8$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},y=(t\,\mathrm{Hz})^2;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ x^2=1+t\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 8$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},y=\sin(t\,\mathrm{Hz});\ \mathbf{initially}\ x=0,y=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 8$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{y}=\dot{x},y=2x-t\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=0,y=x^2;\ \mathbf{initially}\ x=\frac{1}{3},y=\frac{1}{9};\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=0,y=x-x;\ \mathbf{initially}\ y=0;\ \mathbf{box}\ x\in[1,2];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ 2\dot{x}=4\,\mathrm{Hz};\ \mathbf{box}\ x\in[-1,1];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=2\dot{x}+1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},y=x^2;\ \mathbf{initially}\ x=1,y=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=0,y=x;\ \mathbf{initially}\ y=0;\ \mathbf{box}\ x\in[-1,1];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ (t\,\mathrm{Hz}-0.5)^2 \dot{x}=0;\ \mathbf{initially}\ x=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ (1-t\,\mathrm{Hz}) \dot{x}=(1-t\,\mathrm{Hz})\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}^2=1\,\mathrm{Hz}^2;\ \mathbf{initially}\ x=1;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=\dot{y},x=y;\ \mathbf{initially}\ x=1,y=1;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},x^2+y^2=1;\ \mathbf{initially}\ x=0,y=1;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},x^2+y^2=1;\ \mathbf{initially}\ x=0,y=1;\ \mathbf{enclose}\ 0\le t\le 0.5\,\mathrm{s}\ \mathbf{steps}\ 8$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ (x-1)^2 \dot{x}=0;\ \mathbf{initially}\ x=1;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=x \dot{x}+1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{enclose}\ 0\le t\le 0.25\,\mathrm{s}\ \mathbf{steps}\ 16$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=2\dot{y}+\dot{z}, 2\dot{x}+\dot{y}=3\,\mathrm{Hz}, \dot{z}+\dot{y}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x} \dot{x}=0;\ \mathbf{initially}\ x=1;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 4$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ (1+x^2)\dot{x}=0;\ \mathbf{box}\ x\in[-1,1];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ v\colon \mathrm{m/s};\ \mathbf{laws}\ (2\,\mathrm{kg}+t\,\mathrm{kg/s})\dot{v}=2\,\mathrm{N};\ \mathbf{initially}\ v=0;\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 8$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=0,y=\frac{1}{x};\ \mathbf{initially}\ y=0;\ \mathbf{box}\ x\in[-1,1];\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=\frac{x-1}{x-1};\ \mathbf{initially}\ x=0,y=1;\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=\frac{x-1}{x-1};\ \mathbf{initially}\ x=0,y=1;\ \mathbf{enclose}\ 0\le t\le 0.125\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=\frac{1}{1+x};\ \mathbf{initially}\ x=0,y=1;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 16$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=\dot{y},y=x^2;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=\dot{y},y=x^2;\ \mathbf{initially}\ x=0.5,y=0.25;\ \mathbf{enclose}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 1$
 \end{enumerate}
 
 % FILE: physical_systems

@@ -1,6 +1,6 @@
 r"""Controlli indipendenti di propagazione intervallare, equilibri e testimoni falsi.
 
-Uso: python3 -I tools/fuzz/fuzz_flow_box.py PROGRAM CHECKER COUNT SEED FOLDER [vector]
+Uso: python3 -I tools/fuzz/fuzz_flow_box.py PROGRAM CHECKER COUNT SEED FOLDER [vector|mass]
 
 Ogni traiettoria positiva segue da una primitiva o da una formula razionale
 verificabile per derivazione. Gli estremi esatti delle immagini sono calcolati
@@ -102,6 +102,87 @@ def generate_vector(rng):
     return source, names, [(r, r) for r in roots] if shape < 4 else None, None
 
 
+def generate_mass(rng):
+    """Sistemi impliciti regolari e casi con vincoli o domini impossibili."""
+    x, y = rng.sample("abcdhkmnopruvxyz", 2)
+    dx, dy = rf"\dot{{{x}}}", rf"\dot{{{y}}}"
+    hz, time = r"\,\mathrm{Hz}", r"(t\,\mathrm{Hz})"
+    a, b = rng.randint(-4, 4), rng.randint(-4, 4)
+    k, m = rng.choice((-3, -1, 1, 2)), rng.choice((-2, -1, 1, 4))
+    n = rng.choice((8, 16, 32, 64))
+    h = Fraction(1, n)
+    shape = rng.randrange(13)
+    names = [x]
+    box = [rf"{x}\in[{a},{a+1}]"]
+    bounds = None
+    if shape == 0:
+        # Derivando x=x0+k*t/(1+t) si trova k/(1+t)^2.
+        laws = [rf"(1+{time})^2{dx}={k}{hz}"]
+        bounds = [(a+k*h/(1+h), a+1+k*h/(1+h))]
+    elif shape == 1:
+        # Lo stesso fattore strettamente positivo appare sui due lati.
+        mass = f"(10+{x}^2)"
+        laws = [rf"{mass}{dx}={k}{mass}{hz}"]
+        bounds = [(a+k*h, a+1+k*h)]
+    elif shape == 2:
+        # Famiglia accoppiata con determinante intero non nullo.
+        names.append(y)
+        box.append(rf"{y}\in[{b},{b+1}]")
+        u, v = rng.randint(-3, 3), rng.randint(-3, 3)
+        if u*v == 1:
+            v = 0
+        laws = [rf"{dx}+({u}){dy}={k+u*m}{hz}", rf"({v}){dx}+{dy}={v*k+m}{hz}"]
+        bounds = [(a+k*h, a+1+k*h), (b+m*h, b+1+m*h)]
+    elif shape == 3:
+        names.append(y)
+        box.append(rf"{y}\in[{b},{b+1}]")
+        laws = [rf"(1+{time}){dx}+{dy}=({k+m}+({k}){time}){hz}", rf"{dy}={m}{hz}"]
+        bounds = [(a+k*h, a+1+k*h), (b+m*h, b+1+m*h)]
+    elif shape in (4, 5, 6):
+        names.append(y)
+        box = [rf"{x}\in[{a},{a}]", rf"{y}\in[{a*a},{a*a}]"]
+        if shape == 4:
+            # La soluzione soddisfa y=x² e x'=y lungo tutto l'arco.
+            laws = [rf"{dx}={y}{hz}", rf"{y}={x}^2"]
+            q = a/(1-a*h)
+            bounds = [(q, q), (q*q, q*q)]
+        else:
+            laws = [rf"{dx}={k}{hz}", rf"{y}={x}^2+({m}){time}^3"]
+            q = a+k*h
+            bounds = [(q, q), (q*q+m*h**3, q*q+m*h**3)]
+            if shape == 6:
+                # Compatibilità solo per alcuni valori della scatola.
+                box[0] = rf"{x}\in[{a},{a+1}]"
+                bounds = None
+    elif shape == 7:
+        # Rango nullo in un istante interno, anche a velocità zero.
+        laws = [rf"({2*n}{time}-1)^2{dx}=0"]
+    elif shape == 8:
+        laws = [rf"({x}-({a})){dx}={k}{hz}"]
+    elif shape == 9:
+        # L'annullamento del numeratore non elimina il polo.
+        laws = [rf"\frac{{{dx}}}{{{2*n}{time}-1}}=0"]
+    elif shape == 10:
+        names.append(y)
+        box.append(rf"{y}\in[{b},{b}]")
+        laws = [rf"{dx}={dy}", rf"{k}{dx}={k}{dy}"]
+    elif shape == 11:
+        laws = [rf"{dx}^2={k*k}{hz}^2"]
+    else:
+        # Ramo strettamente positivo dell'equazione x²=(a+t)².
+        a = rng.randint(1, 4)
+        box = [rf"{x}\in[{a},{a}]"]
+        laws = [rf"{x}^2=({a}+{time})^2"]
+        bounds = [(a+h, a+h)]
+    rng.shuffle(laws)
+    rng.shuffle(box)
+    source = (rf"\displaystyle \mathbf{{system}}\ \mathbf{{variables}}\ {','.join(names)}\colon 1;"
+              rf"\ \mathbf{{laws}}\ {','.join(laws)};\ \mathbf{{box}}\ {','.join(box)};"
+              rf"\ \mathbf{{enclose}}\ 0\le t\le \frac{{1}}{{{n}}}\,\mathrm{{s}}"
+              rf"\ \mathbf{{steps}}\ {rng.choice((1, 2, 3))}")
+    return source, names, bounds, None
+
+
 def parse_answer(answer, names):
     """Rilegge gli intervalli finali, compreso l'ordine delle coordinate."""
     values = []
@@ -127,6 +208,10 @@ def alter(cert):
     elif rows[4].startswith("krawczyk "):
         # Una riga nulla del precondizionatore rende impossibile la contrazione.
         rows[5] = "matrix " + " ".join(["0"]*(len(rows[5].split())-1))
+    elif rows[6].startswith("solve "):
+        # Indice fuori dai limiti o ripetizione della stessa equazione.
+        n = len(rows[6].split()) - 1
+        rows[6] = "solve " + ("0" if n == 1 else " ".join(["1"]*n))
     else:
         # Una scatola con il bordo superiore minore di quello inferiore.
         rows[5] = "tube 1 0 0 0 " + " ".join(rows[5].split()[5:])
@@ -192,6 +277,7 @@ def main(program, checker, count, seed, folder, factory):
 
 if __name__ == "__main__":
     _, program, checker, count, seed, folder, *mode = sys.argv
-    if mode and mode != ["vector"]:
-        raise ValueError("the only optional argument is vector")
-    sys.exit(main(program, checker, int(count), int(seed), Path(folder), generate_vector if mode else generate))
+    families = {(): generate, ("vector",): generate_vector, ("mass",): generate_mass}
+    if tuple(mode) not in families:
+        raise ValueError("expected vector or mass")
+    sys.exit(main(program, checker, int(count), int(seed), Path(folder), families[tuple(mode)]))
