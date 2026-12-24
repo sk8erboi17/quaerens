@@ -1630,6 +1630,7 @@
  *  809. Varietà omologiche di ogni dimensione, classe fondamentale e forma d'intersezione.
  *  810. Predittori di salto: errori attesi, previsioni e frequenza a lungo andare.
  *  811. Lettura anticipata delle istruzioni, con le righe annullate.
+ *  812. Emissione delle istruzioni, in ordine e fuori ordine.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
  *  28aa-1b. Insiemi soluzione di prodotti separabili sugli interi.
  *  28aa-2. Divisibilità di successioni polinomiali ed esponenziali.
@@ -324533,6 +324534,388 @@ done:
     return 1;
 }
 
+/* =============================================================================
+ * 812. EMISSIONE DELLE ISTRUZIONI, IN ORDINE E FUORI ORDINE
+ * =============================================================================
+ *
+ * Un programma è un elenco di istruzioni (u,d,(s,...)): l'unità che la
+ * esegue, il registro che scrive (zero: nessuno) e quelli che legge. Lo si
+ * ripete senza fine, come il corpo di un ciclo con i salti indovinati. Di
+ * ogni unità si conoscono il ritardo l fra emissione e scrittura, se il
+ * valore si può usare solo dal ciclo dopo la scrittura (a=1) o già dopo l
+ * cicli (a=0), la porta di scrittura p (zero: una propria) e quante
+ * emissioni accetta per ciclo. Tre macchine:
+ *   (o) in ordine: un'istruzione parte quando i suoi operandi ci sono e chi
+ *       ha scritto prima lo stesso registro ha finito; chi non parte ferma
+ *       le seguenti. Una riga può essere un pacco ((u,d,(s,...)),...) di
+ *       operazioni che partono insieme e leggono i registri di prima, e
+ *       un'unità può restare occupata per più cicli;
+ *   (b) con una riserva: la decodifica aspetta che chi legge il registro di
+ *       destinazione sia partito (WAR) e che chi lo scrive abbia finito
+ *       (WAW); dalla riserva parte la più vecchia pronta;
+ *   (n) con i nomi nuovi: restano solo le dipendenze vere. La decodifica
+ *       aspetta un posto libero fra gli n del buffer, che si svuota in
+ *       ordine, dal ciclo dopo la scrittura.
+ * Ogni passo di un ciclo vede ciò che è successo nei cicli prima. Ogni
+ * risorsa contesa va alla più vecchia: chi viene dopo non ritarda mai chi
+ * viene prima, e le righe di un'iterazione non dipendono dalle successive.
+ * Con unità occupate a lungo e partenze fuori ordine non sarebbe più vero:
+ * per questo solo la macchina in ordine le ammette.
+ *
+ * Il ritmo a lungo andare. Fra un ciclo e l'altro contano solo le
+ * istruzioni che qualcuno aspetta ancora, con il tempo passato dagli eventi.
+ * Se lo stato di un ciclo torna uguale T cicli e k iterazioni dopo, da lì
+ * tutto si ripete e il ritmo è T/k esatto. Il ritorno si cerca con il
+ * metodo di Brent, che tiene un solo stato salvato. Se la riserva cresce
+ * senza limite lo stato non torna, e il motore non risponde.
+ */
+
+#define HT_UNITS 16
+#define HT_WINDOW 2048        /* istruzioni in attesa oltre le quali la ricerca si ferma */
+
+/* Un'unità, come nella sorgente. hold è a, slots può essere LLONG_MAX, busy
+ * dice per quanti cicli un'operazione la occupa. */
+typedef struct { long long delay,hold,port,slots,busy; } HtUnit;
+/* Un'istruzione: unità, registro scritto o zero, i registri letti (posto
+ * del primo e numero), quante operazioni del suo pacco vengono prima e, se
+ * è la prima, quante sono in tutto. */
+typedef struct { size_t unit,target,first,count,lead,size; } HtIssue;
+/* La storia di un'istruzione, -1 dove l'evento non è ancora avvenuto. */
+typedef struct { long long decoded,issued,written,retired; } HtTimes;
+
+/* La macchina: modo 0, 1, 2 come (o), (b), (n); width sono istruzioni
+ * decodificate, emesse e ritirate per ciclo e posti del buffer. Le
+ * istruzioni prima di low sono finite per tutti. back dice, di ogni
+ * registro letto, quante istruzioni prima sta chi lo scrive (zero se
+ * nessuno). */
+typedef struct {
+    LaWork work;
+    HtUnit unit[HT_UNITS];
+    HtIssue *op;
+    size_t *source,*back;
+    HtTimes *time;
+    int mode;
+    long long width[4];
+    size_t units,ops,reads,room,low,entered,retired;
+} HtIssueMachine;
+
+/* Legge un naturale positivo o \infty. */
+static int ht_limit(long long *value) {
+    if (is_command("infty")) {next_token();*value=LLONG_MAX;return 1;}
+    return hardware_natural(value) && *value>0;
+}
+/* Legge un intero con segno. */
+static int ht_integer(long long *value) {
+    int minus=hardware_delimiter('-');
+    if (!hardware_natural(value)) return 0;
+    if (minus) *value=-*value;
+    return 1;
+}
+
+/* Legge ((l,a,p,k),...), con un quinto numero b nella macchina in ordine. */
+static int ht_units(HtIssueMachine *q) {
+    if (!hardware_delimiter('(')) return 0;
+    do {
+        if (q->units==HT_UNITS) return 0;
+        HtUnit *u=&q->unit[q->units++];
+        if (!hardware_delimiter('(') || !hardware_natural(&u->delay) || u->delay<1 || u->delay>1000 || !hardware_delimiter(',') ||
+            !hardware_natural(&u->hold) || u->hold>1 || !hardware_delimiter(',') || !hardware_natural(&u->port) || u->port>62 ||
+            !hardware_delimiter(',') || !ht_limit(&u->slots)) return 0;
+        u->busy=1;
+        if (!q->mode && hardware_delimiter(',') && (!hardware_natural(&u->busy) || u->busy<1 || u->busy>1000)) return 0;
+        if (!hardware_delimiter(')')) return 0;
+    } while (hardware_delimiter(','));
+    return hardware_delimiter(')');
+}
+
+/* Legge u,d,(s,...)), la parte di un'operazione dopo la prima parentesi. */
+static int ht_operation(HtIssueMachine *q) {
+    HtIssue *o=&q->op[q->ops++];
+    long long u,d,s;
+    if (!hardware_natural(&u) || u<1 || u>(long long)q->units || !hardware_delimiter(',') || !hardware_natural(&d) || d>63 ||
+        !hardware_delimiter(',') || !hardware_delimiter('(')) return 0;
+    *o=(HtIssue){.unit=(size_t)u-1,.target=(size_t)d,.first=q->reads};
+    if (hardware_delimiter(')')) return hardware_delimiter(')');
+    do {
+        if (!hardware_natural(&s) || s<1 || s>63) return 0;
+        q->source[q->reads++]=(size_t)s;
+        o->count++;
+    } while (hardware_delimiter(','));
+    return hardware_delimiter(')') && hardware_delimiter(')');
+}
+/* Legge il programma e cerca chi scrive ogni registro letto: prima nelle
+ * righe precedenti, poi nell'iterazione di prima. Un pacco non può scrivere
+ * due volte un registro né chiedere a un'unità più di quanto accetta. */
+static int ht_issue_program(HtIssueMachine *q,size_t room) {
+    q->op=la_allocate(&q->work,room,sizeof *q->op);
+    q->source=la_allocate(&q->work,room,sizeof *q->source);
+    q->back=la_allocate(&q->work,room,sizeof *q->back);
+    if (!q->op || !q->source || !q->back || !hardware_delimiter('(')) return 0;
+    do {
+        size_t head=q->ops;
+        long long taken[HT_UNITS]={0};
+        unsigned long long written=0;
+        if (!hardware_delimiter('(')) return 0;
+        int pack=!q->mode && hardware_delimiter('(');
+        do if (!ht_operation(q)) return 0; while (pack && hardware_delimiter(',') && hardware_delimiter('('));
+        if (pack && !hardware_delimiter(')')) return 0;
+        q->op[head].size=q->ops-head;
+        for (size_t j=head;j<q->ops;j++) {
+            HtIssue *o=&q->op[j];
+            o->lead=j-head;
+            if ((o->target && written>>o->target&1) || ++taken[o->unit]>q->unit[o->unit].slots) return 0;
+            written|=1ULL<<o->target;
+        }
+    } while (hardware_delimiter(','));
+    if (!hardware_delimiter(')') || !la_spend(&q->work,(q->reads+1)*2*q->ops)) return 0;
+    for (size_t j=0;j<q->ops;j++) for (size_t k=q->op[j].first;k<q->op[j].first+q->op[j].count;k++) {
+        size_t lead=q->op[j].lead,d=lead+1;
+        while (d<=q->ops+lead && q->op[(j+2*q->ops-d)%q->ops].target!=q->source[k]) d++;
+        q->back[k]=d>q->ops+lead?0:d;
+    }
+    return 1;
+}
+
+/* Vero se il risultato dell'istruzione j si può usare nel ciclo now. */
+static int ht_result_ready(const HtIssueMachine *q,size_t j,long long now) {
+    const HtUnit *u=&q->unit[q->op[j%q->ops].unit];
+    const HtTimes *t=&q->time[j];
+    return u->hold?t->written>=0 && t->written<now:t->issued>=0 && t->issued+u->delay<=now;
+}
+/* Vero se gli operandi dell'istruzione j si possono usare nel ciclo now. */
+static int ht_sources_ready(HtIssueMachine *q,size_t j,long long now) {
+    const HtIssue *o=&q->op[j%q->ops];
+    if (!la_spend(&q->work,o->count+1)) return 0;
+    for (size_t k=o->first;k<o->first+o->count;k++) if (q->back[k] && q->back[k]<=j && !ht_result_ready(q,j-q->back[k],now)) return 0;
+    return 1;
+}
+/* Vero se nessuna delle istruzioni entrate deve ancora scrivere il registro
+ * di j o, con la riserva, leggerlo. */
+static int ht_target_free(HtIssueMachine *q,size_t j,long long now) {
+    size_t d=q->op[j%q->ops].target;
+    if (!d) return 1;
+    if (!la_spend(&q->work,q->entered-q->low+1)) return 0;
+    for (size_t k=q->low;k<q->entered;k++) {
+        const HtIssue *o=&q->op[k%q->ops];
+        if (o->target==d && !ht_result_ready(q,k,now)) return 0;
+        if (q->mode && (q->time[k].issued<0 || q->time[k].issued>=now))
+            for (size_t s=o->first;s<o->first+o->count;s++) if (q->source[s]==d) return 0;
+    }
+    return 1;
+}
+/* Fa entrare un'altra istruzione nella storia. */
+static int ht_enter(HtIssueMachine *q,long long now) {
+    if (q->entered-q->low>=HT_WINDOW) return la_error(&q->work,"more than 2048 instructions are unfinished in one cycle" RESOURCE_LIMIT(RESOURCE_WORK));
+    if (q->entered==q->room && !ht_wider(&q->work,(void **)&q->time,&q->room,sizeof *q->time)) return 0;
+    q->time[q->entered++]=(HtTimes){now,-1,-1,-1};
+    return 1;
+}
+
+/* Fa partire in ordine i pacchi che possono. */
+static int ht_issue_in_order(HtIssueMachine *q,long long now,size_t limit) {
+    long long used[HT_UNITS]={0};
+    for (size_t j=q->low;j<q->entered;j++) {
+        size_t u=q->op[j%q->ops].unit;
+        used[u]+=q->time[j].issued+q->unit[u].busy>now;
+    }
+    for (long long sent=0;q->entered<limit && sent<q->width[1];sent++) {
+        size_t head=q->entered,size=q->op[head%q->ops].size;
+        for (size_t j=head;j<head+size;j++) {
+            size_t u=q->op[j%q->ops].unit;
+            if (++used[u]>q->unit[u].slots || !ht_sources_ready(q,j,now) || !ht_target_free(q,j,now)) return !q->work.error[0];
+        }
+        for (size_t j=head;j<head+size;j++) {
+            if (!ht_enter(q,now)) return 0;
+            q->time[j].issued=now;
+        }
+    }
+    return 1;
+}
+
+/* Esegue il ciclo now, senza far entrare istruzioni dalla limit in poi. */
+static int ht_issue_cycle(HtIssueMachine *q,long long now,size_t limit) {
+    long long used[HT_UNITS]={0},sent=0,done=0;
+    unsigned long long ports=0;
+    for (long long n=0;q->mode && n<q->width[0] && q->entered<limit;n++) {
+        if (q->mode==1?!ht_target_free(q,q->entered,now):(long long)(q->entered-q->retired)>=q->width[3]) break;
+        if (!ht_enter(q,now)) return 0;
+    }
+
+    /* Le partenze dalla riserva, dalla più vecchia. */
+    if (!q->mode && !ht_issue_in_order(q,now,limit)) return 0;
+    for (size_t j=q->low;q->mode && j<q->entered && sent<q->width[1];j++) {
+        size_t u=q->op[j%q->ops].unit;
+        if (q->time[j].issued>=0 || q->time[j].decoded>=now || used[u]>=q->unit[u].slots || !ht_sources_ready(q,j,now)) continue;
+        q->time[j].issued=now;
+        used[u]++;
+        sent++;
+    }
+    if (!la_spend(&q->work,q->entered-q->low+1)) return 0;
+    for (size_t j=q->low;j<q->entered;j++) {
+        const HtUnit *u=&q->unit[q->op[j%q->ops].unit];
+        HtTimes *t=&q->time[j];
+        if (t->issued<0 || t->written>=0 || t->issued+u->delay>now) continue;
+        if (u->port && q->op[j%q->ops].target) {
+            if (ports>>u->port&1) continue;
+            ports|=1ULL<<u->port;
+        }
+        t->written=now;
+    }
+    if (q->mode==2) while (q->retired<q->entered && done<q->width[2] && q->time[q->retired].written>=0 && q->time[q->retired].written<now) {
+        q->time[q->retired++].retired=now;
+        done++;
+    }
+    while (q->low<q->entered && q->time[q->low].written>=0 && ht_result_ready(q,q->low,now+1) &&
+        q->time[q->low].issued+q->unit[q->op[q->low%q->ops].unit].busy<=now+1) q->low++;
+    return !q->work.error[0];
+}
+
+/* Scrive in state lo stato dopo il ciclo now: il punto del programma, i
+ * posti occupati e, di ogni istruzione che conta ancora, da quanto è
+ * partita e se ha scritto. Ritorna la lunghezza. */
+static size_t ht_issue_state(const HtIssueMachine *q,long long now,long long *state) {
+    size_t n=0;
+    state[n++]=(long long)(q->entered%q->ops);
+    state[n++]=(long long)(q->entered-q->low);
+    state[n++]=q->mode==2 && q->width[3]<LLONG_MAX?(long long)(q->entered-q->retired):0;
+    for (size_t j=q->low;j<q->entered;j++) {
+        const HtTimes *t=&q->time[j];
+        const HtUnit *u=&q->unit[q->op[j%q->ops].unit];
+        long long old=now-t->issued,span=u->delay>u->busy?u->delay:u->busy;
+        state[n++]=t->issued<0?-1:old<span?old:span;
+        state[n++]=t->written>=0;
+    }
+    return n;
+}
+
+/* Cerca due cicli con lo stesso stato. Scrive cicli e iterazioni fra i due,
+ * e in *first un'iterazione che comincia per intero dopo il primo. */
+static int ht_issue_period(HtIssueMachine *q,long long *cycles,size_t *turns,size_t *first) {
+    size_t room=2*HT_WINDOW+8,length=0,entered=0;
+    long long *saved=la_allocate(&q->work,room,sizeof *saved),*state=la_allocate(&q->work,room,sizeof *state),when=-1,power=1;
+    int found=0;
+    for (long long now=0;saved && state && !found;now++) {
+        if (!ht_issue_cycle(q,now,SIZE_MAX)) break;
+        size_t n=ht_issue_state(q,now,state);
+        if (!la_spend(&q->work,n)) break;
+        if (n==length && !memcmp(saved,state,n*sizeof *state)) {
+            /* Nessuna macchina resta ferma: qualcosa è entrato. */
+            if (q->entered==entered) {la_error(&q->work,"the machine stops issuing instructions");break;}
+            *cycles=now-when;
+            *turns=(q->entered-entered)/q->ops;
+            *first=(entered+q->ops-1)/q->ops+1;
+            found=1;
+        } else if (now-when==power || !length) {
+            memcpy(saved,state,n*sizeof *state);
+            length=n;
+            when=now;
+            entered=q->entered;
+            power*=2;
+        }
+    }
+    la_release(&q->work,saved,room*sizeof *saved);
+    la_release(&q->work,state,room*sizeof *state);
+    return found;
+}
+
+/* Riconosce le sei domande. Ritorna 0 se la sorgente non le contiene. */
+static int prove_issue_schedule(const char *source,Verdict *answer) {
+    static const char *const names[]={"InOrderRows","BufferedRows","RenamedRows","InOrderPeriod","BufferedPeriod","RenamedPeriod"};
+    static const char *const rules[]={
+        "Rows are issued in program order, each in the first cycle in which its operands and its destinations are free. ",
+        "An instruction is decoded once every earlier reader of its destination has been issued and every earlier writer has finished, and the oldest ready instruction is issued first. ",
+        "With renamed registers only true dependences delay an instruction, and the oldest ready instruction is issued first. "};
+    static char detail[ANSWER_BYTES];
+    char evidence[64]="";
+    if (!strstr(source,"Rows}_") && !strstr(source,"Period}_")) return 0;
+    matrix_start(source);
+    const char *after=NULL;
+    int question=0;
+    for (int j=0;j<6 && !after;j++) if ((after=operator_word_ahead(names[j]))) question=j;
+    if (!after) {syntax_error=NULL;return 0;}
+    cursor=after;
+    next_token();
+    size_t text=strlen(source)/2+1;
+    HtIssueMachine q={.work=la_work(),.mode=question%3,.room=64,.width={LLONG_MAX,LLONG_MAX,LLONG_MAX,LLONG_MAX}};
+    long long origin=0,turn=1,*row=NULL;
+    size_t width=q.mode==2?4:q.mode+2,cells=0;
+    int claim=0,holds=1,relation=0;
+    q.work.operation_limit*=10;
+    if (qa_budget_left()<q.work.operation_limit) q.work.operation_limit=qa_budget_left();
+    detail[0]=0;
+    *answer=(Verdict){.outcome=UNSUPPORTED,.reason="an issue schedule needs the widths of the machine, units (delay, hold, port, slots), the cycle of the first instruction and the iteration, instructions (unit, destination, sources) or packs of them for an in-order machine, and a well-formed claim"};
+    if (!hardware_delimiter('_') || !hardware_delimiter('{')) goto done;
+    if (q.mode==0) {if (!ht_limit(&q.width[1])) goto done;}
+    else {
+        if (!hardware_delimiter('(')) goto done;
+        for (int j=0;j<(q.mode==1?2:4);j++) if ((j && !hardware_delimiter(',')) || !ht_limit(&q.width[j])) goto done;
+        if (!hardware_delimiter(')')) goto done;
+    }
+    if (!hardware_delimiter('}') || !hardware_delimiter('(') || !ht_units(&q) || !hardware_delimiter(',')) goto done;
+    if (question<3 && (!hardware_delimiter('(') || !ht_integer(&origin) || origin>1000000000 || origin< -1000000000 || !hardware_delimiter(',') ||
+        !hardware_natural(&turn) || turn<1 || !hardware_delimiter(')') || !hardware_delimiter(','))) goto done;
+    if (!ht_issue_program(&q,text) || !hardware_delimiter(')') || !(q.time=la_allocate(&q.work,q.room,sizeof *q.time))) goto done;
+    claim=token.kind!=T_END;
+
+    if (question<3) {
+        /* Si esegue finché l'iterazione richiesta è finita, senza le
+         * successive, che non la cambiano. */
+        if (turn>1000000) {la_error(&q.work,"the iteration number exceeds the simulation range" RESOURCE_LIMIT(RESOURCE_WORK));goto done;}
+        size_t limit=(size_t)turn*q.ops;
+        for (long long now=0;q.low<limit || (q.mode==2 && q.retired<limit);now++) if (!ht_issue_cycle(&q,now,limit)) goto done;
+        cells=q.ops*width;
+        if (!(row=la_allocate(&q.work,cells,sizeof *row))) goto done;
+        for (size_t j=0;j<q.ops;j++) {
+            const HtTimes *t=&q.time[limit-q.ops+j];
+            const long long all[4]={t->decoded,t->issued,t->written,t->retired};
+            for (size_t k=0;k<width;k++) row[j*width+k]=all[k+!q.mode]-(q.time[limit-q.ops].decoded-origin);
+        }
+        if (!text_add(detail,sizeof detail,"(")) goto done;
+        for (size_t j=0;j<cells;j++) if (!text_add(detail,sizeof detail,"%s%lld%s",j%width?",":j?",(":"(",row[j],(j+1)%width?"":")")) goto done;
+        if (!text_add(detail,sizeof detail,")")) goto done;
+        if (claim) {
+            size_t seen=0;
+            if (!hardware_delimiter('=') || !hardware_delimiter('(')) goto done;
+            do {
+                for (size_t k=0;k<width;k++) {
+                    long long stated;
+                    if (!hardware_delimiter(k?',':'(') || !ht_integer(&stated)) goto done;
+                    if (seen>=q.ops || stated!=row[seen*width+k]) holds=0;
+                }
+                if (!hardware_delimiter(')')) goto done;
+                seen++;
+            } while (hardware_delimiter(','));
+            if (!hardware_delimiter(')')) goto done;
+            if (seen!=q.ops) holds=0;
+        }
+    } else {
+        long long cycles;
+        size_t turns,first;
+        Num bound;
+        if (claim && (!ht_relation(&relation) || !ht_rational(&bound))) goto done;
+        if (token.kind!=T_END || !ht_issue_period(&q,&cycles,&turns,&first)) goto done;
+        Num rate=num_frac(frac_make(cycles,(long long)turns));
+        snprintf(evidence,sizeof evidence,"repeat %zu %zu\n",first,first+turns);
+        if (!ht_put_rational(rate,detail,sizeof detail)) goto done;
+        if (claim) holds=ht_compare_rational(rate,relation,bound);
+    }
+    if (token.kind!=T_END || syntax_error) goto done;
+    if (!ht_deliver("issue-schedule",source,evidence,detail,claim,holds,question<3?"by issuing the oldest ready instruction in every cycle":"by a repeated state of the machine",answer)) goto done;
+    proof_add("%s",rules[q.mode]);
+    if (question<3) proof_add("The rows of the requested iteration, with the cycles of %s, are $%s$.",
+        q.mode==0?"issue and write-back":q.mode==1?"decode, issue and write-back":"decode, issue, write-back and commit",detail);
+    else proof_add("The state of the machine repeats, and from then on every iteration follows the same pattern. The long-run number of cycles per iteration is $%s$.",detail);
+    answer->proof=proof_text;
+done:
+    ht_finish(&q.work,"issue schedules",answer);
+    la_release(&q.work,row,cells*sizeof *row);
+    la_release(&q.work,q.time,q.room*sizeof *q.time);
+    la_release(&q.work,q.op,text*sizeof *q.op);
+    la_release(&q.work,q.source,text*sizeof *q.source);
+    la_release(&q.work,q.back,text*sizeof *q.back);
+    return 1;
+}
+
 /* 18n-2. L'INDUZIONE SCRITTA CON IL QUANTIFICATORE
  *
  * "\forall n \in \mathbb{N}\ (2^{n} \ge n + 1)" chiede di dimostrare
@@ -400160,6 +400543,8 @@ static Verdict prove_core_body(const Item *item) {
             return nfd_route("branch predictors (chapter 810)","a predictor automaton, its table and a trace of branches",transfer_result);
         if (prove_front_end(formula,&transfer_result))
             return nfd_route("speculative fetches (chapter 811)","the distances of prediction and resolution, a predictor and a program",transfer_result);
+        if (prove_issue_schedule(formula,&transfer_result))
+            return nfd_route("issue schedules (chapter 812)","the widths of a machine, its units and a program",transfer_result);
         Verdict channel_result;
         if (prove_parity_channel(formula,&channel_result))
             return nfd_route("affine parity codes","binary parity-check rows and a received syndrome",channel_result);

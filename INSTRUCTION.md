@@ -17747,6 +17747,52 @@ that repeat.
 \operatorname{FetchCounts}_{(1,4,1,0,0)}(((0,0,0)),(0,0),3,((1,3,1),(2),(3),(4),(5),(6)))=(7,4)
 ```
 
+## Issue schedules (chapter 812)
+
+The execution units of a processor are data, `((l,a,p,k),...)`: an
+operation writes its result l cycles after it is issued; the value can be
+used from the cycle after the write (a = 1) or already l cycles after the
+issue (a = 0); p is the write port the unit shares with the units of the
+same number (0 for a port of its own); the unit accepts k new operations
+per cycle, or `\infty`. In an in-order machine a fifth number b says that
+each operation keeps one of the k places busy for b cycles, like a vector
+instruction or an unpipelined divider. When two results want the same port,
+the older instruction writes first.
+
+An instruction is `(u,d,(s_1,...))`: the unit, counted from one, the
+register it writes (0 for none) and the registers it reads, numbered from 1
+to 63. The program is a list of instructions and repeats forever, like the
+body of a loop whose branches are guessed right.
+
+- `\operatorname{InOrderRows}_{w}(U,(c,m),P)`: up to w rows per cycle are
+  issued in program order. A row waits until its sources are usable and
+  every earlier writer of its destination has finished. A row can also be a
+  pack `((u,d,(s,...)),...)` of operations that are issued together and
+  read the registers as they were before the pack.
+- `\operatorname{BufferedRows}_{(e,w)}(U,(c,m),P)`: up to e instructions per
+  cycle are decoded into a buffer. Decoding waits until the earlier readers
+  of the destination have been issued and its earlier writers have
+  finished. Up to w ready instructions, the oldest first, are issued from
+  the cycle after their decoding.
+- `\operatorname{RenamedRows}_{(e,w,r,n)}(U,(c,m),P)`: registers are
+  renamed, so only true dependences remain. The reorder buffer has n
+  places; up to r instructions per cycle leave it in program order, from the
+  cycle after their write, and a place is free again one cycle later.
+
+Each width can be `\infty`. The answer has one row per instruction of the
+m-th repetition of the program, in cycles counted so that its first entry
+is c: (issue, write), (decode, issue, write) or (decode, issue, write,
+commit). `InOrderPeriod`, `BufferedPeriod` and `RenamedPeriod`, with
+arguments `(U,P)`, are the exact long-run numbers of cycles per repetition.
+They accept the comparisons `=`, `<`, `>`, `\ne`, `\le` and `\ge` with a
+rational number. A machine that keeps more than 2048 unfinished
+instructions is left open.
+
+```latex
+\operatorname{RenamedRows}_{(1,1,1,2)}(((1,1,1,1),(2,1,1,1)),(-1,1),((1,1,()),(2,2,(1)),(2,3,(2))))=((-1,0,1,2),(0,2,4,5),(3,5,7,8))
+\operatorname{InOrderPeriod}_{1}(((4,0,0,2),(3,0,0,1)),(((1,1,()),(1,2,())),((2,3,(1,2)))))=5
+```
+
 ## Binary error detection and correction (chapter 28ab-8)
 
 A binary codebook is an ordered list of distinct equal-width words. Write a word as `\mathtt{0101}`, retaining every leading zero. The empty string has width zero.

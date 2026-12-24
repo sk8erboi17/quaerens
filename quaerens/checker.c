@@ -699,6 +699,8 @@
  * andare di un predittore su una traccia con salti indipendenti, e
  * speculative-fetch le righe lette e le scritture del predittore di un
  * processore che legge prima di risolvere i salti.
+ * issue-schedule certifica i cicli di emissione, scrittura e ritiro delle
+ * istruzioni di un programma e il numero di cicli per iterazione.
  * pipeline-cuts certifica un circuito aciclico con ritardi interi,
  * pin fisici distinti e blocchi sincroni a latenza esplicita. A profondità
  * fissata o libera certifica il periodo e il costo minimo in registri
@@ -2428,6 +2430,7 @@
  *  809. Varietà omologiche: omologia locale, segni e prodotti ricalcolati.
  *  810. Predittori di salto, risaliti dalla fine della traccia.
  *  811. Lettura anticipata delle istruzioni, un posto per stadio.
+ *  812. Emissione delle istruzioni, una istruzione alla volta.
  *  28aa-1. Fattori primi certificati e quantificatori sui divisori interi.
  *  28aa-1b. Insiemi soluzione di prodotti separabili sugli interi.
  *  28aa-2. Divisibilità su una semiretta naturale.
@@ -137829,6 +137832,318 @@ done:
     return status;
 }
 
+/* 812. EMISSIONE DELLE ISTRUZIONI, IN ORDINE E FUORI ORDINE
+ *
+ * Teorema certificato: con le larghezze, le unità e il programma della
+ * sorgente, ripetuto senza fine, l'iterazione richiesta ha i cicli scritti;
+ * oppure il numero di cicli per iterazione tende al razionale scritto.
+ *
+ * Il motore procede ciclo per ciclo. Il verificatore procede istruzione per
+ * istruzione. Ogni risorsa contesa va alla più vecchia, quindi i cicli
+ * dell'istruzione i dipendono solo da quelle prima di lei: ogni suo evento
+ * è il primo ciclo che rispetta i vincoli e in cui le più vecchie hanno
+ * lasciato posto.
+ *
+ * Per il ritmo il certificato dà due iterazioni A<B. Sia r il ciclo in cui
+ * è entrata l'ultima istruzione prima dell'iterazione. Le istruzioni
+ * successive entrano da r in poi, quindi di quelle prima conta solo ciò che
+ * accade da r in poi: quando i registri sono pronti, quando si liberano i
+ * posti, quali cicli sono già occupati. Se questi dati, contati da r, sono
+ * gli stessi per A e per B, per induzione ogni istruzione dopo B ripete
+ * quella corrispondente dopo A, spostata di r_B-r_A cicli, e il ritmo è
+ * (r_B-r_A)/(B-A).
+ */
+#define CK_HT_UNITS 16
+/* Un'unità: ritardo, attesa a, porta di scrittura, operazioni insieme e
+ * cicli per cui ognuna la occupa. */
+typedef struct { long long delay,hold,port,slots,busy; } CkHtUnit;
+/* Un'istruzione: unità, registro scritto o zero, registri letti e, se è la
+ * prima del suo pacco, quante partono insieme. */
+typedef struct { long long unit,target; size_t first,count,size; } CkHtOp;
+/* I cicli di entrata, emissione, scrittura e ritiro di un'istruzione. */
+typedef struct { long long enter,issue,write,commit; } CkHtMoment;
+/* La macchina. busy ha per ogni ciclo units+2 numeri: emissioni, porte
+ * occupate (un bit ciascuna), operazioni in ogni unità; top è l'ultimo ciclo
+ * occupato. ready e read danno, per registro, il primo ciclo in cui il
+ * valore è pronto e quello in cui tutti i lettori sono partiti. state è lo
+ * stato salvato, at il punto in cui lo si scrive o confronta. */
+typedef struct {
+    CkLaWork *work;
+    CkHtUnit unit[CK_HT_UNITS];
+    CkHtOp *op;
+    long long *source;
+    CkHtMoment *past;
+    long long *busy,*state,width[4],ready[64],read[64],top;
+    size_t units,ops,reads,done,cycles,at;
+    int mode,saving,same;
+} CkHtIssue;
+
+static int ck_ht_limit(CkLaSource *s,long long *v) {
+    if (ck_la_take(s,"\\infty")) {*v=LLONG_MAX;return 1;}
+    return ck_la_bound_integer(s,v,0,0) && *v>0;
+}
+/* Legge le unità. */
+static int ck_ht_units(CkLaSource *s,CkHtIssue *q) {
+    if (!ck_la_take(s,"(")) return 0;
+    do {
+        if (q->units==CK_HT_UNITS) return 0;
+        CkHtUnit *u=&q->unit[q->units++];
+        if (!ck_la_take(s,"(") || !ck_la_bound_integer(s,&u->delay,0,0) || u->delay<1 || u->delay>1000 || !ck_la_take(s,",") ||
+            !ck_la_bound_integer(s,&u->hold,0,0) || u->hold>1 || !ck_la_take(s,",") || !ck_la_bound_integer(s,&u->port,0,0) || u->port>62 ||
+            !ck_la_take(s,",") || !ck_ht_limit(s,&u->slots)) return 0;
+        u->busy=1;
+        if (!q->mode && ck_la_take(s,",") && (!ck_la_bound_integer(s,&u->busy,0,0) || u->busy<1 || u->busy>1000)) return 0;
+        if (!ck_la_take(s,")")) return 0;
+    } while (ck_la_take(s,","));
+    return ck_la_take(s,")");
+}
+/* Legge un'operazione dopo la sua prima parentesi. */
+static int ck_ht_operation(CkLaSource *s,CkHtIssue *q) {
+    CkHtOp *o=&q->op[q->ops++];
+    *o=(CkHtOp){.first=q->reads};
+    if (!ck_la_bound_integer(s,&o->unit,0,0) || o->unit<1 || (size_t)o->unit>q->units || !ck_la_take(s,",") ||
+        !ck_la_bound_integer(s,&o->target,0,0) || o->target>63 || !ck_la_take(s,",") || !ck_la_take(s,"(")) return 0;
+    o->unit--;
+    if (ck_la_take(s,")")) return ck_la_take(s,")");
+    do {
+        long long r;
+        if (!ck_la_bound_integer(s,&r,0,0) || r<1 || r>63) return 0;
+        q->source[q->reads++]=r;
+        o->count++;
+    } while (ck_la_take(s,","));
+    return ck_la_take(s,")") && ck_la_take(s,")");
+}
+/* Legge il programma: istruzioni, o pacchi in una macchina in ordine. */
+static int ck_ht_issue_program(CkLaSource *s,CkHtIssue *q) {
+    size_t room=strlen(s->at)/2+1;
+    q->op=ck_la_alloc(q->work,room,sizeof *q->op);
+    q->source=ck_la_alloc(q->work,room,sizeof *q->source);
+    if (!q->op || !q->source || !ck_la_take(s,"(")) return 0;
+    do {
+        size_t head=q->ops;
+        if (!ck_la_take(s,"(")) return 0;
+        int pack=!q->mode && ck_la_take(s,"(");
+        do if (!ck_ht_operation(s,q)) return 0; while (pack && ck_la_take(s,",") && ck_la_take(s,"("));
+        if (pack && !ck_la_take(s,")")) return 0;
+        q->op[head].size=q->ops-head;
+        if (!ck_la_spend(q->work,q->op[head].size*q->op[head].size)) return 0;
+        for (size_t j=head;j<q->ops;j++) {
+            long long same=0;
+            for (size_t k=head;k<q->ops;k++) {
+                if (k!=j && q->op[j].target && q->op[k].target==q->op[j].target) return 0;
+                same+=q->op[k].unit==q->op[j].unit;
+            }
+            if (same>q->unit[q->op[j].unit].slots) return 0;
+        }
+    } while (ck_la_take(s,","));
+    return ck_la_take(s,")");
+}
+
+/* La riga del ciclo t, allungando la tabella se serve; NULL se non si può. */
+static long long *ck_ht_cycle(CkHtIssue *q,long long t) {
+    size_t wide=q->units+2;
+    if (!ck_la_spend(q->work,1)) return NULL;
+    if ((size_t)t>=q->cycles) {
+        size_t room=q->cycles?q->cycles:256;
+        while (room<=(size_t)t) room*=2;
+        long long *longer=ck_la_alloc(q->work,room*wide,sizeof *longer);
+        if (!longer) return NULL;
+        /* Un ciclo mai toccato vale tutto zero: la memoria nuova non lo è. */
+        if (q->busy) memcpy(longer,q->busy,q->cycles*wide*sizeof *longer);
+        memset(longer+q->cycles*wide,0,(room-q->cycles)*wide*sizeof *longer);
+        free(q->busy);
+        q->busy=longer;
+        q->cycles=room;
+    }
+    if (t>q->top) q->top=t;
+    return q->busy+(size_t)t*wide;
+}
+static long long ck_ht_later(long long a,long long b) { return a>b?a:b; }
+
+/* Calcola i cicli del pacco che comincia dall'istruzione numero done. Fuori
+ * dalla macchina in ordine un pacco è una sola istruzione. */
+static int ck_ht_issue_next(CkHtIssue *q) {
+    size_t i=q->done;
+    const CkHtOp *o=&q->op[i%q->ops],*end=o+o->size;
+    CkHtMoment m={0,0,0,0};
+    long long *row,later=1;
+
+    /* Entrata: in ordine, al più width[0] per ciclo, e nei primi due modi
+     * con il registro di destinazione libero. */
+    if (i) m.enter=q->past[i-1].enter;
+    if ((unsigned long long)q->width[0]<=i) m.enter=ck_ht_later(m.enter,q->past[i-(size_t)q->width[0]].enter+1);
+    if (q->mode==1 && o->target) m.enter=ck_ht_later(m.enter,ck_ht_later(q->ready[o->target],q->read[o->target]));
+    if (q->mode==2 && (unsigned long long)q->width[3]<=i) m.enter=ck_ht_later(m.enter,q->past[i-(size_t)q->width[3]].commit+1);
+
+    /* Emissione: con gli operandi pronti, nel primo ciclo con un posto. */
+    m.issue=m.enter+(q->mode>0);
+    for (const CkHtOp *p=o;p<end;p++) {
+        if (!ck_la_spend(q->work,p->count+4)) return 0;
+        for (size_t k=0;k<p->count;k++) m.issue=ck_ht_later(m.issue,q->ready[q->source[p->first+k]]);
+        if (!q->mode && p->target) m.issue=ck_ht_later(m.issue,q->ready[p->target]);
+    }
+    while (later) {
+        if (!(row=ck_ht_cycle(q,m.issue)) || !ck_la_spend(q->work,o->size)) return 0;
+        later=row[0]>=q->width[1];
+        for (const CkHtOp *p=o;p<end;p++) row[2+p->unit]++;
+        for (const CkHtOp *p=o;p<end;p++) later|=row[2+p->unit]>q->unit[p->unit].slots;
+        if (!later) row[0]++;
+        else {for (const CkHtOp *p=o;p<end;p++) row[2+p->unit]--;m.issue++;}
+    }
+    /* Un'unità occupata a lungo c'è solo in ordine: le operazioni già
+     * partite non sono mai di più che nel ciclo della partenza. */
+    for (const CkHtOp *p=o;p<end;p++) for (long long t=1;t<q->unit[p->unit].busy;t++) {
+        if (!(row=ck_ht_cycle(q,m.issue+t))) return 0;
+        row[2+p->unit]++;
+    }
+    if (!q->mode) m.enter=m.issue;
+
+    /* Scrittura, nel primo ciclo con la porta libera, e ritiro. */
+    for (;o<end;o++) {
+        const CkHtUnit *u=&q->unit[o->unit];
+        i=q->done;
+        for (m.write=m.issue+u->delay;;m.write++) {
+            if (!(row=ck_ht_cycle(q,m.write))) return 0;
+            if (!u->port || !o->target || !(row[1]>>u->port&1)) break;
+        }
+        if (u->port && o->target) row[1]|=1LL<<u->port;
+        m.commit=m.write+1;
+        if (i) m.commit=ck_ht_later(m.commit,q->past[i-1].commit);
+        if ((unsigned long long)q->width[2]<=i) m.commit=ck_ht_later(m.commit,q->past[i-(size_t)q->width[2]].commit+1);
+        for (size_t k=0;k<o->count;k++) {
+            long long *read=&q->read[q->source[o->first+k]];
+            *read=ck_ht_later(*read,m.issue+1);
+        }
+        if (o->target) q->ready[o->target]=u->hold?m.write+1:m.issue+u->delay;
+        q->past[q->done++]=m;
+    }
+    return 1;
+}
+
+/* Un numero dello stato: lo salva, o lo confronta con quello salvato. */
+static void ck_ht_note(CkHtIssue *q,long long v) {
+    if (q->saving) q->state[q->at++]=v;
+    else if (q->same) q->same=q->state[q->at++]==v;
+}
+/* Percorre lo stato dopo le istruzioni fatte, contando i cicli da r. Un
+ * vincolo che cade entro r non conta più: vale zero. Entrate e ritiri non
+ * decrescono, quindi all'indietro ci si ferma al primo che non conta. */
+static int ck_ht_walk_state(CkHtIssue *q,int saving) {
+    long long r=q->past[q->done-1].enter;
+    size_t wide=q->units+2;
+    long long last=ck_ht_later(q->top,r-1);
+    q->saving=saving;
+    q->at=0;
+    q->same=1;
+    if (!ck_la_spend(q->work,2*q->done+(size_t)(last-r+1)*wide+140)) return 0;
+    if (saving && !(q->state=ck_la_alloc(q->work,2*q->done+(size_t)(last-r+1)*wide+140,sizeof *q->state))) return 0;
+    ck_ht_note(q,last-r);
+    for (int d=1;d<64;d++) {
+        ck_ht_note(q,ck_ht_later(q->ready[d]-r,0));
+        ck_ht_note(q,q->mode==1?ck_ht_later(q->read[d]-r,0):0);
+    }
+    for (size_t k=q->done;q->width[0]<LLONG_MAX && k-- && q->past[k].enter==r;) ck_ht_note(q,1);
+    ck_ht_note(q,-1);
+    for (size_t k=q->done;q->mode==2 && q->width[3]<LLONG_MAX && k-- && q->past[k].commit>=r;) ck_ht_note(q,q->past[k].commit-r);
+    ck_ht_note(q,-1);
+    for (long long t=r;t<=last;t++) for (size_t k=0;k<wide;k++) ck_ht_note(q,q->busy[(size_t)t*wide+k]);
+    return q->same;
+}
+
+/* Controlla un certificato della famiglia. */
+static CkAnswer ck_ht_issue_schedule(const char **text,const char **why,long long steps,const CkExpected *expected) {
+    static const char *const names[]={"\\operatorname{InOrderRows}","\\operatorname{BufferedRows}","\\operatorname{RenamedRows}",
+        "\\operatorname{InOrderPeriod}","\\operatorname{BufferedPeriod}","\\operatorname{RenamedPeriod}"};
+    ck_begin(*text,steps);
+    CkLaWork work={(unsigned long long)ck_eval_limit,CK_ARENA_BYTES};
+    CkHtIssue q={.work=&work,.width={LLONG_MAX,LLONG_MAX,LLONG_MAX,LLONG_MAX},.top=-1};
+    char *source=NULL,*answer=NULL;
+    long long origin=0,turn=0,early=0;
+    int question=0,verified=0,holds=1,more=1;
+    if (!ck_word("certificate") || !ck_word("issue-schedule") || !ck_tr_line() || !ck_word("version") || !ck_word("1") || !ck_tr_line() ||
+        !(source=ck_la_source_text(&work))) goto done;
+    CkLaSource s={.at=source,.work=&work};
+    while (question<6 && !ck_la_take(&s,names[question])) question++;
+    if (question==6) goto done;
+    int rows=question<3;
+    q.mode=question%3;
+    if (!rows && (!ck_word("repeat") || !ck_tr_ll(&early,1,1000000) || !ck_tr_ll(&turn,early+1,1000001) || !ck_tr_line())) goto done;
+    if (!(answer=ck_ls_answer_text(&work,0)) || !ck_word("end") || !ck_tr_line()) goto done;
+    CkLaSource r={.at=answer,.work=&work};
+    if (!ck_la_take(&s,"_") || !ck_la_take(&s,"{")) goto done;
+    if (!q.mode) {if (!ck_ht_limit(&s,&q.width[1])) goto done;}
+    else {
+        if (!ck_la_take(&s,"(")) goto done;
+        for (int j=0;j<2*q.mode;j++) if ((j && !ck_la_take(&s,",")) || !ck_ht_limit(&s,&q.width[j])) goto done;
+        if (!ck_la_take(&s,")")) goto done;
+    }
+    if (!ck_la_take(&s,"}") || !ck_la_take(&s,"(") || !ck_ht_units(&s,&q) || !ck_la_take(&s,",")) goto done;
+    if (rows && (!ck_la_take(&s,"(") || !ck_la_bound_integer(&s,&origin,1,0) || origin>1000000000 || origin< -1000000000 || !ck_la_take(&s,",") ||
+        !ck_la_bound_integer(&s,&turn,0,0) || turn<1 || !ck_la_take(&s,")") || !ck_la_take(&s,","))) goto done;
+    if (!ck_ht_issue_program(&s,&q) || !ck_la_take(&s,")")) goto done;
+    if (turn>1000000) {ck_unsupported("the iteration number exceeds the checked range");goto done;}
+    size_t wanted=(size_t)turn*q.ops;
+    if (!(q.past=ck_la_alloc(&work,wanted,sizeof *q.past))) goto done;
+    int claim=0;
+
+    if (rows) {
+        while (q.done<wanted) if (!ck_ht_issue_next(&q)) goto done;
+        claim=ck_la_take(&s,"=");
+        size_t width=q.mode==2?4:(size_t)q.mode+2;
+        if (!ck_la_take(&r,"(") || (claim && !ck_la_take(&s,"("))) goto done;
+        for (size_t j=0;j<q.ops;j++) {
+            const CkHtMoment *m=&q.past[wanted-q.ops+j];
+            const long long all[4]={m->enter,m->issue,m->write,m->commit};
+            long long v;
+            if (j && !ck_la_take(&r,",")) goto done;
+            if (claim && more && j && !ck_la_take(&s,",")) more=holds=0;
+            for (size_t k=0;k<width;k++) {
+                long long want=all[k+!q.mode]-(q.past[wanted-q.ops].enter-origin);
+                if (!ck_la_take(&r,k?",":"(") || !ck_la_bound_integer(&r,&v,1,0) || v!=want) goto done;
+                if (!claim || !more) continue;
+                if (!ck_la_take(&s,k?",":"(") || !ck_la_bound_integer(&s,&v,1,0)) goto done;
+                if (v!=want) holds=0;
+            }
+            if (!ck_la_take(&r,")") || (claim && more && !ck_la_take(&s,")"))) goto done;
+        }
+        /* Righe in più nell'affermazione la rendono falsa. */
+        while (claim && more && ck_la_take(&s,",")) {
+            long long v;
+            holds=0;
+            for (size_t k=0;k<width;k++) if (!ck_la_take(&s,k?",":"(") || !ck_la_bound_integer(&s,&v,1,0)) goto done;
+            if (!ck_la_take(&s,")")) goto done;
+        }
+        if (!ck_la_take(&r,")") || (claim && !ck_la_take(&s,")"))) goto done;
+    } else {
+        long long from=0;
+        CkNum rate,stated;
+        while (q.done<wanted) {
+            if (!ck_ht_issue_next(&q)) goto done;
+            if (q.done!=(size_t)early*q.ops) continue;
+            if (!ck_ht_walk_state(&q,1)) goto done;
+            from=q.past[q.done-1].enter;
+        }
+        if (!ck_ht_walk_state(&q,0)) goto done;
+        rate=ck_num_make(q.past[q.done-1].enter-from,turn-early);
+        if (!ck_nc_number(&r,&stated) || ck_num_cmp(rate,stated)) goto done;
+        ck_la_space(&s);
+        claim=*s.at!=0;
+        if (claim && !ck_ht_compared(&s,rate,&holds)) goto done;
+    }
+    ck_la_space(&s);
+    ck_la_space(&r);
+    if (*s.at || *r.at || ck_status!=CK_ACCEPTED) goto done;
+    ck_expect_theorem(expected,source,claim?(holds?"true":"false"):answer);
+    verified=1;
+done:
+    if (!verified && ck_status==CK_ACCEPTED) ck_reject("the recomputed cycles, the repeated state or the claim failed");
+    free(source);free(answer);free(q.op);free(q.source);free(q.past);free(q.busy);free(q.state);
+    CkAnswer status=ck_status;
+    *text=ck_cursor;*why=ck_reason;
+    ck_finish();
+    return status;
+}
+
 /* 28ab-2. Il verificatore rilegge direttamente le coppie della sorgente.
  * Per ogni via conserva l'istante dell'ultimo accesso (oppure del
  * riempimento, per FIFO). Il minimo fra
@@ -254336,6 +254651,7 @@ static CkAnswer ck_check_family(const char **text,const char **why,long long ste
     if (!strncmp(start,"certificate pipeline-run",24) && isspace((unsigned char)start[24])) return ck_ht_pipeline_run(text,why,steps,expected);
     if (!strncmp(start,"certificate branch-predictor",28) && isspace((unsigned char)start[28])) return ck_ht_branch_predictor(text,why,steps,expected);
     if (!strncmp(start,"certificate speculative-fetch",29) && isspace((unsigned char)start[29])) return ck_ht_speculative_fetch(text,why,steps,expected);
+    if (!strncmp(start,"certificate issue-schedule",26) && isspace((unsigned char)start[26])) return ck_ht_issue_schedule(text,why,steps,expected);
     if ((!strncmp(start,"certificate memory-outcomes",27) && isspace((unsigned char)start[27])) ||
         (!strncmp(start,"certificate fence-minimum",25) && isspace((unsigned char)start[25]))) return ck_ht_shared_memory(text,why,steps,expected);
     if (!strncmp(start,"certificate parity-channel",26) && isspace((unsigned char)start[26])) return ck_parity_channel(text,why,steps,expected);

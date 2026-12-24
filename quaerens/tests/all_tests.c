@@ -588,7 +588,7 @@
  *        test_finite_cohomology, test_integral_cohomology_pullbacks, test_finite_cohomology_uct, test_finite_morse, test_finite_surfaces, test_homology_manifolds_ht, test_surface_mesh_figures,
  *        test_finite_regions, test_finite_ball_unions, test_finite_polygon_cw, test_finite_van_kampen
  *   32b. Architettura hardware: test_hardware_cache_access_time, test_hardware_cache_addresses, test_hardware_boolean_covers, test_hardware_lenient_circuits, test_hardware_lru_traces
- *        test_hardware_cmos_timing, test_hardware_cmos_profiles, test_hardware_minimum_switches_ht, test_hardware_pin_wiring_ht, test_hardware_processes_ht, test_hardware_task_schedules_ht, test_hardware_timelines_ht, test_hardware_page_maps_ht, test_hardware_word_programs_ht, test_hardware_pipelines_ht, test_hardware_shared_memory_ht, test_hardware_branch_prediction_ht, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
+ *        test_hardware_cmos_timing, test_hardware_cmos_profiles, test_hardware_minimum_switches_ht, test_hardware_pin_wiring_ht, test_hardware_processes_ht, test_hardware_task_schedules_ht, test_hardware_timelines_ht, test_hardware_page_maps_ht, test_hardware_word_programs_ht, test_hardware_pipelines_ht, test_hardware_shared_memory_ht, test_hardware_branch_prediction_ht, test_hardware_issue_schedules_ht, test_hardware_switch_networks, test_hardware_digital_voltages, test_hardware_digital_curves, test_hardware_channel_distances, test_hardware_parity_checks, test_hardware_fixed_words, test_hardware_information_content, test_hardware_huffman_codes, test_hardware_sequential_timing, test_hardware_toggle_counter, test_hardware_registered_components, test_hardware_clock_pipelines, test_hardware_free_pipeline_cuts, test_hardware_pipeline_ports, test_hardware_pipeline_cuts, test_hardware_partial_fsm_tables, test_hardware_moore_partitions, test_hardware_fsm_transitions, test_hardware_cache_critical_paths, test_hardware_switch_catalogs, test_hardware_combinational_rows, test_hardware_sop_capacity, test_hardware_cache_words, test_hardware_cache_dirty_history, test_hardware_cache_set_observations, test_hardware_cache_index_geometry,
  *        test_hardware_strided_traces, test_hardware_cache_conflicts, test_hardware_cache_way_tables, test_hardware_gate_bases, test_hardware_gate_minima
  *   32. Spazi metrici
  *       32.1 test_metric_spaces
@@ -937,6 +937,7 @@
  *       25.1098 test_shared_memory_certificates
  *       25.1099 test_homology_manifold_certificates
  *       25.1100 test_branch_predictor_certificates
+ *       25.1102 test_issue_schedule_certificates
  *       25.147k test_pipeline_cut_certificates
  *       25.147j test_moore_partition_certificates
  *       25.147i test_gate_catalog_certificates
@@ -48966,6 +48967,37 @@ static int test_hardware_branch_prediction_ht(void) {
         "branch predictors, long-run error rates and speculative fetches certified");
 }
 
+/* Cicli di emissione, scrittura e ritiro di M3.1-M3.4, M5.1, M5.6 e M5.7, in ordine,
+ * con una riserva e con i registri rinominati, e il ritmo dei cicli. */
+static int test_hardware_issue_schedules_ht(void) {
+    static const char *const values[]={
+        "((0,1),(2,17),(3,4),(18,22),(23,24),(24,25),(25,26),(26,27),(27,28))", "28", "true",
+        "((-1,0,1),(0,2,17),(1,3,4),(5,18,22),(6,23,24),(7,8,9),(24,25,26),(25,26,27),(26,27,28))", "28",
+        "((-1,0,1),(0,2,17),(1,3,4),(5,18,22),(6,23,24),(7,8,9),(24,25,26),(25,26,27),(26,27,28))",
+        "((-1,0,1,2),(0,2,17,18),(1,3,4,18),(2,18,22,23),(3,23,24,25),(4,5,6,25),(5,6,7,25),(6,7,8,25),(7,8,9,25),(8,9,10,25),(9,11,26,27),(10,12,13,27),(11,27,31,32),(12,32,33,34),(13,14,15,34),(14,15,16,34),(15,16,17,34),(16,17,18,34))",
+        "9", "((-1,0,1,2),(0,2,12,13),(1,13,15,16),(2,3,4,17),(3,4,5,18),(4,6,16,19),(5,17,19,20))",
+        "((-1,0,1,2),(0,2,12,13),(3,13,15,16),(14,15,16,17),(17,18,19,20),(18,20,30,31),(21,31,33,34))", "34", "29", "19", "\\frac{40}{3}", "true",
+        "true", NULL,
+        "((1,2,6,7),(1,3,7,8),(2,8,12,13),(2,4,8,13),(3,5,9,14),(3,10,14,15),(4,15,19,20),(4,15,18,20),(5,19,23,24),(5,24,27,28),(6,7,9,28),(6,8,10,29),(7,9,11,29),(7,12,14,30))",
+        "((8,10,14,30),(8,11,15,31),(9,16,20,31),(9,12,16,32),(10,13,17,32),(10,18,22,33),(11,23,27,33),(11,23,26,34),(12,27,31,34),(12,32,35,36),(13,14,16,36),(13,15,17,37),(14,16,18,37),(14,19,21,38))",
+        "7",
+        "((1,2,6,7),(1,2,6,7),(2,7,11,12),(2,3,7,12),(3,4,8,13),(3,9,13,14),(4,14,18,19),(4,14,17,19),(5,18,22,23),(5,23,26,27),(6,7,9,27),(6,8,10,28),(7,9,11,28),(7,12,14,29))",
+        "((1,2,6,7),(1,3,7,8),(2,8,12,13),(2,4,8,13),(3,5,9,14),(3,10,14,15),(4,15,19,20),(4,15,18,20),(5,19,23,24),(5,24,27,28),(6,7,9,28),(6,8,10,29),(7,9,11,29),(7,12,14,30))",
+        "\\frac{28}{5}", "4", "4", "true", "((0,2),(1,3),(4,8),(5,7),(6,8),(9,13),(14,16),(17,19))",
+        "((0,2),(1,3),(2,4),(3,5),(4,8),(6,10),(11,13),(14,16))",
+        "((0,1,3,4),(1,2,4,5),(2,5,9,10),(3,4,6,10),(4,5,7,10),(5,8,12,13),(6,13,15,16),(7,16,18,19))",
+        "((0,4),(0,4),(0,1),(4,7),(4,5),(7,9),(7,8),(7,8))", "8", "true", NULL, "4", "true", "((3,11),(7,15),(16,21),(22,27),(28,36))", "29",
+        "((3,8),(7,12),(12,14),(16,18),(18,23))", "19", "((3,8),(5,10),(10,12),(12,14),(14,19))", "13", "((3,8),(4,9),(9,11),(11,13),(13,18))", "11",
+        "((3,11),(7,15),(16,22),(23,31),(27,35),(36,41),(42,50))", "43", "((3,8),(7,12),(12,15),(15,20),(19,24),(24,26),(26,31))", "27", "true", NULL,
+        "((0,3),(1,2),(3,4),(5,7),(7,9))", "9", "((0,3),(0,1),(2,4),(5,7),(7,9))", "9", "((0,3,6),(1,4,5),(2,6,7),(3,8,10),(5,10,12))", "9",
+        "((0,3,6),(0,3,4),(1,5,7),(2,8,10),(4,10,12))", "9", "((0,4,7,8),(1,4,5,8),(4,6,8,9),(6,9,11,12),(9,11,13,14))", "9",
+        "((0,9,12,13),(5,9,10,14),(6,11,13,15),(7,14,16,17),(9,16,18,19))", "9", "\\frac{5}{2}", "\\frac{7}{2}", "\\frac{3}{2}", NULL, "true",
+        "!unsupported", "!unsupported", "!unsupported", "!unsupported", "!unsupported", "!unsupported", "!unsupported", "!unsupported",
+        "!unsupported", "!2048 instructions", "!2048 instructions"};
+    return hardware_value_block("tests/hardware_architecture/hardware_issue_schedules.tex",values,sizeof values/sizeof *values,
+        "issue schedules and long-run cycles per iteration certified");
+}
+
 /* I circuiti sono dati come archi fra morsetti. Un circuito aperto
  * conserva Z e un corto altrove nella rete invalida entrambi i binari. */
 static int test_hardware_switch_networks(void) {
@@ -71783,6 +71815,91 @@ static int test_branch_predictor_certificates(void) {
 #undef HT_COIN
 #undef HT_ERRORS
 #undef HT_FETCH
+}
+
+/* 25.1102. Cicli delle istruzioni: porte contese date alla più giovane,
+ * dipendenze ignorate, un posto del buffer riusato troppo presto, e stati
+ * che non tornano ma darebbero un ritmo plausibile. */
+static int test_issue_schedule_certificates(void) {
+#define HT_FEW "((1,1,1,1),(2,1,1,1),(10,1,1,1),(1,0,2,1))"
+#define HT_SEVEN "((1,2,(12)),(3,3,(2,1)),(2,4,(3,1)),(4,12,(12)),(1,2,(12)),(3,3,(2,2)),(2,3,(3,4)))"
+#define HT_ROWS(F,W,U,P) "\\operatorname{" F "Rows}_{" W "}(" U ",(0,1)," P ")"
+#define HT_PACE(F,W,U,P) "\\operatorname{" F "Period}_{" W "}(" U "," P ")"
+#define HT_CHAIN HT_PACE("Renamed","(1,1,1,3)","((3,0,0,1))","((1,1,(1)))")
+#define HT_WAR "((1,1,()),(2,2,(1,3)),(2,3,()))"
+    static const struct { const char *source,*evidence,*answer; int good; } trial[]={
+        /* M3.2.B, con due posti: la terza istruzione entra dal ciclo 3. */
+        {"\\operatorname{RenamedRows}_{(1,1,1,2)}(" HT_FEW ",(-1,1)," HT_SEVEN ")","",
+            "((-1,0,1,2),(0,2,12,13),(3,13,15,16),(14,15,16,17),(17,18,19,20),(18,20,30,31),(21,31,33,34))",1},
+        {"\\operatorname{RenamedRows}_{(1,1,1,2)}(" HT_FEW ",(-1,1)," HT_SEVEN ")","",
+            "((-1,0,1,2),(0,2,12,13),(1,13,15,16),(2,3,4,17),(3,4,5,18),(4,6,16,19),(5,17,19,20))",0},
+        {"\\operatorname{RenamedRows}_{(1,1,1,\\infty)}(" HT_FEW ",(-1,1)," HT_SEVEN ")","",
+            "((-1,0,1,2),(0,2,12,13),(1,13,15,16),(2,3,4,17),(3,4,5,18),(4,6,16,19),(5,17,19,20))",1},
+        {"\\operatorname{RenamedRows}_{(1,1,1,\\infty)}(" HT_FEW ",(-1,1)," HT_SEVEN ")","",
+            "((-1,0,1,2),(0,2,12,13),(1,13,15,16),(2,3,4,5),(3,4,5,6),(4,6,16,17),(5,17,19,20))",0},   /* ritirate fuori ordine */
+        /* La stessa destinazione, poi una lettura prima della scrittura. */
+        {HT_ROWS("InOrder","1","((3,0,0,1),(1,0,0,1))","((1,1,()),(2,1,()))"),"","((0,3),(3,4))",1},
+        {HT_ROWS("InOrder","1","((3,0,0,1),(1,0,0,1))","((1,1,()),(2,1,()))"),"","((0,3),(1,2))",0},
+        {HT_ROWS("Buffered","(1,1)","((3,0,0,1),(1,0,0,2))",HT_WAR),"","((0,1,4),(1,4,5),(5,6,7))",1},
+        {HT_ROWS("Buffered","(1,1)","((3,0,0,1),(1,0,0,2))",HT_WAR),"","((0,1,4),(1,4,5),(2,3,4))",0},
+        {HT_ROWS("Renamed","(1,1,1,\\infty)","((3,0,0,1),(1,0,0,2))",HT_WAR),"","((0,1,4,5),(1,4,5,6),(2,3,4,7))",1},
+        {HT_ROWS("Renamed","(1,1,1,\\infty)","((3,0,0,1),(1,0,0,2))",HT_WAR),"","((0,1,4,5),(1,4,5,6),(2,3,4,6))",0},
+        /* Una porta sola: scrive prima la più vecchia. */
+        {HT_ROWS("InOrder","1","((2,1,1,1),(1,1,1,1))","((1,1,()),(2,2,()))"),"","((0,2),(1,3))",1},
+        {HT_ROWS("InOrder","1","((2,1,1,1),(1,1,1,1))","((1,1,()),(2,2,()))"),"","((0,2),(1,2))",0},
+        {HT_ROWS("InOrder","1","((2,1,1,1),(1,1,1,1))","((1,1,()),(2,2,()))"),"","((0,3),(1,2))",0},
+        {HT_ROWS("InOrder","1","((2,1,1,1),(1,1,2,1))","((1,1,()),(2,2,()))"),"","((0,2),(1,2))",1},
+        /* Pacchi: si parte insieme e si leggono i registri di prima. */
+        {HT_ROWS("InOrder","1","((2,0,0,2))","(((1,1,()),(1,2,(1))),((1,3,(2))))"),"","((0,2),(0,2),(2,4))",1},
+        {HT_ROWS("InOrder","1","((2,0,0,2))","(((1,1,()),(1,2,(1))),((1,3,(2))))"),"","((0,2),(2,4),(4,6))",0},
+        {HT_ROWS("InOrder","1","((2,0,0,1))","(((1,1,()),(1,2,())))"),"","((0,2),(0,2))",0},
+        {HT_ROWS("InOrder","1","((2,0,0,2))","(((1,1,()),(1,1,())))"),"","((0,2),(0,2))",0},
+        {HT_ROWS("Buffered","(2,2)","((2,0,0,2))","(((1,1,()),(1,2,())))"),"","((0,1,3),(0,1,3))",0},
+        /* Un'unità occupata per tre cicli. */
+        {HT_ROWS("InOrder","1","((1,0,0,1,3))","((1,1,()),(1,2,()))"),"","((0,1),(3,4))",1},
+        {HT_ROWS("InOrder","1","((1,0,0,1,3))","((1,1,()),(1,2,()))"),"","((0,1),(1,2))",0},
+        {HT_ROWS("InOrder","1","((1,0,0,2,3))","((1,1,()),(1,2,()),(1,3,()))"),"","((0,1),(1,2),(3,4))",1},
+        {HT_ROWS("InOrder","1","((1,0,0,2,3))","((1,1,()),(1,2,()),(1,3,()))"),"","((0,1),(1,2),(2,3))",0},
+        {HT_PACE("InOrder","1","((1,0,0,1,3))","((1,1,()))"),"repeat 1 2\n","3",1},
+        {HT_PACE("InOrder","1","((1,0,0,1,3))","((1,1,()))"),"repeat 1 2\n","1",0},
+        {HT_ROWS("Renamed","(1,1,1,1)","((1,0,0,1,3))","((1,1,()))"),"","((0,1,2,3))",0},
+        /* Ogni istruzione aspetta la precedente, tre cicli; le prime tre
+         * entrano una per ciclo e il loro stato non torna. */
+        {HT_CHAIN,"repeat 4 5\n","3",1},{HT_CHAIN,"repeat 4 7\n","3",1},{HT_CHAIN,"repeat 5 6\n","3",1},
+        {HT_CHAIN,"repeat 1 2\n","1",0},{HT_CHAIN,"repeat 2 3\n","1",0},{HT_CHAIN,"repeat 3 4\n","4",0},{HT_CHAIN,"repeat 1 5\n","\\frac{9}{4}",0},
+        {HT_CHAIN,"repeat 4 5\n","2",0},{HT_CHAIN,"repeat 4 4\n","3",0},{HT_CHAIN,"repeat 0 1\n","3",0},{HT_CHAIN,"","3",0},
+        /* Tre istruzioni libere, due per ciclo: lo stato torna ogni due. */
+        {HT_PACE("InOrder","2","((1,0,0,2))","((1,1,()),(1,2,()),(1,3,()))"),"repeat 2 4\n","\\frac{3}{2}",1},
+        {HT_PACE("InOrder","2","((1,0,0,2))","((1,1,()),(1,2,()),(1,3,()))"),"repeat 2 3\n","2",0},
+        {HT_PACE("InOrder","2","((1,0,0,2))","((1,1,()),(1,2,()),(1,3,()))"),"repeat 3 4\n","1",0},
+    };
+    int passed=1;
+    for (size_t j=0;j<sizeof trial/sizeof *trial;j++) {
+        CkAnswer got=hardware_fixture("issue-schedule",trial[j].source,trial[j].evidence,trial[j].answer,NULL,0);
+        if (got!=(trial[j].good?CK_ACCEPTED:CK_REJECTED)) {printf("issue schedule %zu: wrong checker answer\n",j);passed=0;}
+    }
+    static const struct { const char *source,*evidence,*claim,*answer,*result; } said[]={
+        {HT_CHAIN,"repeat 4 5\n","=3","3","true"},{HT_CHAIN,"repeat 4 5\n","<3","3","false"},{HT_CHAIN,"repeat 4 5\n","\\le\\frac{7}{2}","3","true"},
+        {HT_ROWS("InOrder","1","((3,0,0,1))","((1,1,()),(1,2,(1)))"),"","=((0,3),(3,6))","((0,3),(3,6))","true"},
+        {HT_ROWS("InOrder","1","((3,0,0,1))","((1,1,()),(1,2,(1)))"),"","=((0,3),(1,4))","((0,3),(3,6))","false"},
+        {HT_ROWS("InOrder","1","((3,0,0,1))","((1,1,()),(1,2,(1)))"),"","=((0,3))","((0,3),(3,6))","false"},
+        {HT_ROWS("InOrder","1","((3,0,0,1))","((1,1,()),(1,2,(1)))"),"","=((0,3),(3,6),(6,9))","((0,3),(3,6))","false"},
+    };
+    for (size_t j=0;j<sizeof said/sizeof *said;j++) for (int right=0;right<2;right++) {
+        char source[400];
+        snprintf(source,sizeof source,"%s%s",said[j].source,said[j].claim);
+        CkExpected expected={source,right?said[j].result:said[j].result[0]=='t'?"false":"true"};
+        if (hardware_fixture("issue-schedule",source,said[j].evidence,said[j].answer,&expected,0)!=(right?CK_ACCEPTED:CK_REJECTED)) {printf("issue schedule claim %zu: wrong checker answer\n",j);passed=0;}
+    }
+    passed=passed && hardware_fixture("issue-schedule",HT_CHAIN,"repeat 400 401\n","3",NULL,2000)==CK_UNSUPPORTED;
+    printf("%s: instruction cycles, contended ports, packs, repeated states, claims and work checked\n",passed?"PASS":"FAIL");
+    return passed?0:1;
+#undef HT_FEW
+#undef HT_SEVEN
+#undef HT_ROWS
+#undef HT_PACE
+#undef HT_CHAIN
+#undef HT_WAR
 }
 
 /* 25.147o. La sola equazione dispari ammette tre minimi di peso uno.
@@ -305543,6 +305660,7 @@ static const Test tests[] = {
     {"checker/test_shared_memory_certificates", CHECKER_ONLY, IN_CHECKER(test_shared_memory_certificates)},
     {"checker/test_homology_manifold_certificates", CHECKER_ONLY, IN_CHECKER(test_homology_manifold_certificates)},
     {"checker/test_branch_predictor_certificates", CHECKER_ONLY, IN_CHECKER(test_branch_predictor_certificates)},
+    {"checker/test_issue_schedule_certificates", CHECKER_ONLY, IN_CHECKER(test_issue_schedule_certificates)},
     {"checker/test_parity_channel_certificates", CHECKER_ONLY, IN_CHECKER(test_parity_channel_certificates)},
     {"checker/test_fixed_word_certificates", CHECKER_ONLY, IN_CHECKER(test_fixed_word_certificates)},
     {"checker/test_huffman_certificates", CHECKER_ONLY, IN_CHECKER(test_huffman_certificates)},
@@ -306793,6 +306911,7 @@ static const Test tests[] = {
     {"hardware_architecture/test_pipelines_ht", WITH_ENGINE, IN_ENGINE(test_hardware_pipelines_ht)},
     {"hardware_architecture/test_shared_memory_ht", WITH_ENGINE, IN_ENGINE(test_hardware_shared_memory_ht)},
     {"hardware_architecture/test_branch_prediction_ht", WITH_ENGINE, IN_ENGINE(test_hardware_branch_prediction_ht)},
+    {"hardware_architecture/test_issue_schedules_ht", WITH_ENGINE, IN_ENGINE(test_hardware_issue_schedules_ht)},
     {"hardware_architecture/test_switch_networks", WITH_ENGINE, IN_ENGINE(test_hardware_switch_networks)},
     {"hardware_architecture/test_digital_voltages", WITH_ENGINE, IN_ENGINE(test_hardware_digital_voltages)},
     {"hardware_architecture/test_digital_curves", WITH_ENGINE, IN_ENGINE(test_hardware_digital_curves)},
