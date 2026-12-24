@@ -1524,6 +1524,8 @@
  *     membri sono definiti. Una tesi con un confronto, L < R, L <= R o L
  *     diverso da R, dice che i due membri sono numeri definiti e che il
  *     confronto vale: il segno della differenza si legge dal numero (18s).
+ *     Con scoped (18t), le chiamate nelle uguaglianze polinomiali
+ *     valgono nel proprio ambiente, anche sotto somme e prodotti.
  *     Il teorema esatto è in testa al capitolo 18.
  *   - "certificate indices" (capitolo 19): un'identità del calcolo
  *     tensoriale scritta con gli indici, in una dimensione data, vale per
@@ -21883,6 +21885,11 @@ static void ck_check_matrices(void) {
  *   - term, con value al posto di by: nessuna derivata, tutte le
  *     lettere di F fissate in P e un risultato razionale G. Si
  *     certificano soltanto l'esistenza di F(P) e l'uguaglianza F(P)=G.
+ *   - scoped, prima delle voci: solo uguaglianze polinomiali con somme
+ *     e prodotti finiti. Ogni termine è la chiamata a F nel punto P
+ *     valutato nell'ambiente della singola occorrenza (18t), G coincide
+ *     con F e non ci sono derivate. Il teorema riguarda le uguaglianze
+ *     scritte, per ogni valore delle lettere rimaste libere.
  *   - statement (= L R): in ogni punto in cui esistono i termini senza punto
  *     che L e R nominano, e L e R sono definiti, vale L = R.
  *   - statement (< L R), (<= L R), (neq L R): per ogni valore delle lettere
@@ -22314,17 +22321,91 @@ static void ck_partial_compare(const CkNode *claim) {
     if (!holds) ck_reject("a comparison between two numbers does not hold");
 }
 
+/* 18t. Una voce scoped indica una chiamata, non un valore calcolato
+ * una volta per tutte. Per il lemma 3.5 di Harrison, ogni argomento si
+ * valuta con l'assegnazione della chiamata. La definizione riparte con
+ * i soli parametri formali assegnati: un suo parametro libero rimane
+ * libero. Ogni somma e prodotto visita tutti gli interi fra gli estremi,
+ * legando l'indice solo nel corpo. Il risultato è un polinomio esatto
+ * nei parametri rimasti liberi. Non occorre fidarsi dei nomi freschi
+ * scelti dal motore, né dell'espressione ottenuta per sostituzione. */
+typedef struct CkIndexBinding CkIndexBinding;
+struct CkIndexBinding { char name; CkRat value; const CkIndexBinding *outer; };
+
+static CkRat ck_indexed_term(const CkNode *n,const CkIndexBinding *scope,int limit,int depth) {
+    if (depth>192) ck_unsupported("indexed application nesting too deep");
+    if (!ck_finite_step()) return ck_rat_int(0);
+    if (n->kind==CK_NUMBER) return ck_rat_int(n->value);
+    if (n->kind==CK_LETTER) {
+        for (const CkIndexBinding *p=scope;p;p=p->outer) if (p->name==n->name) return p->value;
+        for (int k=0;k<ck_partial_count;k++) if (ck_partials[k].name==n->name) {
+            if (k>=limit) { ck_reject("a call refers to a later term"); return ck_rat_int(0); }
+            const CkPartial *t=&ck_partials[k];
+            CkIndexBinding args[CK_MAX_POINT];
+            for (int j=0;j<t->at;j++) {
+                CkRat v=ck_indexed_term(t->coordinate[j],scope,k,depth+1);
+                args[j]=(CkIndexBinding){t->letter[j],v,j?&args[j-1]:NULL};
+            }
+            return ck_indexed_term(t->of,&args[t->at-1],k,depth+1);
+        }
+        return ck_eval(n);
+    }
+    if (n->kind==CK_SUM || n->kind==CK_PROD) {
+        if (n->a->kind!=CK_NUMBER || n->b->kind!=CK_NUMBER) {
+            ck_unsupported("indexed applications require literal bounds"); return ck_rat_int(0);
+        }
+        for (int k=0;k<ck_partial_count;k++)
+            if (ck_partials[k].name==n->name) { ck_reject("an index hides a term"); return ck_rat_int(0); }
+        CkRat total=ck_rat_int(n->kind==CK_PROD);
+        for (long long j=n->a->value;j<=n->b->value && ck_status==CK_ACCEPTED;) {
+            CkIndexBinding index={n->name,ck_rat_int(j),scope};
+            CkRat v=ck_indexed_term(n->c,&index,limit,depth+1);
+            total=n->kind==CK_PROD?ck_rat_mul(total,v):ck_rat_add(total,v,0);
+            if (j==n->b->value) break;
+            j++;
+        }
+        return total;
+    }
+    if (n->kind==CK_NEG) return ck_rat_add(ck_rat_int(0),ck_indexed_term(n->a,scope,limit,depth+1),1);
+    if (n->kind==CK_POW && n->b->kind==CK_NUMBER && n->b->value>=0)
+        return ck_rat_power(ck_indexed_term(n->a,scope,limit,depth+1),n->b->value);
+    if (n->kind==CK_ADD || n->kind==CK_SUB || n->kind==CK_MUL) {
+        CkRat a=ck_indexed_term(n->a,scope,limit,depth+1);
+        CkRat b=ck_indexed_term(n->b,scope,limit,depth+1);
+        return n->kind==CK_MUL?ck_rat_mul(a,b):ck_rat_add(a,b,n->kind==CK_SUB);
+    }
+    ck_unsupported("indexed applications require polynomial terms");
+    return ck_rat_int(0);
+}
+
+/* La vecchia lettura di un termine come costante non certifica il
+ * caso in cui gli argomenti appartengono all'ambiente di un indice. */
+static int ck_indexed_call(const CkNode *n) {
+    if (!n) return 0;
+    if (n->kind==CK_SUM || n->kind==CK_PROD)
+        for (int k=0;k<ck_partial_count;k++) if (ck_mentions(n->c,ck_partials[k].name)) return 1;
+    return ck_indexed_call(n->a) || ck_indexed_call(n->b) || ck_indexed_call(n->c);
+}
+
 /* Fa i conti del certificato, con le tesi claim[]; con final = 0 è una
  * valutazione di prova, di cui contano solo l'unità e i riferimenti (13f).
  * Per ogni scelta dei segni dei valori assoluti (13f): i termini
  * nell'ordine, poi le tesi. */
-static void ck_partial_pass(const CkNode *const *claim, int claims, int final) {
+static void ck_partial_pass(const CkNode *const *claim, int claims, int final, int scoped) {
     ck_real = 1;
     ck_numeric = 0;
     ck_shift = 0;
     ck_env_count = 0;
     ck_brick_count = 0;
     ck_abs_count = 0;
+    if (scoped) {
+        for (int i=0;i<claims && ck_status==CK_ACCEPTED;i++) {
+            CkRat a=ck_indexed_term(claim[i]->a,NULL,ck_partial_count,0);
+            CkRat b=ck_indexed_term(claim[i]->b,NULL,ck_partial_count,0);
+            if (final) ck_calculus_zero(ck_rat_add(a,b,1),"the indexed conclusion does not hold");
+        }
+        return;
+    }
     for (int i = 0; i < ck_partial_count; i++) {
         if (!ck_partials[i].axis && !ck_partials[i].evaluation) ck_collect_abs(ck_partials[i].of);
         ck_collect_abs(ck_partials[i].is);
@@ -22353,7 +22434,10 @@ static void ck_check_partial(void) {
     ck_partial_count = 0;
 
     /* Le voci term. */
-    for (ck_next_line(); ck_status == CK_ACCEPTED && ck_word("term"); ck_next_line()) {
+    ck_next_line();
+    int scoped=ck_word("scoped");
+    if (scoped) ck_next_line();
+    for (; ck_status == CK_ACCEPTED && ck_word("term"); ck_next_line()) {
         CkPartial *t = &ck_partials[ck_partial_count];
         if (ck_partial_count == CK_MAX_PARTIALS) { ck_unsupported("too many term entries"); return; }
         memset(t, 0, sizeof *t);
@@ -22412,6 +22496,22 @@ static void ck_check_partial(void) {
                 if (ck_partials[i].letter[m] == ck_partials[i].letter[k]) { ck_reject("malformed certificate: a point gives two values to the same letter"); return; }
     }
 
+    if (scoped && (!claims || !ck_partial_count)) { ck_reject("missing indexed application or conclusion"); return; }
+    for (int i=0;i<ck_partial_count;i++) {
+        const CkPartial *t=&ck_partials[i];
+        if (scoped && (t->order || t->axis || t->evaluation || !t->at || !ck_same(t->of,t->is))) {
+            ck_reject("an indexed term must be the original function at explicit arguments"); return;
+        }
+        if (!scoped && ck_indexed_call(t->of)) { ck_reject("an indexed call requires scoped evaluation"); return; }
+        for (int j=0;!scoped && j<t->at;j++) if (ck_indexed_call(t->coordinate[j])) {
+            ck_reject("an indexed call requires scoped evaluation"); return;
+        }
+    }
+    for (int i=0;i<claims;i++) {
+        if (scoped && claim[i]->kind!=CK_EQ) { ck_reject("an indexed conclusion must be an equality"); return; }
+        if (!scoped && ck_indexed_call(claim[i])) { ck_reject("an indexed call requires scoped evaluation"); return; }
+    }
+
     /* Le tre valutazioni, come in 13f. La variabile numero 0 è la prima
      * lettera rispetto a cui si deriva, se ce n'è una: è di lei che parlano
      * i casi 13d-3 e 13d-4 della prova dello zero. */
@@ -22430,7 +22530,7 @@ static void ck_check_partial(void) {
                 if (ck_partials[i].order) ck_var_letter(ck_partials[i].by[0]);
         }
         ck_partial_constants = 1;
-        ck_partial_pass(claim, claims, pass == 2);
+        ck_partial_pass(claim, claims, pass == 2, scoped);
         ck_partial_constants = 0;
     }
     ck_real = ck_recording = 0;

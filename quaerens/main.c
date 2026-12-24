@@ -21781,7 +21781,7 @@ static Node *partial_operand(int function, Node *body, const int *by, int order,
  * derivata. Ritorna 1 e mette le coordinate in point[] se c'è un punto;
  * ritorna 0 se non c'è la parentesi, o se contiene le variabili stesse della
  * funzione, f(x, y), che è un altro modo di scrivere f. */
-static int parse_point(const DeclaredFunction *f, Node **point) {
+static int parse_point(const DeclaredFunction *f, Node **point, int application) {
     const char *shape = "after a declared function the parentheses contain a value for each of its variables, separated by commas";
     int same = 1;
     if (token.kind != T_OPEN) return 0;
@@ -21794,8 +21794,9 @@ static int parse_point(const DeclaredFunction *f, Node **point) {
     if (token.kind == T_CLOSE) next_token(); else syntax(shape);
     if (same) return 0;
 
-    /* Una coordinata con dentro una variabile della funzione, f(y, x) o
-     * f(x + 1, y), sarebbe una composizione: non è trattata. */
+    /* Le composizioni f(y,x), f(x+1,y) sono applicazioni (35c-2).
+     * Il punto di una derivata mantiene invece il vincolo precedente. */
+    if (application) return 1;
     for (int i = 0; i < f->variables; i++)
         for (int j = 0; j < f->variables; j++)
             if (node_uses_letter_parser(point[i], f->variable[j])) syntax("the coordinates of a point cannot contain the variables of the function");
@@ -21882,7 +21883,7 @@ static Node *parse_partial_fraction(void) {
                    "it could be read inside or outside the derivative, and must be written before the sign");
         return partial_operand(-1, body, by, order, NULL);
     }
-    int at = parse_point(&partial_statement->function[function], point);
+    int at = parse_point(&partial_statement->function[function], point, !order);
     return partial_operand(function, NULL, by, order, at ? point : NULL);
 }
 
@@ -22079,7 +22080,7 @@ static Node *parse_partial_determinant(void) {
     int function = bars ? -1 : parse_hessian_name();
     if (function >= 0) {
         const DeclaredFunction *f = &partial_statement->function[function];
-        int at = parse_point(f, point);
+        int at = parse_point(f, point, 0);
         partial_components(function, 1, at ? point : NULL, entry);
         return partial_minor(entry, f->variables, 0, 0);
     }
@@ -22126,7 +22127,7 @@ static Node *parse_partial_piece(void) {
         if (braces) expect_char('}', subscript);
         if (order == 0) { syntax(subscript); return node_num(0); }
     }
-    int at = parse_point(&partial_statement->function[function], point);
+    int at = parse_point(&partial_statement->function[function], point, !order);
     return partial_operand(function, NULL, by, order, at ? point : NULL);
 }
 
@@ -22263,7 +22264,7 @@ static void parse_partial_claim(PartialStatement *out) {
     /* Il primo membro: un'espressione, o le componenti di un gradiente o di
      * un'hessiana. */
     if (function >= 0) {
-        int at = parse_point(&out->function[function], point);
+        int at = parse_point(&out->function[function], point, 0);
         columns = out->function[function].variables;
         count = partial_components(function, shape == ASKED_HESSIAN, at ? point : NULL, left);
     } else {
@@ -22371,7 +22372,7 @@ static void parse_critical(PartialStatement *out) {
     if (function < 0) { syntax("after \\nabla a declared function is needed, as in f(x, y) = ... \\implies \\{(x, y) \\mid \\nabla f(x, y) = (0, 0)\\}"); return; }
     const DeclaredFunction *f = &out->function[function];
     next_token();
-    int same = letters == f->variables && !parse_point(f, point);
+    int same = letters == f->variables && !parse_point(f, point, 0);
     for (int i = 0; same && i < letters; i++) same = letter[i] == f->variable[i];
     if (!same) { if (!syntax_error) syntax(shape); return; }
     partial_components(function, 0, NULL, left);
@@ -192377,7 +192378,7 @@ static Node *partial_named(const Node *tree, const char *name, int count) {
  *
  * Scrive il certificato di st in certificate_text e ritorna NULL, oppure il
  * motivo per cui il certificato non c'è. */
-static const char *partial_certificate(const PartialStatement *st) {
+static const char *partial_certificate(const PartialStatement *st, int scoped) {
     char name[MAX_OPERANDS];
     int next = 'A';
     certificate_length = 0;
@@ -192397,6 +192398,7 @@ static const char *partial_certificate(const PartialStatement *st) {
      * (capitolo 34), e a cert_node() basta un nome di variabile diverso. */
     cert_real = 'x';
     cert_add("certificate partial");
+    if (scoped) cert_add("\nscoped");
     for (int k = 0; k < st->operands; k++) {
         const PartialOperand *operand = &st->operand[k];
         const DeclaredFunction *f = operand->function >= 0 ? &st->function[operand->function] : NULL;
@@ -192405,10 +192407,10 @@ static const char *partial_certificate(const PartialStatement *st) {
         cert_add(partial_value[k].axis ? "\naxis" : partial_value[k].evaluation ? "\nvalue" : "\nby");
         for (int i = 0; i < operand->order; i++) cert_add(" %c", operand->by[i]);
         cert_add("\nis ");
-        cert_node(partial_value[k].evaluation ? partial_value[k].value : partial_value[k].slope);
-        for (int i = 0; operand->at && i < f->variables; i++) {
+        cert_node(scoped ? partial_named(f->body,name,k) : partial_value[k].evaluation ? partial_value[k].value : partial_value[k].slope);
+        for (int i = 0; (operand->at || scoped) && i < f->variables; i++) {
             cert_add(i ? " %c " : "\nat %c ", f->variable[i]);
-            cert_node(partial_named(operand->point[i], name, k));
+            cert_node(operand->at ? partial_named(operand->point[i], name, k) : node_letter(f->variable[i]));
         }
     }
     for (int c = 0; c < st->claims; c++) {
@@ -192455,7 +192457,7 @@ static void partial_counterexample(char *text, size_t size, int p, int claim, co
     size_t length = 0;
     text[0] = '\0';
     for (int i = 0; i < partial_letter_count && length < size; i++) {
-        if (!node_has_variable(lhs, partial_letter[i]) && !node_has_variable(rhs, partial_letter[i])) continue;
+        if (!uses_free_letter(lhs, partial_letter[i], NULL) && !uses_free_letter(rhs, partial_letter[i], NULL)) continue;
         Frac value = partial_coordinate(i, p);
         int written = snprintf(text + length, size - length, "%s%c = %lld", length ? ", " : "", partial_letter[i], frac_num(value));
         length += written > 0 ? (size_t)written : 0;
@@ -192785,6 +192787,113 @@ static int partial_compare(const PartialStatement *st, int c, const Node *left, 
     return 0;
 }
 
+/* 35c-2. Le applicazioni nelle somme e nei prodotti finiti. In f(k)
+ * l'argomento k può dipendere dall'indice esterno. Un indice k della
+ * definizione di f non lega quell'argomento. Viceversa un parametro
+ * libero della definizione non è legato dall'indice esterno.
+ *
+ * Nederpelt e Geuvers 1.6.1, Harrison 3.4, lemma 3.5. Si sostituiscono
+ * simultaneamente gli argomenti, letti nell'ambiente della chiamata.
+ * La definizione si apre in un ambiente nuovo. Ogni indice ha un nome
+ * fresco nel corpo, mentre gli estremi restano nell'ambiente esterno.
+ * Le variabili non sostituite sono parametri. Il controllo indipendente
+ * di 18t usa invece l'enumerazione degli indici. */
+typedef struct PartialBinding PartialBinding;
+struct PartialBinding { int name; Node *value; const PartialBinding *outer; };
+typedef struct {
+    const PartialStatement *st;
+    unsigned char used[128];
+    int left;
+} PartialExpansion;
+
+/* Una somma estranea alla definizione non cambia il metodo di una
+ * derivata. Si cerca un incrocio fra indici, argomenti e parametri. */
+static int partial_crosses_index(const Node *n) {
+    return n && ((n->kind==N_BIGOP && partial_pending(n->c)) ||
+        partial_crosses_index(n->a) || partial_crosses_index(n->b) || partial_crosses_index(n->c));
+}
+static int partial_requires_scope(const PartialStatement *st) {
+    for (int i=0;i<st->claims;i++)
+        if (partial_crosses_index(st->claim[i].lhs) || partial_crosses_index(st->claim[i].rhs)) return 1;
+    for (int i=0;i<st->operands;i++) {
+        const PartialOperand *op=&st->operand[i];
+        if (!op->at) continue;
+        const DeclaredFunction *f=&st->function[op->function];
+        if (node_has_bigop(f->body)) return 1;
+        for (int j=0;j<f->variables;j++) {
+            if (partial_crosses_index(op->point[j])) return 1;
+            for (int h=0;h<f->variables;h++) if (node_has_variable(op->point[j],f->variable[h])) return 1;
+        }
+    }
+    return 0;
+}
+
+/* Il frammento è totale: niente divisori né potenze reali. Una chiamata
+ * non può nascondere la mancata definizione di un argomento cancellato. */
+static Node *partial_expand(PartialExpansion *q,const Node *n,const PartialBinding *scope,int limit,int depth) {
+    if (!n || failure) return NULL;
+    if (depth>192 || --q->left<0) { fail("indexed function expansion exceeds its budget"); return NULL; }
+    if (n->kind==N_VAR) {
+        for (const PartialBinding *b=scope;b;b=b->outer) if (b->name==n->name) {
+            /* Il sottoalbero viene condiviso, ma le visite successive
+             * contano una volta per ogni occorrenza dell'argomento. */
+            q->left-=node_count(b->value)-1;
+            if (q->left<0) { fail("indexed function expansion exceeds its budget"); return NULL; }
+            return b->value;
+        }
+        int k=n->name-VAR_OPERAND;
+        if (k<0 || k>=MAX_OPERANDS) {
+            if (n->name<0 || n->name>127 || !isalpha(n->name) || n->name=='e' || n->name=='i') {
+                fail("indexed applications require polynomial variables"); return NULL;
+            }
+            return (Node *)n;
+        }
+        if (k>=limit) { fail("an indexed call uses a later operand"); return NULL; }
+        const PartialOperand *op=&q->st->operand[k];
+        const DeclaredFunction *f=&q->st->function[op->function];
+        PartialBinding args[MAX_FUNCTION_VARIABLES];
+        for (int j=0;j<f->variables;j++) {
+            const Node *arg=op->at?op->point[j]:node_letter(f->variable[j]);
+            Node *v=partial_expand(q,arg,scope,k,depth+1);
+            if (!v) return NULL;
+            args[j]=(PartialBinding){f->variable[j],v,j?&args[j-1]:NULL};
+        }
+        return partial_expand(q,f->body,&args[f->variables-1],k,depth+1);
+    }
+    if (n->kind==N_NUM) return (Node *)n;
+    int indexed=n->kind==N_BIGOP;
+    if (indexed ? (n->a->kind!=N_NUM || n->b->kind!=N_NUM) :
+        n->kind!=N_ADD && n->kind!=N_SUB && n->kind!=N_MUL && n->kind!=N_NEG &&
+        !(n->kind==N_POW && n->b->kind==N_NUM)) {
+        fail("indexed applications require polynomial terms and literal finite bounds"); return NULL;
+    }
+    Node *a=partial_expand(q,n->a,scope,limit,depth+1);
+    Node *b=partial_expand(q,n->b,scope,limit,depth+1);
+    if (failure) return NULL;
+    Node *out=node_new(n->kind,a,b);
+    if (!indexed || failure) return out;
+    int fresh='a';
+    while (fresh<='z' && (q->used[fresh] || fresh=='i' || fresh=='e')) fresh++;
+    if (fresh>'z') { fail("an indexed application needs a fresh variable"); return NULL; }
+    q->used[fresh]=1;
+    PartialBinding index={n->name,node_letter(fresh),scope};
+    out->name=fresh; out->op=n->op;
+    out->c=partial_expand(q,n->c,&index,limit,depth+1);
+    q->used[fresh]=0;
+    return out;
+}
+
+/* Stesse condizioni per le tesi e per le richieste di calcolo. */
+static const char *partial_scope(PartialExpansion *q) {
+    for (int j=0;j<partial_letter_count;j++) q->used[partial_letter[j]]=1;
+    for (int k=0;k<q->st->operands;k++) {
+        const PartialOperand *op=&q->st->operand[k];
+        if (op->function<0 || op->order) return "scoped function calls require zero derivative order";
+        partial_value[k]=(PartialValue){0};
+    }
+    return NULL;
+}
+
 /* Decide l'enunciato st, in cui ogni tesi ha i due membri, come descritto
  * in testa al capitolo (da 35a a 35e, e 35g per i confronti), e ne ritorna
  * il verdetto: verdict è quello che prove_partial() ha già preparato.
@@ -192795,9 +192904,15 @@ static Verdict partial_decide(const PartialStatement *st, Verdict verdict) {
     Node *left[MAX_PARTIAL_CLAIMS], *right[MAX_PARTIAL_CLAIMS], *source[MAX_PARTIAL_CLAIMS];
     int equal[MAX_PARTIAL_CLAIMS], irregular = 0, comparisons = 0, axes = 0, evaluations = 0;
     partial_letters(st);
+    int scoped=partial_requires_scope(st);
+    PartialExpansion expansion={.st=st,.left=MAX_DERIVATIVE_NODES};
+    if (scoped) {
+        verdict.reason=partial_scope(&expansion);
+        if (verdict.reason) { verdict.outcome=UNSUPPORTED; return verdict; }
+    }
 
     /* 35a, 35b. Gli operandi, nell'ordine in cui sono stati letti. */
-    for (int k = 0; k < st->operands; k++) {
+    for (int k = 0; !scoped && k < st->operands; k++) {
         const char *problem = partial_resolve(st, k, &verdict.outcome);
         if (problem) { verdict.reason = problem; failure = NULL; return verdict; }
         axes += partial_value[k].axis;
@@ -192817,8 +192932,19 @@ static Verdict partial_decide(const PartialStatement *st, Verdict verdict) {
         unsigned needs = partial_needs(st->claim[c].lhs, st->operands) | partial_needs(st->claim[c].rhs, st->operands);
         unsigned inside = (1u << PARTIAL_POINTS) - 1;
         int compared = 0;
-        left[c] = partial_placed(st->claim[c].lhs, st->operands);
-        right[c] = partial_placed(st->claim[c].rhs, st->operands);
+        if (scoped) {
+            needs=0;
+            left[c]=partial_expand(&expansion,st->claim[c].lhs,NULL,st->operands,0);
+            right[c]=partial_expand(&expansion,st->claim[c].rhs,NULL,st->operands,0);
+            if (failure || !left[c] || !right[c] || st->claim[c].relation!=CLAIM_EQ) {
+                verdict.reason=failure?failure:"indexed applications require an equality";
+                failure=NULL;
+                return verdict;
+            }
+        } else {
+            left[c] = partial_placed(st->claim[c].lhs, st->operands);
+            right[c] = partial_placed(st->claim[c].rhs, st->operands);
+        }
         source[c] = NULL;
         for (int k = 0; k < st->operands; k++) {
             if (!(needs >> k & 1)) continue;
@@ -192856,7 +192982,8 @@ static Verdict partial_decide(const PartialStatement *st, Verdict verdict) {
     /* 35d. La dimostrazione scritta: le derivate, poi le tesi con le
      * derivate al loro posto, ognuna con l'algebra esatta (35c). */
     int sound = 1, x = partial_letter_count ? partial_letter[0] : 'x';
-    if (axes) proof_add("\\textbf{Proof.} Hold the other coordinates fixed. For $h>0$ the two sections "
+    if (scoped) proof_add("\\textbf{Proof.} Rename each bound index and substitute the arguments simultaneously.\\begin{itemize}\n");
+    else if (axes) proof_add("\\textbf{Proof.} Hold the other coordinates fixed. For $h>0$ the two sections "
                         "$f(P\\pm h e_i)$ have the same constant term and opposite linear coefficients. "
                         "An absolute value takes the sign of the first nonzero term. For a vanishing radicand "
                         "$c h^m+o(h^m)$ with $c>0$, its square root divided by $h$ tends to $\\sqrt c$ for $m=2$ "
@@ -192888,7 +193015,7 @@ static Verdict partial_decide(const PartialStatement *st, Verdict verdict) {
             verdict.reason = text;
             return verdict;
         }
-        proof_add(evaluations ? "\\item after substitution the statement reads $" : "\\item with these derivatives the statement reads $");
+        proof_add(evaluations || scoped ? "\\item after substitution the statement reads $" : "\\item with these derivatives the statement reads $");
         sound = partial_put_checked(left[c]) && sound;
         proof_add(" %s ", sign[relation]);
         sound = partial_put_checked(right[c]) && sound;
@@ -192898,7 +193025,8 @@ static Verdict partial_decide(const PartialStatement *st, Verdict verdict) {
         else proof_add("$: the two sides are numbers, and the sign of their difference is certain by interval arithmetic, computed twice: with the "
                        "derivatives given by the rules, and with those read from the Taylor series;\n");
     }
-    if (axes) proof_add("\\item The coordinate sections give the same derivative from the two sides. "
+    if (scoped) proof_add("\\end{itemize}\n$\\Box$");
+    else if (axes) proof_add("\\item The coordinate sections give the same derivative from the two sides. "
                         "The calculation concerns only the stated partial derivatives.\\end{itemize}\n$\\Box$");
     else if (evaluations) proof_add("\\item Each checked function value uses its original domain.\\end{itemize}\n$\\Box$");
     else proof_add("\\item \\emph{Check with numbers}. Each derivative agrees with the one read from the Taylor series of the function along lines "
@@ -192918,8 +193046,9 @@ static Verdict partial_decide(const PartialStatement *st, Verdict verdict) {
      * capitolo, non calculus_certify(), che guarda una variabile sola e
      * prenderebbe e^{\cos y}, con x la variabile, per una potenza con
      * l'esponente non intero: per questo riceve una funzione senza radici. */
-    calculus_certify(&verdict, partial_certificate(st), node_num(0), x);
-    if ((axes || evaluations) && !verdict.certificate) { verdict.outcome = NOT_PROVED; verdict.proof = NULL; }
+    if (scoped) verdict.method="by simultaneous substitution and exact polynomial arithmetic";
+    calculus_certify(&verdict, partial_certificate(st,scoped), node_num(0), x);
+    if ((axes || evaluations || scoped) && !verdict.certificate) { verdict.outcome = NOT_PROVED; verdict.proof = NULL; }
     if (verdict.certificate && irregular)
         verdict.note = "the certificate does not cover the points where the base of a root or of a power with a non-integer exponent, or the argument of an absolute value, is zero";
     return verdict;
@@ -192933,7 +193062,13 @@ static Verdict partial_decide(const PartialStatement *st, Verdict verdict) {
  * Ritorna NULL, oppure il motivo, con *outcome come per partial_resolve(). */
 static const char *partial_answer(const char *formula, const PartialStatement *st, char *completed, size_t size, const char **answer, Outcome *outcome) {
     partial_letters(st);
-    for (int k = 0; k < st->operands; k++) {
+    int scoped=partial_requires_scope(st);
+    PartialExpansion expansion={.st=st,.left=MAX_DERIVATIVE_NODES};
+    if (scoped) {
+        const char *problem=partial_scope(&expansion);
+        if (problem) return problem;
+    }
+    for (int k = 0; !scoped && k < st->operands; k++) {
         const char *problem = partial_resolve(st, k, outcome);
         if (problem) return problem;
     }
@@ -192945,7 +193080,15 @@ static const char *partial_answer(const char *formula, const PartialStatement *s
     if (st->request != ASKED_VALUE) proof_add(st->request == ASKED_HESSIAN ? "\\begin{pmatrix} " : "\\left( ");
     for (int c = 0; c < st->claims; c++) {
         if (c) proof_add("%s", c % st->columns ? between : " \\\\ ");
-        put_node(partial_tidy(partial_placed(st->claim[c].lhs, st->operands)), 0);
+        if (scoped) {
+            Node *expanded=partial_expand(&expansion,st->claim[c].lhs,NULL,st->operands,0);
+            Frac value;
+            if (failure || !expanded || !rational_value(expanded,&value)) {
+                proof_cut(from);
+                return failure?failure:"the indexed expression has no known constant value";
+            }
+            put_node(frac_node(value),0);
+        } else put_node(partial_tidy(partial_placed(st->claim[c].lhs, st->operands)), 0);
     }
     if (st->request != ASKED_VALUE) proof_add(st->request == ASKED_HESSIAN ? " \\end{pmatrix}" : " \\right)");
     int broken = failure || proof_length >= PROOF_BYTES - 1;

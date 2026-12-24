@@ -45267,6 +45267,10 @@ static int test_multivariable_calculus(void) {
     int passed = 1;
     /* La sostituzione del punto conserva il dominio della definizione. */
     passed &= !test_bound_names_block("power_point_substitution","NNNNNNNNPPPPPFF",NULL);
+    /* I parametri liberi e gli argomenti appartengono ad ambienti
+     * diversi, anche se la stessa lettera compare in più indici. */
+    const char *indexed_values[]={"18"};
+    passed &= !test_bound_names_block("indexed_application","PFPFPFPFPPFPPFP" "PFPF" "NNNPPPP" "S" "PFPPPPPFNP",indexed_values);
 
     /* Controlli da 1 a 8. */
     passed &= check_all_proved(TRUE_FILE);
@@ -85380,6 +85384,26 @@ typedef struct {
 #define LOG_YY "(/ (- (* 2 (^ x 2)) (* 2 (^ y 2))) (^ (+ (^ x 2) (^ y 2)) 2))"
 
 static const PartialCase partial_cases[] = {
+    /* Il verificatore riceve le somme originarie e la chiamata. Non
+     * riceve né i nomi freschi né le sostituzioni del motore. */
+    {"index outside the called function", CK_ACCEPTED, "",
+        PARTIAL("scoped\n" TERM_AT("A","(sum k 1 3 (* k x))","","(sum k 1 3 (* k x))","x k"), CLAIM("(sum k 1 2 A)","18"))},
+    {"captured argument", CK_REJECTED, "indexed conclusion",
+        PARTIAL("scoped\n" TERM_AT("A","(sum k 1 3 (* k x))","","(sum k 1 3 (* k x))","x k"), CLAIM("(sum k 1 2 A)","28"))},
+    {"captured free parameter", CK_REJECTED, "indexed conclusion",
+        PARTIAL("scoped\n" TERM_AT("A","(+ x k)","", "(+ x k)","x k"), CLAIM("(sum k 1 2 A)","6"))},
+    {"index without lexical evaluation", CK_REJECTED, "requires scoped",
+        PARTIAL(TERM_AT("A","x","","x","x k"), CLAIM("(sum k 1 2 A)","(* 2 k)"))},
+    {"swapped simultaneous arguments", CK_ACCEPTED, "",
+        PARTIAL("scoped\n" TERM_AT("A","(- x y)","","(- x y)","x y y x"), CLAIM("(sum y 1 2 A)","(- 3 (* 2 x))"))},
+    {"altered indexed definition", CK_REJECTED, "original function",
+        PARTIAL("scoped\n" TERM_AT("A","x","","3","x i"), CLAIM("(sum i 1 2 A)","6"))},
+    {"derivative in indexed evaluation", CK_REJECTED, "original function",
+        PARTIAL("scoped\n" TERM_AT("A","x"," x","x","x i"), CLAIM("(sum i 1 2 A)","3"))},
+    {"shadowed call label", CK_REJECTED, "index hides",
+        PARTIAL("scoped\n" TERM_AT("A","x","","x","x i"), CLAIM("(sum A 1 2 A)","3"))},
+    {"unused undefined argument", CK_UNSUPPORTED, "polynomial",
+        PARTIAL("scoped\n" TERM_AT("A","1","","1","x (/ 1 0)"), CLAIM("(sum k 1 2 A)","2"))},
     /* La base si controlla prima che la coordinata renda intero b. */
     {"negative diagonal real power", CK_REJECTED, "not defined",
      PARTIAL(TERM_AT("A","(^ x x)","","(^ x x)","x (neg 1)"),CLAIM("A","(neg 1)"))},

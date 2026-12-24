@@ -2987,6 +2987,31 @@ definition before any point coordinates are substituted. In particular,
 `f(x,y)=x^y` requires `x>0` even at points where `y` takes an integer
 value. The same condition applies to a partial derivative at that point.
 If it cannot be established, the method leaves the claim unproved.
+
+Chapter 35c-2 also accepts polynomial function applications in
+equalities. Evaluate all arguments together in the scope of the call.
+An index in the function body binds only its own summand or factor.
+A free parameter of the definition stays free when the call occurs
+under an index with the same spelling.
+
+```latex
+f(x,y)=x-y \implies f(y,x)=y-x
+f(x)=\sum_{k=1}^{3} kx \implies \sum_{k=1}^{2} f(k)=18
+f(x)=x+k \implies \sum_{k=1}^{2} f(k)=3+2k
+f(x)=\prod_{k=1}^{2} x \implies \sum_{k=1}^{2} f(k)
+```
+
+The last line asks for the value and gives 5. This method uses
+integer literals, real parameters, addition, subtraction, products,
+negation, powers with nonnegative integer literal exponents, and
+finite sums and products with nonnegative integer literal endpoints.
+It handles nested calls and constant integer answers. Derivatives,
+nonliteral bounds, division and nonpolynomial functions fall outside
+this method. Other methods may decide them separately.
+The `partial` certificate variant `scoped` preserves each definition,
+argument and claim. The independent checker enumerates finite ranges
+and checks the resulting polynomial identities for all free parameters.
+
 The claims are about partial
 derivatives, the gradient (`\nabla`) and the Hessian (`H_{f}`). The
 critical points are asked for with the set of the points where the gradient
