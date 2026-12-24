@@ -22378,12 +22378,25 @@ static CkRat ck_indexed_term(const CkNode *n,const CkIndexBinding *scope,int lim
     return ck_rat_int(0);
 }
 
-/* La vecchia lettura di un termine come costante non certifica il
- * caso in cui gli argomenti appartengono all'ambiente di un indice. */
+/* Una derivata calcolata prima della somma è costante rispetto al suo
+ * indice solo se la definizione, il risultato e tutte le coordinate
+ * ne sono indipendenti. Non si presume mai che una chiamata indiretta
+ * sia indipendente: si escludono tutti i riferimenti ad altri termini. */
+static int ck_index_independent(const CkPartial *t,char index) {
+    if (!t->order || t->name==index || ck_mentions(t->of,index) || ck_mentions(t->is,index)) return 0;
+    for (int j=0;j<t->at;j++) if (ck_mentions(t->coordinate[j],index)) return 0;
+    for (int k=0;k<ck_partial_count;k++) {
+        char name=ck_partials[k].name;
+        if (ck_mentions(t->of,name) || ck_mentions(t->is,name)) return 0;
+        for (int j=0;j<t->at;j++) if (ck_mentions(t->coordinate[j],name)) return 0;
+    }
+    return 1;
+}
 static int ck_indexed_call(const CkNode *n) {
     if (!n) return 0;
     if (n->kind==CK_SUM || n->kind==CK_PROD)
-        for (int k=0;k<ck_partial_count;k++) if (ck_mentions(n->c,ck_partials[k].name)) return 1;
+        for (int k=0;k<ck_partial_count;k++)
+            if (ck_mentions(n->c,ck_partials[k].name) && !ck_index_independent(&ck_partials[k],n->name)) return 1;
     return ck_indexed_call(n->a) || ck_indexed_call(n->b) || ck_indexed_call(n->c);
 }
 

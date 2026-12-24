@@ -192806,17 +192806,37 @@ typedef struct {
     int left;
 } PartialExpansion;
 
-/* Una somma estranea alla definizione non cambia il metodo di una
- * derivata. Si cerca un incrocio fra indici, argomenti e parametri. */
-static int partial_crosses_index(const Node *n) {
-    return n && ((n->kind==N_BIGOP && partial_pending(n->c)) ||
-        partial_crosses_index(n->a) || partial_crosses_index(n->b) || partial_crosses_index(n->c));
+/* Si può calcolare la derivata prima della somma soltanto quando il
+ * suo valore e il dominio sono indipendenti dall'indice. Contano sia
+ * il corpo sia tutte le coordinate. Un operando annidato nasconde
+ * altre dipendenze, perciò non si usa questa facoltà. */
+static int partial_constant_derivative(const PartialStatement *st,int k,int index) {
+    const PartialOperand *op=&st->operand[k];
+    if (!op->order || op->function<0) return 0;
+    const DeclaredFunction *f=&st->function[op->function];
+    if (partial_pending(f->body) || uses_free_letter(f->body,index,NULL)) return 0;
+    for (int j=0;op->at && j<f->variables;j++)
+        if (partial_pending(op->point[j]) || uses_free_letter(op->point[j],index,NULL)) return 0;
+    return 1;
+}
+static int partial_crosses_index(const PartialStatement *st,const Node *n) {
+    if (!n) return 0;
+    if (n->kind==N_BIGOP)
+        for (int k=0;k<st->operands;k++)
+            if (node_has_variable(n->c,VAR_OPERAND+k) && !partial_constant_derivative(st,k,n->name)) return 1;
+    return partial_crosses_index(st,n->a) || partial_crosses_index(st,n->b) || partial_crosses_index(st,n->c);
+}
+static int partial_index_collision(const Node *n,const Node *arg) {
+    return n && ((n->kind==N_BIGOP && uses_free_letter(arg,n->name,NULL)) ||
+        partial_index_collision(n->a,arg) || partial_index_collision(n->b,arg) || partial_index_collision(n->c,arg));
 }
 static int partial_requires_scope(const PartialStatement *st) {
     for (int i=0;i<st->claims;i++)
-        if (partial_crosses_index(st->claim[i].lhs) || partial_crosses_index(st->claim[i].rhs)) return 1;
+        if (partial_crosses_index(st,st->claim[i].lhs) || partial_crosses_index(st,st->claim[i].rhs)) return 1;
     for (int i=0;i<st->operands;i++) {
         const PartialOperand *op=&st->operand[i];
+        const Node *body=op->function<0?op->body:st->function[op->function].body;
+        if (partial_crosses_index(st,body)) return 1;
         if (!op->at) continue;
         const DeclaredFunction *f=&st->function[op->function];
         /* Una coordinata chiusa non contiene lettere catturabili da un
@@ -192825,8 +192845,8 @@ static int partial_requires_scope(const PartialStatement *st) {
          * Una chiamata annidata può invece introdurre un parametro. */
         int indexed=node_has_bigop(f->body);
         for (int j=0;j<f->variables;j++) {
-            if (indexed && (partial_pending(op->point[j]) || partial_has_letters(op->point[j]))) return 1;
-            if (partial_crosses_index(op->point[j])) return 1;
+            if (indexed && (partial_pending(op->point[j]) || (!op->order && partial_has_letters(op->point[j])))) return 1;
+            if (partial_crosses_index(st,op->point[j])) return 1;
             for (int h=0;h<f->variables;h++) if (node_has_variable(op->point[j],f->variable[h])) return 1;
         }
     }
@@ -192899,6 +192919,28 @@ static const char *partial_scope(PartialExpansion *q) {
     return NULL;
 }
 
+/* Un indice interno alla funzione può avere il nome di una coordinata
+ * simbolica. La rinomina precede la derivazione, la sostituzione nel
+ * dominio e il controllo con le serie. Il certificato conserva il corpo
+ * originario, così il verificatore controlla anche la rinomina. */
+static const char *partial_resolve_point(PartialExpansion *q,int k,Outcome *outcome) {
+    const PartialStatement *st=q->st;
+    const PartialOperand *op=&st->operand[k];
+    if (op->order && op->at) {
+        const DeclaredFunction *f=&st->function[op->function];
+        for (int j=0;j<f->variables;j++) if (partial_index_collision(f->body,op->point[j])) {
+            *outcome=UNSUPPORTED;
+            if (partial_pending(f->body)) return "a derivative with nested calls may depend on its index";
+            for (int i=0;i<partial_letter_count;i++) q->used[partial_letter[i]]=1;
+            PartialStatement renamed=*st;
+            renamed.function[op->function].body=partial_expand(q,f->body,NULL,0,0);
+            if (failure) return failure;
+            return partial_resolve(&renamed,k,outcome);
+        }
+    }
+    return partial_resolve(st,k,outcome);
+}
+
 /* Decide l'enunciato st, in cui ogni tesi ha i due membri, come descritto
  * in testa al capitolo (da 35a a 35e, e 35g per i confronti), e ne ritorna
  * il verdetto: verdict è quello che prove_partial() ha già preparato.
@@ -192918,7 +192960,7 @@ static Verdict partial_decide(const PartialStatement *st, Verdict verdict) {
 
     /* 35a, 35b. Gli operandi, nell'ordine in cui sono stati letti. */
     for (int k = 0; !scoped && k < st->operands; k++) {
-        const char *problem = partial_resolve(st, k, &verdict.outcome);
+        const char *problem = partial_resolve_point(&expansion,k,&verdict.outcome);
         if (problem) { verdict.reason = problem; failure = NULL; return verdict; }
         axes += partial_value[k].axis;
         evaluations += partial_value[k].evaluation;
@@ -193074,7 +193116,7 @@ static const char *partial_answer(const char *formula, const PartialStatement *s
         if (problem) return problem;
     }
     for (int k = 0; !scoped && k < st->operands; k++) {
-        const char *problem = partial_resolve(st, k, outcome);
+        const char *problem = partial_resolve_point(&expansion,k,outcome);
         if (problem) return problem;
     }
 

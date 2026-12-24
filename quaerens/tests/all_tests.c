@@ -45270,7 +45270,8 @@ static int test_multivariable_calculus(void) {
     /* I parametri liberi e gli argomenti appartengono ad ambienti
      * diversi, anche se la stessa lettera compare in più indici. */
     const char *indexed_values[]={"18"};
-    passed &= !test_bound_names_block("indexed_application","PFPFPFPFPPFPPFP" "PFPF" "NNNPPPP" "S" "PFPPPPPFNP" "PFPF",indexed_values);
+    passed &= !test_bound_names_block("indexed_application","PFPFPFPFPPFPPFP" "PFPF" "NNNPPPP" "S" "PFPPPPPFNP" "PFPF"
+        "PFPPPPPF" "NNNNNNNN" "P",indexed_values);
 
     /* Controlli da 1 a 8. */
     passed &= check_all_proved(TRUE_FILE);
@@ -85404,6 +85405,20 @@ static const PartialCase partial_cases[] = {
         PARTIAL("scoped\n" TERM_AT("A","x","","x","x i"), CLAIM("(sum A 1 2 A)","3"))},
     {"unused undefined argument", CK_UNSUPPORTED, "polynomial",
         PARTIAL("scoped\n" TERM_AT("A","1","","1","x (/ 1 0)"), CLAIM("(sum k 1 2 A)","2"))},
+    {"constant derivative inside a sum", CK_ACCEPTED, "",
+        PARTIAL(TERM_AT("A","(^ x 2)"," x","(* 2 x)","x 1"), CLAIM("(sum k 1 2 A)","4"))},
+    {"argument bound at the call", CK_REJECTED, "requires scoped",
+        PARTIAL(TERM_AT("A","(^ x 2)"," x","(* 2 x)","x k"), CLAIM("(sum k 1 2 A)","(* 4 k)"))},
+    {"argument bound at outer index", CK_REJECTED, "requires scoped",
+        PARTIAL(TERM_AT("A","(^ x 2)"," x","(* 2 x)","x k"), CLAIM("(sum k 1 2 (sum j 1 2 A))","(* 8 k)"))},
+    {"derivative holding a parameter free", CK_REJECTED, "requires scoped",
+        PARTIAL(TERM_AT("A","(* k x)"," x","k","x 1"), CLAIM("(sum k 1 2 A)","3"))},
+    {"indirect argument dependency", CK_REJECTED, "requires scoped",
+        PARTIAL(TERM_AT("B","x","","x","x k") TERM_AT("A","(^ x 2)"," x","(* 2 x)","x B"), CLAIM("(sum k 1 2 A)","(* 4 k)"))},
+    {"indirect derivative body dependency", CK_REJECTED, "requires scoped",
+        PARTIAL(TERM_AT("B","x","","x","x k") TERM_AT("A","(* x B)"," x","k","x 1"), CLAIM("(sum k 1 2 A)","(* 2 k)"))},
+    {"derivative result depends on index", CK_REJECTED, "requires scoped",
+        PARTIAL(TERM_AT("A","x"," x","(+ 1 (- k k))","x 1"), CLAIM("(sum k 1 2 A)","2"))},
     /* La base si controlla prima che la coordinata renda intero b. */
     {"negative diagonal real power", CK_REJECTED, "not defined",
      PARTIAL(TERM_AT("A","(^ x x)","","(^ x x)","x (neg 1)"),CLAIM("A","(neg 1)"))},

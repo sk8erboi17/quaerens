@@ -3012,6 +3012,15 @@ The `partial` certificate variant `scoped` preserves each definition,
 argument and claim. The independent checker enumerates finite ranges
 and checks the resulting polynomial identities for all free parameters.
 
+A derivative can still be checked by the existing Taylor method.
+For `f(x)=\sum_{k=1}^{3}kx^2 \implies f_x(k)=12k`, the inner index is
+renamed before differentiation. The checker uses the original body.
+An enclosing sum or product may reuse a derivative computed outside
+it only when the definition and point are independent of its index.
+The checker verifies this condition for the reported formula as well.
+The method declines indirect dependencies and derivatives evaluated
+at the enclosing index.
+
 The claims are about partial
 derivatives, the gradient (`\nabla`) and the Hessian (`H_{f}`). The
 critical points are asked for with the set of the points where the gradient
