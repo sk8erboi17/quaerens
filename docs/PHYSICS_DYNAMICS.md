@@ -92,6 +92,30 @@ the same physical variables. All such transfers must fail.
 python3 -I tools/fuzz/fuzz_flow_coupling.py ./mathresearcher ./checker 512 2412715 "$(mktemp -d)"
 ~~~
 
+## Five views of one trajectory
+
+In SI coordinates let $u$ be time in seconds and let $x=a+bu^r$,
+where $a,b$ are positive integers and $3\le r\le6$. For derivative
+order $1\le j<r$ the independent oracle uses
+$b r! T^{r-j}/(r-j)!$ at the final time $T$. The experiment varies
+names, equation and coordinate order, units and coefficients.
+
+| Request | Independent check |
+| --- | --- |
+| Simulate the single equation of order $r$ | Compare all $r$ numerical outputs against integer values with a mixed tolerance of $10^{-7}$. Require an uncertified verdict. |
+| Initialize and enclose a chain constrained by the polynomial | Require an interval containing each exact endpoint, even for the rates determined only after repeated differentiation. |
+| Observe a dependent output $2x$ and the derivative of $x$ | Check both projected intervals and the original source in the component certificate. |
+| Evolve to the boundary, test equality, reset $x$ to $-x$ | Check a witness reaching the negative target. |
+| Exclude the same boundary | The specified jump cannot occur. Require no positive verdict. The checker must reject the old witness paired with the stricter domain. |
+
+The two transition questions also use a clock coordinate with unit
+rate. The open-domain case tests refusal and certificate binding. Its
+`NOT PROVED` verdict carries no formal non-reachability conclusion.
+
+~~~sh
+python3 -I tools/fuzz/fuzz_polynomial_motion.py ./mathresearcher ./checker 640 2414033 "$(mktemp -d)"
+~~~
+
 ## A constraint before and after a jump
 
 This document asks whether a reset preserves the algebraic relation
