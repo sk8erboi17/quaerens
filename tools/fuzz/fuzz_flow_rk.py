@@ -1,6 +1,6 @@
 r"""Controlli indipendenti sulle simulazioni adattive di Quaerens Physics.
 
-Uso: python3 -I tools/fuzz/fuzz_flow_rk.py PROGRAM COUNT SEED FOLDER [--domains | --directed]
+Uso: python3 -I tools/fuzz/fuzz_flow_rk.py PROGRAM COUNT SEED FOLDER [--domains | --directed | --events]
 
 Ogni traiettoria ha una soluzione elementare o una condizione esplicita
 di rifiuto. Si confrontano i valori stampati, le decisioni sulle guardie
@@ -224,6 +224,26 @@ def generate_directed(rng, index):
     return formula, expected, kind
 
 
+def generate_close_events(rng, index):
+    """Confronta due distanze dall'origine molto più piccole del passo iniziale."""
+    direction = rng.choice((-1, 1))
+    velocity = rng.choice((-1, 1)) * rng.randint(1, 9)
+    duration = direction * rng.randint(1, 5)
+    relation = r"\le" if direction > 0 else r"\ge"
+    power = rng.randint(19, 32)
+    near = rng.randint(1, 50)
+    far = rng.randint(near+1, 80)
+    roots = [near, far] if index % 2 else [far, near]
+    sign = direction * (1 if velocity > 0 else -1)
+    guards = ",".join(rf"x={sign*k}\cdot 10^{{-{power}}}" for k in roots)
+    formula = (rf"\mathbf{{system}}\ \mathbf{{variables}}\ x\colon 1;\ "
+               rf"\mathbf{{laws}}\ \dot{{x}}={velocity}\,\mathrm{{Hz}};\ "
+               rf"\mathbf{{initially}}\ x=0;\ \mathbf{{simulate}}\ 0{relation} t{relation} "
+               rf"{duration}\,\mathrm{{s}}\ \mathbf{{accuracy}}\ 10^{{-9}}\ \mathbf{{until}}\ {guards}")
+    x = sign * near * 10**(-power)
+    return formula, {"x": x, "t": x/velocity, "event index": roots.index(near)+1}, 28
+
+
 def examine(line, expected, kind):
     """Un rifiuto e una stima sono entrambi esiti senza prova."""
     if not line.startswith("NOT PROVED: "):
@@ -234,13 +254,15 @@ def examine(line, expected, kind):
         return None
     if "uncertified" not in line or "no global bound" not in line:
         return "missing estimate or status"
-    if kind in (5, 14, 20, 21, 23, 25) and "(event detected)" not in line:
+    if kind in (5, 14, 20, 21, 23, 25, 28) and "(event detected)" not in line:
         return "missed event"
     if kind in (6, 13, 24) and "(no event detected)" not in line:
         return "unexpected event"
+    # La tolleranza assoluta nasconderebbe qualunque errore sugli istanti piccoli.
+    allowance = 0 if kind == 28 else 2e-7
     for variable, reference in expected.items():
         field = re.search(rf"\b{variable} = ([0-9.e+-]+)", line)
-        if not field or not math.isclose(float(field[1]), reference, rel_tol=2e-7, abs_tol=2e-7):
+        if not field or not math.isclose(float(field[1]), reference, rel_tol=2e-7, abs_tol=allowance):
             return f"observed deviation in {variable}, expected {reference}"
     return None
 
@@ -255,6 +277,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--domains", action="store_true")
     mode.add_argument("--directed", action="store_true")
+    mode.add_argument("--events", action="store_true")
     args = parser.parse_args()
     if args.count < 1:
         parser.error("count must be positive")
@@ -262,7 +285,11 @@ def main():
     data = args.folder / "flow.tex"
     certificates = args.folder / "flow.cert"
     rng = random.Random(args.seed)
-    generator = generate_directed if args.directed else generate_domain if args.domains else generate
+    generator = generate_domain if args.domains else generate
+    if args.directed:
+        generator = generate_directed
+    if args.events:
+        generator = generate_close_events
     cases = [generator(rng, i) for i in range(args.count)]
     data.write_text("\\begin{enumerate}\n" + "".join(
         "\\item $\\displaystyle " + formula + "$\n" for formula, _, _ in cases) + "\\end{enumerate}\n")

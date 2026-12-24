@@ -285109,7 +285109,8 @@ static int test_flow_rk(void) {
         int ok = !v.certificate && (v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED);
         if (total < 8 || (total >= 15 && total <= 18) || total == 24 || total == 25 || total == 29 ||
             total == 30 || (total >= 32 && total <= 34) || total == 36 || (total >= 40 && total <= 44) || (total >= 46 && total <= 71) ||
-            (total >= 85 && total <= 89) || (total >= 91 && total <= 93)) {
+            (total >= 85 && total <= 89) || (total >= 91 && total <= 93) || total == 96 ||
+            total == 99 || total == 100 || total == 102) {
             ok &= v.outcome == NOT_PROVED && strstr(s, "uncertified Dormand-Prince") &&
                   strstr(s, "maximum scaled local estimate") && strstr(s, "no global bound");
             /* Anche un certificato falso, con domanda correttamente
@@ -285220,6 +285221,15 @@ static int test_flow_rk(void) {
         case 92: ok &= rk_test_value(s, "x = ", -248375724142LL, 5000000); break;
         case 93: ok &= strstr(s, "(event detected), event index = 64, x = 0.1, 0 accepted") != NULL; break;
         case 94: ok &= v.outcome == UNSUPPORTED && strstr(s, "too many event equations"); break;
+        /* Bisezioni relative alla distanza percorsa: distinguere la
+         * prima guardia da un polo e da una seconda radice vicinissima
+         * al punto di partenza, in entrambi i versi. */
+        case 95: case 97: case 98: ok &= strstr(s, "possible discontinuity") != NULL; break;
+        case 96: ok &= strstr(s, "t = 1e-32 s (event detected)") != NULL; break;
+        case 99: ok &= strstr(s, "t = 1e-32 s (event detected), event index = 2, x = 1e-32,") != NULL; break;
+        case 100: ok &= strstr(s, "t = -1e-32 s (event detected), event index = 2, x = -1e-32,") != NULL; break;
+        case 101: ok &= strstr(s, "insufficient relative time resolution") != NULL; break;
+        case 102: ok &= strstr(s, "t = 0.0625 s (event detected)") != NULL; break;
         default: ok = 0;
         }
         if (ok) correct++;
@@ -285232,7 +285242,7 @@ static int test_flow_rk(void) {
     if (out) fclose(out);
     if (cert) fclose(cert);
     free(data);
-    return !check_result(total == 94 && correct == total && empty,
+    return !check_result(total == 102 && correct == total && empty,
                          "adaptive physical flows: convergence, estimates, events, singularities and no certificates");
 }
 

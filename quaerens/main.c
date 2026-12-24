@@ -487295,9 +487295,18 @@ static const char *phy_rk_contact(const PhyFlow *f, const PhyLaw *stop, Frac t, 
  * pari di attraversamenti: mai affermare che l'evento sia il primo. */
 static const char *phy_rk_locate(const PhyFlow *f, const PhyLaw *stop, Frac t, const Frac *y, const Frac *first,
                                  int orientation, Frac before, Frac after, Frac *h, PhyRkStep *step) {
-    Frac low = frac_int(0), scale = ln_absolute(before);
-    if (frac_cmp(scale, ln_absolute(after)) < 0) scale = ln_absolute(after);
-    for (int i = 0; i < 48; i++) {
+    /* La precisione temporale si misura sulla distanza percorsa dal
+     * passo, non sul passo intero. Così due eventi vicinissimi all'inizio
+     * non vengono entrambi assegnati alla prima cella di una griglia fissa.
+     * Il controllo usa il valore assoluto anche a ritroso. */
+    Frac low = frac_int(0), right = ln_absolute(after), scale = ln_absolute(before);
+    if (frac_cmp(scale, right) < 0) scale = right;
+    for (int i = 0; ; i++) {
+        if (i >= 48) {
+            Frac width = ln_absolute(frac_add(*h, frac_neg(low)));
+            if (frac_cmp(frac_mul(width, frac_int(1LL << 48)), ln_absolute(*h)) <= 0) break;
+            if (i == 256) return "insufficient relative time resolution near the start of the event bracket";
+        }
         PhyRkStep middle = {0};
         Frac dt = frac_mul(frac_make(1, 2), frac_add(low, *h));
         Frac residual;
@@ -487311,11 +487320,13 @@ static const char *phy_rk_locate(const PhyFlow *f, const PhyLaw *stop, Frac t, c
             if (frac_is_zero(after)) break;
         }
     }
-    /* Un polo cambia segno senza essere uno zero. Dopo 48 bisezioni
-     * per un attraversamento semplice e regolare il residuo dovrebbe
-     * calare come la larghezza. Si richiede almeno un terzo dei 48 bit
-     * di diminuzione, come precauzione numerica senza valore di prova. */
-    if (frac_cmp(frac_mul(ln_absolute(after), frac_int(1 << 16)), scale) > 0)
+    /* Un polo cambia segno senza essere uno zero. Per un attraversamento
+     * semplice il residuo dovrebbe calare come la larghezza. Si richiede
+     * una diminuzione di almeno 16 bit rispetto al massimo iniziale e si
+     * vieta un aumento sul lato di arrivo: presso un polo il massimo può
+     * essere enorme già nel punto di partenza. È solo un filtro numerico. */
+    if (frac_cmp(ln_absolute(after), right) > 0 ||
+        frac_cmp(frac_mul(ln_absolute(after), frac_int(1 << 16)), scale) > 0)
         return "event sign change without a small residual, possible discontinuity";
     return NULL;
 }
