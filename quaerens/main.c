@@ -430427,6 +430427,18 @@ static int nf_power_sign(const Node *n, const NfPowerScope *scope) {
         return jd_has(scope->positive,name) || (n->name == 'e' && !jd_has(scope->real,name) &&
                !jd_has(scope->integers,name)) ? 2 : 0;
     }
+    /* Il logaritmo naturale è crescente e ln(1)=0. Se c è un intero
+     * scritto almeno pari a uno, ln(c+u)>0 per u>0. Per c=1 e u>=0
+     * lo zero resta possibile: non basta per una base positiva. */
+    if (n->kind == N_CALL && n->op == FN_LN) {
+        const Node *u = n->a;
+        if (u->kind == N_NUM && u->value >= 1) return u->value > 1 ? 2 : 1;
+        if (u->kind != N_ADD) return 0;
+        const Node *c = u->a->kind == N_NUM ? u->a : u->b;
+        if (c->kind != N_NUM || c->value < 1) return 0;
+        int sign = nf_power_sign(c == u->a ? u->b : u->a, scope);
+        return c->value > 1 && sign ? 2 : sign;
+    }
     int a = nf_power_sign(n->a, scope);
     if (n->kind == N_POW) {
         if (a == 2) return 2;

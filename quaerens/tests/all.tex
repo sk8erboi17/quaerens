@@ -32484,6 +32484,20 @@ exponent or a second moment.
 \item $\displaystyle \forall a \in \mathbb{R}\ \forall X \in L^{2}\ (\mathbb{E}[X^{\mathbb{E}[2]}] \ge 0)$
 \end{enumerate}
 
+% FILE: logarithmic_power_base
+\subsection{Strict positivity of a logarithmic base}
+An exponent that cancels needs a strictly positive base. The first four
+logarithms can vanish. In the last two the argument is at least two
+and the comparison fails at zero.
+\begin{enumerate}
+\item $\displaystyle \forall x \in \mathbb{R}\ ((\ln(1+x^2))^{x-x}=1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((\ln(x^2+1))^{2+x-x}=(\ln(x^2+1))^2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((\ln(1))^{x-x}=1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((\ln(1+x))^{x-x}=1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((\ln(2+x^2))^{x-x}=2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((\ln(x^2+2))^{x-x}=2)$
+\end{enumerate}
+
 % FILE: limit_power_domain
 \subsection{Powers of negative numbers and integer parts near a point (40)}
 The letter of these limits is a real number. In items 1--21 it stands in an exponent, in items 22 and 23
@@ -43659,9 +43673,9 @@ A power or a root in a hypothesis tells something about its base: the true state
 exactly that, and the other one needs a little more. Thus $X^{\frac{1}{2}}\ge 0$ says that
 $X\ge 0$, and $X$ can still be zero. Items 97 to 106 are refuted by $X=0$ or $X=-1$: the
 exponent is an integer written in another way, or a number whose value is not computed, so
-nothing follows for the base. In items 94 and 102 the letter of the exponent cancels. The
-manual does not decide such a power where the base is not positive, so nothing follows
-either. In item 107 the root has no value for any $X$.
+nothing follows for the base. In items 94 and 102 the letter of the exponent cancels.
+Section 4.4 rejects these readings before proof search because the base may be
+nonpositive. In item 107 the root has no value for any $X$.
 
 Items 108 to 117 have a letter or an expectation in the exponent. With a real letter a
 power exists only where its base is positive, so the hypothesis of the first three gives

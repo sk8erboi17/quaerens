@@ -30618,6 +30618,7 @@ static int test_index_limits(void) {
  * un certificato accettato. */
 static int test_limit_power_domain(void) {
     int ok = !test_bound_names_block("power_operand_domain","WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWPPFPFPPPPPPP",NULL);
+    ok &= !test_bound_names_block("logarithmic_power_base","WWWWFF",NULL);
     ok &= !test_bound_names_block("limit_power_domain", "NNNNNNNNFPPPNPPPPPPPPNPPPPFPPPFPPPPNPPFP", NULL);
     return ok && block_certified("limit_power_domain") ? 0 : 1;
 }
@@ -43921,12 +43922,14 @@ static int test_moment_hypotheses(void) {
  * dove valgono i loro termini esistono, tranne quelli di un evento, come 1/X > 0, che ha una
  * probabilità anche quando X può essere zero. Altre 23 dicono che cosa segue, per la
  * base, da una potenza o da una radice che esiste: meno di ciò che serve a farla esistere.
+ * Le voci 94 e 102 devono fermarsi già nella lettura 4.4: l'esponente perde
+ * la lettera reale e la base non è dichiarata strettamente positiva.
  * Le ultime 10 hanno una lettera o una media nell'esponente: con una lettera la potenza vuole
  * la base positiva, e una legge con la base negativa non smentisce niente. Le prime tre sono
  * vere, e prima della correzione erano dichiarate false. */
 static int test_mean_existence(void) {
     static const char outcomes[] = "PNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPNPN"
-                                   "PPPPPPPPPPPNNNNFFFFF" "PNPNPNPNPNPNNNNNNNNNNNN" "NNNPPNFFFF";
+                                   "PPPPPPPPPPPNNNNFFFFF" "PNPNPNPNPUPNNNNNNUNNNNN" "NNNPPNFFFF";
     static const char *const parts[sizeof outcomes] = {0};
     return test_checked_block("mean_existence", "certificate mean-inequality\n", outcomes, parts);
 }
@@ -153781,6 +153784,13 @@ static int test_source_scope_certificates(void) {
         {0,"\\forall n\\in\\mathbb{Z}\\ ((-2)^{n-n}=1)"},
         {0,"\\forall x\\in\\mathbb{R}^{+}\\ (x^{2+x-x}=x^2)"},
         {0,"(x^2+1)^{x-x}"}, {0,"x^{\\sum_{k=1}^{3} k}"},
+        {0,"(\\ln(x^2+2))^{x-x}"}, {0,"(\\ln(2+x^2))^{x-x}"},
+        {0,"\\{x\\in[\\frac12,\\frac32]\\mid (\\frac{\\ln(1+x^{\\sin x})}{\\sqrt{1+(\\arctan x)^2}})^{\\frac{e^{x\\sin x}}{\\ln(x+1)}}>0\\}"},
+        {1,"(\\ln(1+x^2))^{x-x}"}, {1,"(\\ln(1))^{x-x}"},
+        {1,"(\\ln(x+1))^{x-x}"}, {1,"(\\ln(1+x^{2+x-x}))^{x-x}"},
+        {1,"\\forall t\\in\\mathbb{R}\\ \\forall X\\in L^{1}\\ (X^{2+t-t}\\ge 0\\implies 0\\cdot\\mathbb{E}[\\frac{1}{X}]=0)"},
+        {1,"\\forall t\\in\\mathbb{R}\\ \\forall X\\in L^{1}\\ (X^{\\frac{t+1}{t+1}}\\ge-5\\implies\\mathbb{E}[\\sqrt{X}]\\ge 0)"},
+        {1,"\\forall x\\in\\mathbb{Z}\\ \\forall y\\in\\mathbb{R}\\ ((\\ln(1+x^x))^{y-y}=1)"},
         {0,"x^{\\int_{0}^{1} 2t\\,dt}"}, {0,"x^{\\lim_{t\\to0}(3+t)}"},
         {1,"\\sqrt[1+x-x]{x}"}, {1,"x^{1^{x}}"}, {1,"x^{\\frac{x}{x}}"},
         {1,"x^{\\alpha-\\alpha}"}, {1,"x^{\\arctan x+\\arctan\\frac{1}{x}}"},

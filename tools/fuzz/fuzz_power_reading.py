@@ -1,6 +1,6 @@
 r"""Prove avversarie della lettura delle potenze, regola 4.4.
 
-Uso: python3 -I fuzz_power_reading.py MOTORE SEME NUMERO CARTELLA [--points]
+Uso: python3 -I fuzz_power_reading.py MOTORE SEME NUMERO CARTELLA [--points | --log-bases]
 
 L'oracolo genera un'identità polinomiale esatta per cancellazione
 di coefficienti oppure per distributività. Le varianti con esponente
@@ -56,17 +56,33 @@ def generate_point(rng, index):
     return text, "NOT PROVED" if base <= 0 else "PROVED" if index % 4 == 2 else "FALSE"
 
 
+def generate_log_base(rng, index):
+    """ln(c+u) si annulla per c=1 e u=0, è positivo per c>1 e u>=0.
+    In questo secondo caso l'esponente nullo dà uno, e x=0 smentisce il confronto.
+    """
+    x = rng.choice("abcghjkpqrstwxyz")
+    k, m = rng.randint(1, 15), rng.randint(1, 17)
+    c = 1 if index % 2 == 0 else rng.randint(2, 35)
+    u = rf"{k}{x}^{{{2*rng.randint(1, 4)}}}"
+    argument = rng.choice((rf"{c}+{u}", rf"{u}+{c}"))
+    power = rf"(\ln({argument}))^{{{m}{x}-{m}{x}}}"
+    formula = rf"\forall {x} \in \mathbb{{R}}\ ({power}={rng.randint(2, 8)})"
+    return formula, "UNSUPPORTED" if c == 1 else "FALSE"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("engine", type=Path)
     parser.add_argument("seed", type=int)
     parser.add_argument("count", type=int)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--points", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--points", action="store_true")
+    mode.add_argument("--log-bases", action="store_true")
     args = parser.parse_args()
     args.folder.mkdir(parents=True, exist_ok=True)
     rng = random.Random(args.seed)
-    factory = generate_point if args.points else generate
+    factory = generate_point if args.points else generate_log_base if args.log_bases else generate
     probes = [factory(rng, i) for i in range(args.count)]
     source = args.folder / "power-domain.tex"
     source.write_text("".join(r"\item $\displaystyle " + text + "$\n" for text, _ in probes))

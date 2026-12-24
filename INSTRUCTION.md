@@ -642,7 +642,9 @@ decides, in the same way in every domain.
   `x`. The reader checks the original exponent before simplification,
   including expressions inside expectations. It can return `UNSUPPORTED`
   when it cannot establish that the base is positive or the exponent
-  varies with the repeated letter.
+  varies with the repeated letter. A logarithmic base is positive when
+  its argument exceeds one. In particular, `\ln(2+x^2)` is positive,
+  while `\ln(1+x^2)` vanishes at zero.
 - A root with a real letter in its index follows the same rule: `\sqrt[x]{a}` is
   `a^{\frac{1}{x}}`, and exists only where `a > 0`. With a written integer index
   the root of an odd index also exists for a negative number, `\sqrt[3]{-8} = -2`.

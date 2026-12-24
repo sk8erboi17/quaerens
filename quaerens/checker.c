@@ -126232,6 +126232,11 @@ static int ck_pwr_role(CkPwrText *s,int name,int at,int first) {
         if (positive) body=ck_pwr_after(s,body+1);
         if (numbers && ck_pwr_is(s,body,"(") && s->t[body].pair<at) continue;
         if (numbers) role|=integer?CK_PWR_INTEGER:CK_PWR_REAL;
+        /* Una lettera legata su un intervallo ha tipo reale anche se i
+         * due estremi sono interi. La virgola deve stare nel gruppo. */
+        if (ck_pwr_is(s,p+1,"[ (") && s->t[p+1].pair>p+1 && s->t[p+1].pair<at)
+            for (int j=p+2;j<s->t[p+1].pair && --s->left>=0;j=ck_pwr_after(s,j))
+                if (ck_pwr_is(s,j,",")) { role|=CK_PWR_REAL; break; }
         if (positive || (ck_pwr_is(s,p+1,"(") && ck_pwr_is(s,p+2,"0 1 2 3 4 5 6 7 8 9") && ck_pwr_is(s,p+3,","))) role|=CK_PWR_POSITIVE;
     }
     return role;
@@ -126256,19 +126261,38 @@ static int ck_pwr_regular(const CkNode *n,int depth,int pole) {
 }
 /* 2 denota un valore positivo, 1 un valore non negativo, 0 l'assenza
  * di informazione. Si usa solo sulla base, dove essa ha valore. */
-static int ck_pwr_sign(const CkNode *n,int depth) {
+static int ck_pwr_sign(const CkNode *n,int depth,int real) {
     if (!n || depth>32) return 0;
     if (n->kind==CK_NUMBER) return n->value>0?2:n->value==0;
     if (n->kind==CK_EXP || n->kind==CK_PI) return 2;
     if (n->kind==CK_ABS) return 1;
-    int a=ck_pwr_sign(n->a,depth+1);
+    /* ln è strettamente crescente. Si verifica una soglia di uno
+     * nell'argomento, tenendo distinto il caso di uguaglianza. */
+    if (n->kind==CK_LN) {
+        const CkNode *u=n->a;
+        if (u->kind==CK_NUMBER) return u->value>1?2:u->value==1;
+        if (u->kind!=CK_ADD) return 0;
+        const CkNode *c=u->a,*v=u->b;
+        if (c->kind!=CK_NUMBER) { c=u->b; v=u->a; }
+        if (c->kind!=CK_NUMBER || c->value<1) return 0;
+        int positive=ck_pwr_sign(v,depth+1,real);
+        return c->value==1 || !positive?positive:2;
+    }
+    if (n->kind==CK_RADICAL && n->a->kind==CK_NUMBER && n->a->value>=2) return ck_pwr_sign(n->b,depth+1,real);
+    int a=ck_pwr_sign(n->a,depth+1,real);
     if (n->kind==CK_SQRT) return a;
     if (n->kind==CK_POW) {
         if (a==2) return 2;
         if (n->b->kind==CK_NUMBER && !(n->b->value%2)) return n->b->value?1:2;
+        /* Una potenza a esponente reale variabile è exp(v ln u).
+         * Si usano solo la lettera reale e funzioni non costanti di
+         * essa, mai un esponente che la riduzione può cancellare. */
+        const CkNode *v=n->b;
+        if (v->kind==CK_SIN || v->kind==CK_COS || v->kind==CK_ATAN) v=v->a;
+        if (real && v->kind==CK_LETTER && v->name==real) return 2;
     }
     if (n->kind!=CK_ADD && n->kind!=CK_MUL && n->kind!=CK_DIV) return 0;
-    int b=ck_pwr_sign(n->b,depth+1);
+    int b=ck_pwr_sign(n->b,depth+1,real);
     if (!a || !b) return 0;
     return n->kind==CK_ADD?(a>b?a:b):n->kind==CK_DIV?a:(a<b?a:b);
 }
@@ -126290,7 +126314,10 @@ static int ck_pwr_scalar(CkPwrText *s,int first,int end,int name,int sign) {
     CkScReader reader={.input={.at=text,.work=&work},.index=(char)name,.exponential=1};
     const CkNode *term=ck_sc_sum_source(&reader);
     ck_la_space(&reader.input);
-    if (term && !*reader.input.at && ck_status==CK_ACCEPTED && sign) varied=ck_pwr_sign(term,0)==2;
+    if (term && !*reader.input.at && ck_status==CK_ACCEPTED && sign) {
+        int role=ck_pwr_role(s,name,first,first);
+        varied=ck_pwr_sign(term,0,(role&CK_PWR_REAL) && !(role&CK_PWR_INTEGER)?name:0)==2;
+    }
     else if (term && !*reader.input.at && ck_status==CK_ACCEPTED && ck_pwr_regular(term,0,0)) {
         ck_pv_letters=1; ck_pv_letter[0]=(char)name; ck_pv_depth=0;
         CkIv previous;
