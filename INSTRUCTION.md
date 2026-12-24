@@ -22466,7 +22466,7 @@ language above. Declare between 1 and 32 real coordinates. For each
 state entry supply exactly one initial value or closed interval, in any
 order. Only an `initialize` query allows missing coordinates. Omit
 the entire `initially` section when none are specified. Intervals are
-available only for enclosure and equilibrium.
+available for enclosure, single equilibria and equilibrium isolation.
 Give constants as rational expressions in compatible units. A bare zero
 can stand for zero of any dimension. Write state-dependent coefficients,
 inputs and masses in the laws. A parameter with known or uncertain
@@ -22479,6 +22479,7 @@ flowQuestion := \mathbf{simulate}\ directedSpan \mathbf{accuracy}\ eps [\mathbf{
               | \mathbf{branch}\ t=a; \mathbf{rates}\ \dot{x}=r, ...
               | [box] \mathbf{enclose}\ directedSpan [\mathbf{steps}\ N]
               | [box] \mathbf{equilibrium}
+              | [box] \mathbf{isolate}
               | [\mathbf{domain}\ comparisons;]
                 { \mathbf{mode}\ field; [\mathbf{domain}\ comparisons;] }
                 { [\mathbf{guard}\ comparisons;] \mathbf{reset}\ assignments; }
@@ -22559,6 +22560,7 @@ Changing the question changes what the result establishes.
 | [branch](docs/PHYSICS_DAE.md) | Check a rational initial rate for every coordinate, including systems nonlinear in the rates. A local branch requires a full row rank rate Jacobian after any algebraic constraints have been differentiated once. A mismatch rules out the prescribed rates. Other rates at this point may be consistent. |
 | [enclose](docs/PHYSICS_BOX.md) | Enclose all final states from the initial box by checking every time step. Square smooth systems may have a variable mass matrix and algebraic constraints. Each law must be affine in the rates. All constraints must hold throughout the initial box. If one differentiation does not suffice, rational systems of up to 15 coordinates can use [repeated differentiation](docs/PHYSICS_DAE.md#enclose-after-repeated-differentiation). Every tube must verify the original divisors and the reduced rate matrix. `N` is a minimum partition count from 1 to 4096. The default is 8. The search may refine by doubling. |
 | [equilibrium](docs/PHYSICS_BOX.md) | Autonomous square systems of explicit fields or algebraic residuals. Use a scalar derivative sign and bracket, or a verified Krawczyk inclusion and contraction on a box in several dimensions. The answer encloses the unique zero in the supplied search box. |
+| [isolate](docs/PHYSICS_BOX.md#complete-isolation) | Use the same autonomous systems and closed search box as for equilibrium. The answer is `\varnothing` if no equilibrium exists, or one closed box per distinct equilibrium, joined by `\lor`. The checker verifies full coverage and strict separation, including zeros on shared faces. Inconclusive cells leave the entire query `NOT PROVED`. |
 | [invariant and reachable](docs/PHYSICS_DL.md) | Polynomial fields on at most 31 coordinates and a clock. A program may repeatedly choose a continuous evolution in any mode within its own domain or a guarded simultaneous reset. The empty execution is included. Invariants quantify over every finite execution. Reachability needs one exact witness. |
 
 For a hybrid program the `\mathbf{laws}` equations give the first mode.

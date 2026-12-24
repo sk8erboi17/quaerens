@@ -1,9 +1,10 @@
 # Certified interval results for physical systems
 
-Chapter P18 of `main.c` handles two queries. Chapter 872 of the standalone
+Chapter P18 of `main.c` handles three queries. Chapter 872 of the standalone
 checker checks each result from the source formula, the printed answer and
 a short proof. Both use the `physical-flow` certificate format. A `SOLVED`
-answer lists closed intervals in SI units, in variable declaration order.
+answer gives closed intervals in SI units, in variable declaration order,
+or an empty set for a verified absence of equilibria.
 Each interval includes the effects of uncertain input, rounding and any
 Taylor remainder. An unsuccessful proof leaves the query `NOT PROVED`.
 Ill-formed input can instead be `UNSUPPORTED`.
@@ -113,6 +114,39 @@ This is the system and initial box of Example 8.4, pp. 117–118.
 The two variables are coupled. The positive coordinates satisfy
 $x^2+x=1$ and $y^2=x$, which also provide independent checks.
 
+## Complete isolation
+
+Use `\mathbf{isolate}` to ask for **every** equilibrium in the original
+closed search box. The input laws and coordinate data follow the same
+rules as `\mathbf{equilibrium}`. The latter keeps its single-root contract.
+
+```tex
+\mathbf{system}\ \mathbf{variables}\ x\colon 1;
+\ \mathbf{laws}\ x^2(x^2-1)=0;
+\ \mathbf{box}\ x\in[-2,2];
+\ \mathbf{isolate}
+```
+
+The result is `(x \in [-1,-1]) \lor (x \in [0,0]) \lor (x \in [1,1])`.
+The root at zero lies on a subdivision boundary and has multiplicity two.
+It occurs once in the answer. Each printed box contains exactly one
+equilibrium from the search domain, and every equilibrium in that
+domain belongs to a printed box. Membership in an enclosure alone does
+not assert that a point is a zero. The statement concerns only equilibria
+in the original domain, even if decimal rounding enlarges an enclosure
+beyond an endpoint.
+
+```tex
+\mathbf{system}\ \mathbf{variables}\ x,y\colon 1;
+\ \mathbf{laws}\ x+y=3,x-y=3;
+\ \mathbf{box}\ x\in[-2,2],y\in[-2,2];
+\ \mathbf{isolate}
+```
+
+Here the answer is `\varnothing`. Each law can hold separately in the
+box. Their joint solution $(3,0)$ lies outside it. A disjoint Krawczyk
+image proves exclusion.
+
 ## Method and source
 
 Page references are to the printed pages of Moore, Kearfott and Cloud,
@@ -123,10 +157,13 @@ Page references are to the printed pages of Moore, Kearfott and Cloud,
 | §2.3, pp. 10–14, §3.2, Definition 3.1, p. 22, §5.4, (5.24), pp. 45–47 | Interval operations, directed rounding, inclusion for rational expressions |
 | §6.2, pp. 53–56 | Subdivision to sharpen the enclosure of a derivative |
 | §7.4, Theorem 7.1, pp. 89–91 | Full rank and solution bounds for all coefficient matrices in an interval matrix by direct interval elimination |
+| §6.4, (6.25), pp. 68–69 | Mean value exclusion for any residual row, including when the Jacobian is singular |
 | §8.1, Theorem 8.1, (8.7)–(8.8), p. 106 | Scalar interval Newton contraction |
 | §§7.1, 7.4, pp. 85, 91, §8.2, Theorem 8.2, (8.13)–(8.15), pp. 116–118 | Preconditioned Jacobian, Krawczyk inclusion and contraction on a box |
+| §8.3, (8.19)–(8.20), pp. 121–123 | Inclusion and exclusion of roots in a cell |
 | §9.3, (9.18), (9.20)–(9.21), pp. 135–141 | Scaled derivatives and a finite Taylor expansion with an interval remainder |
 | §§10.1–10.2, Theorem 10.1 and Example 10.3, pp. 149–155 | Integral enclosure on a time interval, Taylor bounds and restarting from an enclosure |
+| §11.2.1, Algorithm 11.1, pp. 159–161 | Subdivision along a widest coordinate, adapted from optimization to complete root isolation |
 
 P18 reuses the outward-rounded dyadic intervals and Taylor coefficients
 of Quaerens Math chapter 61. The independent computation uses the
@@ -310,11 +347,70 @@ intersection with the preceding box preserves the zero. The printed
 intervals must contain the final intersection. A failure to find a
 contractive preconditioner leaves the question open.
 
+### Cover and separation proof
+
+The `isolate N` certificate describes a tree in prefix order. The search
+visits the left child first and splits a widest coordinate. The checker
+accepts any specified nondegenerate axis. For `split j` it computes the
+rational midpoint of axis $j$ and requires **both** closed children.
+The search uses no diameter threshold for accepting a leaf.
+
+For a cell $X$, let $U$ extend each side by one width of its coordinate,
+clipped to the original search box. Thus $X \subseteq U$. The checker
+reconstructs the same enlargement. A zero in $U$ can lie across a split
+from $X$. It still belongs to the domain, and uniqueness in $U$ covers
+all of $X$.
+
+* `free i` verifies that residual $i$ has a strict sign throughout $X$.
+  `centered i` uses its mean value enclosure
+  $f_i(m) + J_i(X)(X-m)$ at the midpoint. Both tests verify regularity
+  of all laws on the cell.
+* `outside` uses a Krawczyk matrix and iteration count on $U$. Any zero
+  remains in each intersection because it is a fixed point of
+  $x-Cf(x)$ for every matrix $C$. One empty intersection excludes
+  all zeros. This case needs neither a nonsingular $C$ nor contraction.
+* `root` certifies a unique zero on $U$ by the scalar or vector tests
+  above and binds its enclosure to the next printed tuple.
+* `inside i` requires that all of $X$ lie in a previously certified
+  uniqueness region $U_i$. It introduces no new tuple.
+
+The scalar alternative `contact side k` gives an exact zero $p$ in $U$.
+The witness `side` selects a lower endpoint, midpoint or upper endpoint
+of $U$ (0 through 2), of $X$ (3 through 5) or the nearest integer to
+the midpoint of $X$ (6, ties upward). For $1\le k\le5$ the checker
+verifies the vanishing derivatives of orders $1$ through $k-1$ at $p$
+and a strict sign of the order-$k$ derivative throughout $U$. Taylor's
+remainder in (9.21) then excludes another zero. Order zero is reserved
+for a singleton $U$. An exact rational substitution at a point can
+establish a zero after the interval checks have verified the domain.
+
+The vector alternatives `corner` and `faces` retain the strict norm
+bound on $U$ and supply another existence argument if $K(U)$ crosses
+the boundary. For `corner`, `anchor` selects an endpoint or midpoint
+in each coordinate and all residuals must vanish there. The `faces`
+rule adapts the fixed point argument of §8.2, p. 116. Project
+$x-Cf(x)$ coordinatewise onto $U$. This continuous self-map has a fixed
+point. On each entire lower face the checker requires $(Cf)_i\le0$
+and on each upper face $(Cf)_i\ge0$. At a fixed point on the lower
+face of a nondegenerate coordinate, projection requires $(Cf)_i\ge0$,
+so equality holds. The upper face is symmetric. Both signs apply for a
+degenerate coordinate. Interior coordinates satisfy equality directly.
+The strict norm bound ensures $C$ is invertible and proves uniqueness.
+Every subsequent Krawczyk intersection preserves that zero.
+
+Induction over the tree proves that every root is represented. Each
+new printed box must be strictly separated from every earlier one on
+at least one coordinate. Even touching after decimal rounding fails
+this test. Thus two tuples cannot refer to the same zero. An answer
+with $N=0$ requires the complete exclusion tree and `\varnothing`.
+The checker rejects a missing child, a forward reference, an incorrect
+count or any unused tuple.
+
 ## Limits and regression checks
 
 The proof rules cover regular flows with up to 32 scalar states and
-square equilibrium systems that pass the scalar monotonicity or vector
-contraction test. Nonlinear dependence on rates and uncertainty described by
+square equilibrium systems that pass the scalar, vector or exclusion
+tests above. Nonlinear dependence on rates and uncertainty described by
 correlations beyond a Cartesian product lie outside these flow rules.
 The rank test is sufficient. A pivot interval containing zero can stop
 the proof even for a regular system. Other failures can occur
@@ -323,6 +419,25 @@ step limits, finite precision, representation limits or the work budget.
 For example, the checker limits tube exponents to $[-4096,4096]$ and
 decimal bounds to 35 digits. No assertion about a singularity follows
 from a failed tube search.
+
+Isolation allows at most 128 distinct roots, 4,095 tree nodes and
+48 splits along any branch. Singular systems may resist contraction.
+Exact scalar contacts require a candidate the search can find.
+Continuous families of roots, unresolved poles or roots too close for
+separated decimal output can leave the question open. A single unresolved
+cell prevents publication of even a partial list.
+
+`physics/test_flow_isolation` exercises the `flow_isolation` block
+of `quaerens/tests/all.tex`, including boundary roots, repeated roots,
+trigonometric laws, singular Jacobians and verified absence.
+`checker/test_flow_isolation_certificates` also challenges the coverage
+tree, face signs, Taylor orders, separation and correspondence between
+answers and proofs. The independent generator compares the closed boxes
+with a known set of exact rational roots and corrupts accepted proofs.
+
+```sh
+python3 -I tools/fuzz/fuzz_flow_isolation.py "$PROGRAM" "$CHECKER" 1152 195173 "$WORK/isolation"
+```
 
 `physics/test_flow_box` covers 119 queries in the `flow_box` block of
 `quaerens/tests/all.tex`, including refinement, SI conversion, uncertain

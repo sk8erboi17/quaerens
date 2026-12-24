@@ -487410,6 +487410,9 @@ static int phy_flow_read(PhyFlow *f, const char *source) {
     } else if (phy_take_word(PHY_T_KEYWORD, "equilibrium")) {
         f->kind = PHY_ENCLOSE;
         f->equilibrium = 1;
+    } else if (phy_take_word(PHY_T_KEYWORD, "isolate")) {
+        f->kind = PHY_ENCLOSE;
+        f->equilibrium = 2;
     } else if (box) return phy_error("an initial box requires an interval question");
     else if (phy_take_word(PHY_T_KEYWORD, "simulate")) {
         f->kind = PHY_SIMULATE;
@@ -489008,7 +489011,7 @@ static QpPoly *phy_dae_triangle(const PhyFlow *f, PhyText *trace) {
  * ============================================================================
  *
  * Moore, Kearfott e Cloud, Introduction to Interval Analysis, §§3.2, 5.4,
- * 7.4, 8.1–2, 9.3 e 10.1-2. I due problemi usano lo stesso campo. Se il parametro
+ * 6.4, 7.4, 8.1–3, 9.3, 10.1–2 e 11.2.1. Si riusa lo stesso campo. Se il parametro
  * p è incerto lo si dichiara come stato con p' = 0 e p(0) in un intervallo.
  * La variabile indipendente del getto è il tempo nell'integrazione, la
  * coordinata dello stato nel passo di Newton. Non si campiona il campo:
@@ -489602,9 +489605,7 @@ static int phy_box_center(Mb *out, const Mb *v, int bits) {
     return phy_box_regular(out);
 }
 
-static int phy_box_inverse(int n, const Mb *jac, Mb *c, PhyText *proof) {
-    Mb *a = arena_alloc((size_t)2*n*n*sizeof *a);
-    if (!a) return 0;
+static int phy_box_inverse(int n, const Mb *jac, Mb *c, Mb *a, PhyText *proof) {
     int width = 2*n;
     for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) {
         if (!phy_box_center(a+i*width+j, jac+i*n+j, PHY_BOX_BITS)) return 0;
@@ -489652,11 +489653,18 @@ static int phy_box_inverse(int n, const Mb *jac, Mb *c, PhyText *proof) {
 
 /* (8.13) e (8.15). Si conserva lo stesso precondizionatore C per tutti
  * i passi. Il centro m è una scelta interna, lo scarto è X-m. Applichiamo
- * l'intersezione simultaneamente, dopo aver calcolato tutte le righe. */
+ * l'intersezione simultaneamente, dopo aver calcolato tutte le righe.
+ * Il valore 1 indica contrazione e inclusione, 2 l'esclusione (8.20).
+ * Con 3 la contrazione prova solo che c'è al più uno zero: occorre
+ * esibirlo in modo indipendente. La memoria è riusata fra le celle. */
 static int phy_box_krawczyk(PhyBox *b, PhyText *proof) {
     const int n = b->f->n, bits = PHY_BOX_BITS, steps = 8;
-    Mb *jac = arena_alloc((size_t)(2*n*n + 3*n)*sizeof *jac);
+    if (!b->lu) b->lu = arena_alloc((size_t)(4*n*n + 3*n)*sizeof *b->lu);
+    Mb *jac = b->lu;
     if (!jac || !phy_box_start(b)) return 0;
+    int contained = 1, contractive = 1;
+    Mf one;
+    mf_set_ll(&one, 1);
     Mb *c = jac+n*n, *value = c+n*n, *shift = value+n, *image = shift+n;
     phy_put(proof, "krawczyk %d\n", steps);
     for (int step = 0; step < steps; step++) {
@@ -489665,9 +489673,11 @@ static int phy_box_krawczyk(PhyBox *b, PhyText *proof) {
             if (!phy_box_center(m, x, bits+1) || !mb_clip(m, &x->lo, &x->hi) ||
                 !mb_add(shift+i, x, m, -1, bits) || !phy_box_vector(b, i, jac)) return 0;
         }
-        if ((!step && !phy_box_inverse(n, jac, c, proof)) || !phy_box_vector(b, -1, value)) return 0;
+        if ((!step && !phy_box_inverse(n, jac, c, image+n, proof)) || !phy_box_vector(b, -1, value)) return 0;
         for (int i = 0; i < n; i++) {
             Mb *r = image+i, term;
+            Mf norm;
+            mf_zero(&norm);
             mb_copy(r, b->tube[i].c);
             for (int k = 0; k < n; k++)
                 if (!mb_mul(&term, c+i*n+k, value+k, bits) || !mb_add(r, r, &term, -1, bits)) return 0;
@@ -489677,26 +489687,45 @@ static int phy_box_krawczyk(PhyBox *b, PhyText *proof) {
                 for (int k = 0; k < n; k++)
                     if (!qa_work(1) || !mb_mul(&term, c+i*n+k, jac+k*n+j, bits) ||
                         !mb_add(&error, &error, &term, -1, bits)) return 0;
+                if (!step && b->f->equilibrium == 2) {
+                    Mf mag;
+                    mf_copy(&mag, &error.lo);
+                    mag.sign = -mag.sign;
+                    if (mf_cmp(&mag, &error.hi) < 0) mf_copy(&mag, &error.hi);
+                    if (!mf_add(&norm, &norm, &mag, 1, bits, 1)) return 0;
+                }
                 if (!mb_mul(&term, &error, shift+j, bits) || !mb_add(r, r, &term, 1, bits)) return 0;
             }
             const Mb *x = b->state[i].c;
-            if (!phy_box_regular(r) || (!step && (mf_cmp(&r->lo, &x->lo) < 0 || mf_cmp(&r->hi, &x->hi) > 0)) ||
-                !mb_clip(r, &x->lo, &x->hi)) return 0;
+            if (!phy_box_regular(r)) return 0;
+            if (mf_cmp(&r->lo, &x->hi) > 0 || mf_cmp(&r->hi, &x->lo) < 0) return 2;
+            /* La domanda singola lascia al verificatore, che usa più bit,
+             * i confronti esatti sul primo passo e sulla norma. */
+            if (!step && b->f->equilibrium == 1) {
+                if (mf_cmp(&r->lo, &x->lo) < 0 || mf_cmp(&r->hi, &x->hi) > 0) return 0;
+            } else if (!step) {
+                Frac l, u;
+                if (mf_cmp(&norm, &one) >= 0) contractive = 0;
+                if (!ln_fraction_mf(&b->work, &r->lo, &l) || !ln_fraction_mf(&b->work, &r->hi, &u)) return 0;
+                if (frac_cmp(l, b->f->lo[i]) < 0 || frac_cmp(u, b->f->hi[i]) > 0) contained = 0;
+            }
+            if (!mb_clip(r, &x->lo, &x->hi)) return 0;
         }
         for (int i = 0; i < n; i++) mb_copy(b->state[i].c, image+i);
     }
-    return !failure;
+    return failure || !contractive ? 0 : contained ? 1 : 3;
 }
 
 /* Un estremo stampato in unità SI con arrotondamento diretto sulla griglia
  * decimale. Si usa il valore esatto del diadico, senza passare da double.
  * Un esponente troppo grande per la scrittura fa rifiutare la risposta. */
-static int phy_box_decimal(PhyBox *b, PhyText *text, const Mf *edge, int upper) {
+static int phy_box_print_bound(PhyBox *b, PhyText *text, const Mf *edge, int upper, Frac *scaled) {
     Frac q;
     if (!ln_fraction_mf(&b->work, edge, &q)) return 0;
     if (upper) q = frac_neg(q);
     q = frac_floor_exact(frac_mul(q, frac_int(1000000000000000LL)));
     if (upper) q = frac_neg(q);
+    if (scaled) *scaled = q;
     char digits[FRAC_DIGITS];
     const char *s = frac_digits(q, FRAC_SIZE, digits);
     int n = (int)strlen(s);
@@ -489714,6 +489743,297 @@ static int phy_box_decimal(PhyBox *b, PhyText *text, const Mf *edge, int upper) 
     return !failure;
 }
 
+static int phy_box_decimal(PhyBox *b, PhyText *text, const Mf *edge, int upper) {
+    return phy_box_print_bound(b, text, edge, upper, NULL);
+}
+
+/* P18c. Isolamento completo degli equilibri. Da Moore, Kearfott e Cloud,
+ * §§8.1-3, (8.19)-(8.20) e algoritmo 11.1: scartiamo soltanto regioni
+ * dimostrate vuote. Qui si visita l'albero in profondità e nessuna
+ * tolleranza chiude una foglia. Due figli condividono la faccia di taglio.
+ * Per evitare di contare due volte uno zero su tale faccia dimostriamo
+ * l'unicità anche in un intorno della cella, ritagliato sul dominio
+ * richiesto. Le celle successive incluse in esso sono già coperte.
+ * Si controlla la separazione anche dopo l'arrotondamento per la stampa. */
+enum { PHY_ISO_ROOTS = 128, PHY_ISO_DEPTH = 48, PHY_ISO_NODES = 4095 };
+
+typedef struct { Frac lo[32], hi[32]; } PhyIsoRegion;
+typedef struct {
+    const PhyFlow *domain;
+    PhyFlow *local;
+    PhyBox *box;
+    PhyIsoRegion *unique, *printed;
+    PhyText tree, answer, trial, line;
+    Mb *values;
+    int count, nodes;
+} PhyIsolation;
+
+static Frac phy_iso_mid(Frac lo, Frac hi) {
+    return frac_div(frac_add(lo, hi), frac_int(2));
+}
+
+/* Fissa un rettangolo di lavoro senza alterare la domanda originale. */
+static int phy_iso_load(PhyIsolation *s, const PhyIsoRegion *x) {
+    for (int j = 0; j < s->local->n; j++) {
+        s->local->lo[j] = x->lo[j];
+        s->local->hi[j] = x->hi[j];
+    }
+    return phy_box_start(s->box);
+}
+
+/* Forma del valor medio (§6.4, 6.25). Basta che una componente
+ * di f(m)+J(X)(X-m) escluda zero. Questo test iniziale non richiede
+ * l'inversione dello jacobiano e vale anche con una matrice singolare. */
+static int phy_iso_centered(PhyIsolation *s) {
+    PhyBox *b = s->box;
+    const int n = b->f->n, bits = PHY_BOX_BITS;
+    Mb *jac = s->values+n;
+    for (int j = 0; j < n; j++) {
+        Frac m = phy_iso_mid(b->f->lo[j], b->f->hi[j]);
+        if (!ln_mb_fraction(&b->work, m, bits, b->tube[j].c) || !phy_box_vector(b, j, jac)) return 0;
+    }
+    if (!phy_box_vector(b, -1, s->values)) return 0;
+    for (int i = 0; i < n; i++) {
+        Mb *value = s->values+i;
+        for (int j = 0; j < n; j++) {
+            Mb delta, change;
+            if (!qa_work(1) || !mb_add(&delta, b->state[j].c, b->tube[j].c, -1, bits) ||
+                !mb_mul(&change, jac+i*n+j, &delta, bits) || !mb_add(value, value, &change, 1, bits)) return 0;
+        }
+        if (phy_box_regular(value) && mb_sign(value)) return i+1;
+    }
+    return 0;
+}
+
+/* Uno zero razionale esatto può non avere rappresentazione diadica.
+ * La verifica di regolarità sul dominio deve comunque precedere questa
+ * sostituzione, altrimenti si potrebbe cancellare un polo. */
+static int phy_iso_exact(PhyIsolation *s, const PhyIsoRegion *point) {
+    PhyBox *b = s->box;
+    if (!phy_iso_load(s, point)) return 0;
+    for (int i = 0; i < b->f->n; i++) mb_copy(b->tube[i].c, b->state[i].c);
+    if (!phy_box_vector(b, -1, s->values)) return 0;
+    for (int i = 0; i < b->f->n; i++) if (!mb_is_zero(s->values+i)) {
+        Frac left, right = frac_int(0);
+        if (mb_sign(s->values+i) || !phy_flow_fixed(b->f, b->rhs[i], &left, 0) ||
+            (b->sub[i] && !phy_flow_fixed(b->f, b->sub[i], &right, 0)) ||
+            !frac_same(left, right)) return 0;
+    }
+    return !failure;
+}
+
+/* Taylor (9.21) centrato in un candidato esatto. Se i coefficienti
+ * inferiori a k sono nulli e il k-esimo ha segno stretto sul tratto,
+ * il resto è diverso da zero in ogni altro punto. k=0 è riservato
+ * a una scatola ridotta a un punto. */
+static int phy_iso_jet(PhyBox *b, int k) {
+    mj_const(b->tube, b->state->c, k);
+    if (k) mb_set_ll(b->tube->c+1, 1);
+    return phy_box_eval(b, b->rhs[0], NULL, b->tube, k, 0) &&
+           (!b->sub[0] || (phy_box_eval(b, b->sub[0], NULL, b->tube, k, 1) &&
+                            mj_add(b->temp, b->temp, b->temp+1, -1, PHY_BOX_BITS)));
+}
+
+static int phy_iso_contact(PhyIsolation *s, const PhyIsoRegion *u, const PhyIsoRegion *cell) {
+    PhyBox *b = s->box;
+    for (int side = 0; side < 7; side++) {
+        PhyIsoRegion p;
+        const PhyIsoRegion *v = side < 3 ? u : cell;
+        Frac q = side%3 == 0 ? v->lo[0] : side%3 == 2 ? v->hi[0] : phy_iso_mid(v->lo[0], v->hi[0]);
+        if (side == 6) q = frac_floor_exact(frac_add(phy_iso_mid(v->lo[0], v->hi[0]), frac_make(1, 2)));
+        if (frac_cmp(q, u->lo[0]) < 0 || frac_cmp(q, u->hi[0]) > 0) continue;
+        p.lo[0] = p.hi[0] = q;
+        if (!phy_iso_exact(s, &p)) continue;
+        int k = 0;
+        if (!frac_same(u->lo[0], u->hi[0])) {
+            if (!phy_iso_jet(b, PHY_BOX_ORDER)) continue;
+            for (k = 1; k <= PHY_BOX_ORDER && mb_is_zero(b->temp->c+k); k++) {}
+            if (k > PHY_BOX_ORDER || !phy_iso_load(s, u) || !phy_iso_jet(b, k) ||
+                !mb_sign(b->temp->c+k)) continue;
+        }
+        phy_put(&s->trial, "contact %d %d\n", side, k);
+        return phy_iso_load(s, &p);
+    }
+    return 0;
+}
+
+/* Un'immagine di Krawczyk può sporgere dal dominio quando lo zero è
+ * sul bordo. Se la norma prova l'unicità cerchiamo un punto esatto
+ * scegliendo per ogni coordinata il più vicino fra estremi e centro. */
+static int phy_iso_anchor(PhyIsolation *s, const PhyIsoRegion *u) {
+    PhyIsoRegion p;
+    phy_put(&s->trial, "anchor");
+    for (int i = 0; i < s->local->n; i++) {
+        Mb m;
+        Frac q, mid = phy_iso_mid(u->lo[i], u->hi[i]);
+        if (!phy_box_center(&m, s->box->state[i].c, PHY_BOX_BITS+1) ||
+            !ln_fraction_mf(&s->box->work, &m.lo, &q)) return 0;
+        int side = frac_cmp(q, phy_iso_mid(u->lo[i], mid)) < 0 ? 0 :
+                   frac_cmp(q, phy_iso_mid(mid, u->hi[i])) > 0 ? 2 : 1;
+        p.lo[i] = p.hi[i] = !side ? u->lo[i] : side == 2 ? u->hi[i] : mid;
+        phy_put(&s->trial, " %d", side);
+    }
+    phy_put(&s->trial, "\n");
+    return phy_iso_exact(s, &p);
+}
+
+/* Variante della costruzione a punto fisso del §8.2, p. 116. Quando
+ * l'immagine sporge dal bordo, saturiamo ogni coordinata di x-Cf(x)
+ * sull'intervallo di partenza. La mappa continua così ottenuta porta
+ * la scatola in sé. Al bordo inferiore occorre (Cf)_i <= 0 e a quello
+ * superiore (Cf)_i >= 0: allora ogni punto fisso è uno zero effettivo.
+ * La norma stretta già verificata garantisce l'unicità e il rango di C. */
+static int phy_iso_faces(PhyIsolation *s, const PhyIsoRegion *u) {
+    PhyBox *b = s->box;
+    const int n = b->f->n, bits = PHY_BOX_BITS;
+    Mb *c = b->lu+n*n;
+    for (int i = 0; i < n; i++) {
+        Mb *v = b->tube[i].c;
+        if (!ln_mf_fraction(&b->work, u->lo[i], bits, -1, &v->lo) ||
+            !ln_mf_fraction(&b->work, u->hi[i], bits, 1, &v->hi)) return 0;
+        v->known = 1;
+        v->lo_inf = v->hi_inf = 0;
+    }
+    for (int i = 0; i < n; i++) {
+        Mb hold;
+        mb_copy(&hold, b->tube[i].c);
+        for (int side = 0; side < 2; side++) {
+            Frac q = side ? u->hi[i] : u->lo[i];
+            Mb sum, product;
+            if (!ln_mb_fraction(&b->work, q, bits, b->tube[i].c) || !phy_box_vector(b, -1, s->values)) return 0;
+            mb_set_ll(&sum, 0);
+            for (int j = 0; j < n; j++)
+                if (!qa_work(1) || !mb_mul(&product, c+i*n+j, s->values+j, bits) ||
+                    !mb_add(&sum, &sum, &product, 1, bits)) return 0;
+            if (!phy_box_regular(&sum) || (side ? sum.lo.sign < 0 : sum.hi.sign > 0)) return 0;
+        }
+        mb_copy(b->tube[i].c, &hold);
+    }
+    return !failure;
+}
+
+/* L'intervallo stampato è il dato da separare. I numeri usati nel
+ * confronto sono interi nella comune unità di 10^-15 SI. */
+static int phy_iso_record(PhyIsolation *s, const PhyIsoRegion *u, const char *rule) {
+    if (s->count >= PHY_ISO_ROOTS) return 0;
+    int n = s->local->n;
+    PhyIsoRegion *r = s->printed+s->count;
+    s->line.used = 0;
+    for (int i = 0; i < n; i++) {
+        const Mb *x = s->box->state[i].c;
+        phy_put(&s->line, "%s%s \\in [", i ? ", " : "(", phy_name_text[s->local->var[i].name]);
+        if (!phy_box_print_bound(s->box, &s->line, &x->lo, 0, &r->lo[i])) return 0;
+        phy_put(&s->line, ",");
+        if (!phy_box_print_bound(s->box, &s->line, &x->hi, 1, &r->hi[i])) return 0;
+        phy_put(&s->line, "]");
+    }
+    for (int j = 0; j < s->count; j++) {
+        int apart = 0;
+        for (int i = 0; i < n; i++)
+            if (frac_cmp(r->lo[i], s->printed[j].hi[i]) > 0 || frac_cmp(r->hi[i], s->printed[j].lo[i]) < 0) {
+                apart = 1;
+                break;
+            }
+        if (!apart) return 0;
+    }
+    if (failure) return 0;
+    phy_put(&s->answer, "%s%s)", s->count ? " \\lor " : "", s->line.text);
+    phy_put(&s->tree, "%s\n%s", rule, s->trial.text);
+    s->unique[s->count++] = *u;
+    return !failure;
+}
+
+/* Una foglia certificata copre tutta la cella. In particolare non
+ * basta isolare uno zero in un suo sottorettangolo. */
+static int phy_iso_leaf(PhyIsolation *s, const PhyIsoRegion *x) {
+    const PhyFlow *f = s->domain;
+    PhyBox *b = s->box;
+    for (int k = 0; k < s->count; k++) {
+        int inside = 1;
+        for (int j = 0; j < f->n; j++)
+            if (frac_cmp(x->lo[j], s->unique[k].lo[j]) < 0 || frac_cmp(x->hi[j], s->unique[k].hi[j]) > 0)
+                inside = 0;
+        if (inside) { phy_put(&s->tree, "inside %d\n", k+1); return 1; }
+    }
+    if (!phy_iso_load(s, x)) return 0;
+    for (int j = 0; j < f->n; j++) mb_copy(b->tube[j].c, b->state[j].c);
+    if (!phy_box_vector(b, -1, s->values)) return 0;
+    for (int i = 0; i < f->n; i++) if (mb_sign(s->values+i)) {
+        phy_put(&s->tree, "free %d\n", i+1);
+        return 1;
+    }
+    int absent = phy_iso_centered(s);
+    if (absent) {
+        phy_put(&s->tree, "centered %d\n", absent);
+        return 1;
+    }
+    PhyIsoRegion u = *x;
+    for (int i = 0; i < f->n; i++) {
+        Frac width = frac_add(x->hi[i], frac_neg(x->lo[i]));
+        u.lo[i] = frac_add(x->lo[i], frac_neg(width));
+        u.hi[i] = frac_add(x->hi[i], width);
+        if (frac_cmp(u.lo[i], f->lo[i]) < 0) u.lo[i] = f->lo[i];
+        if (frac_cmp(u.hi[i], f->hi[i]) > 0) u.hi[i] = f->hi[i];
+    }
+    if (!phy_iso_load(s, &u)) return 0;
+    s->trial.used = 0;
+    if (f->n == 1) {
+        if (!phy_iso_contact(s, &u, x) && (!phy_iso_load(s, &u) || !phy_box_newton(b, &s->trial))) return 0;
+        return phy_iso_record(s, &u, "root");
+    }
+    int result = phy_box_krawczyk(b, &s->trial);
+    if (result == 2 && !failure) { phy_put(&s->tree, "outside\n%s", s->trial.text); return 1; }
+    if (result == 1) return phy_iso_record(s, &u, "root");
+    if (result == 3 && phy_iso_faces(s, &u)) return phy_iso_record(s, &u, "faces");
+    if (result == 3 && phy_iso_anchor(s, &u)) return phy_iso_record(s, &u, "corner");
+    return 0;
+}
+
+/* Una bisezione razionale esatta del lato più lungo copre il padre.
+ * Limiti di memoria, lavoro, profondità e numero di radici interrompono
+ * l'intera ricerca senza promuovere a risposta una lista parziale. */
+static int phy_iso_visit(PhyIsolation *s, PhyIsoRegion *x, int depth) {
+    if (++s->nodes > PHY_ISO_NODES || !qa_work(s->local->n*(s->count+1))) return 0;
+    if (phy_iso_leaf(s, x)) return !failure && !qa_stopped;
+    if (failure || s->box->work.error[0] || qa_stopped || depth >= PHY_ISO_DEPTH || s->count >= PHY_ISO_ROOTS) return 0;
+    int axis = -1;
+    Frac best = frac_int(0);
+    for (int i = 0; i < s->local->n; i++) {
+        Frac width = frac_add(x->hi[i], frac_neg(x->lo[i]));
+        if (frac_cmp(width, best) > 0) { axis = i; best = width; }
+    }
+    if (axis < 0 || failure) return 0;
+    Frac l = x->lo[axis], h = x->hi[axis], m = phy_iso_mid(l, h);
+    phy_put(&s->tree, "split %d\n", axis+1);
+    x->hi[axis] = m;
+    if (!phy_iso_visit(s, x, depth+1)) return 0;
+    x->hi[axis] = h;
+    x->lo[axis] = m;
+    if (!phy_iso_visit(s, x, depth+1)) return 0;
+    x->lo[axis] = l;
+    return 1;
+}
+
+static Verdict phy_box_isolate(PhyBox *b) {
+    PhyIsolation s = {.domain=b->f, .box=b};
+    s.local = arena_alloc(sizeof *s.local);
+    s.values = arena_alloc((size_t)s.domain->n*(s.domain->n+1)*sizeof *s.values);
+    s.unique = arena_alloc(2*PHY_ISO_ROOTS*sizeof *s.unique);
+    if (!s.local || !s.values || !s.unique) return (Verdict){.outcome=NOT_PROVED, .reason=OUT_OF_MEMORY};
+    s.printed = s.unique+PHY_ISO_ROOTS;
+    *s.local = *s.domain;
+    b->f = s.local;
+    PhyIsoRegion x = {0};
+    for (int j = 0; j < s.domain->n; j++) { x.lo[j] = s.domain->lo[j]; x.hi[j] = s.domain->hi[j]; }
+    if (!phy_iso_visit(&s, &x, 0))
+        return (Verdict){.outcome=NOT_PROVED, .reason="could not certify a complete separated cover of the equilibrium search box"};
+    PhyText proof = {0};
+    phy_put(&proof, "isolate %d\n%s", s.count, s.tree.text);
+    if (failure || qa_stopped) return (Verdict){.outcome=NOT_PROVED, .reason="equilibrium isolation work exhausted"};
+    return phy_flow_checked(s.domain, SOLVED, s.count ? "complete disjoint equilibrium enclosures in SI" :
+                            "no equilibrium in the search box", s.count ? s.answer.text : "\\varnothing", proof.text);
+}
+
 /* P18 entra dalla domanda formale. La ricerca di una partizione più fine
  * consuma la quota di lavoro; la quota non decide alcun risultato. */
 static Verdict phy_flow_box(const PhyFlow *f) {
@@ -489725,8 +490045,9 @@ static Verdict phy_flow_box(const PhyFlow *f) {
     if (!b.temp || !b.state) return (Verdict){.outcome=NOT_PROVED, .reason=OUT_OF_MEMORY};
     b.tube = b.state + f->n;
     PhyText proof = {0}, answer = {0}, reduction = {0};
+    if (f->equilibrium == 2) return phy_box_isolate(&b);
     if (f->equilibrium) {
-        if (f->n > 1 && !phy_box_krawczyk(&b, &proof))
+        if (f->n > 1 && phy_box_krawczyk(&b, &proof) != 1)
             return (Verdict){.outcome=NOT_PROVED, .reason="no certified Krawczyk enclosure on the given box"};
         if (f->n == 1 && !phy_box_newton(&b, &proof))
             return (Verdict){.outcome=NOT_PROVED, .reason="no certified simple equilibrium bracket on the given box"};
@@ -491101,7 +491422,11 @@ static void phy_doc_flow(PhyText *t) {
             phy_put(t, "Reduced row %d has a nonzero residual at the initial point. ", i);
         else if (sscanf(line, "preserve %d", &i) == 1 || sscanf(line, "cycle %d", &i) == 1)
             phy_put(t, "The constraints generated from row %d start at zero and satisfy a homogeneous linear system. ", i);
-        else if (sscanf(line, "taylor %d", &i) == 1) {
+        else if (sscanf(line, "isolate %d", &i) == 1) {
+            phy_put(t, "Cover the search box by closed cells. Exclude cells whose residual or interval image rules out a zero. "
+                       "Each remaining cell lies in a verified uniqueness region. The checker counted %d distinct equilibria. ", i);
+            break;
+        } else if (sscanf(line, "taylor %d", &i) == 1) {
             phy_put(t, "Divide the time interval into %d equal steps. On each step a strict inclusion bounds the trajectory. "
                        "The Taylor remainder on that tube bounds the error in the next box. ", i);
             if (strstr(line, "\nsolve "))
@@ -491171,6 +491496,9 @@ static void phy_doc_guarantee(PhyText *t, const Verdict *v) {
         else if (phy_found.kind == PHY_TANGENT)
             phy_put(t, "The checker verified the local consistency decision and any reported initial rates at the given point. "
                        "This gives no bound on the time of existence.");
+        else if (phy_found.kind == PHY_ENCLOSE && phy_found.equilibrium == 2)
+            phy_put(t, "Every equilibrium in the search box belongs to exactly one reported enclosure. "
+                       "Each enclosure contains one such equilibrium. An empty answer proves absence.");
         else if (phy_found.kind == PHY_ENCLOSE && phy_found.equilibrium)
             phy_put(t, "The checker verified existence and uniqueness in the search box and the enclosure of that equilibrium.");
         else if (phy_found.kind == PHY_ENCLOSE)

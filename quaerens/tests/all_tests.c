@@ -1547,6 +1547,7 @@
  *       30.P16 test_flow_orders, catene di derivate fino al limite dello stato
  *       30.P17 test_flow_dae, dati compatibili e derivate iniziali
  *       30.P18 test_flow_box, inclusioni ed equilibri
+ *       30.P18c test_flow_isolation, copertura e separazione degli zeri
  *       30.P19 test_flow_dl, invarianti e tracce esatte
  *       25.871-873 prove indipendenti di P17, P18 e P19
  *   30a. test_closure_algebra e test_manetti. Esercizi di fisica e topologia per capitolo e obiettivi facoltativi
@@ -285898,6 +285899,63 @@ static int test_flow_box(void) {
     return !check_result(count == n && failures == before, "validated enclosures and unique equilibria in scalar and vector boxes");
 }
 
+/* P18c. Verifica sia la cardinalità nota che la corrispondenza della
+ * lista con sorgente e certificato. -1 richiede l'astensione. */
+static int test_flow_isolation(void) {
+    engine_init();
+    const int count[] = {
+        2, 2, 2, 0, 0, 1, 3, 2, 3, 1, 1, -1, 1, 0, -1, 2, 5, 4, -1, 1, -1,
+        2, 4, 4, 2, 2, 0, 0, 1, 4, 8, 2, 4, 1, -1, -1, 4, 1, 1, 1, 2, 5, 1, -1, 1, 4,
+        0, 1, 2, -1, -1, 0
+    };
+    char *data = read_domain_file("flow_isolation");
+    if (!data) return 1;
+    const char *position = data, *start, *end;
+    size_t i = 0, n = sizeof count / sizeof *count;
+    int before = failures;
+    while (next_item(&position, &start, &end)) {
+        Item item;
+        if (i >= n || read_item(start, end, &item)) { free(data); return 1; }
+        Verdict v = phy_decide(item.formula);
+        int ok = v.outcome == NOT_PROVED && !v.certificate;
+        if (count[i] >= 0) {
+            CkExpected expected = {item.formula, v.detail};
+            const char *at = v.certificate, *why = NULL;
+            int k = -1;
+            ok = v.outcome == SOLVED && v.detail && at;
+            const char *tag = at ? strstr(at, "\nisolate ") : NULL;
+            ok = ok && tag && sscanf(tag, "\nisolate %d", &k) == 1 && k == count[i] &&
+                 ck_check_request(&at, &why, 0, &expected) == CK_ACCEPTED && !*at;
+            int boxes = ok && strcmp(v.detail, "\\varnothing") != 0;
+            if (ok) for (const char *p = v.detail; (p = strstr(p, " \\lor ")); p += 6) boxes++;
+            ok = ok && boxes == count[i];
+            at = v.certificate;
+            ok = ok && ck_check_request(&at, &why, 1, NULL) != CK_ACCEPTED;
+            CkExpected different = {item.formula, "other"};
+            at = v.certificate;
+            ok = ok && ck_check_request(&at, &why, 0, &different) != CK_ACCEPTED;
+            if (ok && (i == 0 || i == 48))
+                ok = !strcmp(v.detail, "(x \\in [-1,-1]) \\lor (x \\in [1,1])");
+            if (ok && i == 3) ok = !strcmp(v.detail, "\\varnothing");
+            if (ok && i == 8) ok = !strcmp(v.detail, "(x \\in [-1,-1]) \\lor (x \\in [0,0]) \\lor (x \\in [1,1])");
+            if (ok && i == 45) ok = strstr(v.certificate, "\nfaces\n") != NULL;
+            if (ok && i == 46) ok = strstr(v.certificate, "\noutside\n") != NULL;
+            if (ok && i == 51) ok = strstr(v.certificate, "\ncentered 2\n") != NULL;
+            if (ok && (i == 0 || i == 3)) {
+                PhyText report = {0};
+                phy_doc_flow(&report);
+                phy_doc_guarantee(&report, &v);
+                ok = report.text && strstr(report.text, "distinct equilibria") && strstr(report.text, "Each enclosure");
+            }
+        }
+        if (!ok) printf("  flow isolation %zu: %s\n", i+1, v.detail ? v.detail : v.reason ? v.reason : "?");
+        check(ok, "complete cover, number of distinct equilibria and proof replay");
+        i++;
+    }
+    free(data);
+    return !check_result(i == n && failures == before, "isolation of all equilibria in closed boxes");
+}
+
 /* P19. La voce passa dalla stessa via di --physics. Si rileggono tutte le
  * prove, anche le smentite, contro la sorgente e la risposta richieste. */
 static int test_flow_dl(void) {
@@ -303598,6 +303656,95 @@ static int test_flow_box_certificates(void) {
     return failures != before;
 }
 
+/* 872c. Anche se tutte le radici indicate sono vere, la mancanza di
+ * un figlio o una duplicazione sul bordo deve invalidare la risposta. */
+static int test_flow_isolation_certificates(void) {
+    const char *twins = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ x^2=1;\\ \\mathbf{box}\\ x\\in[-1,1];\\ \\mathbf{isolate}";
+    const char *double_root = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ x^2=0;\\ \\mathbf{box}\\ x\\in[-1,1];\\ \\mathbf{isolate}";
+    const char *simple = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ x^2=x;\\ \\mathbf{box}\\ x\\in[-1,1];\\ \\mathbf{isolate}";
+    const char *none = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ x=x+1;\\ \\mathbf{box}\\ x\\in[-1,1];\\ \\mathbf{isolate}";
+    const char *pole = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\frac{1}{x}=0;\\ \\mathbf{box}\\ x\\in[-1,1];\\ \\mathbf{isolate}";
+    const char *pair = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ x^2=1,y=0;\\ \\mathbf{box}\\ x\\in[0.75,1],y\\in[-1,1];\\ \\mathbf{isolate}";
+    const char *far = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ x^2=1.01,y=0;\\ \\mathbf{box}\\ x\\in[0.75,1],y\\in[-1,1];\\ \\mathbf{isolate}";
+    const char *absent = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ x+y=3,x-y=3;\\ \\mathbf{box}\\ x\\in[-2,2],y\\in[-2,2];\\ \\mathbf{isolate}";
+    const char *singular = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ x=y,x+y=x+y+1;\\ \\mathbf{box}\\ x\\in[-2,2],y\\in[-2,2];\\ \\mathbf{isolate}";
+    const char *two = "(x \\in [-1,-1]) \\lor (x \\in [1,1])", *zero = "(x \\in [0,0])";
+    const char *empty = "\\varnothing", *full = "(x \\in [0.75,1], y \\in [-1,1])";
+    const char *both = "isolate 2\nsplit 1\nsplit 1\nsplit 1\nroot\ncontact 0 1\ninside 1\nfree 1\n"
+                       "split 1\nfree 1\nsplit 1\nfree 1\nroot\ncontact 2 1\n";
+    const char *shared = "isolate 1\nsplit 1\nroot\ncontact 1 2\ninside 1\n";
+    const char *faces = "isolate 1\nfaces\nkrawczyk 1\nmatrix 1 -1 0 0\nmatrix 0 0 1 0\n";
+    const char *corner = "isolate 1\ncorner\nkrawczyk 1\nmatrix 1 -1 0 0\nmatrix 0 0 1 0\nanchor 2 1\n";
+    const char *outside = "isolate 0\noutside\nkrawczyk 1\nmatrix 1 -1 1 -1\nmatrix 1 -1 -1 -1\n";
+    const struct { const char *source, *answer, *proof; int valid; } cases[] = {
+        {twins, two, both, 1},
+        {twins, "(x \\in [-1,-1])", both, 0},
+        {twins, empty, both, 0},
+        {twins, "(x \\in [-1,0]) \\lor (x \\in [0,1])", both, 0},
+        {twins, "(x \\in [-1,0.5]) \\lor (x \\in [0,1])", both, 0},
+        {twins, "(x \\in [1,1]) \\lor (x \\in [-1,-1])", both, 0},
+        {twins, "(x \\in [-1,-1]) \\lor (x \\in [1,1]) \\lor (x \\in [2,2])", both, 0},
+        {twins, "(x \\in [-1,-1])", "isolate 1\nsplit 1\nsplit 1\nsplit 1\nroot\ncontact 0 1\ninside 1\nfree 1\ninside 1\n", 0},
+        {twins, empty, "isolate 0\nfree 1\n", 0},
+        {double_root, zero, shared, 1},
+        {double_root, zero, "isolate 1\nsplit 1\nroot\ncontact 1 2\n", 0},
+        {double_root, zero, "isolate 1\nsplit 1\ninside 1\nroot\ncontact 1 2\n", 0},
+        {double_root, zero, "isolate 1\nroot\ncontact 1 0\n", 0},
+        {double_root, zero, "isolate 1\nroot\ncontact 1 1\n", 0},
+        {double_root, zero, "isolate 1\nroot\ncontact 1 3\n", 0},
+        {double_root, "(x \\in [-1,1])", "isolate 1\nroot\ncontact 2 2\n", 0},
+        {double_root, "(x \\in [0,0]) \\lor (x \\in [0,0])",
+            "isolate 2\nsplit 1\nroot\ncontact 1 2\nroot\ncontact 1 2\n", 0},
+        {simple, zero, shared, 0},
+        {none, empty, "isolate 0\ncentered 1\n", 1},
+        {none, empty, "isolate 0\nsplit 1\ncentered 1\n", 0},
+        {none, empty, "isolate 0\nsplit 2\ncentered 1\ncentered 1\n", 0},
+        {none, empty, "isolate 0\ncentered 1\nfree 1\n", 0},
+        {pole, empty, "isolate 0\ncentered 1\n", 0},
+        {singular, empty, "isolate 0\ncentered 2\n", 1},
+        {singular, empty, "isolate 0\ncentered 1\n", 0},
+        {singular, empty, "isolate 0\ncentered 3\n", 0},
+        {pair, empty, "isolate 0\ncentered 1\n", 0},
+        {pair, full, faces, 1},
+        {far, full, faces, 0},
+        {pair, full, corner, 1},
+        {far, full, corner, 0},
+        {pair, full, "isolate 1\ncorner\nkrawczyk 1\nmatrix 1 -1 0 0\nmatrix 0 0 1 0\nanchor 0 1\n", 0},
+        {pair, full, "isolate 1\nfaces\nkrawczyk 1\nmatrix 0 0 0 0\nmatrix 0 0 0 0\n", 0},
+        {absent, empty, outside, 1},
+        {pair, empty, outside, 0},
+        {absent, empty, "isolate 0\noutside\nkrawczyk 1\nmatrix 0 0 0 0\nmatrix 0 0 0 0\n", 0}
+    };
+    int before = failures;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const char *source = cases[i].source, *answer = cases[i].answer;
+        size_t size = 4096;
+        char *cert = malloc(size);
+        if (!cert) return 1;
+        size_t used = (size_t)snprintf(cert, size, "certificate physical-flow\nversion 1\n");
+        if (!pc_add_field(&cert, &used, &size, "source", source, strlen(source), 0) ||
+            !pc_add_field(&cert, &used, &size, "answer", answer, strlen(answer), 0)) { free(cert); return 1; }
+        snprintf(cert + used, size - used, "%send\n", cases[i].proof);
+        const char *cursor = cert, *why = NULL;
+        CkAnswer result = ck_check_request(&cursor, &why, 0, NULL);
+        if (result != (cases[i].valid ? CK_ACCEPTED : CK_REJECTED) || (cases[i].valid && *cursor)) {
+            printf("  flow isolation certificate %zu: %s\n", i+1, why ? why : "?");
+            check(0, "independent verification of complete equilibrium covers and separation");
+        }
+        free(cert);
+    }
+    return failures != before;
+}
+
 /* Il test del paragrafo: legge i casi uno per uno, ricostruisce ciascun
  * certificato e confronta la risposta del verificatore con il tipo del caso. */
 static int test_physical_system_certificates(void) {
@@ -304034,6 +304181,8 @@ static const Test tests[] = {
     {"physics/test_physical_quantities", WITH_ENGINE, IN_ENGINE(test_physical_quantities)},
     {"physics/test_flow_box", WITH_ENGINE, IN_ENGINE(test_flow_box)},
     {"checker/test_flow_box_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_box_certificates)},
+    {"physics/test_flow_isolation", WITH_ENGINE, IN_ENGINE(test_flow_isolation)},
+    {"checker/test_flow_isolation_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_isolation_certificates)},
     {"physics/test_physical_systems", WITH_ENGINE, IN_ENGINE(test_physical_systems)},
     {"physics/test_flow_dl", WITH_ENGINE, IN_ENGINE(test_flow_dl)},
     {"checker/test_flow_dl_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_dl_certificates)},

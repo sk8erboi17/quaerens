@@ -52,7 +52,10 @@
  * sui tratti verificati, con tutti i divisori e i perni regolari.
  *
  * Per un equilibrio si provano esistenza, unicità e localizzazione
- * nella scatola. La sicurezza riguarda tutte le esecuzioni finite del
+ * nella scatola. Per isolate si contano tutti gli zeri del sistema
+ * autonomo nel dominio chiuso. Ogni scatola della risposta ne contiene
+ * uno e le scatole sono disgiunte. La risposta vuota ne prova l'assenza.
+ * La sicurezza riguarda tutte le esecuzioni finite del
  * programma ibrido. La raggiungibilità o la violazione di un invariante
  * si dimostrano con una singola esecuzione esatta. Nessuna di queste
  * conclusioni deriva da una simulazione numerica.
@@ -2639,7 +2642,7 @@
  *       condizioni valid, il segno delle osservazioni e delle derivate, le tolleranze, gli eventi.
  *  870. Dinamica in coordinate: sorgente, dati e tipo della domanda.
  *  871. Equazioni differenziali e algebriche, coerenza locale e completamento dei dati.
- *  872. Inclusioni e contrazione intervallare.
+ *  872. Inclusioni, contrazione intervallare e isolamento di tutti gli zeri.
  *  873. Programmi ibridi e invarianti differenziali.
  *   16. main
  */
@@ -250367,6 +250370,7 @@ static int ck_flow_read(CkFlow *f, const char *source) {
     if (ck_net_take(q, "\\mathbf{enclose}")) {
         if (!ck_flow_span(f, &still)) return 0;
     } else if (ck_net_take(q, "\\mathbf{equilibrium}")) f->equilibrium = 1;
+    else if (ck_net_take(q, "\\mathbf{isolate}")) f->equilibrium = 2;
     else if (box) return 0;
     else if (ck_net_take(q, "\\mathbf{tangent}") || ck_net_take(q, "\\mathbf{initialize}") ||
              (f->branch = ck_net_take(q, "\\mathbf{branch}"))) {
@@ -250993,12 +250997,14 @@ static int ck_flow_dae(CkFlow *f, const char *answer, const char **endpoint) {
  * un'unica soluzione su tutto il tratto e il suo valore finale è negli
  * intervalli della risposta (unità SI). Per equilibrium, la scatola
  * iniziale contiene un unico zero del sistema autonomo e lo zero è
- * nella scatola scritta. Non si verifica un errore statistico né una
- * stima a partire da due simulazioni.
+ * nella scatola scritta. Per isolate le scatole della risposta sono
+ * disgiunte, ciascuna contiene un unico zero nel dominio della ricerca
+ * e tutti gli zeri di quel dominio sono inclusi. La risposta vuota
+ * esclude ogni zero. Non si verifica una stima da due simulazioni.
  *
  * Si usano soltanto le leggi della voce controllate dimensionalmente da
  * 870. I getti sono quelli del capitolo 40, con arrotondamento esterno.
- * Riferimento: Moore, Kearfott e Cloud, §§5.4, 7.4, 8.1–2, 9.3, 10.1 e 10.2.
+ * Riferimento: Moore, Kearfott e Cloud, §§5.4, 6.4, 7.4, 8.1–3, 9.3, 10.1–2 e 11.2.1.
  */
 enum { CK_BOX_BITS = 144, CK_BOX_ORDER = 5, CK_BOX_DEPTH = 200 };
 
@@ -251447,6 +251453,29 @@ static int ck_box_column(CkFlowBox *b, int column, CkIv *result) {
     return 1;
 }
 
+/* Estensione della dimostrazione di 8.2 (p. 116). Componiamo x-Cf(x)
+ * con la proiezione coordinata sulla scatola. La mappa è continua e ha
+ * un punto fisso. Un punto fisso con x_i al bordo inferiore richiede
+ * (Cf)_i >= 0, e al superiore richiede (Cf)_i <= 0. I segni opposti
+ * verificati su FACCE INTERE impongono dunque (Cf)_i = 0 anche lì.
+ * Per un lato degenere controlliamo entrambi i segni. La norma stretta
+ * verrà richiesta anche in questa variante per rango e unicità. */
+static int ck_box_faces(CkFlowBox *b, const CkIv *c, CkIv *value) {
+    const int n = b->flow->n, bits = CK_BOX_BITS;
+    for (int i = 0; i < n; i++) for (int side = 0; side < 2; side++) {
+        for (int j = 0; j < n; j++) ck_iv_copy(b->tube[j].c, b->y[j].c);
+        CkNum edge = side ? b->flow->hi[i] : b->flow->lo[i];
+        if (!ck_rd_span(edge, edge, bits, b->tube[i].c) || !ck_box_column(b, -1, value)) return 0;
+        CkIv sum, term;
+        ck_iv_int(&sum, 0);
+        for (int k = 0; k < n; k++)
+            if (!ck_net_work(1) || !ck_iv_mul(&term, c+i*n+k, value+k, bits) ||
+                !ck_iv_add(&sum, &sum, &term, 0, bits)) return 0;
+        if (!ck_box_bounded(&sum) || (side ? ck_dy_sign(&sum.lo) < 0 : ck_dy_sign(&sum.hi) > 0)) return 0;
+    }
+    return ck_net_fine();
+}
+
 /* La matrice puntuale C è un testimone, non un'inversa presunta. Per
  * g(x)=x-C f(x), il teorema del valor medio, una riga per volta, dà
  * g(X) ⊆ m-C f(m)+(I-C J(X))(X-m). Si verifica che la prima immagine
@@ -251457,7 +251486,11 @@ static int ck_box_column(CkFlowBox *b, int column, CkIv *result) {
  * zero unico. Il test vale anche per lati disuguali: non si applica al
  * rettangolo il criterio (8.14) del cubo. Nei passi successivi basta
  * conservare lo zero intersecando ciascuna immagine con la scatola. */
-static int ck_box_krawczyk(CkFlowBox *b) {
+/* Nell'esclusione (8.20) non serve che C sia invertibile: ogni zero
+ * è punto fisso e rimane quindi in ogni intersezione. Una intersezione
+ * vuota ne esclude l'esistenza. Se invece l'esistenza è già provata
+ * da uno zero esatto, basta il limite sulla norma per l'unicità. */
+static int ck_box_krawczyk(CkFlowBox *b, int exclude, int witnessed) {
     int rounds;
     const int n = b->flow->n, bits = CK_BOX_BITS;
     if (!ck_word("krawczyk") || !ck_tr_int(&rounds, 1, 24) || !ck_tr_line()) return 0;
@@ -251478,6 +251511,7 @@ static int ck_box_krawczyk(CkFlowBox *b) {
         }
         if (!ck_tr_line()) return 0;
     }
+    if (witnessed == 2 && !ck_box_faces(b, c, value)) return 0;
     for (int step = 0; step < rounds; step++) {
         for (int i = 0; i < n; i++) {
             CkIv *x = b->y[i].c;
@@ -251501,7 +251535,7 @@ static int ck_box_krawczyk(CkFlowBox *b) {
                     if (!ck_net_work(1) || !ck_iv_mul(&product, c+i*n+k, value+k, bits) ||
                         !ck_iv_add(&a, &a, &product, 1, bits)) return 0;
                 if (!ck_box_bounded(&a)) return 0;
-                if (!step && j >= 0) {
+                if (!step && j >= 0 && !exclude) {
                     CkDy mag;
                     ck_iv_magnitude(&mag, &a);
                     if (!ck_dy_add(norm+i, norm+i, &mag, 0, bits, 1) || ck_dy_cmp(norm+i, &one) >= 0) return 0;
@@ -251513,14 +251547,17 @@ static int ck_box_krawczyk(CkFlowBox *b) {
         for (int i = 0; i < n; i++) {
             CkIv *x = b->y[i].c;
             if (!ck_box_bounded(image+i)) return 0;
-            if (!step && (ck_num_cmp(b->flow->lo[i], ck_fz_dyadic(&image[i].lo)) > 0 ||
+            if (!step && !exclude && !witnessed &&
+                (ck_num_cmp(b->flow->lo[i], ck_fz_dyadic(&image[i].lo)) > 0 ||
                           ck_num_cmp(b->flow->hi[i], ck_fz_dyadic(&image[i].hi)) < 0)) return 0;
+            if (ck_dy_cmp(&x->lo, &image[i].hi) > 0 || ck_dy_cmp(&x->hi, &image[i].lo) < 0)
+                return exclude && ck_net_fine();
             if (ck_dy_cmp(&x->lo, &image[i].lo) < 0) ck_dy_copy(&x->lo, &image[i].lo);
             if (ck_dy_cmp(&x->hi, &image[i].hi) > 0) ck_dy_copy(&x->hi, &image[i].hi);
             if (!ck_box_bounded(x)) return 0;
         }
     }
-    return ck_net_fine();
+    return !exclude && ck_net_fine();
 }
 
 /* Legge un estremo decimale esatto, al più 35 cifre per restare nella
@@ -251544,6 +251581,243 @@ static int ck_box_decimal(const char **p, CkNum *value) {
     *p = s;
     *value = ck_num_make(negative ? -a : a, d);
     return ck_net_fine();
+}
+
+/* 872c. Isolamento completo. Una foglia certifica l'assenza di zeri
+ * oppure è contenuta in una regione che ne ha esattamente uno. Un nodo
+ * split copre il padre con due figli chiusi, quindi per induzione si
+ * copre tutta la domanda. Una regione di unicità può coprire più celle,
+ * anche sui bordi comuni. Ogni nuova regione deve però contribuire uno
+ * zero in una scatola stampata disgiunta da tutte le precedenti. Questo
+ * prova insieme completezza e assenza di doppio conteggio.
+ * Moore, Kearfott e Cloud, §§8.1-3, 9.3 e 11.2.1, algoritmo 11.1. */
+enum { CK_BOX_ISO_ROOTS = 128, CK_BOX_ISO_DEPTH = 48, CK_BOX_ISO_NODES = 4095 };
+
+typedef struct { CkNum lo[32], hi[32]; } CkIsoRegion;
+typedef struct {
+    CkFlowBox *b;
+    CkFlow *local;
+    const CkFlow *domain;
+    CkIsoRegion *unique, *printed;
+    CkIv *value;
+    const char *answer;
+    int count, total, nodes;
+} CkIsolation;
+
+/* Rilegge le scatole della risposta nell'ordine delle radici della
+ * prova. Ne verifica la separazione su almeno un asse per ogni coppia.
+ * Il contatto in un estremo non basta: gli intervalli sono chiusi. */
+static int ck_box_iso_answer(CkIsolation *s) {
+    if (s->count >= s->total) return 0;
+    const char *p = s->answer;
+    if (s->count) {
+        if (strncmp(p, " \\lor ", 6)) return 0;
+        p += 6;
+    }
+    if (*p++ != '(') return 0;
+    const CkFlow *f = s->domain;
+    CkIsoRegion *r = s->printed+s->count;
+    for (int j = 0; j < f->n; j++) {
+        const char *name = f->q->word[f->var[j].name].text;
+        size_t k = strlen(name);
+        if (j) {
+            if (strncmp(p, ", ", 2)) return 0;
+            p += 2;
+        }
+        if (strncmp(p, name, k) || strncmp(p+k, " \\in [", 6)) return 0;
+        p += k+6;
+        if (!ck_box_decimal(&p, r->lo+j) || *p++ != ',' || !ck_box_decimal(&p, r->hi+j) ||
+            *p++ != ']' || ck_num_cmp(r->lo[j], r->hi[j]) > 0) return 0;
+    }
+    if (*p++ != ')') return 0;
+    for (int i = 0; i < s->count; i++) {
+        int j = 0;
+        if (!ck_net_work(f->n)) return 0;
+        while (j < f->n && ck_num_cmp(r->lo[j], s->printed[i].hi[j]) <= 0 &&
+               ck_num_cmp(s->printed[i].lo[j], r->hi[j]) <= 0) j++;
+        if (j == f->n) return 0;
+    }
+    s->answer = p;
+    return ck_net_fine();
+}
+
+static CkNum ck_box_iso_mid(CkNum l, CkNum u) {
+    return ck_num_mul(ck_num_add(l, u), ck_num_make(1, 2));
+}
+
+/* L'allargamento aggiunge una larghezza a ogni lato e si ferma sul
+ * dominio originario. La regione resta interna e copre la cella, senza
+ * assumere che la radice appartenga alla cella più piccola. */
+static int ck_box_iso_load(CkIsolation *s, const CkIsoRegion *cell, int expand) {
+    CkFlow *f = s->local;
+    for (int j = 0; j < f->n; j++) {
+        CkNum a = cell->lo[j], z = cell->hi[j];
+        if (expand) {
+            CkNum w = ck_num_add(z, ck_num_neg(a));
+            a = ck_num_add(a, ck_num_neg(w));
+            z = ck_num_add(z, w);
+            if (ck_num_cmp(a, s->domain->lo[j]) < 0) a = s->domain->lo[j];
+            if (ck_num_cmp(z, s->domain->hi[j]) > 0) z = s->domain->hi[j];
+        }
+        f->lo[j] = a;
+        f->hi[j] = z;
+        CkIv *x = s->b->y[j].c;
+        if (!ck_rd_span(a, z, CK_BOX_BITS, x) || !ck_box_bounded(x)) return 0;
+        ck_iv_copy(s->b->tube[j].c, x);
+    }
+    return ck_net_fine();
+}
+
+/* Esclusione senza inversione, (6.25). Il valor medio per la riga
+ * indicata contiene tutti i valori di tale residuo nella cella.
+ * I coefficienti della riga si ottengono una colonna alla volta. */
+static int ck_box_iso_centered(CkIsolation *s) {
+    CkFlowBox *b = s->b;
+    int row;
+    const int n = b->flow->n, bits = CK_BOX_BITS;
+    if (!ck_tr_int(&row, 1, n) || !ck_tr_line()) return 0;
+    for (int j = 0; j < n; j++) {
+        CkNum q = ck_box_iso_mid(b->flow->lo[j], b->flow->hi[j]);
+        if (!ck_rd_span(q, q, bits, b->tube[j].c) || !ck_box_bounded(b->tube[j].c)) return 0;
+    }
+    if (!ck_box_column(b, -1, s->value)) return 0;
+    CkIv v;
+    ck_iv_copy(&v, s->value+row-1);
+    for (int j = 0; j < n; j++) {
+        CkIv dx, product;
+        if (!ck_net_work(1) || !ck_box_column(b, j, s->value) ||
+            !ck_iv_add(&dx, b->y[j].c, b->tube[j].c, 1, bits) ||
+            !ck_iv_mul(&product, s->value+row-1, &dx, bits) || !ck_iv_add(&v, &v, &product, 0, bits)) return 0;
+    }
+    return ck_box_bounded(&v) && ck_iv_sign(&v);
+}
+
+/* Uno zero indicato per coordinate ha come codice 0 il bordo sinistro,
+ * 1 il centro, 2 il bordo destro. I codici 3, 4 e 5 si riferiscono
+ * alla cella e 6 arrotonda il centro della cella all'intero più vicino.
+ * Ogni legge deve annullarsi davvero.
+ * Se il calcolo intervallare non basta si controlla l'identità razionale
+ * al punto, dopo aver già verificato il dominio di tutti i termini. */
+static int ck_box_iso_point(CkIsolation *s, const CkIsoRegion *cell, int side) {
+    CkFlow *f = s->local;
+    CkFlowBox *b = s->b;
+    const CkIsoRegion *out = s->printed+s->count;
+    for (int i = 0; i < f->n; i++) {
+        if (f->n > 1 && !ck_tr_int(&side, 0, 2)) return 0;
+        CkNum l = side < 3 ? f->lo[i] : cell->lo[i], h = side < 3 ? f->hi[i] : cell->hi[i];
+        CkNum p = side%3 == 0 ? l : side%3 == 1 ? ck_box_iso_mid(l, h) : h;
+        if (side == 6) p = ck_num_floor(ck_num_add(ck_box_iso_mid(l,h), ck_num_make(1,2)));
+        if (ck_num_cmp(p, f->lo[i]) < 0 || ck_num_cmp(p, f->hi[i]) > 0 ||
+            ck_num_cmp(p, out->lo[i]) < 0 || ck_num_cmp(p, out->hi[i]) > 0 ||
+            !ck_rd_span(p, p, CK_BOX_BITS, b->tube[i].c) || !ck_box_bounded(b->tube[i].c)) return 0;
+        f->lo[i] = f->hi[i] = p;
+    }
+    if ((f->n > 1 && !ck_tr_line()) || !ck_box_column(b, -1, s->value)) return 0;
+    for (int i = 0; i < f->n; i++) if (!ck_iv_zero(s->value+i)) {
+        if (ck_iv_sign(s->value+i)) return 0;
+        CkNum a = ck_flow_fixed(f, b->rhs[i]);
+        CkNum z = b->minus[i] ? ck_flow_fixed(f, b->minus[i]) : ck_num_int(0);
+        if (!ck_net_fine() || !ck_num_same(a, z)) return 0;
+    }
+    return ck_net_fine();
+}
+
+/* Per Taylor con resto di Lagrange, se le derivate fino all'ordine k-1
+ * si annullano nel punto e la k-esima non si annulla sulla regione,
+ * non esiste un secondo zero. Il termine costante è controllato a parte.
+ * Gli ordini di derivazione superiori a uno trattano zeri multipli. */
+static int ck_box_iso_derivatives(CkFlowBox *b, CkJt *x, int k, int lower) {
+    for (int j = 1; j <= k; j++) ck_iv_int(x->c+j, j == 1);
+    if (!ck_box_term(b, b->rhs[0], NULL, x, k, 0)) return 0;
+    if (b->minus[0] && (!ck_box_term(b, b->minus[0], NULL, x, k, 1) ||
+        !ck_jt_add(b->stack, b->stack, b->stack+1, 1, CK_BOX_BITS))) return 0;
+    if (!lower) return ck_box_bounded(b->stack->c+k) && ck_iv_sign(b->stack->c+k);
+    for (int j = 1; j < k; j++) if (!ck_iv_zero(b->stack->c+j)) return 0;
+    return ck_net_fine();
+}
+
+static int ck_box_iso_root(CkIsolation *s, const CkIsoRegion *cell, int witness) {
+    CkFlowBox *b = s->b;
+    const CkFlow *f = b->flow;
+    if (!ck_box_iso_answer(s)) return 0;
+    CkIsoRegion *u = s->unique+s->count;
+    for (int j = 0; j < f->n; j++) { u->lo[j] = f->lo[j]; u->hi[j] = f->hi[j]; }
+    const CkIsoRegion *r = s->printed+s->count;
+    if (f->n == 1) {
+        if (witness) return 0;
+        if (ck_word("contact")) {
+            int side, k;
+            if (!ck_tr_int(&side, 0, 6) || !ck_tr_int(&k, 0, CK_BOX_ORDER) || !ck_tr_line()) return 0;
+            if (!k && !ck_num_same(f->lo[0], f->hi[0])) return 0;
+            if (k && !ck_box_iso_derivatives(b, b->y, k, 0)) return 0;
+            if (!ck_box_iso_point(s, cell, side) || (k > 1 && !ck_box_iso_derivatives(b, b->tube, k, 1))) return 0;
+        } else if (!ck_box_equilibrium(b, r->lo[0], r->hi[0])) return 0;
+    } else {
+        if (!ck_box_krawczyk(b, 0, witness)) return 0;
+        if (witness == 1) {
+            if (!ck_word("anchor") || !ck_box_iso_point(s, cell, 0)) return 0;
+        } else for (int j = 0; j < f->n; j++)
+            if (ck_num_cmp(r->lo[j], ck_fz_dyadic(&b->y[j].c->lo)) > 0 ||
+                ck_num_cmp(r->hi[j], ck_fz_dyadic(&b->y[j].c->hi)) < 0) return 0;
+    }
+    s->count++;
+    return ck_net_fine();
+}
+
+/* Si leggono due figli per ogni taglio, a partire dalla cella sinistra.
+ * Non si accettano celle arbitrarie suggerite dal certificato. */
+static int ck_box_iso_tree(CkIsolation *s, CkIsoRegion *x, int depth) {
+    const int n = s->domain->n;
+    if (++s->nodes > CK_BOX_ISO_NODES || !ck_net_work(n+1)) return 0;
+    if (ck_word("split")) {
+        int i;
+        if (depth >= CK_BOX_ISO_DEPTH || !ck_tr_int(&i, 1, n) || !ck_tr_line()) return 0;
+        --i;
+        CkNum l = x->lo[i], h = x->hi[i], m = ck_box_iso_mid(l, h);
+        if (ck_num_cmp(l, m) >= 0 || ck_num_cmp(m, h) >= 0 || !ck_net_fine()) return 0;
+        x->hi[i] = m;
+        if (!ck_box_iso_tree(s, x, depth+1)) return 0;
+        x->hi[i] = h;
+        x->lo[i] = m;
+        if (!ck_box_iso_tree(s, x, depth+1)) return 0;
+        x->lo[i] = l;
+        return 1;
+    }
+    if (ck_word("inside")) {
+        int k;
+        if (!s->count || !ck_tr_int(&k, 1, s->count) || !ck_tr_line()) return 0;
+        const CkIsoRegion *r = s->unique+k-1;
+        for (int j = 0; j < n; j++)
+            if (ck_num_cmp(r->lo[j], x->lo[j]) > 0 || ck_num_cmp(r->hi[j], x->hi[j]) < 0) return 0;
+        return ck_net_fine();
+    }
+    if (ck_word("free")) {
+        int k;
+        return ck_tr_int(&k, 1, n) && ck_tr_line() && ck_box_iso_load(s, x, 0) &&
+               ck_box_column(s->b, -1, s->value) && ck_iv_sign(s->value+k-1);
+    }
+    if (ck_word("centered"))
+        return ck_box_iso_load(s, x, 0) && ck_box_iso_centered(s);
+    if (!ck_box_iso_load(s, x, 1)) return 0;
+    if (ck_word("outside")) return n > 1 && ck_tr_line() && ck_box_krawczyk(s->b, 1, 0);
+    int witness = ck_word("corner") ? 1 : ck_word("faces") ? 2 : 0;
+    return (witness || ck_word("root")) && ck_tr_line() && ck_box_iso_root(s, x, witness);
+}
+
+static int ck_box_isolate(CkFlowBox *b, const char *answer) {
+    CkIsolation s = {.b = b, .domain = b->flow, .answer = answer};
+    if (!ck_word("isolate") || !ck_tr_int(&s.total, 0, CK_BOX_ISO_ROOTS) || !ck_tr_line()) return 0;
+    if (!s.total && strcmp(answer, "\\varnothing")) return 0;
+    s.local = ck_net_array(1, sizeof *s.local);
+    s.value = ck_net_array(s.domain->n, sizeof *s.value);
+    s.unique = ck_net_array(2*(size_t)(s.total+1), sizeof *s.unique);
+    if (!s.local || !s.value || !s.unique) return 0;
+    s.printed = s.unique+s.total+1;
+    *s.local = *s.domain;
+    b->flow = s.local;
+    CkIsoRegion x = {0};
+    for (int j = 0; j < s.domain->n; j++) { x.lo[j] = s.domain->lo[j]; x.hi[j] = s.domain->hi[j]; }
+    return ck_box_iso_tree(&s, &x, 0) && ck_net_fine() && s.count == s.total && (!s.total || !*s.answer);
 }
 
 /* Accetta solo un sistema quadrato con tassi affini o residui da
@@ -251606,8 +251880,9 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
             memset(b.constraint, 0, sizeof b.constraint);
         }
     }
+    if (f->equilibrium == 2) return ck_box_isolate(&b, answer);
     if (!f->equilibrium && !ck_box_trajectory(&b)) return 0;
-    if (f->equilibrium && f->n > 1 && !ck_box_krawczyk(&b)) return 0;
+    if (f->equilibrium && f->n > 1 && !ck_box_krawczyk(&b, 0, 0)) return 0;
     for (int i = 0; i < f->n; i++) {
         const char *name = f->q->word[f->var[i].name].text;
         size_t length = strlen(name);
