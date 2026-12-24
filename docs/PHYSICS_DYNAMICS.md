@@ -53,7 +53,7 @@ Starting from $(a,b)$ at time $s$, both coordinates are divided by
 $1-kb(t^2-s^2)/2$ at time $t$. All generated intervals end before the pole.
 The oracle evaluates these expressions with exact fractions.
 
-The oracle asks eleven questions per model. The forward simulator,
+The oracle asks thirteen questions per model. The forward simulator,
 backward event search, tangent solver and one interval query see a
 time and state dependent linear combination of the two rate equations.
 With two competing events the backward search should reach the nearer
@@ -66,11 +66,15 @@ Monotonicity gives two exact endpoint tests covering the entire initial
 box, with both explicit laws and a variable mass matrix. A third query
 replaces the second law by $ay=bx$ and starts at a point. The same
 constraint allows `initialize` to recover $y(s)$ from $x(s)$.
+Two more queries pass that recovered state to the enclosure procedure,
+one in each direction of time. The oracle checks the recovered pair
+and the entire endpoint box against the analytical solution. Changing
+the first time from seconds to milliseconds must preserve the state.
 
 The final two questions ask for positivity on every finite execution,
 first for one field and then allowing arbitrary switches with its
 negative. Both start at time zero. These claims are consistent with
-finite escape. The checker replays nine certificates per model. A second
+finite escape. The checker replays eleven certificates per model. A second
 pass replaces the source of each proof with a different question about
 the same physical variables. All such transfers must fail.
 
@@ -231,21 +235,29 @@ the leading coefficient while preserving lower derivatives at the origin.
   from an arbitrary component graph, including choices of physical models,
   contacts and switching events, remains separate. Current component
   claims use exact solutions without switching or tolerance comparisons.
-* P16 targets regular nonstiff systems. Rapid forcing may vanish at every
+* P16 reduces mixed first and second derivatives to a system with
+  up to 32 real coordinates. For higher orders, introduce additional
+  coordinates explicitly. It targets regular nonstiff systems.
+  Rapid forcing may vanish at every
   sampled stage. The interval check on stationary samples and the event probes reduce
   this risk. A tangential event or a singularity between samples can
   be missed. Its tolerance does not bound global or event-time error.
 * P17 can complete missing rational initial coordinates, check local
   rates and detect incompatibilities. Its reduction has finite work
   limits and can leave singular systems and irrational states open.
-* P18 can lose precision from dependencies and wrapping. It handles
+* P18 integrates from the first written time in either direction.
+  A completed initial state requires the P17 uniqueness check and
+  the P18 tubes together. Dependencies and wrapping can cost precision.
+  The enclosure method handles
   explicit fields and square implicit systems with verified pivots
   after at most one differentiation of algebraic constraints. Higher
   index integration and isolation of all roots of an arbitrary
   nonlinear system remain open.
 * P19 implements a polynomial fragment with up to 32 continuous modes
-  and 32 guarded resets. Witness search considers up to three
-  polynomial flow segments of degree at most four. Failed search is
+  and 32 guarded resets. Automatic witness search considers up to three
+  polynomial flow segments of degree at most four. A route supplied
+  with `via` can have more segments within the work and input limits.
+  The same degree restriction applies to each move. Failed search is
   inconclusive. An invariant applies to all finite executions and does
   not assert termination, time divergence or absence of Zeno behavior.
 * The four source notes distinguish results of the books from the proof

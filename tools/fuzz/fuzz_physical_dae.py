@@ -225,7 +225,9 @@ def compose_case(rng, index):
     # due estremi si calcolano direttamente, senza iterare passi di Taylor.
     # Durate e partizioni diadiche consentono risposte puntuali esatte.
     t = rng.randint(-4, 4)
-    h = rng.choice([1, 2, 4])
+    # Le cinque famiglie ricorrono alternativamente nei due versi.
+    h = rng.choice([1, 2, 4]) * (-1 if index % 2 else 1)
+    relation = r"\le" if h > 0 else r"\ge"
     a, b, c, r, x = (rng.randint(1, 6) for _ in range(5))
     steps = rng.choice([1, 2, 4])
     order = ["x", "y"]
@@ -275,7 +277,7 @@ def compose_case(rng, index):
         prefix += r";\ \mathbf{initially}\ "+known
     def source(delta):
         return (prefix + rf";\ \mathbf{{initialize}}\ t={1000*(t+delta)}\,\mathrm{{ms}}" +
-                rf";\ \mathbf{{enclose}}\ {t}\,\mathrm{{s}}\le t\le {t+h}\,\mathrm{{s}}\ \mathbf{{steps}}\ {steps}")
+                rf";\ \mathbf{{enclose}}\ {t}\,\mathrm{{s}}{relation} t{relation} {t+h}\,\mathrm{{s}}\ \mathbf{{steps}}\ {steps}")
 
     start, end = state(0), state(h)
     def answer(first, last):

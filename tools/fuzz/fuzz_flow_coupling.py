@@ -1,4 +1,4 @@
-r"""Controlla undici domande sulla stessa famiglia di sistemi non lineari.
+r"""Controlla tredici domande sulla stessa famiglia di sistemi non lineari.
 
 Uso: python3 -I tools/fuzz/fuzz_flow_coupling.py PROGRAM CHECKER COUNT SEED FOLDER
 
@@ -49,6 +49,8 @@ def generate(rng):
     events = (rf"\mathbf{{until}}\ t=\frac{{{1000*s-2}}}{{1000}}\,\mathrm{{s}},"
               rf"t=\frac{{{1000*s-1}}}{{1000}}\,\mathrm{{s}}")
     second = rf"\mathbf{{mode}}\ {dy}=-{rhs},{dx}=-{field};\ "
+    complete = constrained + partial + rf"\mathbf{{initialize}}\ t={1000*s}\,\mathrm{{ms}};\ \mathbf{{enclose}}\ "
+    reverse = rf"{start}\ge t\ge \frac{{{1000*s-1}}}{{1000}}\,\mathrm{{s}}"
     queries = {
         "point": mixed + init + rf"\mathbf{{simulate}}\ {span}\ \mathbf{{accuracy}}\ 10^{{-9}}",
         "backward": mixed + init + rf"\mathbf{{simulate}}\ {backward}\ \mathbf{{accuracy}}\ 10^{{-9}}\ {events}",
@@ -59,6 +61,8 @@ def generate(rng):
         "interval": full + box + rf"\mathbf{{enclose}}\ {span}\ \mathbf{{steps}}\ 2",
         "mass": mixed + box + rf"\mathbf{{enclose}}\ {span}\ \mathbf{{steps}}\ 4",
         "constraint": constrained + init + rf"\mathbf{{enclose}}\ {span}\ \mathbf{{steps}}\ 4",
+        "forward": complete + span + r"\ \mathbf{steps}\ 4",
+        "reverse": complete + reverse + r"\ \mathbf{steps}\ 4",
         "switched": full + init + second + rf"\mathbf{{invariant}}\ {x}>0,{y}>0",
         "loop": full + init + rf"\mathbf{{invariant}}\ {x}>0,{y}>0"
     }
@@ -71,8 +75,9 @@ def generate(rng):
     lo, hi = endpoint(b), endpoint(b + 1)
     rates = (rx, ry) if not order else (ry, rx)
     start_values = (b, a) if order else (a, b)
-    return [(left + formula, tag, endpoint(b, -1) if tag == "backward" else lo,
-             lo if tag == "constraint" else hi, start_values if tag == "start" else rates)
+    return [(left + formula, tag, endpoint(b, -1) if tag in ("backward", "reverse") else lo,
+             lo if tag == "constraint" else hi,
+             start_values if tag in ("start", "forward", "reverse") else rates)
             for tag, formula in queries.items()]
 
 
@@ -96,7 +101,11 @@ def check(line, tag, lo, hi, rates):
         return line.startswith('SOLVED') and 'unique nearby branch' in line, 0
     if tag == "bad":
         return line.startswith('SOLVED') and line.endswith('inconsistent prescribed rates'), 0
-    if tag in ("interval", "mass", "constraint"):
+    if tag in ("forward", "reverse"):
+        if "unique initial state in SI = " + str(rates) + ", endpoint in SI = " not in line:
+            return False, 0
+        hi = lo
+    if tag in ("interval", "mass", "constraint", "forward", "reverse"):
         bounds = re.findall(r"(\w) \\in \[([-.0-9]+),([-.0-9]+)\]", line)
         iv = {z: (Fraction(l), Fraction(h)) for z, l, h in bounds}
         ok = line.startswith('SOLVED') and set(iv) == set(lo) and len(bounds) == len(lo)
@@ -113,7 +122,7 @@ def transfer(checker, data, cert, folder):
     """
     wrong = {"start": "mass", "mass": "start", "local": "constraint", "constraint": "local",
              "jet": "point", "bad": "backward", "loop": "switched", "switched": "loop",
-             "interval": "local"}
+             "interval": "local", "forward": "start", "reverse": "forward"}
     blocks = re.split(r"(?=^certificate )", cert.read_text(), flags=re.M)[1:]
     cases = []
     step = len(wrong) + 2
@@ -141,7 +150,7 @@ def transfer(checker, data, cert, folder):
 
 
 def run(program, checker, count, seed, folder):
-    """Richiede nove certificati per sistema e controlla ogni verdetto."""
+    """Richiede undici certificati per sistema e controlla ogni verdetto."""
     rng = random.Random(seed)
     data = [item for _ in range(count) for item in generate(rng)]
     folder.mkdir(parents=True, exist_ok=True)
@@ -168,7 +177,7 @@ def run(program, checker, count, seed, folder):
     (folder/'replay.log').write_text(replay.stdout + replay.stderr)
     accepted = len(re.findall(r"^\s*\d+\. ACCEPTED", replay.stdout, re.M))
     print(f"Verified {accepted} certificates.")
-    if errors or replay.returncode != 0 or accepted != 9*count:
+    if errors or replay.returncode != 0 or accepted != 11*count:
         return 1
     return int(not transfer(checker, data, cert, folder))
 

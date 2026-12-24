@@ -110140,6 +110140,16 @@ and malformed combinations of questions.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=x+t\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{initialize}\ t=-1\,\mathrm{s};\ \mathbf{enclose}\ -1\,\mathrm{s}\le t\le 1\,\mathrm{s}\ \mathbf{steps}\ 2$
 % EXPECT: unique initial state in SI = (0, 3), endpoint in SI = x \in [1.999999999999999,2.000000000000001], y \in [6.999999999999999,7.000000000000001]
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=2x+3;\ \mathbf{initially}\ x=0;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\le t\le 2\,\mathrm{s}\ \mathbf{steps}\ 3$
+% EXPECT: unique initial state in SI = (3, 4), endpoint in SI = x \in [1,1], y \in [0,0]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},y=x+t\,\mathrm{Hz};\ \mathbf{initially}\ y=4;\ \mathbf{initialize}\ t=1000\,\mathrm{ms};\ \mathbf{enclose}\ 1\,\mathrm{s}\ge t\ge -1\,\mathrm{s}\ \mathbf{steps}\ 2$
+% EXPECT: unique initial state in SI = (2), endpoint in SI = x \in [1,1]
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x=2+t\,\mathrm{Hz};\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\ge t\ge -1\,\mathrm{s}\ \mathbf{steps}\ 1$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ (1+t\,\mathrm{Hz})\dot{x}=1\,\mathrm{Hz},y=x;\ \mathbf{initially}\ x=1;\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\ge t\ge -2\,\mathrm{s}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x=2+t\,\mathrm{Hz};\ \mathbf{initialize}\ t=-1\,\mathrm{s};\ \mathbf{enclose}\ 0\ge t\ge -1\,\mathrm{s}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x=2+t\,\mathrm{Hz};\ \mathbf{initialize}\ t=0;\ \mathbf{enclose}\ 0\ge t\le -1\,\mathrm{s}$
 \end{enumerate}
 
 % FILE: physical_hybrid

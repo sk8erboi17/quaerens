@@ -285650,7 +285650,7 @@ static int test_flow_dae(void) {
         free(wanted);
     }
     free(data);
-    check(count == 119 && solved == 80, "all DAE items and all their certificates were read");
+    check(count == 124 && solved == 82, "all DAE items and all their certificates were read");
     return failures != before;
 }
 
@@ -302815,6 +302815,8 @@ static void test_flow_dae_completion_proofs(void) {
 static void test_flow_dae_enclosure_proofs(void) {
     const char *request = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
         "x=2+t\\,\\mathrm{Hz};\\ \\mathbf{initialize}\\ t=0;\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
+    const char *backward = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
+        "x=2+t\\,\\mathrm{Hz};\\ \\mathbf{initialize}\\ t=0;\\ \\mathbf{enclose}\\ 0\\ge t\\ge -1\\,\\mathrm{s}\\ \\mathbf{steps}\\ 1";
     const char *later = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
         "x=2+t\\,\\mathrm{Hz};\\ \\mathbf{initialize}\\ t=1\\,\\mathrm{s};\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
     const char *longer = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
@@ -302826,12 +302828,20 @@ static void test_flow_dae_enclosure_proofs(void) {
     const char *many = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
         "\\dot{x}=0;\\ \\mathbf{initialize}\\ t=0;\\ \\mathbf{enclose}\\ 0\\le t\\le 1\\,\\mathrm{s}";
     const char *answer = "unique initial state in SI = (2), endpoint in SI = x \\in [3,3]";
+    /* Lo stesso tubo comprende entrambi i versi. Solo il tempo firmato
+     * nel passo di Taylor distingue le due risposte. */
+    const char *wide = "constraint 1\nunique\nfixed 1\nmultiple 1 1 0 0\nmultiple 2 1 0 0\nclosed\n"
+        "witness\nderive 1\npivot 1 1\ntangent\nenclose\ntaylor 1\ntube 0 0 1 2\nsolve 1\n";
     const char *proof = "constraint 1\nunique\nfixed 1\nmultiple 1 1 0 0\nmultiple 2 1 0 0\nclosed\n"
         "witness\nderive 1\npivot 1 1\ntangent\nenclose\ntaylor 1\ntube 1 0 1 2\nsolve 1\n";
     const char *start = "constraint 1\nunique\nfixed 1\nmultiple 1 1 0 0\nmultiple 2 1 0 0\nclosed\n"
         "witness\nderive 1\npivot 1 1\ntangent\n";
     const struct { const char *source, *answer, *proof; CkAnswer result; } cases[] = {
         {request, answer, proof, CK_ACCEPTED},
+        {request, answer, wide, CK_ACCEPTED},
+        {backward, "unique initial state in SI = (2), endpoint in SI = x \\in [1,1]", wide, CK_ACCEPTED},
+        {backward, answer, wide, CK_REJECTED},
+        {request, "unique initial state in SI = (2), endpoint in SI = x \\in [1,1]", wide, CK_REJECTED},
         {request, "unique initial state in SI = (2), endpoint in SI = x \\in [2,4]", proof, CK_ACCEPTED},
         {later, answer, proof, CK_REJECTED},
         {longer, answer, proof, CK_REJECTED},
