@@ -42111,6 +42111,7 @@ static void mt_write_node(int n, void (*put)(const char *, ...)) {
  * \sin^{-1} x e le altre scritture con più letture non ne scelgono una (59a-3);
  * graffe che non si stampano non raggruppano per chi legge la pagina (59a-4);
  * le parentesi una dentro l'altra hanno un numero massimo di livelli (59a-5).
+ * In più si controlla il dominio scritto delle potenze (59a-6).
  *
  * Le posizioni sono intervalli di byte nella stringa originale; il testo
  * dell'errore conta i caratteri UTF-8 da uno. Non si sottraggono puntatori
@@ -430203,16 +430204,278 @@ static int nf_number_body(NfReader *s, size_t p) {
     return 0;
 }
 
+/* 59a-6. POTENZE CON DUE LETTURE. La notazione 4.4 distingue una
+ * potenza intera da exp(b ln a) prima di semplificare b. In particolare
+ * eliminare un termine moltiplicato per zero, come nella visita dal basso
+ * di Harrison 1.6, può perdere una condizione di dominio. Qui si controlla
+ * l'albero originale. Il controllo può soltanto rifiutare una lettura:
+ * lascia al metodo e al certificato l'intero onere della prova.
+ *
+ * A ogni potenza si associano le dichiarazioni visibili: gli interi, i
+ * positivi e le lettere reali che un'ipotesi pone fra gli interi. Tale
+ * ipotesi non muta il tipo dichiarato. Gli indici legati dentro l'esponente
+ * non diventano suoi parametri, neppure se ne hanno lo stesso nome. */
+typedef struct {
+    JdLetters integers, positive, real, narrowed;
+} NfPowerScope;
+
+/* Una costante scritta non negativa, o l'estremo superiore infinito. */
+static int nf_power_endpoint(const JdReader *r, JdSpan b) {
+    if (jd_char(r, b.from, '+')) b.from++;
+    return b.to == b.from + 1 && (jd_kind(r, b.from, NF_NUMBER) || jd_is(r, b.from, "infty"));
+}
+
+/* Dichiarazioni esterne effettivamente in vista nel token at. Le
+ * ipotesi sono distinte dai domini, anche dentro un prefisso annidato. */
+static NfPowerScope nf_power_scope(NfReader *s, JdReader *r, int at, int induction) {
+    NfPowerScope ctx = {0};
+    if (induction >= 'a' && induction <= 'z') jd_add(&ctx.integers, induction - 'a');
+    for (int p = 0; p < r->end; p = (int)nf_literal_next(s, (size_t)p)) {
+        NfBinder b;
+        if (p < at && nf_binder(s, (size_t)p, &b) && b.body <= (size_t)at && (size_t)at < b.end) {
+            JdLetters names = nf_names(s, r, b.from, b.to);
+            int k = (int)b.domain, numbers = jd_is(r, k, "mathbb") && jd_opened(r, k+1, '{') && jd_mate(r, k+1) == k+3;
+            int integer = numbers && (jd_name(r, k+2) == 'N'-'A'+26 || jd_name(r, k+2) == 'Z'-'A'+26);
+            int positive = numbers && jd_char(r, k+4, '^') && jd_char(r, k+5 + jd_opened(r, k+5, '{'), '+');
+            if (jd_opened(r, k, '(') && jd_kind(r, k+1, NF_NUMBER) && jd_char(r, k+2, ',')) positive = 1;
+            if (integer) ctx.integers = jd_union(ctx.integers, names);
+            else if (nf_number_set(s, b.domain)) ctx.real = jd_union(ctx.real, names);
+            if (positive) ctx.positive = jd_union(ctx.positive, names);
+        }
+        if (p < at && jd_word(r, p)->kind == JD_INTEGRATES) {
+            int from, to;
+            JdLetters names = nf_integrated(r, p, &from, &to);
+            JdSpan low, high;
+            if (from <= at && at < to && jd_scripts(r, p+1, r->end, &low, &high) &&
+                nf_power_endpoint(r, low) && nf_power_endpoint(r, high))
+                ctx.positive = jd_union(ctx.positive, names);
+        }
+        if (p < at && (jd_word(r, p)->kind == JD_REPEATS || jd_word(r, p)->kind == JD_TENDS) && jd_char(r,p+1,'_')) {
+            int q = jd_unscripted(r, p+1, r->end);
+            if (q <= at && at < jd_addend_end(r,q,nf_level_end(r,q))) {
+                JdLetters bound = jd_indexed(r,p+1,r->end);
+                if (jd_word(r,p)->kind == JD_REPEATS) ctx.integers = jd_union(ctx.integers, bound);
+                else if (jd_has(bound,'n'-'a') && jd_is(r,q-2,"infty")) jd_add(&ctx.integers,'n'-'a');
+            }
+        }
+        if (jd_is(r,p,"in") && jd_is(r,p+1,"mathbb") && (jd_name(r,p+3) == 'N'-'A'+26 || jd_name(r,p+3) == 'Z'-'A'+26))
+            ctx.narrowed = jd_union(ctx.narrowed, jd_before(r,0,p));
+    }
+    ctx.narrowed = jd_common(ctx.narrowed, ctx.real);
+    return ctx;
+}
+
+/* Legge un tratto scalare con il lettore 9, senza spostare il cursore
+ * dell'enunciato. Un termine opaco non fornisce alcuna informazione. */
+static Node *nf_power_term(const NfReader *s, int begin, int end) {
+    if (begin < 0 || begin >= end || (size_t)end > s->count || end - begin > 256) return NULL;
+    size_t n = s->token[end-1].end - s->token[begin].at;
+    if (n > 4096) return NULL;
+    char text[4097];
+    memcpy(text, s->text + s->token[begin].at, n);
+    text[n] = 0;
+    Token saved = token;
+    const char *before = cursor, *after = consumed, *why = syntax_error, *where = syntax_where;
+    Node *node = parse_expression(text);
+    if (failure || syntax_error) node = NULL;
+    token = saved; cursor = before; consumed = after; syntax_error = why; syntax_where = where;
+    return node;
+}
+
+/* Segno deducibile dalla scrittura, dove il termine ha valore:
+ * 2 positivo, 1 non negativo, 0 ignoto. */
+static int nf_power_sign(const Node *n, const NfPowerScope *scope) {
+    if (!n) return 0;
+    if (n->kind == N_NUM) return n->value > 0 ? 2 : n->value == 0;
+    if (n->kind == N_VAR) {
+        if (n->name == VAR_PI) return 2;
+        int name = n->name >= 'a' && n->name <= 'z' ? n->name-'a' :
+                   n->name >= 'A' && n->name <= 'Z' ? n->name-'A'+26 : -1;
+        return jd_has(scope->positive,name) || (n->name == 'e' && !jd_has(scope->real,name) &&
+               !jd_has(scope->integers,name)) ? 2 : 0;
+    }
+    int a = nf_power_sign(n->a, scope);
+    if (n->kind == N_POW) {
+        if (a == 2) return 2;
+        if (n->b->kind == N_NUM && !(n->b->value % 2)) return n->b->value ? 1 : 2;
+        /* Una potenza con esponente reale variabile vale exp(b ln a),
+         * positivo in tutti i punti dove la potenza stessa è definita. */
+        const Node *b=n->b;
+        if (b->kind==N_CALL && (b->op==FN_SIN || b->op==FN_COS || b->op==FN_ARCTAN)) b=b->a;
+        if (b->kind==N_VAR && b->name>='a' && b->name<='z' && jd_has(scope->real,b->name-'a')) return 2;
+        return 0;
+    }
+    if (n->kind == N_CALL && n->op == FN_ROOT) return a;
+    if (n->kind == N_CALL && n->op == FN_ABS) return a ? a : 1;
+    int b = nf_power_sign(n->b, scope);
+    if (n->kind == N_ADD && a && b) return a > b ? a : b;
+    if (n->kind == N_MUL) return a < b ? a : b;
+    if (n->kind == N_DIV && b) return a;
+    return 0;
+}
+
+/* Per distinguere due valori usiamo gli intervalli del capitolo 24,
+ * senza mai concludere da un'uguaglianza numerica. Escludiamo i cambi
+ * di ramo: |x|-x può variare in un intervallo ed essere costante in
+ * un altro. Questi saggi non decidono la validità della formula. */
+static int nf_power_regular(const Node *n, const NfPowerScope *scope, int branch) {
+    if (!n) return 1;
+    if (n->kind == N_NUM || n->kind == N_VAR) return 1;
+    if (n->kind == N_CALL) {
+        if (n->op == FN_ABS || n->op == FN_ROOT || n->op == FN_LN || n->op == FN_LOG) {
+            if (n->a->kind==N_VAR && (n->op==FN_LN || n->op==FN_LOG)) return 1;
+            if (nf_power_sign(n->a, scope) != 2) return 0;
+            branch=1;
+        } else if (n->op==FN_ARCTAN) branch=1;
+        else if (n->op != FN_SIN && n->op != FN_COS && (n->op != FN_TAN || branch)) return 0;
+    } else if (n->kind==N_DIV && branch && nf_power_sign(n->b,scope)!=2) return 0;
+    else if (n->kind==N_POW && n->b->kind!=N_NUM) {
+        if (n->a->kind!=N_VAR && nf_power_sign(n->a,scope)!=2) return 0;
+        branch=1;
+    } else if (n->kind != N_ADD && n->kind != N_SUB && n->kind != N_MUL && n->kind != N_DIV &&
+               n->kind != N_NEG && n->kind != N_POW) return 0;
+    return nf_power_regular(n->a,scope,branch) && nf_power_regular(n->b,scope,branch);
+}
+
+/* Una lettera alla volta varia tra punti razionali. I parametri non
+ * cambiano fra i due punti. Le frazioni restano divisioni, per non
+ * trasformare un esponente letterale in un numero intero scritto. */
+static int nf_power_varies(const Node *n, int name, const NfPowerScope *scope) {
+    static const int top[] = {2,3,1,1,-1}, bottom[] = {1,1,2,3,1};
+    if (!n || name >= 52 || !nf_power_regular(n,scope,0)) return 0;
+    int x = name < 26 ? 'a'+name : 'A'+name-26, vars[52], count=0;
+    const Node *values[52];
+    for (int k = 0; k < 52; k++) {
+        int letter = k < 26 ? 'a'+k : 'A'+k-26;
+        if (k == name || !node_uses_letter(n, letter)) continue;
+        if (jd_has(scope->integers,k)) return 0;
+        if (letter == 'e' && !jd_has(scope->real,k)) continue;
+        vars[count] = letter;
+        values[count] = node_new(N_DIV,node_num(5+2*count),node_num(2));
+        count++;
+    }
+    const Node *term = count ? node_substitute(n,vars,values,count) : n;
+    Range first = range_none();
+    for (size_t k = 0; k < sizeof top / sizeof *top && !failure; k++) {
+        int undefined = 0;
+        Range v = node_range(term, x, range_ratio(top[k],bottom[k]), &undefined);
+        if (undefined || !range_known(v)) continue;
+        if (!range_known(first)) first = v;
+        else if (first.high < v.low || first.low > v.high) return 1;
+    }
+    return 0;
+}
+
+/* Il pedice di un operatore non è la base della potenza che lo segue.
+ * Restituisce la posizione della base o -1 se si tratta di un limite
+ * superiore di somma, di un insieme di numeri o di una dichiarazione. */
+static int nf_power_base(const JdReader *r, int k) {
+    int b = jd_kind(r,k-1,NF_CLOSE) ? jd_mate(r,k-1) : k-1;
+    if (jd_char(r,b-1,'_')) b -= 2;
+    if (b < 0 || nf_operator(r->s,(size_t)b)) return -1;
+    if (jd_opened(r,b,'{') && (jd_is(r,b-1,"mathbb") || jd_is(r,b-1,"mathcal") || jd_is(r,b-1,"operatorname") ||
+        jd_is(r,b-1,"mathbf") || jd_is(r,b-1,"mathrm"))) return -1;
+    if (b>0 && jd_opened(r,b,'{') && jd_kind(r,b-1,NF_CLOSE)) {
+        int num=jd_mate(r,b-1);
+        if (num>0 && jd_word(r,num-1)->op==JD_FRACTION) return num-1;
+    }
+    return b;
+}
+
+/* La portata non si estende agli addendi successivi. Una lettera può
+ * essere indice di una somma e tornare libera nel resto dell'esponente. */
+static int nf_power_local(const JdReader *r,int first,int last,int at,int v) {
+    for (int p=first;p<at;p++) {
+        if (jd_word(r,p)->kind==JD_INTEGRATES) {
+            int from,to;
+            JdLetters names=nf_integrated(r,p,&from,&to);
+            if (at>=from && at<to && (jd_has(names,v) || jd_differential(r,at,to))) return 1;
+        } else if ((jd_word(r,p)->kind==JD_REPEATS || jd_word(r,p)->kind==JD_TENDS) && jd_char(r,p+1,'_')) {
+            int body=jd_unscripted(r,p+1,last);
+            if (at<jd_addend_end(r,body,last) && jd_has(jd_indexed(r,p+1,last),v)) return 1;
+        }
+    }
+    return 0;
+}
+
+/* Il controllo riguarda cancellazioni, fattori nulli, una potenza di
+ * uno e le ipotesi intere su una lettera reale. Una ripetizione può
+ * essere nascosta dentro una media; resta visibile in questa visita. */
+static int nf_power_ambiguous(NfReader *s, JdReader *r, int k, int induction, int membership) {
+    int root = jd_is(r,k,"sqrt") && jd_opened(r,k+1,'['), first, last, base, stop;
+    if (root) {
+        first = k+2; last = jd_mate(r,k+1);
+        base = last+1; stop = jd_script(r,base,r->end);
+        if (jd_opened(r,base,'{')) { base++; stop--; }
+    } else {
+        if (!jd_char(r,k,'^') || k+1 >= r->end || !k) return 0;
+        JdSpan e;
+        if (!jd_raised(r,k,r->end,&e)) return 0;
+        first = e.from; last = e.to; base = nf_power_base(r,k); stop = k;
+        if (base < 0) return 0;
+    }
+    if (first >= last || base < 0 || base >= stop) return 0;
+    JdLetters free = {{0,0}}, repeated = {{0,0}};
+    int singular = 0, binds = 0, function = 0;
+    for (int p = first; p < last; p = (int)nf_literal_next(s,(size_t)p)) {
+        if (jd_opened(r,p,JD_FLOOR_SIGN) || jd_opened(r,p,JD_CEILING_SIGN)) { p = jd_mate(r,p); continue; }
+        if (jd_is(r,p,"cup") || jd_is(r,p,"cap") || jd_is(r,p,"otimes") || jd_is(r,p,"oplus")) return 0;
+        if (jd_char(r,p,'_') && (jd_name(r,p-1)>=0 || jd_kind(r,p-1,NF_CLOSE))) { p=jd_script(r,p+1,last)-1; continue; }
+        binds |= jd_word(r,p)->kind==JD_INTEGRATES || jd_word(r,p)->kind==JD_REPEATS || jd_word(r,p)->kind==JD_TENDS;
+        function |= jd_is(r,p,"ln") || jd_is(r,p,"log");
+        if (jd_is(r,p,"pi") || (jd_char(r,p,'-') && p>first && jd_kind(r,p-1,NF_NUMBER) &&
+            jd_kind(r,p+1,NF_NUMBER) && jd_kind(r,p+2,NF_CLOSE))) singular=1;
+        if (jd_kind(r,p,NF_NUMBER) && jd_digits(r,p,1) &&
+            (s->text[s->token[p].at] == '0' || (s->text[s->token[p].at] == '1' && (function || jd_char(r,p+1,'^'))))) singular = 1;
+        int v = jd_name(r,p);
+        if (v < 0 || v >= JD_NAME_PI || (binds && nf_power_local(r,first,last,p,v))) continue;
+        if (jd_has(free,v)) jd_add(&repeated,v);
+        jd_add(&free,v);
+    }
+    if (!jd_any(free) || (!membership && !singular && !jd_any(repeated))) return 0;
+    NfPowerScope scope = nf_power_scope(s,r,k,induction);
+    for (int v = 0; v < JD_NAME_PI; v++) if (jd_has(free,v)) {
+        if (jd_has(scope.integers,v) ||
+            ((v == 'e'-'a' || v == 'i'-'a') && !jd_has(scope.real,v))) jd_remove(&free,v);
+    }
+    if (!jd_any(free)) return 0;
+    JdLetters mixed = jd_common(free,scope.narrowed);
+    JdLetters risky = singular ? free : jd_common(free,repeated);
+    if (!jd_any(risky) && !jd_any(mixed)) return 0;
+    if (base+1 == stop && jd_has(scope.positive,jd_name(r,base))) return 0;
+    Scratch mark = scratch_mark();
+    const char *old = failure;
+    failure = NULL;
+    const Node *a = nf_power_term(s,base,stop);
+    int ambiguous = 0;
+    if (nf_power_sign(a,&scope) != 2) {
+        ambiguous = jd_any(mixed);
+        const Node *b = ambiguous ? NULL : nf_power_term(s,first,last);
+        for (int v = 0; !ambiguous && v < JD_NAME_PI; v++)
+            if (jd_has(risky,v) && !nf_power_varies(b,v,&scope)) ambiguous = 1;
+    }
+    scratch_drop(mark);
+    failure = old;
+    if (ambiguous) nf_problem(s,NF_SHAPE_UNSUPPORTED,s->token[first].at,s->token[last-1].end,s->token[k].at,
+        "an unambiguous power", jd_any(mixed) ?
+        "a real exponent is also constrained to be an integer: declare it in the integer domain or use a positive base" :
+        "the exponent may lose its dependence on a real letter: write its value or use a strictly positive base");
+    return ambiguous;
+}
+
 /* Guarda le lettere i, e e \pi di text, e mette undeclared_unit. La forma è valida,
  * oppure dice quale derivata o primitiva è rispetto a un numero, o che manca la memoria.
  * Un testo che non si divide in gruppi lo giudica chi lo legge. */
-static NormalShape valued_letters_check(const char *text) {
+static NormalShape valued_letters_check(const char *text, int induction) {
     static const int number[] = {'i' - 'a', 'e' - 'a', JD_NAME_PI};
     NfReader s = {.text = text, .length = strlen(text), .shape = {.status = NF_SHAPE_VALID, .opening = (size_t)-1, .family = "formal statement", .expected = "a complete statement"}, .mixed = 1};
     int read = nf_lex(&s) && nf_delimiters(&s) && nf_environment(&s), valued = 0, units = 0, loose = 0;
     undeclared_unit = 1;
     if (!read && s.shape.status != NF_SHAPE_RESOURCE) s.shape.status = NF_SHAPE_VALID;
+    int powers = 0, membership = 0;
     for (size_t p = 0; read && p < s.count; p++) {
+        if (nf_char(&s,p,'^') || nf_word(&s,p,"sqrt")) powers = 1;
+        if (nf_word(&s,p,"in") && nf_word(&s,p+1,"mathbb") && p+3 < s.count && (s.token[p+3].ch == 'N' || s.token[p+3].ch == 'Z')) membership = 1;
         if ((nf_quantifier(&s, p) || nf_word(&s, p, "nexists")) && !nf_number_body(&s, p)) {
             free(s.token);
             return s.shape;
@@ -430220,6 +430483,7 @@ static NormalShape valued_letters_check(const char *text) {
         if (!valued) valued = nf_word(&s, p, "pi") || nf_word(&s, p, "int") || nf_word(&s, p, "iint") || nf_word(&s, p, "iiint") ||
                               nf_word(&s, p, "oint") || (s.token[p].kind == NF_NAME && strchr("ie", s.token[p].ch));
     }
+    valued |= powers;
     JdLetters *declared = valued ? calloc(s.count, sizeof *declared) : NULL;
     if (valued && !declared) {
         work_allocation_failed = 1;
@@ -430232,6 +430496,7 @@ static NormalShape valued_letters_check(const char *text) {
         for (int p = 0; p < r.end; p = (int)nf_literal_next(&s, (size_t)p)) {
             int from = p + 1, to, refused = 0;
             r.scope = declared[p];
+            if (powers && nf_power_ambiguous(&s,&r,p,induction,membership)) break;
             int integral = jd_word(&r, p)->kind == JD_INTEGRATES;
             JdLetters by = integral ? nf_integrated(&r, p, &from, &to) : nf_derived(&r, p), own = {{0, 0}};
             if (integral && jd_any(by) && !nf_integral_names(&s, &r, by, from, to)) break;
@@ -430271,9 +430536,9 @@ static NormalShape valued_letters_check(const char *text) {
  * chiama dal livello più esterno; quello delle domande interne lo scrive il
  * motore. Ritorna 1 con il rifiuto in *verdict, senza lasciare figure o
  * spiegazioni dell'enunciato di prima; altrimenti 0. */
-static int written_form_refused(const char *text, Verdict *verdict) {
+static int written_form_refused(const char *text, int induction, Verdict *verdict) {
     work_allocation_failed = 0;
-    if (!nf_shape_refused(nesting_check(text), verdict) && !nf_shape_refused(normal_rules_check(text), verdict) && !nf_shape_refused(valued_letters_check(text), verdict)) return 0;
+    if (!nf_shape_refused(nesting_check(text), verdict) && !nf_shape_refused(normal_rules_check(text), verdict) && !nf_shape_refused(valued_letters_check(text,induction), verdict)) return 0;
     cx_clear_display();
     return 1;
 }
@@ -430347,7 +430612,7 @@ static Verdict prove(const char *formula, int variable, int has_base, long long 
     StackMark outer = stack_enter();
     const ComplexReading reading = complex_reading;
     work_allocation_failed = 0;
-    if (!stack_exhausted && (nested || !written_form_refused(formula, &v))) {
+    if (!stack_exhausted && (nested || !written_form_refused(formula, has_base ? variable : 0, &v))) {
         (void)complex_open(formula);   /* un pezzo di un enunciato eredita la sua lettura (9r) */
         v = prove_bound(formula, variable, has_base, base);
     }
@@ -430365,7 +430630,7 @@ Verdict solve_real_relation(const char *source) {
     Verdict refused;
     stack_enter();
     compact_relation_input = 1;   /* anche per i due rifiuti x^12 è una potenza sola (8a) */
-    int malformed = written_form_refused(source, &refused);
+    int malformed = written_form_refused(source, 0, &refused);
     const char *twice = malformed ? NULL : nf_name_refusal(source);
     compact_relation_input = 0;
     if (malformed) return refused;
@@ -430612,7 +430877,7 @@ static Verdict qa_prove_item_body(const char *item, const char *end) {
      * dei numeri complessi (59l) la chiude prove_item(). */
     char *written = problem ? NULL : nfd_text_copy(statement.written, (size_t)(statement.written_end - statement.written));
     if (!problem && !written) problem = OUT_OF_MEMORY;
-    int malformed = !problem && written_form_refused(written, &refused);
+    int malformed = !problem && written_form_refused(written, statement.has_base ? statement.variable : 0, &refused);
     if (!problem && !malformed) (void)complex_open(written);
     free(written);
     if (malformed) return hint_verdict(refused, statement.written, statement.written_end);
@@ -490422,7 +490687,7 @@ static Verdict phy_decide(const char *source) {
     memset(&phy_found, 0, sizeof phy_found);
     memset(&phy_events, 0, sizeof phy_events);
     memset(&phy_phases, 0, sizeof phy_phases);
-    if (written_form_refused(source, &refused)) return refused;
+    if (written_form_refused(source, 0, &refused)) return refused;
     failure = NULL;
     arena_used = arena_keep;
     big_restart();

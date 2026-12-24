@@ -32428,6 +32428,62 @@ remaining ones are proved, refuted or solved.
 \item $\displaystyle \forall a \in \mathbb{Z}\ (\lim_{n \to +\infty} \cos(\pi a n) = 1)$
 \end{enumerate}
 
+% FILE: power_operand_domain
+\subsection{The domain of a power before reduction (43)}
+The first 31 statements contain a real letter whose influence on an exponent
+or root index may disappear. The base can be nonpositive. This includes an
+integer hypothesis on a real parameter and a nested expectation.
+Section 4.4 requires a refusal in these cases. The next six exponents bind
+their own integration variable, index or limit variable. Their values are
+$1,6,3,3,1,1$. Substitution gives four identities and two counterexamples
+at negative $x$. The final six controls use positive bases, an integer
+exponent or a second moment.
+\begin{enumerate}
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{\sin^{2} x + \cos^{2} x + 1} = x^{2})$
+\item $\displaystyle \int_{-1}^{1} x^{2 + x - x} \, dx = \frac{2}{3}$
+\item $\displaystyle \forall x \in \mathbb{R}\ (|x|^{x - x} = 1)$
+\item $\displaystyle \forall z \in \mathbb{R}\ ((\sin z)^{2 + z - z} \le 1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ \forall x \in \mathbb{R}\ (x^{n + x - x} = x^{n})$
+\item $\displaystyle \forall x \in (-1, 1)\ (\sum_{n=0}^{\infty} x^{n + x - x} = \frac{1}{1 - x})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\det \begin{pmatrix} x^{1 + x - x} & 0 \\ 0 & 1 \end{pmatrix} = x)$
+\item $\displaystyle \forall x \in [0, \infty)\ (x^{2 + x - x} = x^{2})$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x^{2})^{x - x} = 1)$
+\item $\displaystyle \int_{-2}^{-1} x^{2 + x - x} \, dx = \frac{7}{3}$
+\item $\displaystyle \forall x \in (-1, 0)\ (\sum_{n=0}^{\infty} x^{n + x - x} = \frac{1}{1 - x})$
+\item $\displaystyle \forall b \in \mathbb{R}\ (b \in \mathbb{Z} \implies \lnot ((-2)^{b} = 4))$
+\item $\displaystyle \exists b \in \mathbb{R}\ (b \in \mathbb{Z} \land (-2)^{b} = 4)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall X \in L^{2}\ (\mathbb{E}[X^{\mathbb{E}[2+a-a]}] \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (\sqrt[3 + x - x]{x} = \sqrt[3]{x})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{\sin^{2} x + \cos^{2} x} = x)$
+\item $\displaystyle \{x \in \mathbb{R} \mid x^{\sin^{2} x + \cos^{2} x} = -3\}$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall X \in L^{2}\ (\mathbb{E}[X^{2+a-a}] \ge 0)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{\frac{2x}{x}}=x^2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{0\cdot x}=1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{1^{x}}=x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{x^{0}}=x)$
+\item $\displaystyle \forall t \in \mathbb{R}\ ((-3)^{\arctan t+\arctan\frac{1}{t}} = 1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{\sum_{k=1}^{3} k + x - x} = x^{6})$
+\item $\displaystyle \forall \alpha \in \mathbb{R}\ ((-1)^{2+\alpha-\alpha}=1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((-1)^{x^{2}+1-x\cdot x}=-1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{\sin \pi\cdot x}=1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{\ln 1 \cdot x}=1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{(1-1) x}=1)$
+\item $\displaystyle \forall n\in\mathbb{N}\ \forall x\in\mathbb{R}\ (x^{x \sin(\pi n)}=1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{\sqrt{(x^2-1)^2}/(x^2-1)}=1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{\int_{0}^{1} 2t \, dt} = x)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{\sum_{k=1}^{3} k} = x^{6})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{\sum_{k=1}^{2} k} = \left|x\right|^{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{\lim_{t \to 0} (3 + t)} = x^{3})$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{\int_{0}^{1} 2t \, dt} = \left|x\right|)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x < 0 \implies x^{\int_{0}^{1} 2t \, dt} < 0)$
+\item $\displaystyle \forall a \in \mathbb{R}\ (2^{a-a}=1)$
+\item $\displaystyle \forall x \in \mathbb{R}^{+}\ (x^{2+x-x}=x^2)$
+\item $\displaystyle \forall x \in \mathbb{R}\ ((x^2+1)^{x-x}=1)$
+\item $\displaystyle \forall n \in \mathbb{N}\ ((-1)^{2n}=1)$
+\item $\displaystyle \forall x \in \mathbb{R}\ (x^{2}=x\cdot x)$
+\item $\displaystyle \forall a \in \mathbb{R}\ \forall X \in L^{2}\ (\mathbb{E}[X^{\mathbb{E}[2]}] \ge 0)$
+\end{enumerate}
+
 % FILE: limit_power_domain
 \subsection{Powers of negative numbers and integer parts near a point (40)}
 The letter of these limits is a real number. In items 1--21 it stands in an exponent, in items 22 and 23

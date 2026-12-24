@@ -15324,6 +15324,7 @@ static int test_bound_names_block(const char *block, const char *outcomes, const
         {'O', "is used outside the parentheses of the quantifier"},   /* un nome usato fuori dalla sua portata */
         {'Q', "as a number, so "},                                /* un nome dichiarato, usato con il suo significato fisso */
         {'V', "a comma in braces"},                               /* 1{,}000 */
+        {'W', "exponent may lose"}, {'W', "real exponent is also constrained"}, /* potenza con due letture */
         {'J', "a letter i that nothing declares"},                /* l'unità per chi ha lettere reali (9q) */
         {'L', "stays free in the result"},                        /* \frac{d}{di}, \int i \, di (59k) */
     };
@@ -16141,7 +16142,7 @@ static int test_undeclared_unit(void) {
         {"\\frac{\\partial}{\\partial x} e^{x} = e^{x}", NO_UNIT}, {"\\forall d, i \\in \\mathbb{R}\\ (\\frac{d}{d i} = \\frac{1}{i})", DECLARED},
     };
     for (size_t i = 0; i < sizeof scopes / sizeof *scopes; i++) {
-        NormalShape shape = valued_letters_check(scopes[i].text);
+        NormalShape shape = valued_letters_check(scopes[i].text,0);
         int valued = shape.status == NF_SHAPE_UNSUPPORTED && strstr(shape.reason, "stays free in the result");
         /* Senza nessuna i la risposta di undeclared_unit è quella di prima: un parametro reale non la incontra. */
         int ok = scopes[i].answer == VALUED ? valued : shape.status == NF_SHAPE_VALID && undeclared_unit == (scopes[i].answer != DECLARED);
@@ -30612,7 +30613,8 @@ static int test_index_limits(void) {
  * voci 1, 2, 3 e 9 erano dimostrate, e la 10, che è vera, risultava falsa, tutte con
  * un certificato accettato. */
 static int test_limit_power_domain(void) {
-    int ok = !test_bound_names_block("limit_power_domain", "NNNNNNNNFPPPNPPPPPPPPNPPPPFPPPFPPPPNPPFP", NULL);
+    int ok = !test_bound_names_block("power_operand_domain","WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWPPFPFPPPPPPP",NULL);
+    ok &= !test_bound_names_block("limit_power_domain", "NNNNNNNNFPPPNPPPPPPPPNPPPPFPPPFPPPPNPPFP", NULL);
     return ok && block_certified("limit_power_domain") ? 0 : 1;
 }
 
@@ -49773,7 +49775,7 @@ static int test_complex_zeros(void) {
 static int test_complex_real_terms(void) {
     static const char *const parts[50] = {NULL};
     return test_checked_block("complex_real_terms", "certificate complex-value\n",
-                              "PPPPPPPPPPPPPPPPPPPPPPFFFFFNNNNNNNNNNNNNUNUNNNUUNN", parts);
+                              "PPPPPPPPPPPPPPPPPPPPPPFFFFFNNNNNNNNUUNNUUNUNNNUUNU", parts);
 }
 
 /* -----------------------------------------------------------------------------
@@ -153549,6 +153551,134 @@ static int test_source_scope_certificates(void) {
         CkAnswer got=bound[i].source?ck_check_request(&at,&why,0,&expected):ck_check(&at,&why,0);
         if (got==bound[i].want) continue;
         fprintf(stderr,"certificate %zu of the source scopes: answer %d, %s\n",i,(int)got,why?why:"");
+        passed=0;
+    }
+    /* 434e. Cinque certificati accettati prima del controllo di dominio.
+     * Anche i figli giusti di una media non rendono positiva la base. */
+    static const struct { const char *kind, *body; } powers[]={
+        {"lie-exponentials",
+            "@source \\displaystyle \\forall x \\in \\mathbb{R}\\ (x^{\\sin^{2} x + \\cos^{2} x + 1} = x^{2})\n"
+            "answer true\n"
+            "grain 1\n"
+            "conjugates 0\n"
+            "open 0 0\n"
+            "unit 2 1 1 1 1\n"
+            "open 1 1 0 1 1 1 0\n"
+            "derive 1 1 1 0 1 0 1 1 1 0\n"
+            "impossible 1\n"
+            "end\n"},
+        {"exponential-calculus",
+            "@source \\displaystyle \\int_{-1}^{1} x^{2 + x - x} \\, dx = \\frac{2}{3}\n"
+            "result true\n"
+            "leaf\n"
+            "end\n"},
+        {"angle-cells",
+            "@source \\displaystyle \\forall z \\in \\mathbb{R}\\ ((\\sin z)^{2 + z - z} \\le 1)\n"
+            "answer 0 -\n"
+            "roots 0\n"
+            "angles 1\n"
+            "angle 1 1 0 1\n"
+            "mode open\n"
+            "chart 0 0\n"
+            "basis 1\n"
+            "poly 2 0 1 0 -1\n"
+            "cells 1\n"
+            "flats 0\n"
+            "lines 1\n"
+            "line 1 1 3 -2 1 0 1 2 1\n"
+            "end\n"},
+        {"recursive-bound",
+            "@source \\displaystyle \\forall n \\in \\mathbb{N}\\ \\forall x \\in \\mathbb{R}\\ (x^{n + x - x} = x^{n})\n"
+            "answer 4 74727565\n"
+            "route proof\n"
+            "parts 1\n"
+            "quantities 0\n"
+            "descend 0\n"
+            "claims 0\n"
+            "by 0\n"
+            "equal\n"
+            "sum 0\n"
+            "sum 0\n"
+            "end\n"},
+        {"mean-inequality",
+            "@source \\displaystyle \\forall a \\in \\mathbb{R}\\ \\forall X \\in L^{2}\\ (\\mathbb{E}[X^{\\mathbb{E}[2+a-a]}] \\ge 0)\n"
+            "@answer true\n"
+            "children 2\n"
+            "@request \\forall x\\in\\mathbb{R}(0\\le x^{2})\n"
+            "@written true\n"
+            "<\n"
+            "certificate signs\n"
+            "variable x\n"
+            "domain reals\n"
+            "condition (<= 0 (^ x 2))\n"
+            "claim forall true\n"
+            "factor x\n"
+            "interval -2 true\n"
+            "point 0 true\n"
+            "interval 2 true\n"
+            "end\n"
+            ">\n"
+            "@request \\forall p\\in\\mathbb{R}(0\\le(p)\\implies(p)\\ge0)\n"
+            "@written true\n"
+            "<\n"
+            "certificate signs\n"
+            "variable p\n"
+            "domain reals\n"
+            "condition (implies (<= 0 p) (<= 0 p))\n"
+            "claim forall true\n"
+            "factor p\n"
+            "interval -2 true\n"
+            "point 0 true\n"
+            "interval 2 true\n"
+            "end\n"
+            ">\n"
+            "values x\n"
+            "moment p\n"
+            "@of x^{2}\n"
+            "body\n"
+            "@mean 2\n"
+            "rows 1\n"
+            "row 0\n"
+            "coefficient 1 32\n"
+            "@mean p\n"
+            "rows 1\n"
+            "row 1 p\n"
+            "coefficient 1 31\n"
+            "fact pointwise 0\n"
+            "low 1 30\n"
+            "high 5 785e7b327d\n"
+            "using 0\n"
+            "@mean p\n"
+            "rows 1\n"
+            "row 1 p\n"
+            "coefficient 1 31\n"
+            "final\n"
+            "using 1 2\n"
+            "end\n"},
+    };
+    for (size_t i=0;i<sizeof powers/sizeof *powers;i++) {
+        char text[8192];
+        mean_certificate(text,sizeof text,powers[i].kind,powers[i].body);
+        const char *at=text,*why=NULL;
+        if (ck_check(&at,&why,0)!=CK_UNSUPPORTED || !why || !strstr(why,"exponent")) {
+            fprintf(stderr,"the %s certificate with an ambiguous real exponent passed the domain check\n",powers[i].kind);
+            passed=0;
+        }
+    }
+    static const struct { int doubt; const char *source; } readings[]={
+        {0,"x^{2x+3x}"}, {0,"x^{x \\cos x}"}, {0,"x^{\\lfloor x\\rfloor}"},
+        {0,"\\forall n\\in\\mathbb{Z}\\ ((-2)^{n-n}=1)"},
+        {0,"\\forall x\\in\\mathbb{R}^{+}\\ (x^{2+x-x}=x^2)"},
+        {0,"(x^2+1)^{x-x}"}, {0,"x^{\\sum_{k=1}^{3} k}"},
+        {0,"x^{\\int_{0}^{1} 2t\\,dt}"}, {0,"x^{\\lim_{t\\to0}(3+t)}"},
+        {1,"\\sqrt[1+x-x]{x}"}, {1,"x^{1^{x}}"}, {1,"x^{\\frac{x}{x}}"},
+        {1,"x^{\\alpha-\\alpha}"}, {1,"x^{\\arctan x+\\arctan\\frac{1}{x}}"},
+        {1,"\\forall b\\in\\mathbb{R}\\ (b\\in\\mathbb{Z}\\implies (-2)^b=4)"},
+        {1,"x^{\\sum_{k=1}^{3} k+x-x}"}, {1,"x^{\\sin \\pi \\cdot x}"},
+    };
+    for (size_t i=0;i<sizeof readings/sizeof *readings;i++) {
+        if (!!ck_pwr_unclear(readings[i].source)==readings[i].doubt) continue;
+        fprintf(stderr,"unexpected power domain reading of %s\n",readings[i].source);
         passed=0;
     }
     return passed?0:1;

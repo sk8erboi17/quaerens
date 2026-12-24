@@ -3473,6 +3473,9 @@ static _Thread_local const char *ck_family = "";
 /* Perché una sorgente del certificato che si controlla non rispetta le regole 1a e 1b, o NULL. */
 static _Thread_local const char *ck_source_doubt;
 
+/* Le potenze usano il lettore 434d e gli intervalli del capitolo 40. */
+static const char *ck_pwr_unclear(const char *source);
+
 /* Ritorna NULL se source rispetta le regole 1a e 1b, o se le regole non la riguardano,
  * altrimenti perché la famiglia che si controlla non la sa leggere. */
 static const char *ck_source_unclear(const char *source) {
@@ -3480,6 +3483,7 @@ static const char *ck_source_unclear(const char *source) {
     if (ck_scope_is(ck_family, name, CK_SOURCE_OTHER)) return NULL;
     const char *why = ck_scope_twice(source);
     if (!why) why = ck_sign_twice(source, NULL, &some);
+    if (!why) why=ck_pwr_unclear(source);
     if (!why && some & 1 && !ck_scope_is(ck_family, name, CK_SIGN_SIDED)) why = "the source has an absolute value after a factor inside another one, and this family reads the bars by their place";
     if (!why && some & 2 && !ck_scope_is(ck_family, name, CK_SIGN_STARRED)) why = "the sign * of the source is not a product";
     if (!why && some & 4 && !ck_scope_is(ck_family, name, CK_SIGN_PADDED)) why = "an index of the source begins with a zero, and this family reads it as a number";
@@ -126110,6 +126114,253 @@ static const CkNode *ck_sc_sum_source(CkScReader *r) {
         value=ck_pair(minus?CK_SUB:CK_ADD,value,term);
     }
     return value;
+}
+
+/* 434e. La sorgente di una potenza (1b, notazione 4.4). Il lettore dei
+ * segni ha già separato gli argomenti. Qui occorrono anche i loro confini
+ * e il nome della lettera prima di qualsiasi semplificazione, perché un
+ * certificato per un esponente intero non può interpretare come intera
+ * un'espressione reale che perde una delle sue lettere. In particolare i
+ * comandi esterni (per esempio una media) non nascondono il loro corpo.
+ * La verifica è una condizione necessaria: non certifica alcuna potenza. */
+typedef struct { const char *at; int size, pair, outer; } CkPwrSign;
+typedef struct { CkPwrSign *t; int count; long long left; } CkPwrText;
+static int ck_pwr_is(const CkPwrText *s,int p,const char *words) {
+    return p>=0 && p<s->count && ck_scope_is(s->t[p].at,s->t[p].size,words);
+}
+static int ck_pwr_after(const CkPwrText *s,int p) {
+    return p>=0 && p<s->count && s->t[p].pair>p ? s->t[p].pair+1 : p+1;
+}
+static int ck_pwr_before(const CkPwrText *s,int p) {
+    return p>0 && p<=s->count && s->t[p-1].pair>=0 && s->t[p-1].pair<p-1 ? s->t[p-1].pair : p-1;
+}
+static int ck_pwr_name(const CkPwrText *s,int p) {
+    if (p<0 || p>=s->count) return 0;
+    const CkPwrSign *v=s->t+p;
+    if (v->size==1 && isalpha((unsigned char)*v->at)) return *v->at;
+    int k=128;
+    for (const char *word=CK_GREEK; *v->at=='\\' && *word; k++) {
+        int n=(int)strcspn(word," ");
+        if (n==v->size && !memcmp(v->at,word,(size_t)n)) return k;
+        word+=n+(word[n]==' ');
+    }
+    return 0;
+}
+
+/* Nel prodotto dell'operatore, un indice della somma è intero; la lettera
+ * dell'integrale è positiva all'interno di due estremi non negativi.
+ * Nel corpo di un esponente si esclude solo l'occorrenza legata. */
+enum { CK_PWR_BOUND=1, CK_PWR_INTEGER=2, CK_PWR_POSITIVE=4, CK_PWR_REAL=8, CK_PWR_NARROW=16 };
+static int ck_pwr_operator(CkPwrText *s,int p,int at,int name) {
+    int a=p+1, lower=-1, upper=-1;
+    while (ck_pwr_is(s,a,"^ _")) {
+        int i=a+1;
+        if (ck_pwr_is(s,a,"^")) upper=i; else lower=i;
+        a=ck_pwr_after(s,i);
+    }
+    if (lower<0 || a>=s->count) return 0;
+    int integral=ck_pwr_is(s,p,"\\int \\iint \\iiint \\oint");
+    int first=lower+ck_pwr_is(s,lower,"{");
+    if (!integral && ck_pwr_name(s,first)!=name) return 0;
+    if (at<a) return !integral && at==first ? CK_PWR_BOUND : 0;
+    if (!integral) {
+        for (int j=a;j<at;j=ck_pwr_after(s,j)) {
+            if (--s->left<0 || ck_pwr_is(s,j,"} ] ) " CK_SIGN_BREAKS) || (j>a && ck_pwr_is(s,j,"+ -"))) return 0;
+        }
+        int limit=ck_pwr_is(s,p,"\\lim \\limsup \\liminf");
+        return CK_PWR_BOUND | (!limit || (name=='n' && ck_pwr_is(s,ck_pwr_after(s,lower)-2,"\\infty")) ? CK_PWR_INTEGER : 0);
+    }
+    for (int j=a;j<s->count;j=ck_pwr_after(s,j)) {
+        if (--s->left<0 || ck_pwr_is(s,j,"} ] ) " CK_SIGN_BREAKS)) break;
+        if (!ck_pwr_is(s,j,"d") || !ck_pwr_name(s,j+1)) continue;
+        if (at>j+1 || (name!=ck_pwr_name(s,j+1) && at!=j)) return 0;
+        int last=upper+ck_pwr_is(s,upper,"{");
+        int positive=upper>0 && ck_pwr_is(s,first,"0 1 2 3 4 5 6 7 8 9") &&
+            ck_pwr_is(s,last+ck_pwr_is(s,last,"+"),"0 1 2 3 4 5 6 7 8 9 \\infty") &&
+            ck_pwr_after(s,lower)==first+1+ck_pwr_is(s,lower,"{") &&
+            ck_pwr_after(s,upper)==last+1+ck_pwr_is(s,last,"+")+ck_pwr_is(s,upper,"{");
+        return CK_PWR_BOUND | (positive?CK_PWR_POSITIVE:0);
+    }
+    return 0;
+}
+
+/* Un'appartenenza scritta nel corpo di una formula non dichiara il tipo
+ * della lettera. La parentesi che chiude il corpo ne limita la portata. */
+static int ck_pwr_role(CkPwrText *s,int name,int at,int first) {
+    int role=0;
+    for (int p=0;p<s->count && --s->left>=0;p++) {
+        if (p<at && ck_pwr_is(s,p,CK_SIGN_BODIES)) {
+            int op=ck_pwr_operator(s,p,at,name);
+            if ((op&CK_PWR_BOUND) && p>=first) return CK_PWR_BOUND;
+            role|=op&~CK_PWR_BOUND;
+        }
+        if (!ck_pwr_is(s,p,"\\in")) continue;
+        int q=p-1, found=0;
+        while (q>=0 && ck_pwr_name(s,q)) {
+            found|=ck_pwr_name(s,q)==name;
+            if (!ck_pwr_is(s,q-1,",")) break;
+            q-=2;
+        }
+        if (!found) continue;
+        int numbers=ck_pwr_is(s,p+1,"\\mathbb") && ck_pwr_is(s,p+2,"{") && ck_pwr_is(s,p+4,"}");
+        int integer=numbers && ck_pwr_is(s,p+3,"N Z");
+        if (!ck_pwr_is(s,q-1,"\\forall \\exists \\nexists \\{")) {
+            if (integer) role|=CK_PWR_NARROW;
+            continue;
+        }
+        int outer=s->t[q].outer;
+        if (p>=at || (outer>=0 && s->t[outer].pair<at)) continue;
+        int body=p+5;
+        int positive=numbers && ck_pwr_is(s,body,"^") && ck_pwr_is(s,body+1+ck_pwr_is(s,body+1,"{"),"+");
+        if (positive) body=ck_pwr_after(s,body+1);
+        if (numbers && ck_pwr_is(s,body,"(") && s->t[body].pair<at) continue;
+        if (numbers) role|=integer?CK_PWR_INTEGER:CK_PWR_REAL;
+        if (positive || (ck_pwr_is(s,p+1,"(") && ck_pwr_is(s,p+2,"0 1 2 3 4 5 6 7 8 9") && ck_pwr_is(s,p+3,","))) role|=CK_PWR_POSITIVE;
+    }
+    return role;
+}
+
+/* Rilettura con 434d, senza conservare oggetti né stato della prova.
+ * Per la sola prova di variazione si accettano espressioni analitiche
+ * senza cambi di ramo. Intervalli disgiunti in due punti razionali
+ * escludono una costante. Nessuna coincidenza è una prova. */
+static int ck_pwr_regular(const CkNode *n,int depth,int pole) {
+    if (!n) return 1;
+    if (depth>=30) return 0;
+    switch (n->kind) {
+        case CK_NUMBER: case CK_LETTER: case CK_PI: return 1;
+        case CK_ADD: case CK_SUB: case CK_MUL: case CK_NEG: case CK_EXP: case CK_SIN: case CK_COS: break;
+        case CK_ATAN: pole=1; break;
+        case CK_DIV: if (pole && n->b->kind!=CK_NUMBER) return 0; break;
+        case CK_POW: if (n->b->kind!=CK_NUMBER || n->b->value>16 || n->b->value<0) return 0; break;
+        default: return 0;
+    }
+    return ck_pwr_regular(n->a,depth+1,pole) && ck_pwr_regular(n->b,depth+1,pole);
+}
+/* 2 denota un valore positivo, 1 un valore non negativo, 0 l'assenza
+ * di informazione. Si usa solo sulla base, dove essa ha valore. */
+static int ck_pwr_sign(const CkNode *n,int depth) {
+    if (!n || depth>32) return 0;
+    if (n->kind==CK_NUMBER) return n->value>0?2:n->value==0;
+    if (n->kind==CK_EXP || n->kind==CK_PI) return 2;
+    if (n->kind==CK_ABS) return 1;
+    int a=ck_pwr_sign(n->a,depth+1);
+    if (n->kind==CK_SQRT) return a;
+    if (n->kind==CK_POW) {
+        if (a==2) return 2;
+        if (n->b->kind==CK_NUMBER && !(n->b->value%2)) return n->b->value?1:2;
+    }
+    if (n->kind!=CK_ADD && n->kind!=CK_MUL && n->kind!=CK_DIV) return 0;
+    int b=ck_pwr_sign(n->b,depth+1);
+    if (!a || !b) return 0;
+    return n->kind==CK_ADD?(a>b?a:b):n->kind==CK_DIV?a:(a<b?a:b);
+}
+static int ck_pwr_scalar(CkPwrText *s,int first,int end,int name,int sign) {
+    if (end<=first || name>=128 || end-first>128 || (s->left-=2048)<0) return 0;
+    const char *begin=s->t[first].at;
+    size_t bytes=(size_t)(s->t[end-1].at+s->t[end-1].size-begin);
+    if (bytes>2048) return 0;
+    char text[2049];
+    memcpy(text,begin,bytes); text[bytes]=0;
+    CkAnswer status=ck_status;
+    const char *reason=ck_reason;
+    size_t used=ck_used, bigs=ck_bigs_used;
+    int letters=ck_pv_letters, depth=ck_pv_depth, varied=0;
+    char letter=ck_pv_letter[0];
+    CkNum saved=ck_pv_value[0];
+    ck_status=CK_ACCEPTED;
+    CkLaWork work={4096,65536};
+    CkScReader reader={.input={.at=text,.work=&work},.index=(char)name,.exponential=1};
+    const CkNode *term=ck_sc_sum_source(&reader);
+    ck_la_space(&reader.input);
+    if (term && !*reader.input.at && ck_status==CK_ACCEPTED && sign) varied=ck_pwr_sign(term,0)==2;
+    else if (term && !*reader.input.at && ck_status==CK_ACCEPTED && ck_pwr_regular(term,0,0)) {
+        ck_pv_letters=1; ck_pv_letter[0]=(char)name; ck_pv_depth=0;
+        CkIv previous;
+        int seen=0;
+        for (int i=1;i<=3 && !varied && ck_status==CK_ACCEPTED;i++) {
+            ck_pv_value[0]=ck_num_int(i);
+            CkPv value=ck_pv_eval(term,64);
+            CkIv now;
+            if (value.state>1 || !ck_pv_box(&value,&now,64) || !now.known || now.lo_inf || now.hi_inf) continue;
+            if (seen) varied=ck_dy_cmp(&previous.hi,&now.lo)<0 || ck_dy_cmp(&previous.lo,&now.hi)>0;
+            else { ck_iv_copy(&previous,&now); seen=1; }
+        }
+    }
+    varied&=ck_status==CK_ACCEPTED;
+    ck_pv_letters=letters; ck_pv_depth=depth; ck_pv_letter[0]=letter; ck_pv_value[0]=saved;
+    ck_used=used; ck_bigs_used=bigs; ck_reason=reason; ck_status=status;
+    return varied;
+}
+
+/* Non ci si affida alla forma dell'esponente ridotto nel certificato.
+ * Gli indici delle radici e le potenze delle funzioni sono esponenti,
+ * gli estremi superiori degli operatori non lo sono. */
+static int ck_pwr_doubt(CkPwrText *s,int k,int root) {
+    int first=k+1, end=ck_pwr_after(s,first), base=ck_pwr_before(s,k);
+    if (end>s->count) return 0;
+    if (!root && ck_pwr_is(s,base-1,"_")) base-=2;
+    if (base<0 && !root) return 0;
+    if (!root && ck_pwr_is(s,base,CK_SIGN_BODIES)) return 0;
+    if (root) base=end+ck_pwr_is(s,end,"{");
+    if (ck_pwr_is(s,first,"{ [")) { first++; end--; }
+    int simple=!root || ck_pwr_is(s,base+1,"}");
+    if (simple && ck_pwr_is(s,base,"1 2 3 4 5 6 7 8 9 \\pi")) return 0;
+    int count[160]={0}, mixed=0, zero=0, function=0;
+    for (int p=first;p<end && --s->left>=0;p++) {
+        if (ck_pwr_is(s,p,"\\lfloor \\lceil")) { p=ck_pwr_after(s,p)-1; continue; }
+        if (ck_pwr_is(s,p,"\\mathbb \\mathcal \\mathrm \\mathbf \\mathfrak \\operatorname \\text")) { p=ck_pwr_after(s,p+1)-1; continue; }
+        if (ck_pwr_is(s,p,"\\cap \\cup \\oplus \\otimes")) return 0;
+        if (ck_pwr_is(s,p,"_") && (ck_pwr_name(s,p-1) || ck_pwr_is(s,p-1,"}"))) { p=ck_pwr_after(s,p+1)-1; continue; }
+        function|=ck_pwr_is(s,p,"\\ln \\log");
+        zero|=ck_pwr_is(s,p,"0 \\pi") || (ck_pwr_is(s,p,"1") && (function || ck_pwr_is(s,p+1,"^"))) ||
+            (p>first && ck_pwr_is(s,p,"-") && isdigit((unsigned char)*s->t[p-1].at) &&
+             p+1<end && isdigit((unsigned char)*s->t[p+1].at) && ck_pwr_is(s,p+2,"} ) ]"));
+        int name=ck_pwr_name(s,p);
+        if (!name) continue;
+        int role=ck_pwr_role(s,name,p,first);
+        if (role&(CK_PWR_BOUND|CK_PWR_INTEGER)) continue;
+        if ((name=='i' || name=='e') && !(role&CK_PWR_REAL)) continue;
+        if ((role&CK_PWR_NARROW) && (role&CK_PWR_REAL)) mixed=1;
+        count[name]++;
+    }
+    for (int n=1;n<160;n++) if (count[n] && (mixed || zero || count[n]>1)) {
+        int a=ck_pwr_name(s,base), role=a?ck_pwr_role(s,a,k,first):0;
+        if (simple && ((role&CK_PWR_POSITIVE) || (a=='e' && !(role&(CK_PWR_INTEGER|CK_PWR_REAL))))) return 0;
+        if (!root && ck_pwr_is(s,base,"(") && ck_pwr_scalar(s,base,k,n,1)) return 0;
+        if (mixed || !ck_pwr_scalar(s,first,end,n,0)) return 1;
+    }
+    return 0;
+}
+
+/* Un limite in unità di lavoro impedisce alle visite degli ambiti di
+ * moltiplicare senza limite il costo della lettura della sorgente. */
+static const char *ck_pwr_unclear(const char *source) {
+    if (!strchr(source,'^') && !strstr(source,"\\sqrt")) return NULL;
+    CkPwrText s={.left=4000000};
+    const char *at=source, *why=NULL;
+    size_t bytes=strlen(source);
+    if (bytes>1000000 || !(s.t=malloc((bytes+1)*sizeof *s.t))) return "the power source exceeds the reading budget";
+    int outer=-1;
+    for (;;) {
+        int n, i=s.count;
+        const char *p=ck_scope_token(&at,&n);
+        if (!n) break;
+        s.t[s.count++]=(CkPwrSign){p,n,-1,outer};
+        if (ck_pwr_is(&s,i,"{ [ ( \\{ \\lfloor \\lceil")) outer=i;
+        if (outer>=0 && ck_pwr_is(&s,i,"} ] ) \\} \\rfloor \\rceil")) {
+            s.t[i].pair=outer;
+            s.t[outer].pair=i;
+            outer=s.t[outer].outer;
+        }
+    }
+    for (int k=0;k<s.count && !why && s.left>=0;k++) {
+        int root=ck_pwr_is(&s,k,"\\sqrt") && ck_pwr_is(&s,k+1,"[");
+        if ((root || ck_pwr_is(&s,k,"^")) && ck_pwr_doubt(&s,k,root))
+            why="the source exponent may lose its dependence on a real letter at a nonpositive base";
+    }
+    free(s.t);
+    return s.left<0?"the power scope reading budget is exhausted":why;
 }
 
 /* Le catene associative si leggono con un ciclo e possono produrre un

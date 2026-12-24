@@ -629,10 +629,20 @@ decides, in the same way in every domain.
 - With a real letter in `b`, `a^{b}` is `e^{b \ln a}`, and exists only where
   `a > 0`. The domain of `x^{x}` is `x > 0`, and `(-2)^{x}` has no value, not even
   at `x = 2`.
+- Only free occurrences in the exponent count. The index of a sum, the
+  variable of a definite integral and the variable of a limit inside it
+  have local scope. For instance, `x^{\int_0^1 2t\,dt}` has exponent 1.
+  An integer declaration fixes a letter's type. A hypothesis that a
+  declared real parameter belongs to the integers preserves its real
+  type. If that parameter occurs in an exponent and the base may be
+  nonpositive, the reader declines the statement.
 - When the letter is there and `b` does not change with it, as in
   `x^{2 + x - x}` or `x^{\sin^{2} x + \cos^{2} x}`, the text can be read both ways
   where the base is not positive. Write the value of the exponent, `x^{2}` or
-  `x`: a power written the other way is not decided there.
+  `x`. The reader checks the original exponent before simplification,
+  including expressions inside expectations. It can return `UNSUPPORTED`
+  when it cannot establish that the base is positive or the exponent
+  varies with the repeated letter.
 - A root with a real letter in its index follows the same rule: `\sqrt[x]{a}` is
   `a^{\frac{1}{x}}`, and exists only where `a > 0`. With a written integer index
   the root of an odd index also exists for a negative number, `\sqrt[3]{-8} = -2`.
