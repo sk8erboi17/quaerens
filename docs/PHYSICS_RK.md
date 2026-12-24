@@ -24,11 +24,27 @@ For integration backward from 1 second to zero, write the inequalities in decrea
 
 Both event surfaces fall in the first proposed step. The estimate stops at 0.98 seconds and identifies the second equality with `event index = 2`. Keep the signs of the physical laws unchanged when reversing the direction. The step carries the sign.
 
+## Mixed first and second derivatives
+
+Use one equation per declared coordinate. Each coordinate needs one rational initial value. If `\ddot{x}` appears on either side of any law, supply a second datum `\dot{x}` with the units of `x` divided by time. Initial data may be in any order. The same `\dot{x}` can occur in an event equality, in nonlinear expressions and in coefficients of the highest derivatives.
+
+```tex
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ z\colon \mathrm{m};\ \mathbf{laws}\ \ddot{z}=-200\,\mathrm{cm/s^2};\ \mathbf{initially}\ \dot{z}=2\,\mathrm{m/s},z=100\,\mathrm{cm};\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ \dot{z}=100\,\mathrm{cm/s}$
+\end{enumerate}
+```
+
+The estimated event occurs at 0.5 seconds, with `z` near 1.75 metres and `\dot{z}` near 1 metre per second.
+
+P15a scans the laws before binding initial values. For each second-order coordinate `x` it inserts a state `v` immediately after `x`, adds the equation `x′ = v`, and replaces every original `x′` with `v` and `x″` with `v′` in the laws. Each resulting equation passes the dimension check again. An original solution extends to this system by setting `v = x′`. Conversely, the added equation fixes `v` along any solution of the expanded system, so substitution recovers the original equations. The same change of coordinates preserves event values. This correspondence assumes differentiable solutions. The numerical estimates do not establish existence, uniqueness or differentiability.
+
+The report and the document follow declaration order, with each auxiliary coordinate printed as the derivative it represents. A system with `n` declared coordinates and `k` second-order coordinates needs `n + k` initial values and generates `n + k` equations. The expanded state may have at most 32 entries. The order depends only on the occurrences of derivatives in the laws, even if a coefficient happens to vanish. An event or an initial assignment cannot increase the order. The highest derivatives cannot serve as initial data or event coordinates. For orders beyond two, supply further first-order variables and equations explicitly.
+
 ## From equations to a vector field
 
-P4 and P15 check physical dimensions, convert to coherent SI units and require one rational initial value for each of 1–32 declared coordinates. Use `a \le t \le b` with `a < b` or `a \ge t \ge b` with `a > b`. Both times must be finite rational expressions. Express higher derivatives through extra coordinates and equations. The flow reader accepts explicit laws without component declarations. Write time or state dependent parameters and inputs as expressions in the laws.
+P4 and P15 check physical dimensions and convert to coherent SI units. Use `a \le t \le b` with `a < b` or `a \ge t \ge b` with `a > b`. Both times must be finite rational expressions. The flow reader accepts explicit laws without component declarations. Write time or state dependent parameters and inputs as expressions in the laws.
 
-The two sides of each equation can contain first derivatives affinely. P16a represents each side at a given time and state as a scalar plus a linear form in all derivatives. Addition and subtraction combine forms. Multiplication requires at least one derivative-free operand and division requires a nonzero derivative-free denominator. Integer powers and elementary functions apply to derivative-free expressions. This is a structural restriction even if some factors happen to vanish at the current point.
+After reduction, the two sides of each equation can contain first derivatives affinely. P16a represents each side at a given time and state as a scalar plus a linear form in all derivatives. Addition and subtraction combine forms. Multiplication requires at least one derivative-free operand and division requires a nonzero derivative-free denominator. Integer powers and elementary functions apply to derivative-free expressions. This is a structural restriction even if some factors happen to vanish at the current point.
 
 Subtracting the linear coefficients and the scalar terms gives a square system
 
@@ -50,8 +66,10 @@ This checks the expressions at the supplied or numerically computed point only. 
 
 Page references use the 1987 Springer edition of E. Hairer, S. P. Nørsett and G. Wanner, *Solving Ordinary Differential Equations I, Nonstiff Problems*.
 
-| Reference | Use in P16 and tests |
+| Reference | Use in P15a, P16 and tests |
 |---|---|
+| I.1, (1.4)–(1.6), p. 2 | Turn a second-order coordinate and its two initial data into a pair of first-order coordinates. |
+| II.13, (13.1)–(13.3), p. 260 | Advance the augmented system with the same Runge–Kutta method. P15a applies the change of variables to the second-order part of a mixed system before solving its mass matrix at each stage. |
 | II.1, Definition 1.1 and (1.8)–(1.9), p. 132 | The stage time uses the sum of its tableau row. Each stage evaluates the full vector at one common time and state. |
 | II.2, Theorem 2.13 and Table 2.3, p. 153 | Exact rational tests enumerate rooted trees and check the order conditions on the stored tableau. |
 | II.3, Lemma 3.5 and Theorem 3.6, pp. 162–163 | Conditional global convergence of the ideal fifth order method. |
@@ -81,7 +99,7 @@ For an exact arithmetic convergence argument in either direction, let the one-st
 
 ## Event limitations
 
-Each of up to 64 optional equalities defines a residual equal to the left side minus the right side, with time and state but no derivatives. The equalities are alternatives. All must be defined initially, including when one already holds. A sampled zero requires exact evaluation or a singleton zero interval. For a strict sign the midpoint is retained as a rational for the residual decrease test. If refinement and width reduction leave the sign unresolved, the simulation stops without an event estimate. The initial point and accepted endpoints are tested for a sampled zero. A sign change brackets a potential event. The book refines with Newton iterations. P16c uses bisection, recomputing each shorter step from the start of the trial and checking its indicator. This avoids a derivative of the event expression.
+Each of up to 64 optional equalities defines a residual equal to the left side minus the right side, with time and the expanded state, including the first derivatives of second-order coordinates. The equalities are alternatives. All must be defined initially, including when one already holds. A sampled zero requires exact evaluation or a singleton zero interval. For a strict sign the midpoint is retained as a rational for the residual decrease test. If refinement and width reduction leave the sign unresolved, the simulation stops without an event estimate. The initial point and accepted endpoints are tested for a sampled zero. A sign change brackets a potential event. The book refines with Newton iterations. P16c uses bisection, recomputing each shorter step from the start of the trial and checking its indicator. This avoids a derivative of the event expression.
 
 Refinement ends at a sampled zero or when the bracket width is at most 2⁻⁴⁸ times the absolute elapsed time from the start of the trial to the retained candidate. Measuring relative to this elapsed time helps distinguish events near the beginning of a long step. If 256 bisections do not suffice, the trial fails. The retained residual must shrink to at most 2⁻¹⁶ times the larger original absolute endpoint residual. Its magnitude must also stay below or equal to the initial magnitude on the retained side. A nearby pole could otherwise inflate the initial scale on the other side. These thresholds are numerical safeguards. They can reject poorly resolved roots and do not exclude every discontinuity.
 
@@ -95,6 +113,8 @@ A detected event can be spurious. Tangencies, multiple crossings in a step and d
 
 Run `physics/test_flow_rk` in the native test driver. The test enumerates every parent-before-child labelling through the declared orders, checking all 17 and 8 distinct rooted-tree conditions for orders five and four, respectively, and requiring a failed condition at each next order. The test also measures convergence on the exponential field in both directions with 4, 8 and 16 uniform steps. It checks 102 requests from `flow_rk` in `quaerens/tests/all.tex`, including a rotation, logistic flow, time and state dependent masses, variable initial times, event location, singular samples, composite inputs, irrational mass matrices, underflow, cancellation and guards with poles. Additional controls cover steep slopes near a square root, recovery from trial states beyond the domain, backward spans in mixed time units, simultaneous and competing events, invalid directions, unresolved guards and the event count limit. Further cases place poles near the initial state and competing events at times of order 10⁻³². A separate direct test checks the stationary filter on a nonconstant forcing that vanishes at every sampled stage. Two more cases combine such a forcing with a moving coordinate and compare its integral against 1/2. Forged affirmative certificates for simulated trajectories must be rejected.
 
+The native `physics/test_flow_mixed` group checks 32 additional requests. These include mixed orders in alternating declaration order, mass matrices coupling different orders, SI conversion of initial rates, derivative events in both time directions, a state of size 32, an oversized state and malformed initial data. It also checks the variable order in the generated document and rejections on certified paths.
+
 For a separate analytic comparison use new empty work directories outside the source tree.
 
 ```sh
@@ -102,6 +122,7 @@ python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 1024 76180 "$(mktemp -d)"
 python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 1024 267039 "$(mktemp -d)" --domains
 python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 2112 573331 "$(mktemp -d)" --directed
 python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 512 885328 "$(mktemp -d)" --events
+python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 2040 787611 "$(mktemp -d)" --mixed
 ```
 
-The default run covers eight families compared against analytic values or expected refusals. The `--domains` run adds eight families covering composite inputs, uncertain pivots, singular matrices, underflow and regular trajectories. The `--directed` run checks twelve more families in both directions with competing surfaces, double roots, moving parameters, domain recovery and expected refusals. The first three runs use absolute and relative tolerances of 2 × 10⁻⁷. The `--events` run compares pairs of very early crossings with the same relative tolerance and zero absolute tolerance, so errors at small times remain visible. Each run checks event status and an empty certificate file. The four seeds shown here produced no discrepancies among 4,672 cases in a C11 development build.
+The default run covers eight families compared against analytic values or expected refusals. The `--domains` run adds eight families covering composite inputs, uncertain pivots, singular matrices, underflow and regular trajectories. The `--directed` run checks twelve more families in both directions with competing surfaces, double roots, moving parameters, domain recovery and expected refusals. The first three runs use absolute and relative tolerances of 2 × 10⁻⁷. The `--events` run compares pairs of very early crossings with the same relative tolerance and zero absolute tolerance, so errors at small times remain visible. The `--mixed` run adds twelve families with analytic solutions or expected refusals. It compares both the coordinates and their reported rates. Each run checks event status and an empty certificate file. The mixed-order seed shown here produced no discrepancies among 2,040 cases in a C11 development build.

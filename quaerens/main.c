@@ -486603,6 +486603,8 @@ static struct {
     PhySolution *solved[2];
     int *monotone;        /* P13: ordine della derivata, negativo per il verso opposto */
     int sample_top, sample_bottom;   /* P13: eventuale istante positivo della smentita in secondi */
+    int coordinates;                 /* P16: stato dopo la riduzione al primo ordine */
+    const PhyVariable *state;         /* nomi ordinati, comprese le derivate introdotte */
     const char *proof;    /* P15: soli passi accettati, nell'arena della voce */
 } phy_found;
 
@@ -486856,6 +486858,8 @@ typedef struct {
     const char *source;                 /* la voce originale, senza riscritture */
     PhyFlowKind kind;                    /* cosa deve garantire la risposta */
     int n, laws;                         /* da 1 a 32 coordinate, almeno una legge */
+    int declared;                        /* numero delle coordinate scritte in P4 */
+    int velocity[32];                    /* in P16 indice della derivata nello stato, 0 se assente */
     const PhyVariable *var;              /* n coordinate in ordine di dichiarazione */
     const PhyLaw *law;                   /* le laws equazioni, anche implicite */
     Frac lo[32], hi[32];                 /* scatola iniziale in unità SI coerenti */
@@ -486929,11 +486933,112 @@ static int phy_flow_tree(const PhyFlow *f, const PhyNode *x, int order, int dept
     return phy_flow_tree(f, x->a, order, depth + 1) && phy_flow_tree(f, x->b, order, depth + 1);
 }
 
+/* P15a. Hairer, Nørsett e Wanner, I.1 (1.4)–(1.6), p. 2 e II.13
+ * (13.1)–(13.3), p. 260. Dove compare x'' si sceglie la coppia (x,v)
+ * con x'=v. La legge originale si legge sostituendo v a ogni x' e v'
+ * a ogni x''. In ciascun verso della corrispondenza una soluzione
+ * dell'uno è soluzione dell'altro finché valgono le leggi. Il campo
+ * può accoppiare più coppie e altre coordinate del primo ordine.
+ *
+ * Si guarda l'intero sistema, non la posizione di un termine in una
+ * legge. Né i dati né le guardie possono aumentare l'ordine del moto.
+ * Gli alberi sono già stati controllati da P4 e da phy_flow_tree. */
+static int phy_flow_orders(const PhyFlow *f, const PhyNode *x, int *second) {
+    if (!x) return 1;
+    if (!qa_work(1)) return 0;
+    if (x->kind == PHY_N_PATH && x->order == 2) {
+        int i = phy_flow_index(f, x);
+        if (i < 0) return 0;
+        second[i] = 1;
+    }
+    return phy_flow_orders(f, x->a, second) && phy_flow_orders(f, x->b, second);
+}
+
+/* Si copiano soltanto i cammini che portano a una derivata trasformata.
+ * Un indice positivo in velocity indica sempre la coordinata successiva,
+ * anche se vi sono ordini alternati. Le foglie conservano la posizione
+ * nel testo originale, che non viene riscritto. */
+static const PhyNode *phy_flow_lower(const PhyFlow *f, const PhyNode *x) {
+    if (!x || failure || !qa_work(1)) return NULL;
+    if (x->kind == PHY_N_PATH && x->order) {
+        int i = phy_flow_index(f, x);
+        if (i < 0 || !f->velocity[i]) return x;
+        PhyNode *v = arena_alloc(sizeof *v);
+        if (!v) return NULL;
+        *v = *x;
+        v->part = &f->var[f->velocity[i]].name;
+        v->order--;
+        return v;
+    }
+    const PhyNode *a = phy_flow_lower(f, x->a), *b = phy_flow_lower(f, x->b);
+    if ((x->a && !a) || (x->b && !b)) return NULL;
+    if (a == x->a && b == x->b) return x;
+    PhyNode *copy = arena_alloc(sizeof *copy);
+    if (!copy) return NULL;
+    *copy = *x;
+    copy->a = a;
+    copy->b = b;
+    return copy;
+}
+
+/* La dimensione di v è quella di x divisa per il tempo. Si ricontrollano
+ * nella base ampliata sia le equazioni trasformate sia i collegamenti.
+ * I nomi con l'accento sono distinti dai nomi dichiarabili in P2. */
+static int phy_flow_expand(PhyFlow *f) {
+    int second[32] = {0}, n = f->declared;
+    for (int k = 0; k < f->laws; k++)
+        if (!phy_flow_orders(f, f->law[k].left, second) || !phy_flow_orders(f, f->law[k].right, second)) return 0;
+    for (int i = 0; i < f->declared; i++) n += second[i];
+    if (n == f->declared) return 1;
+    if (n > 32) return phy_error("a simulation admits at most 32 states including initial derivatives");
+    if (f->laws != f->declared) return phy_error("simulation needs one equation per declared coordinate");
+    PhyVariable *state = arena_alloc((size_t)n * sizeof *state);
+    PhyLaw *laws = arena_alloc((size_t)n * sizeof *laws);
+    if (!state || !laws) return 0;
+    int count = 0;
+    for (int i = 0; i < f->declared; i++) {
+        int j = count++;
+        state[j] = f->var[i];
+        if (!second[i]) continue;
+        int name = phy_known(phy_say("\\dot{%s}", phy_name_text[state[j].name]));
+        if (name < 0 || failure) return 0;
+        f->velocity[j] = count;
+        state[count++] = (PhyVariable){.name = name, .owner = phy_body,
+                                       .dim = phy_dim_mul(state[j].dim, phy_time_dim, -1)};
+    }
+    f->var = state;
+    f->n = count;
+    for (int k = 0; k < f->laws; k++) {
+        laws[k] = f->law[k];
+        laws[k].left = phy_flow_lower(f, laws[k].left);
+        laws[k].right = phy_flow_lower(f, laws[k].right);
+        if (!laws[k].left || !laws[k].right) return 0;
+    }
+    for (int i = 0; i < n; i++) if (f->velocity[i]) {
+        PhyNode *dx = phy_node(PHY_N_PATH, NULL, NULL), *v = phy_node(PHY_N_PATH, NULL, NULL);
+        if (!dx || !v) return 0;
+        dx->part = &state[i].name;
+        dx->parts = dx->order = v->parts = 1;
+        v->part = &state[f->velocity[i]].name;
+        int k = f->laws++;
+        laws[k] = (PhyLaw){.left = dx, .right = v, .relation = PHY_EQ, .owner = phy_body, .number = k+1};
+    }
+    PhyClass model = {.name = -1, .variables = n, .variable = state, .laws = f->laws, .law = laws};
+    for (int k = 0; k < f->laws; k++)
+        if (!phy_homogeneous(&model, &laws[k], 1)) return 0;
+    f->law = laws;
+    return !failure && !qa_stopped;
+}
+
 /* Registra una coordinata iniziale una sola volta. Lo zero puro è comune
  * alle dimensioni, come in P4. seen appartiene al chiamante. */
 static int phy_flow_initial(PhyFlow *f, int *seen, const PhyNode *x, const PhyNode *lo, const PhyNode *hi) {
     int i = phy_flow_index(f, x);
-    if (i < 0 || x->order || seen[i]) return phy_error("expected one initial value per coordinate");
+    if (i >= 0 && x->order) {
+        if (x->order != 1 || !f->velocity[i]) return phy_error("an initial derivative requires a second-order coordinate");
+        i = f->velocity[i];
+    }
+    if (i < 0 || seen[i]) return phy_error("expected one initial value per coordinate");
     PhyLaw bound = {.left = x, .right = lo, .owner = phy_body};
     if (!lo || !hi || !phy_homogeneous(&phy.system, &bound, 1)) return 0;
     bound.right = hi;
@@ -487001,9 +487106,20 @@ static int phy_flow_conditions(const PhyFlow *f, const PhyLaw **list, int *count
     int ok = phy_read_laws(&laws, count, phy_body, !equations);
     phy_evaluated = NULL;
     if (!ok) return 0;
-    for (int i = 0; i < *count; i++)
-        if (!phy_flow_tree(f, laws[i].left, equations == 2, 0) || !phy_flow_tree(f, laws[i].right, 0, 0) ||
-            !phy_homogeneous(&phy.system, &laws[i], 1)) return 0;
+    /* Una guardia numerica può leggere v dove P4 scrive una derivata
+     * presente nello stato. Le pendenze ancora incognite restano
+     * vietate. La verifica dimensionale usa i nomi originali. */
+    int expanded = f->kind == PHY_SIMULATE && f->n > f->declared;
+    for (int i = 0; i < *count; i++) {
+        if (!phy_flow_tree(f, laws[i].left, expanded || equations == 2, 0) ||
+            !phy_flow_tree(f, laws[i].right, expanded, 0) || !phy_homogeneous(&phy.system, &laws[i], 1)) return 0;
+        if (expanded) {
+            laws[i].left = phy_flow_lower(f, laws[i].left);
+            laws[i].right = phy_flow_lower(f, laws[i].right);
+            if (!laws[i].left || !laws[i].right ||
+                !phy_flow_tree(f, laws[i].left, 0, 0) || !phy_flow_tree(f, laws[i].right, 0, 0)) return 0;
+        }
+    }
     *list = laws;
     return 1;
 }
@@ -487097,10 +487213,13 @@ static int phy_flow_read(PhyFlow *f, const char *source) {
     if (!c->variables || c->variables > 32 || !c->laws || c->parts || c->parameters || c->requires ||
         c->valids || c->joins || c->sockets || phy.forced || phy.declarations)
         return phy_error("a physical flow needs 1 to 32 coordinates and explicit law declarations without components");
-    *f = (PhyFlow){.source = source, .n = c->variables, .var = c->variable, .laws = c->laws, .law = c->law,
+    *f = (PhyFlow){.source = source, .n = c->variables, .declared = c->variables,
+                   .var = c->variable, .laws = c->laws, .law = c->law,
                    .start = frac_int(0), .end = frac_int(0), .accuracy = frac_int(0)};
+    int simulation = phy_is_word(PHY_T_KEYWORD, "simulate"), order = simulation ? 2 : 1;
     for (int k = 0; k < f->laws; k++)
-        if (!phy_flow_tree(f, f->law[k].left, 1, 0) || !phy_flow_tree(f, f->law[k].right, 1, 0)) return 0;
+        if (!phy_flow_tree(f, f->law[k].left, order, 0) || !phy_flow_tree(f, f->law[k].right, order, 0)) return 0;
+    if (simulation && !phy_flow_expand(f)) return 0;
     int box;
     if (!phy_flow_data(f, &box)) return 0;
     if (phy_take_word(PHY_T_KEYWORD, "enclose")) {
@@ -487895,6 +488014,10 @@ static const char *phy_rk_run(const PhyFlow *f) {
     }
 
     /* Lo stato di verifica è parte del messaggio, compreso per t = t_0. */
+    if (f->n > f->declared) {
+        phy_found.state = f->var;
+        phy_found.coordinates = f->n;
+    }
     PhyText report = {0};
     phy_put(&report, "uncertified Dormand-Prince 5(4) estimate at t = %s s", phy_rk_decimal(t));
     if (f->stops) phy_put(&report, hit ? " (event detected)" : " (no event detected)");
@@ -490610,10 +490733,16 @@ static void phy_doc_flow(PhyText *t) {
 static void phy_doc_guarantee(PhyText *t, const Verdict *v) {
     phy_put(t, "\\textbf{Guarantee.} ");
     if (phy_found.flow) {
-        if (phy_found.kind == PHY_SIMULATE)
+        if (phy_found.kind == PHY_SIMULATE) {
             phy_put(t, "Numerical estimates only. The local error indicator gives no certified global error bound. "
                        "A sampled crossing does not establish that the event occurs or that it is the first.");
-        else if (!v->certificate)
+            if (phy_found.state) {
+                phy_put(t, " The first-order state in output order is $(");
+                for (int i = 0; i < phy_found.coordinates; i++)
+                    phy_put(t, "%s%s", i ? ", " : "", phy_name_text[phy_found.state[i].name]);
+                phy_put(t, ")$.");
+            }
+        } else if (!v->certificate)
             phy_put(t, "No conclusion about this flow has been verified.");
         else if (phy_found.initialize)
             phy_put(t, "The checker verified the number of possible initial states as zero, one or at least two. "

@@ -1,6 +1,6 @@
 r"""Controlli indipendenti sulle simulazioni adattive di Quaerens Physics.
 
-Uso: python3 -I tools/fuzz/fuzz_flow_rk.py PROGRAM COUNT SEED FOLDER [--domains | --directed | --events]
+Uso: python3 -I tools/fuzz/fuzz_flow_rk.py PROGRAM COUNT SEED FOLDER [--domains | --directed | --events | --mixed]
 
 Ogni traiettoria ha una soluzione elementare o una condizione esplicita
 di rifiuto. Si confrontano i valori stampati, le decisioni sulle guardie
@@ -244,8 +244,106 @@ def generate_close_events(rng, index):
     return formula, {"x": x, "t": x/velocity, "event index": roots.index(near)+1}, 28
 
 
+def generate_mixed(rng, index):
+    """Genera sistemi misti controllati mediante primitive, rotazioni e dati esclusi."""
+    kind = 29 + index % 12
+    d = rng.choice((-1, 1))
+    t0 = rng.randint(-7, 7)
+    t1 = t0+d
+    relation = r"\le" if d > 0 else r"\ge"
+    x, y = rng.randint(-4, 4), rng.randint(-4, 4)
+    v, w = rng.randint(-3, 3), rng.randint(-3, 3)
+    a, b = rng.randint(1, 4), rng.randint(1, 5)
+    dx, dy = r"\dot{x}", r"\dot{y}"
+    variables = r"x\colon 1"
+    initial = rf"{dx}={v}\,\mathrm{{Hz}},x={x}"
+    law = rf"\ddot{{x}}={a}\,\mathrm{{Hz}}^2"
+    until = ""
+    if kind == 29:
+        # La coppia (x,v/a) ruota di un angolo firmato.
+        law = rf"\ddot{{x}}=-{a*a}x\,\mathrm{{Hz}}^2"
+        c, s = math.cos(a*d), math.sin(a*d)
+        expected = {"x": x*c + v*s/a, dx: v*c-a*x*s}
+    elif kind == 30:
+        # Due primitive del campo affine nel tempo assoluto.
+        law = rf"({a}t\,\mathrm{{Hz}}+{b})\,\mathrm{{Hz}}^2=\ddot{{x}}"
+        u = a*t0+b
+        expected = {"x": x+v*d+u/2+a*d/6, dx: v+u*d+a/2}
+    elif kind == 31:
+        # Il reciproco della velocità è affine, la sua primitiva logaritmica.
+        v = abs(v)+1
+        initial = rf"x={x},{dx}={v}\,\mathrm{{Hz}}"
+        law = rf"\ddot{{x}}={-d*a}({dx})^2"
+        expected = {"x": x+d*math.log(1+a*v)/a, dx: v/(1+a*v)}
+    elif kind == 32:
+        # Un'accelerazione accoppiata a una derivata di ordine uno.
+        variables = rng.choice((r"x,y\colon 1", r"y,x\colon 1"))
+        initial += f",y={y}"
+        law = (rf"\ddot{{x}}+{dy}\,\mathrm{{Hz}}={a+b}\,\mathrm{{Hz}}^2,"
+               rf"\ddot{{x}}-{dy}\,\mathrm{{Hz}}={a-b}\,\mathrm{{Hz}}^2")
+        expected = {"x": x+v*d+a/2, dx: v+a*d, "y": y+b*d}
+    elif kind == 33:
+        # Due accelerazioni si ricavano per somma e differenza.
+        variables = rng.choice((r"x,y\colon 1", r"y,x\colon 1"))
+        initial += rf",y={y},{dy}={w}\,\mathrm{{Hz}}"
+        law = (rf"\ddot{{x}}-\ddot{{y}}={a-b}\,\mathrm{{Hz}}^2,"
+               rf"\ddot{{x}}+\ddot{{y}}={a+b}\,\mathrm{{Hz}}^2")
+        expected = {"x": x+v*d+a/2, dx: v+a*d, "y": y+w*d+b/2, dy: w+b*d}
+    elif kind == 34:
+        # Due superfici di velocità, nell'ordine opposto a quello del moto.
+        n = rng.randint(3, 11)
+        u = d/n
+        until = (rf"\ \mathbf{{until}}\ {n}{dx}={n*v+2*a*d}\,\mathrm{{Hz}},"
+                 rf"{n*v+a*d}\,\mathrm{{Hz}}={n}{dx}")
+        expected = {"x": x+v*u+a*u*u/2, dx: v+a*u, "t": t0+u, "event index": 2}
+    elif kind == 35:
+        # Integrando la massa affine nella velocità si ottiene un quadrato.
+        v = abs(v)
+        initial = rf"x={x},{dx}={v}\,\mathrm{{Hz}}"
+        law = rf"({b}+{dx}\,\mathrm{{s}})\ddot{{x}}={a*d}\,\mathrm{{Hz}}^2"
+        c = b+v
+        u = math.sqrt(c*c+2*a)
+        expected = {"x": x+d*((u**3-c**3)/(3*a)-b), dx: u-b}
+    elif kind == 36:
+        # La massa dell'ordine massimo è nulla al punto iniziale.
+        law = rf"({dx}\,\mathrm{{s}}-({v}))\ddot{{x}}={a}\,\mathrm{{Hz}}^2"
+        expected = None
+    elif kind == 37:
+        # La velocità deve avere un solo dato iniziale.
+        if rng.randrange(2):
+            initial = f"x={x}"
+        else:
+            initial += rf",{dx}={v+w}\,\mathrm{{Hz}}"
+        expected = None
+    elif kind == 38:
+        # Il valore di una derivata di ordine massimo non entra tra gli osservabili.
+        until = rf"\ \mathbf{{until}}\ \ddot{{x}}={a}\,\mathrm{{Hz}}^2"
+        expected = None
+    elif kind == 39:
+        # Un evento è già vero prima di integrare.
+        until = rf"\ \mathbf{{until}}\ {dx}={v}\,\mathrm{{Hz}}"
+        expected = {"x": x, dx: v, "t": t0}
+    else:
+        # La velocità decade esponenzialmente. I dati iniziali sono in centimetri.
+        variables = r"x\colon \mathrm{m}"
+        initial = rf"x={100*x}\,\mathrm{{cm}},{dx}={100*v}\,\mathrm{{cm/s}}"
+        law = rf"\ddot{{x}}=-{a}{dx}\,\mathrm{{Hz}}"
+        c = math.exp(-a*d)
+        expected = {"x": x+v*(1-c)/a, dx: v*c}
+    if expected is not None:
+        expected.setdefault("t", t1)
+    formula = (rf"\mathbf{{system}}\ \mathbf{{variables}}\ {variables};\ \mathbf{{laws}}\ {law};\ "
+               rf"\mathbf{{initially}}\ {initial};\ \mathbf{{simulate}}\ {t0}\,\mathrm{{s}}{relation} t{relation} "
+               rf"{t1}\,\mathrm{{s}}\ \mathbf{{accuracy}}\ 10^{{-10}}{until}")
+    return formula, expected, kind
+
+
 def examine(line, expected, kind):
     """Un rifiuto e una stima sono entrambi esiti senza prova."""
+    if kind in (37, 38):
+        if line.startswith("UNSUPPORTED: ") and ("initial" if kind == 37 else "derivative order") in line:
+            return None
+        return "unexpected acceptance or refusal of invalid mixed data"
     if not line.startswith("NOT PROVED: "):
         return "unexpected verdict"
     if expected is None:
@@ -254,14 +352,14 @@ def examine(line, expected, kind):
         return None
     if "uncertified" not in line or "no global bound" not in line:
         return "missing estimate or status"
-    if kind in (5, 14, 20, 21, 23, 25, 28) and "(event detected)" not in line:
+    if kind in (5, 14, 20, 21, 23, 25, 28, 34, 39) and "(event detected)" not in line:
         return "missed event"
     if kind in (6, 13, 24) and "(no event detected)" not in line:
         return "unexpected event"
     # La tolleranza assoluta nasconderebbe qualunque errore sugli istanti piccoli.
     allowance = 0 if kind == 28 else 2e-7
     for variable, reference in expected.items():
-        field = re.search(rf"\b{variable} = ([0-9.e+-]+)", line)
+        field = re.search(rf"(?<!\w){re.escape(variable)} = ([0-9.e+-]+)", line)
         if not field or not math.isclose(float(field[1]), reference, rel_tol=2e-7, abs_tol=allowance):
             return f"observed deviation in {variable}, expected {reference}"
     return None
@@ -278,6 +376,7 @@ def main():
     mode.add_argument("--domains", action="store_true")
     mode.add_argument("--directed", action="store_true")
     mode.add_argument("--events", action="store_true")
+    mode.add_argument("--mixed", action="store_true")
     args = parser.parse_args()
     if args.count < 1:
         parser.error("count must be positive")
@@ -290,6 +389,8 @@ def main():
         generator = generate_directed
     if args.events:
         generator = generate_close_events
+    if args.mixed:
+        generator = generate_mixed
     cases = [generator(rng, i) for i in range(args.count)]
     data.write_text("\\begin{enumerate}\n" + "".join(
         "\\item $\\displaystyle " + formula + "$\n" for formula, _, _ in cases) + "\\end{enumerate}\n")

@@ -1543,6 +1543,7 @@
  *       30.P13a test_physical_observations, misure in più istanti
  *       30.P15 test_flow_contracts, significato delle domande
  *       30.P16 test_flow_rk, integrazione numerica dei sistemi regolari
+ *       30.P16 test_flow_mixed, riduzione delle equazioni del secondo ordine
  *       30.P17 test_flow_dae, dati compatibili e derivate iniziali
  *       30.P18 test_flow_box, inclusioni ed equilibri
  *       30.P19 test_flow_dl, invarianti e tracce esatte
@@ -285536,6 +285537,87 @@ static int test_flow_rk(void) {
                          "adaptive physical flows: convergence, estimates, events, singularities and no certificates");
 }
 
+/* P15a. Le leggi del secondo ordine ammettono termini non lineari
+ * nelle velocità, le accelerazioni entrano invece in modo affine.
+ * Verifica anche l'ordine del testo nel documento e sul percorso pubblico
+ * l'assenza di prove per stime numeriche o dati insufficienti. */
+static int test_flow_mixed(void) {
+    engine_init();
+    char *data = read_domain_file("flow_mixed");
+    if (!data) return 1;
+    const char *pos = data, *start, *end;
+    int total = 0, correct = 0;
+    while (next_item(&pos, &start, &end)) {
+        total++;
+        Item item;
+        if (read_item(start, end, &item)) continue;
+        Verdict v = phy_decide(item.formula);
+        const char *s = v.reason ? v.reason : "";
+        int ok = !v.certificate;
+        if (total <= 12) {
+            ok &= v.outcome == NOT_PROVED && strstr(s, "uncertified Dormand-Prince") && strstr(s, "no global bound");
+            const char *draft = "certificate physical-flow\nversion 1\nsource 0 -\nanswer 4 74727565\nend\n";
+            char *line = ps_hex_line("source", item.formula);
+            char *forged = line ? ps_replace_line(draft, "source ", line) : NULL;
+            ok &= ps_check_alone(forged) == CK_REJECTED;
+            free(line);
+            free(forged);
+        } else {
+            ok &= !strstr(s, "estimate at t");
+            ok &= v.outcome == (total == 21 || total == 22 || total == 32 ? NOT_PROVED : UNSUPPORTED);
+        }
+        switch (total) {
+        case 1: ok &= rk_test_value(s, "x = ", 540302305868LL, 500) &&
+                      rk_test_value(s, "\\dot{x} = ", -841470984808LL, 500); break;
+        case 2: ok &= strstr(s, "x = 2, y = 2, \\dot{y} = 3 s^{-1}, z = 4, w = 2, \\dot{w} = 1 s^{-1},") != NULL; break;
+        case 3: ok &= strstr(s, "t = 0.5 s (event detected), z = 1.75 m, \\dot{z} = 1 m/s,") != NULL; break;
+        case 4: ok &= strstr(s, "t = 0.7 s (event detected), event index = 2, x = 0.49, \\dot{x} = 1.4 s^{-1},") != NULL; break;
+        case 5: ok &= strstr(s, "x = 4.5, \\dot{x} = 5 s^{-1}, y = 1.5, \\dot{y} = -1 s^{-1},") != NULL; break;
+        case 6: ok &= rk_test_value(s, "x = ", 693147180560LL, 500) &&
+                      rk_test_value(s, "\\dot{x} = ", 500000000000LL, 500); break;
+        case 7: ok &= rk_test_value(s, "x = ", 398717474236LL, 500) &&
+                      rk_test_value(s, "\\dot{x} = ", 732050807569LL, 500); break;
+        case 8: ok &= rk_test_value(s, "x = ", 166666666667LL, 1) &&
+                      rk_test_value(s, "\\dot{x} = ", 500000000000LL, 1); break;
+        case 9: ok &= strstr(s, "t = 0 s (event detected), x = 0, \\dot{x} = 0 s^{-1}, 0 accepted") != NULL; break;
+        case 10: ok &= strstr(s, "x = 1, \\dot{x} = 2 s^{-1}, y = 1,") != NULL; break;
+        case 11: ok &= strstr(s, "t = 0.75 s (event detected), x = 0.5625, \\dot{x} = 1.5 s^{-1},") != NULL; break;
+        case 12: ok &= strstr(s, "x_{16} = 1, \\dot{x_{16}} = 1 s^{-1},") && phy_found.coordinates == 32; break;
+        case 13: ok &= strstr(s, "missing initial value for \\dot{x}") != NULL; break;
+        case 14: ok &= strstr(s, "one initial value per coordinate") != NULL; break;
+        case 15: case 16: case 31: ok &= strstr(s, "initial derivative") != NULL; break;
+        case 17: case 18: ok &= strstr(s, "incompatible physical dimensions") != NULL; break;
+        case 19: case 20: case 26: case 27: case 28: ok &= strstr(s, "derivative order") != NULL; break;
+        case 21: ok &= strstr(s, "singular") != NULL; break;
+        case 22: case 32: ok &= strstr(s, "sampled law") != NULL; break;
+        case 23: case 24: ok &= strstr(s, "one equation per declared coordinate") != NULL; break;
+        case 25: ok &= strstr(s, "32 states") != NULL; break;
+        case 29: ok &= strstr(s, "missing initial value for x") != NULL; break;
+        case 30: ok &= strstr(s, "bare coordinates") != NULL; break;
+        default: ok = 0;
+        }
+        if (ok) correct++;
+        else printf("  mixed physical flow case %d: %s\n", total, s);
+    }
+
+    FILE *out = tmpfile(), *cert = tmpfile();
+    Document d = {.tex = tmpfile()};
+    int empty = out && cert && d.tex && !phy_run(data, 1, out, cert, &d) && ftell(cert) == 0;
+    int ordered = 0;
+    if (d.tex) {
+        char line[4096];
+        rewind(d.tex);
+        while (fgets(line, sizeof line, d.tex))
+            if (strstr(line, "state in output order is $(x, y, \\dot{y}, z, w, \\dot{w})$")) ordered++;
+        fclose(d.tex);
+    }
+    if (out) fclose(out);
+    if (cert) fclose(cert);
+    free(data);
+    return !check_result(total == 32 && correct == total && empty && ordered == 1,
+                         "mixed physical flows: ordered second-order states, initial rates, events and scope");
+}
+
 /* P17. La risposta locale sul percorso pubblico di Physics. In particolare
  * la sola equazione delle posizioni non basta: anche le derivate nascoste
  * decidono se le condizioni iniziali sono compatibili. */
@@ -303558,6 +303640,7 @@ static const Test tests[] = {
     {"physics/test_physical_modes", WITH_ENGINE, IN_ENGINE(test_physical_modes)},
     {"physics/test_physical_observations", WITH_ENGINE, IN_ENGINE(test_physical_observations)},
     {"physics/test_flow_rk", WITH_ENGINE, IN_ENGINE(test_flow_rk)},
+    {"physics/test_flow_mixed", WITH_ENGINE, IN_ENGINE(test_flow_mixed)},
     {"physics/test_flow_dae", WITH_ENGINE, IN_ENGINE(test_flow_dae)},
     {"checker/test_flow_dae_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_dae_certificates)},
     {"physics/test_physical_quantities", WITH_ENGINE, IN_ENGINE(test_physical_quantities)},

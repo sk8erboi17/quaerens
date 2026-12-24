@@ -22450,7 +22450,7 @@ optional `\mathbf{initially}` sections before the following question.
 Each declaration section ends with a semicolon. Components, free
 parameter declarations and model choices belong to the reference-model
 language above. Declare between 1 and 32 real coordinates. For each
-coordinate supply exactly one initial value or closed interval, in any
+state entry supply exactly one initial value or closed interval, in any
 order. Only an `initialize` query allows missing coordinates. Omit
 the entire `initially` section when none are specified. Intervals are
 available only for enclosure and equilibrium.
@@ -22481,10 +22481,23 @@ field        := \dot{x}=R, ...
 assignments  := x=R, ...
 ```
 
-Use first derivatives in the laws. Introduce extra state coordinates for
-higher derivatives. Conditions and reset expressions use time and bare
-coordinates without derivatives or sample times. The special `rates` section assigns each first derivative exactly once. Write `x\cdot(y+1)`
-for a product in a condition. A form such as `x(0)` is refused there.
+For `simulate`, the laws may mix first and second derivatives. Supply
+one equation per declared coordinate. Whenever `\ddot{x}` occurs in
+any law, include both `x` and `\dot{x}` exactly once in `initially`.
+The latter has the units of `x` divided by time. It follows `x` in
+the output, and it can appear on either side of an `until` equality.
+The expanded state has at most 32 entries. The equations must be affine
+in the highest derivatives, so a first derivative may occur nonlinearly
+if its second derivative is in the laws.
+
+In the other flow questions use first derivatives in the laws. For
+higher orders introduce extra state coordinates and equations. Conditions
+and reset expressions use time and state coordinates without sample times.
+Only the `until` equalities above can use a derivative as a state.
+The special `rates` section assigns each first derivative exactly once.
+Write `x\cdot(y+1)` for a product in a condition. A form such as `x(0)`
+is refused there.
+
 Use finite rational times with `a<b` for `a \le t \le b`. Only `simulate`
 also accepts `a \ge t \ge b` with `a>b` for backward integration. The
 initial state applies at the first written time `a` in both directions,
@@ -22508,7 +22521,7 @@ Changing the question changes what the result establishes.
 
 | Question | Meaning and scope |
 | --- | --- |
-| [simulate](docs/PHYSICS_RK.md) | Dormand–Prince 5(4) for regular nonstiff systems affine in the first derivatives. The positive dimensionless `eps` controls a scaled local estimate. An optional list of equalities requests a numerical event search in the specified direction. The output remains `NOT PROVED`, including at a detected event. |
+| [simulate](docs/PHYSICS_RK.md) | Dormand–Prince 5(4) for regular nonstiff systems of order one or two, affine in the highest derivatives. The positive dimensionless `eps` controls a scaled local estimate. An optional list of equalities requests a numerical event search in the specified direction. The output remains `NOT PROVED`, including at a detected event. |
 | [tangent](docs/PHYSICS_DAE.md) | Exact local consistency at the prescribed point for rational implicit laws affine in the first derivatives, up to 15 coordinates. A `SOLVED` answer gives incompatibility, unique initial rates, or the number of free rates. An unresolved singularity stays open. |
 | [initialize](docs/PHYSICS_DAE.md) | Keep all supplied initial values fixed and determine missing ones at the given time. The laws and state limit are the same as for tangent. A checked answer gives the unique admissible initial state, two distinct examples, or incompatibility. State uniqueness leaves open how many trajectories start there. |
 | [branch](docs/PHYSICS_DAE.md) | Check a rational initial rate for every coordinate, including systems nonlinear in the rates. A local branch requires a full row rank rate Jacobian after any algebraic constraints have been differentiated once. A mismatch rules out the prescribed rates. Other rates at this point may be consistent. |
