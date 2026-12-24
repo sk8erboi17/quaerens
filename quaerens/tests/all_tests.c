@@ -1546,6 +1546,7 @@
  *       30.P16 test_flow_rk, integrazione numerica dei sistemi regolari
  *       30.P16 test_flow_dense, curva continua e contatti interni
  *       30.P16 test_flow_refine, confronto globale di quattro griglie
+ *       30.P16 test_flow_barriers, domini e rango sulla curva continua
  *       30.P16 test_flow_mixed, riduzione delle equazioni del secondo ordine
  *       30.P16 test_flow_orders, catene di derivate fino al limite dello stato
  *       30.P17 test_flow_dae, dati compatibili e derivate iniziali
@@ -286021,6 +286022,40 @@ static int mixed_flow_certificates(FILE *cert) {
     return total == 2;
 }
 
+/* P16c-1a. Barriere interne che non cambiano segno, seguite da
+ * controlli regolari e da eventi che precedono la barriera. */
+static int test_flow_barriers(void) {
+    engine_init();
+    char *data = read_domain_file("flow_barriers");
+    if (!data) return 1;
+    const char *pos = data, *start, *end;
+    int total = 0, correct = 0;
+    while (next_item(&pos, &start, &end)) {
+        total++;
+        Item item;
+        if (read_item(start, end, &item)) continue;
+        Verdict v = phy_decide(item.formula);
+        const char *s = v.reason ? v.reason : "";
+        int ok = !v.certificate && v.outcome == NOT_PROVED;
+        if (total <= 20 || total == 35 || total == 36 || total == 38 || total == 39) {
+            ok &= !strstr(s, "estimate at t") && (strstr(s, "unresolved field domain or mass rank") ||
+                  strstr(s, "sampled law") || strstr(s, "misses the requested accuracy"));
+        } else {
+            ok &= strstr(s, "uncertified Dormand-Prince") && strstr(s, "no global bound");
+            if (total == 21 || total == 22) ok &= strstr(s, "t = 0.12 s (event detected), x = 0.12,") != NULL;
+            else if (total == 31) ok &= rk_test_value(s, "x = ", 2718281828459LL, 1000000);
+            else if (total == 32) ok &= rk_test_value(s, "x = ", 391789902500LL, 5000000);
+            else ok &= rk_test_value(s, "x = ", 1000000000000LL, 1);
+            if (total == 25 || total == 28) ok &= rk_test_value(s, "y = ", 1000000000000LL, 1);
+        }
+        if (ok) correct++;
+        else printf("  flow barrier case %d: %s\n", total, s);
+    }
+    free(data);
+    return !check_result(total == 40 && correct == total,
+                         "interior domains, rank loss and neighboring regular trajectories");
+}
+
 /* P15a. Le leggi del secondo ordine ammettono termini non lineari
  * nelle velocità, le accelerazioni entrano invece in modo affine.
  * Verifica anche l'ordine del testo nel documento e sul percorso pubblico
@@ -305200,6 +305235,7 @@ static const Test tests[] = {
     {"physics/test_flow_rk", WITH_ENGINE, IN_ENGINE(test_flow_rk)},
     {"physics/test_flow_dense", WITH_ENGINE, IN_ENGINE(test_flow_dense)},
     {"physics/test_flow_refine", WITH_ENGINE, IN_ENGINE(test_flow_refine)},
+    {"physics/test_flow_barriers", WITH_ENGINE, IN_ENGINE(test_flow_barriers)},
     {"physics/test_flow_mixed", WITH_ENGINE, IN_ENGINE(test_flow_mixed)},
     {"physics/test_flow_orders", WITH_ENGINE, IN_ENGINE(test_flow_orders)},
     {"physics/test_flow_dae", WITH_ENGINE, IN_ENGINE(test_flow_dae)},

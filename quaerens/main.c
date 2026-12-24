@@ -488248,6 +488248,7 @@ enum { PHY_RK_SIZE = sizeof ((PhyFlow *)0)->lo / sizeof(Frac) };
 typedef struct {
     Frac q;                  /* valore razionale se bound è nullo */
     const DgBound *bound;    /* altrimenti, racchiusa del capitolo 321b */
+    const QPoly *poly;       /* facoltativo, dipendenza dal parametro della curva in P16c-1a */
 } PhyRkValue;
 typedef struct {
     PhyRkValue v, c[PHY_RK_SIZE];
@@ -488255,10 +488256,13 @@ typedef struct {
 } PhyRkForm;
 typedef struct {
     int bits, approximate;
-    const DgBound *window;   /* solo nel controllo di stazionarietà di P16b-2 */
+    const DgBound *window;   /* tempo su una cella di P16b-2 o P16c-1a */
+    const PhyRkValue *state; /* stato della curva continua su una cella di P16c-1a */
+    const QPoly *clock;      /* tempo esatto in funzione del parametro theta */
+    Frac lo, hi;             /* estremi della cella in theta */
 } PhyRkPrecision;
 
-static PhyRkValue phy_rk_exact(Frac q) { return (PhyRkValue){q, NULL}; }
+static PhyRkValue phy_rk_exact(Frac q) { return (PhyRkValue){.q=q}; }
 
 /* I valori intermedi devono lasciare spazio alle potenze intere e alle
  * riduzioni di argomento del capitolo 61. La quota riguarda l'esponente
@@ -488266,6 +488270,95 @@ static PhyRkValue phy_rk_exact(Frac q) { return (PhyRkValue){q, NULL}; }
 static int phy_rk_finite(const Mb *x) {
     return dg_valid(x) && x->lo.e >= -32*BIG_WORDS && x->lo.e <= 32*BIG_WORDS &&
            x->hi.e >= -32*BIG_WORDS && x->hi.e <= 32*BIG_WORDS;
+}
+
+/* Una costante rimane razionale. Due estremi distinti richiedono un
+ * intervallo, arrotondato verso l'esterno anche in marcia inversa. */
+static int phy_rk_span(PhyRkPrecision *p, Frac a, Frac b, PhyRkValue *out) {
+    if (frac_same(a, b)) {
+        *out = phy_rk_exact(a);
+        return !failure;
+    }
+    LaWork work = la_work();
+    Mb l, r;
+    DgBound *value = arena_alloc(sizeof *value);
+    if (!value || !ln_mb_fraction(&work, a, p->bits, &l) || !ln_mb_fraction(&work, b, p->bits, &r)) return 0;
+    *value = (DgBound){0};
+    mb_hull(&value->box, &l, &r);
+    *out = (PhyRkValue){.bound=value};
+    return !failure && phy_rk_finite(&value->box);
+}
+
+/* P16a-1. Quando una sola scatola perde la dipendenza dal parametro
+ * theta della curva continua di II.5 (5.7), si conservano anche i
+ * polinomi univariati del capitolo 30d fino al grado otto. Gli
+ * operandi sono già stati verificati nel loro dominio. In particolare
+ * non si semplifica mai un fattore con un divisore non verificato.
+ *
+ * Per grado al più due gli estremi sono ai bordi o nel vertice.
+ * A grado superiore la scatola dell'operazione resta valida e il
+ * polinomio può ancora rivelare cancellazioni nelle operazioni seguenti. */
+static QPoly phy_rk_scalar(Frac x) {
+    QPoly q = qpoly_zero();
+    if (frac_sign(x)) { q.degree = 0; q.c[0] = x; }
+    return q;
+}
+
+static int phy_rk_combine(int op, PhyRkValue a, PhyRkValue b, QPoly *result) {
+    if ((!a.poly && !b.poly) || (a.bound && !a.poly) || (b.bound && !b.poly)) return 0;
+    QPoly x = a.poly ? *a.poly : phy_rk_scalar(a.q), y = b.poly ? *b.poly : phy_rk_scalar(b.q);
+    switch (op) {
+    case '+': case '-': *result = qpoly_add(x, y, frac_int(op == '+' ? 1 : -1)); break;
+    case DG_NEG: *result = qpoly_scale(x, frac_int(-1)); break;
+    case '*':
+        if (x.degree+y.degree > 8) return 0;
+        *result = qpoly_mul(x, y);
+        break;
+    case '/':
+        if (b.bound || !frac_sign(b.q)) return 0;
+        *result = qpoly_scale(x, frac_div(frac_int(1), b.q));
+        break;
+    case '^':
+        if (b.bound || !frac_is_int(b.q) || frac_sign(b.q) < 1 || frac_cmp(b.q, frac_int(8)) > 0) return 0;
+        if (x.degree*frac_num(b.q) > 8) return 0;
+        *result = x;
+        for (long long k = 1; k < frac_num(b.q); k++) *result = qpoly_mul(*result, x);
+        break;
+    default: return 0;
+    }
+    return !failure && qa_work(1);
+}
+
+static Frac phy_rk_quadratic(const QPoly *p, Frac t) {
+    return frac_add(p->c[0], frac_mul(t, frac_add(p->c[1], frac_mul(t, p->c[2]))));
+}
+
+static int phy_rk_polynomial(PhyRkPrecision *p, PhyRkValue *out, QPoly q) {
+    if (q.degree < 1) {
+        *out = phy_rk_exact(q.c[0]);
+        return !failure;
+    }
+    QPoly *hold = arena_alloc(sizeof *hold);
+    if (!hold) return 0;
+    *hold = q;
+    out->poly = hold;
+    if (q.degree > 2) return 1;
+    Frac a = p->lo, b = p->hi;
+    Frac lo = phy_rk_quadratic(hold, a), hi = phy_rk_quadratic(hold, b);
+    if (frac_cmp(lo, hi) > 0) { Frac tmp = lo; lo = hi; hi = tmp; }
+    if (q.degree == 2) {
+        Frac vertex = frac_div(frac_neg(q.c[1]), frac_mul(frac_int(2), q.c[2]));
+        if (frac_cmp(vertex, a) > 0 && frac_cmp(vertex, b) < 0) {
+            Frac v = phy_rk_quadratic(hold, vertex);
+            if (frac_cmp(v, lo) < 0) lo = v;
+            if (frac_cmp(v, hi) > 0) hi = v;
+        }
+    }
+    PhyRkValue v;
+    if (failure || !phy_rk_span(p, lo, hi, &v)) return 0;
+    if (v.bound) v.poly = hold;
+    *out = v;
+    return !failure;
 }
 
 /* Si trasportano i valori del capitolo 321b lungo l'intero albero, anche
@@ -488319,7 +488412,11 @@ static int phy_rk_dyadic(PhyRkPrecision *p, int op, PhyRkValue a, PhyRkValue b, 
     if (!bound) return 0;
     *bound = v[2];
     *out = (PhyRkValue){.bound = bound};
-    return 1;
+    if (a.poly || b.poly) {
+        QPoly poly;
+        if (phy_rk_combine(op, a, b, &poly)) return phy_rk_polynomial(p, out, poly);
+    }
+    return !failure && !qa_stopped;
 }
 
 /* Si conserva fino all'ultimo il percorso razionale per una legge priva
@@ -488384,14 +488481,14 @@ static int phy_rk_term(const PhyFlow *f, const PhyNode *x, Frac t, const Frac *y
     out->dotted = 0;
     if (x->kind == PHY_N_NUMBER) { out->v = phy_rk_exact(x->value); return 1; }
     if (x->kind == PHY_N_TIME) {
-        out->v = p->window ? (PhyRkValue){.bound = p->window} : phy_rk_exact(t);
+        out->v = p->window ? (PhyRkValue){.bound = p->window, .poly = p->clock} : phy_rk_exact(t);
         return 1;
     }
     if (x->kind == PHY_N_PI) return phy_rk_op(p, DG_PI, zero, zero, &out->v);
     if (x->kind == PHY_N_PATH) {
         int i = phy_flow_index(f, x);
         if (i < 0 || x->order > 1) return 0;
-        out->v = x->order ? zero : phy_rk_exact(y[i]);
+        out->v = x->order ? zero : p->state ? p->state[i] : phy_rk_exact(y[i]);
         out->dotted = x->order;
         if (out->dotted)
             for (int j = 0; j < f->n; j++) out->c[j] = phy_rk_exact(frac_int(j == i));
@@ -488500,6 +488597,42 @@ static const PhyNode *phy_project_sample(const PhyFlow *f, const PhyRow *row, Fr
     return x && !failure && phy_flow_tree(f, x, 0, 0) ? x : NULL;
 }
 
+/* In una cella basta stabilire il rango pieno. Ogni perno scelto
+ * esclude zero su tutta la cella. In una riga i con elemento a_ic
+ * si sottrae alla riga i moltiplicata per il perno la riga del perno
+ * moltiplicata per a_ic. È un'operazione invertibile punto per punto.
+ * Si evitano divisioni nelle matrici piccole per mantenere le relazioni
+ * polinomiali. Nei sistemi più grandi si usa il moltiplicatore ordinario
+ * per limitare la crescita dei coefficienti. */
+static int phy_rk_rank(PhyRkValue *matrix, int n, PhyRkPrecision *p) {
+    PhyRkValue *row[PHY_RK_SIZE];
+    for (int i = 0; i < n; i++) row[i] = matrix+i*(n+1);
+    for (int j = 0; j < n; j++) {
+        int pivot = -1;
+        for (int i = j; i < n; i++) {
+            PhyRkValue v = row[i][j];
+            if (!v.bound && frac_sign(v.q)) { pivot = i; break; }
+            if (v.bound && mb_sign(&v.bound->box)) pivot = i;
+        }
+        if (pivot < 0) return 0;
+        PhyRkValue *temp = row[j]; row[j] = row[pivot]; row[pivot] = temp;
+        for (int i = j+1; i < n; i++) {
+            PhyRkValue a = row[i][j], b = row[j][j];
+            if (!a.bound && !frac_sign(a.q)) continue;
+            if (n > 6) {
+                if (!phy_rk_op(p, '/', a, b, &a)) return 0;
+                b = phy_rk_exact(frac_int(1));
+            }
+            for (int k = j+1; k < n; k++) {
+                PhyRkValue u, v;
+                if (!phy_rk_op(p, '*', b, row[i][k], &u) || !phy_rk_op(p, '*', a, row[j][k], &v) ||
+                    !phy_rk_op(p, '-', u, v, &row[i][k])) return 0;
+            }
+        }
+    }
+    return !failure && !qa_stopped;
+}
+
 /* Ricostruisce matrice di massa e termine noto per ogni stadio. Se tutte
  * le entrate sono razionali usa direttamente l'eliminazione di Math. */
 static const char *phy_rk_sample(const PhyFlow *f, Frac t, const Frac *y, Frac *slope,
@@ -488515,7 +488648,7 @@ static const char *phy_rk_sample(const PhyFlow *f, Frac t, const Frac *y, Frac *
             !phy_rk_term(f, rhs, t, y, 0, p, &r))
             return "a sampled law is undefined, unresolved, too deep or nonlinear in the derivatives";
         PhyRkValue *row = matrix + i * (n + 1);
-        for (int j = 0; j <= n; j++) {
+        for (int j = 0; j < n + (slope != NULL); j++) {
             PhyRkValue a = j == n ? r.v : l.dotted ? l.c[j] : zero;
             PhyRkValue b = j == n ? l.v : r.dotted ? r.c[j] : zero;
             if (!phy_rk_op(p, '-', a, b, &row[j])) return "a sampled law is outside the numerical range";
@@ -488523,6 +488656,7 @@ static const char *phy_rk_sample(const PhyFlow *f, Frac t, const Frac *y, Frac *
         }
     }
     if (!qa_work((unsigned long long)n * n * n)) return "the mass matrix exceeds the work budget";
+    if (!slope) return phy_rk_rank(matrix, n, p) ? NULL : "unresolved rank on the numerical path";
     if (enclosed) return phy_rk_eliminate(matrix, n, p->bits, slope, sign);
     Frac a[PHY_RK_SIZE * (PHY_RK_SIZE + 1)], det;
     for (int i = 0; i < n*(n+1); i++) a[i] = matrix[i].q;
@@ -488834,23 +488968,6 @@ typedef struct {
     int smooth;
 } PhyRkJet;
 
-/* Una costante rimane razionale. Due estremi distinti richiedono un
- * intervallo, arrotondato verso l'esterno anche in marcia inversa. */
-static int phy_rk_span(PhyRkPrecision *p, Frac a, Frac b, PhyRkValue *out) {
-    if (frac_same(a, b)) {
-        *out = phy_rk_exact(a);
-        return !failure;
-    }
-    LaWork work = la_work();
-    Mb l, r;
-    DgBound *value = arena_alloc(sizeof *value);
-    if (!value || !ln_mb_fraction(&work, a, p->bits, &l) || !ln_mb_fraction(&work, b, p->bits, &r)) return 0;
-    *value = (DgBound){0};
-    mb_hull(&value->box, &l, &r);
-    *out = (PhyRkValue){.bound=value};
-    return !failure && phy_rk_finite(&value->box);
-}
-
 /* Horner sull'intervallo 0 <= a <= theta <= b <= 1. Per un coefficiente
  * inferiore negativo si moltiplica per b, per uno positivo per a. Per il
  * maggiorante si scambiano gli estremi. Vale anche per Y'. */
@@ -488863,6 +488980,124 @@ static int phy_rk_horner(PhyRkPrecision *p, const Frac *q, Frac y, Frac a, Frac 
         hi = frac_add(c, frac_mul(hi, frac_sign(hi) < 0 ? a : b));
     }
     return phy_rk_span(p, lo, hi, v);
+}
+
+/* P16c-1a. Hairer, Nørsett e Wanner, II.5, (5.7), algoritmo 5.4
+ * e discussione delle discontinuità, pp. 179–181. La concordanza
+ * degli stadi e dei segni ai bordi non esclude un problema interno.
+ * Scelta di Quaerens: verificare dominio e perni sull'interpolante,
+ * senza dedurne né una singolarità né un tubo della soluzione reale.
+ *
+ * Si attiva il controllo solo per operazioni a dominio ristretto
+ * con argomento variabile e per coefficienti variabili delle derivate.
+ * Il test è strutturale, anche in un prodotto con un fattore nullo.
+ * Per una massa costante il rango è già provato al campione iniziale. */
+enum { PHY_RK_TIME = 1, PHY_RK_STATE = 2, PHY_RK_RATE = 4, PHY_RK_CHECK = 8 };
+
+static int phy_rk_watch(const PhyNode *x, int depth) {
+    if (!x) return 0;
+    if (depth > PHY_NESTING || !qa_work(1)) return PHY_RK_CHECK | PHY_RK_STATE;
+    if (x->kind == PHY_N_TIME) return PHY_RK_TIME;
+    if (x->kind == PHY_N_PATH) return x->order ? PHY_RK_RATE : PHY_RK_STATE;
+    int a = phy_rk_watch(x->a, depth+1), b = phy_rk_watch(x->b, depth+1);
+    int flags = a | b, variable = PHY_RK_TIME | PHY_RK_STATE;
+    if ((x->kind == PHY_N_MUL && (((a & PHY_RK_RATE) && (b & variable)) ||
+                                  ((b & PHY_RK_RATE) && (a & variable)))) ||
+        (x->kind == PHY_N_DIV && (b & variable)) ||
+        ((a & variable) && (x->kind == PHY_N_SQRT || x->kind == PHY_N_LN || x->kind == PHY_N_TAN ||
+                            (x->kind == PHY_N_POWER && x->order <= 0))))
+        flags |= PHY_RK_CHECK;
+    return flags;
+}
+
+/* Si aggiunge alla prima scatola anche l'estremo arrotondato.
+ * Se quella scatola non basta, una curva separata copre il segmento
+ * che congiunge i due stati alla medesima ascissa. */
+static int phy_rk_include(PhyRkPrecision *p, PhyRkValue *state, Frac value) {
+    if (!state->bound) return phy_rk_span(p, state->q, value, state);
+    LaWork work = la_work();
+    Mb x;
+    DgBound *v = arena_alloc(sizeof *v);
+    if (!v || !ln_mb_fraction(&work, value, p->bits, &x)) return 0;
+    *v = (DgBound){0};
+    mb_hull(&v->box, &state->bound->box, &x);
+    *state = (PhyRkValue){.bound=v};
+    return !failure && phy_rk_finite(&v->box);
+}
+
+/* Una seconda lettura, più precisa, conserva anche la dipendenza
+ * polinomiale da theta comune al tempo e allo stato. Il rango non
+ * richiede una pendenza arrotondabile su una cella di ampiezza positiva. */
+static int phy_rk_regular_cell(const PhyRkArc *arc, Frac a, Frac b, const Frac *edge, int correlated) {
+    PhyRkPrecision p = {.bits=correlated ? 256 : 128, .lo=a, .hi=b};
+    PhyRkValue time, state[PHY_RK_SIZE];
+    const PhyFlow *f = arc->f;
+    if (!phy_rk_span(&p, frac_add(arc->t, frac_mul(a, arc->h)), frac_add(arc->t, frac_mul(b, arc->h)), &time))
+        return 0;
+    p.window = time.bound;
+    QPoly clock;
+    if (correlated && time.bound) {
+        clock = phy_rk_scalar(arc->t);
+        clock.c[1] = arc->h;
+        clock.degree = 1;
+        p.clock = &clock;
+    }
+    if (arc->dense) {
+        for (int i = 0; i < f->n; i++) {
+            const Frac *q = arc->dense->q[i];
+            if (!phy_rk_horner(&p, q, arc->y[i], a, b, 0, &state[i])) return 0;
+            if (edge && !phy_rk_include(&p, &state[i], edge[i])) return 0;
+            if (correlated && state[i].bound) {
+                QPoly path = phy_rk_scalar(arc->y[i]);
+                for (int k = 1; k <= 4; k++) path.c[k] = q[k-1];
+                path.degree = 4;
+                qpoly_trim(&path);
+                if (!phy_rk_polynomial(&p, &state[i], path)) return 0;
+            }
+        }
+        p.state = state;
+    }
+    return !phy_rk_sample(f, arc->t, arc->y, NULL, &p, NULL);
+}
+
+/* Quattro suddivisioni locali prima di lasciare al regolatore la
+ * scelta di un passo più corto. Il limite contiene il costo nei casi
+ * di dipendenza intervallare che non si risolvono con la precisione. */
+static int phy_rk_regular_piece(const PhyRkArc *arc, Frac a, Frac b, int depth) {
+    size_t mark = arena_used;
+    int regular = phy_rk_regular_cell(arc, a, b, NULL, 1);
+    arena_used = mark;
+    if (regular || depth >= 4 || failure || qa_stopped) return regular;
+    Frac mid = frac_mul(frac_make(1,2), frac_add(a, b));
+    return phy_rk_regular_piece(arc, a, mid, depth+1) && phy_rk_regular_piece(arc, mid, b, depth+1);
+}
+
+static const char *phy_rk_regular(const PhyFlow *f, Frac t, const Frac *y, Frac h,
+                                   const PhyRkDense *dense, const PhyRkStep *step) {
+    size_t mark = arena_used;
+    Frac zero = frac_int(0), one = frac_int(1);
+    PhyRkArc arc = {.f=f, .dense=dense, .y=y, .t=t, .h=h};
+    int regular = phy_rk_regular_cell(&arc, zero, one, step->next, 0);
+    arena_used = mark;
+    if (!regular && !failure && !qa_stopped) {
+        regular = phy_rk_regular_piece(&arc, zero, one, 0);
+        if (regular && dense) {
+            PhyRkDense bridge;
+            int changed = 0;
+            for (int i = 0; i < f->n; i++) {
+                bridge.q[i][0] = frac_add(step->next[i], frac_neg(step->raw[i]));
+                changed |= !frac_is_zero(bridge.q[i][0]);
+                for (int j = 1; j < 4; j++) bridge.q[i][j] = zero;
+            }
+            if (changed) {
+                PhyRkArc rounding = {.f=f, .dense=&bridge, .y=step->raw, .t=frac_add(t,h), .h=zero};
+                regular = phy_rk_regular_piece(&rounding, zero, one, 0);
+            }
+        }
+        arena_used = mark;
+    }
+    if (failure || qa_stopped) return "a step domain check exceeded its arithmetic or work budget";
+    return regular ? NULL : "unresolved field domain or mass rank inside the numerical step";
 }
 
 /* Derivata di un nodo dopo la verifica del dominio del valore. Se una
@@ -489141,7 +489376,8 @@ static const char *phy_rk_scan(const PhyRkArc *arc, const PhyLaw *stop, Frac bef
  * scelto in caso di parità. Si ricontrollano gli stadi e la curva del
  * passo troncato prima di impegnare lo stato e i residui. */
 static const char *phy_rk_events(const PhyFlow *f, Frac t, const Frac *y, const Frac *first, int orientation,
-                                 Frac *before, Frac *h, PhyRkStep *step, int *hit, const PhyRkDense *dense) {
+                                 Frac *before, Frac *h, PhyRkStep *step, int *hit, const PhyRkDense *dense,
+                                 int watch) {
     PhyRkArc arc = {f, dense, y, first, t, *h, orientation};
     Frac after[PHY_EVENTS], best = *h;
     int index = 0;
@@ -489163,10 +489399,17 @@ static const char *phy_rk_events(const PhyFlow *f, Frac t, const Frac *y, const 
             index = j+1;
         }
     }
+    PhyRkDense part;
     if (index && !frac_same(best, *h)) {
-        PhyRkDense part;
         const char *why = phy_rk_advance(f, t, y, first, best, orientation, step, &part);
         if (!why) why = phy_rk_validate(f, t, y, first, best, orientation, step, &part);
+        if (why) return why;
+        dense = &part;
+    }
+    /* Un ostacolo successivo al primo evento non appartiene al moto
+     * richiesto. Si controlla solo l'arco realmente selezionato. */
+    if (watch) {
+        const char *why = phy_rk_regular(f, t, y, best, (watch & PHY_RK_STATE) ? dense : NULL, step);
         if (why) return why;
     }
     /* Un contatto razionale può cadere appena prima del margine
@@ -489278,7 +489521,7 @@ static void phy_rk_study_start(PhyRkStudy *study, int n, const Frac *y, const Fr
  * diversi. I tempi rimangono razionali anche quando h è minore della
  * distanza tra due tempi rappresentabili in binary64. */
 static const char *phy_rk_refine(const PhyFlow *f, PhyRkStudy *study, Frac t, Frac h,
-                                 int orientation, const PhyRkStep *base) {
+                                 int orientation, const PhyRkStep *base, int watch) {
     Frac end = frac_add(t, h);
     for (int i = 0; i < f->n; i++)
         if (frac_cmp(ln_absolute(base->next[i]), study->largest[i]) > 0) study->largest[i] = ln_absolute(base->next[i]);
@@ -489291,8 +489534,11 @@ static const char *phy_rk_refine(const PhyFlow *f, PhyRkStudy *study, Frac t, Fr
             if (failure || !frac_sign(dt) || frac_cmp(next, at) != frac_sign(h))
                 return "insufficient time resolution for the requested refinement";
             PhyRkStep part;
-            const char *why = phy_rk_step(f, at, grid->y, grid->first, dt, orientation, &part);
+            PhyRkDense curve;
+            PhyRkDense *dense = (watch & PHY_RK_STATE) ? &curve : NULL;
+            const char *why = phy_rk_advance(f, at, grid->y, grid->first, dt, orientation, &part, dense);
             if (!why) why = phy_rk_validate(f, at, grid->y, grid->first, dt, orientation, &part, NULL);
+            if (!why && watch) why = phy_rk_regular(f, at, grid->y, dt, dense, &part);
             if (why) return why;
             if (frac_cmp(part.error, study->peak) > 0) study->peak = part.error;
             for (int i = 0; i < f->n; i++) {
@@ -489403,6 +489649,11 @@ static const char *phy_rk_run(const PhyFlow *f) {
     int orientation = 0;
     const char *why = phy_rk_field(f, t, y, first, &orientation);
     if (why) return why;
+    int watch = 0;
+    for (int i = 0; i < f->n; i++)
+        watch |= phy_rk_watch(f->law[i].left, 0) | phy_rk_watch(f->law[i].right, 0);
+    if (!(watch & PHY_RK_CHECK)) watch = 0;
+    if (qa_stopped) return "the sampled field exceeded its work budget";
     PhyRkStudy *study = NULL;
     if (f->refine) {
         study = arena_alloc(sizeof *study);
@@ -489468,9 +489719,11 @@ static const char *phy_rk_run(const PhyFlow *f) {
         Frac h = direction > 0 ? width : frac_neg(width);
         PhyRkStep step = {0};
         PhyRkDense dense;
-        why = phy_rk_advance(f, t, y, first, h, orientation, &step, f->stops ? &dense : NULL);
+        PhyRkDense *curve = (f->stops || (watch & PHY_RK_STATE)) ? &dense : NULL;
+        why = phy_rk_advance(f, t, y, first, h, orientation, &step, curve);
         if (!why) why = phy_rk_validate(f, t, y, first, h, orientation, &step, f->stops ? &dense : NULL);
-        if (!why && f->stops) why = phy_rk_events(f, t, y, first, orientation, residual, &h, &step, &hit, &dense);
+        if (!why && f->stops) why = phy_rk_events(f, t, y, first, orientation, residual, &h, &step, &hit, &dense, watch);
+        else if (!why && watch) why = phy_rk_regular(f, t, y, h, curve, &step);
         if (failure || qa_stopped) return "the simulation exceeded its arithmetic or work budget";
         if (why) {
             if (frac_cmp(width, floor) <= 0) return why;
@@ -489481,7 +489734,7 @@ static const char *phy_rk_run(const PhyFlow *f) {
         }
 
         if (study) {
-            why = phy_rk_refine(f, study, t, h, orientation, &step);
+            why = phy_rk_refine(f, study, t, h, orientation, &step, watch);
             if (why) return why;
             if (frac_cmp(study->peak, peak) > 0) peak = study->peak;
         }
