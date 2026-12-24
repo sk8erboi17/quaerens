@@ -285278,7 +285278,7 @@ static int test_flow_dae(void) {
         free(wanted);
     }
     free(data);
-    check(count == 51 && solved == 36, "all DAE items and all local certificates were read");
+    check(count == 94 && solved == 69, "all DAE items and all local certificates were read");
     return failures != before;
 }
 
@@ -302324,12 +302324,82 @@ static int test_physical_certificates(void) {
     return failures != before;
 }
 
+/* 25.871b. Dati iniziali parziali. Le identità sono scritte a mano.
+ * t, x-t e y-1 sono i generatori del caso con la velocità nascosta.
+ * Un dato noto non è una legge valida su un intervallo. */
+static void test_flow_dae_completion_proofs(void) {
+    const char *one = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ x=2;\\ \\mathbf{initialize}\\ t=0";
+    const char *hidden = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "
+                         "\\dot{x}=y\\,\\mathrm{Hz},x=t\\,\\mathrm{Hz};\\ \\mathbf{initialize}\\ t=0";
+    const char *free = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;\\ \\mathbf{initialize}\\ t=0";
+    const char *known = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
+                        "\\dot{x}=0;\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{initialize}\\ t=0";
+    const char *impossible = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
+                             "x\\dot{x}=1\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{initialize}\\ t=0";
+    const char *pole = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ "
+                       "\\dot{x}=\\frac{x}{x}\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{initialize}\\ t=0";
+    const char *positive = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ x^{2}-6x+10=0;\\ \\mathbf{initialize}\\ t=0";
+    const char *double_root = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ x^{2}-6x+9=0;\\ \\mathbf{initialize}\\ t=0";
+    const char *roots = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ x^{2}-6x+8=0;\\ \\mathbf{initialize}\\ t=0";
+    const char *mixed = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ x^{2}y^{2}-2x+100=0;\\ \\mathbf{initialize}\\ t=0";
+    const char *empty = "incompatible initial conditions";
+    const char *state = "unique initial state in SI = (2)";
+    const char *zero = "unique initial state in SI = (0)";
+    const char *pair = "unique initial state in SI = (0, 1)";
+    const char *many = "multiple initial states in SI, examples = (0), (1)";
+    const char *fixed = "constraint 1\nunique\nfixed 1\nmultiple 2 1 0 0\nclosed\nwitness\nderive 1\npivot 1 1\ntangent\n";
+    const char *exclude = "constraint 1\nempty\nmultiple 2 1 0 0\nclosed\n";
+    const char *two = "witness\npivot 1 1\ntangent\nwitness\npivot 1 1\ntangent\n";
+    const char *lift = "eliminate 1 1\nconstraint 2\nconstraint 2\nunique\n"
+                       "fixed 1\nmultiple 1 1 0 0 0\nmultiple 2 1 0 0 0\nclosed\n"
+                       "fixed 2\nmultiple 3 1 0 0 0\nclosed\n"
+                       "witness\npivot 1 1\nderive 2\nderive 2\npivot 2 2\ntangent\n";
+    const struct { const char *source, *answer, *steps; CkAnswer result; } cases[] = {
+        {one, state, fixed, CK_ACCEPTED},
+        {hidden, pair, lift, CK_ACCEPTED},
+        {hidden, "unique initial state in SI = (0, 0)", lift, CK_REJECTED},
+        {hidden, pair, "constraint 1\nunique\n", CK_REJECTED},
+        {hidden, pair, "eliminate 1 2\nconstraint 2\nunique\n", CK_REJECTED},
+        {one, zero, fixed, CK_REJECTED},
+        {one, empty, exclude, CK_REJECTED},
+        {one, state, "unique\nwitness\nderive 1\npivot 1 1\ntangent\n", CK_REJECTED},
+        {one, state, "constraint 1\nunique\nfixed 1\nmultiple 2 1 0 0\nclosed\n", CK_REJECTED},
+        {one, state, "constraint 1\nunique\nfixed 1\nmultiple 2 1 0 0\nclosed\nwitness\ntangent\n", CK_REJECTED},
+        {one, state, "constraint 1\nunique\nfixed 1\nmultiple 3 1 0 0\nclosed\nwitness\nderive 1\npivot 1 1\ntangent\n", CK_REJECTED},
+        {one, state, "constraint 1\nunique\nfixed 1\nmultiple 2 1 1 0\nclosed\nwitness\nderive 1\npivot 1 1\ntangent\n", CK_REJECTED},
+        {one, state, "constraint 1\nunique\nfixed 1\nmultiple 2 1/0 0 0\nclosed\nwitness\nderive 1\npivot 1 1\ntangent\n", CK_REJECTED},
+        {positive, empty, exclude, CK_ACCEPTED},
+        {double_root, empty, exclude, CK_REJECTED},
+        {roots, empty, exclude, CK_REJECTED},
+        {mixed, empty, "constraint 1\nempty\nmultiple 2 1 0 0 0\nclosed\n", CK_REJECTED},
+        {positive, empty, "constraint 1\nempty\nclosed\n", CK_REJECTED},
+        {free, many, two, CK_ACCEPTED},
+        {free, "multiple initial states in SI, examples = (0), (0/2)", two, CK_REJECTED},
+        {free, many, "witness\npivot 1 1\ntangent\n", CK_REJECTED},
+        {free, zero, "unique\nfixed 1\nmultiple 1 1 0 0\nclosed\nwitness\npivot 1 1\ntangent\n", CK_REJECTED},
+        {known, zero, "unique\nwitness\npivot 1 1\ntangent\n", CK_ACCEPTED},
+        {known, state, "unique\nwitness\npivot 1 1\ntangent\n", CK_REJECTED},
+        {known, many, two, CK_REJECTED},
+        {pole, zero, "unique\nwitness\npivot 1 1\ntangent\n", CK_REJECTED},
+        {impossible, empty, "excluded 0\nwitness\ninconsistent 1\n", CK_ACCEPTED},
+        {impossible, empty, "excluded 1\nwitness\ninconsistent 1\n", CK_REJECTED},
+        {impossible, zero, "unique\nwitness\ninconsistent 1\n", CK_REJECTED},
+        {known, empty, "excluded 0\nwitness\npivot 1 1\ntangent\n", CK_REJECTED}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++)
+        check(matrix_system_fixture("physical-flow", cases[i].source, cases[i].answer, cases[i].steps, NULL, 0)
+              == cases[i].result, cases[i].steps);
+    check(matrix_system_fixture("physical-flow", hidden, pair, lift, NULL, 1) == CK_UNSUPPORTED,
+          "an exhausted checker cannot certify unique completion");
+}
+
 /* 25.871. Il certificato è scritto a mano, senza il motore. Cambiando
  * soltanto la velocità nascosta, la tesi passa da esistenza a incompatibilità.
  * Le prove che saltano il controllo iniziale o eliminano una condizione
  * dividendo per un fattore nullo devono essere respinte. */
 static int test_flow_dae_certificates(void) {
     int before = failures;
+    test_flow_dae_completion_proofs();
     const char *regular = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "
                           "\\dot{x}=y\\,\\mathrm{Hz},x=t\\,\\mathrm{Hz};\\ \\mathbf{initially}\\ x=0,y=1;\\ \\mathbf{tangent}\\ t=0";
     const char *wrong = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ "

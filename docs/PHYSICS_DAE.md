@@ -2,7 +2,9 @@
 
 A tangent query asks whether a continuously differentiable solution exists
 on a neighborhood of a prescribed time and state. When the initial rates
-are unique it asks for all of them. The real Physics entry point is
+are unique it asks for all of them. An initialize query solves for
+missing coordinates. A branch query checks supplied rates, including
+laws nonlinear in those rates. The real Physics entry point is
 implemented in main.c P15 and P17. The standalone checker reads the
 original equations and the answer again in checker.c 870 and 871.
 
@@ -154,6 +156,82 @@ to NOT PROVED. A zero denominator gives UNSUPPORTED. Branch analysis
 does not enumerate roots, follow a branch in time or perform the full
 iterative constraint reduction available for tangent queries.
 
+## Determine missing initial coordinates
+
+An *initialize* query fixes a rational time and any subset of the
+coordinates, including the empty set. Omit the *initially* section if
+there are no supplied values. As in *tangent*, the laws are rational
+and affine in the rates after clearing denominators. Each admissible
+state must lie on a local continuously differentiable solution.
+
+~~~tex
+\mathbf{system}\
+\mathbf{variables}\ x,v,z \colon 1;\
+\mathbf{laws}\ \dot{x}=v\,\mathrm{Hz}, \dot{v}=z\,\mathrm{Hz}, x=(t\,\mathrm{Hz})^{3};\
+\mathbf{initialize}\ t=2\,\mathrm{s}
+~~~
+
+The answer is *unique initial state in SI = (8, 12, 12)*. The position
+law implies $v=3t^2$ and $z=6t$ in SI. Supplying $z=13$ makes the
+initial conditions incompatible even though the original position law
+contains no $z$. With only the law $x^2+y^2=25$ and the supplied
+coordinate $x=3$, both $(3,4)$ and $(3,-4)$ admit local solutions.
+
+| Checked answer | Meaning |
+| --- | --- |
+| unique initial state in SI = (…) | Every admissible state has precisely these coordinates and a local solution exists there. Its rates may have free components. |
+| multiple initial states in SI, examples = (…), (…) | At least two distinct states with the specified data admit local solutions. The tuple pair need not enumerate all possibilities. |
+| incompatible initial conditions | No admissible initial state meets all the data. |
+
+### Necessary conditions and existence
+
+P17e builds a list of polynomials $H$ that must vanish at every
+admissible starting point. The first is $t-t_0$, followed by the
+prescribed coordinate differences $x_j-a_j$ in declaration order. The
+remaining generators come from the laws. An *eliminate* step removes
+a rate by forming $ar-bp$ as in a tangent reduction. This implication
+remains valid when $a$ vanishes because it uses no division. A
+*constraint* step saves a rate-free consequence $g$ and replaces its
+row with $Dg$. Only laws valid along a whole solution are differentiated.
+A prescribed value at one instant gives no derivative condition.
+Each step states the row to use. Elimination also states the rate
+column. The checker reconstructs each consequence independently.
+
+Quaerens Math computes a Gröbner basis and tracks polynomial cofactors.
+The certificate uses only identities involving the original generators.
+A *multiple* record names a generator by its one-based index and gives
+a rational coefficient followed by exponents in declaration order, then
+the time exponent. A *closed* record ends the sum. The checker expands
+the products and tests the resulting polynomial directly.
+
+* For *unique*, a *fixed* record for every missing coordinate proves
+  $x_j-v_j=\sum_i q_i H_i$. These identities exclude every other
+  real state. A separate *witness* restarts the local tangent check at
+  the resulting tuple, including every initial denominator and every
+  original law. Existence requires the regular reduction to finish.
+* For *excluded*, the same identities force a single candidate and
+  the pointwise reduction must establish a contradiction there.
+* For *empty*, a combination of the generators is strictly positive.
+  A positive constant suffices. More generally the checker allows
+  nonnegative even monomials and bounds a linear term together with
+  its pure square using $a x^2+b x\ge -b^2/(4a)$ for $a>0$. The
+  remaining constant margin must be strictly positive.
+* For multiple states the answer supplies two rational tuples.
+  Each must match every supplied coordinate and pass a fresh local
+  check. The checker also verifies that the two tuples differ.
+
+The search allows at most 64 rounds of differentiation and 128
+generators including the given data. A zero polynomial remainder
+against the dynamic constraints stops a redundant derivative chain.
+For undetermined coordinates the engine tries up to 32 rational
+proposals from the normal forms, using exact linear or quadratic
+corrections where possible. Failed proposals cannot certify uniqueness
+or nonexistence. Even a single valid witness does not suffice in the
+absence of the required identities. Irrational coordinates, repeated
+roots, singular reductions and exhausted budgets can leave the question
+open. For instance $x^2=2$ and $x^2=0$ both stay open for an unspecified
+$x$ with no other laws. The initial data are never adjusted.
+
 ## Source and adaptation
 
 Peter Kunkel and Volker Mehrmann, *Differential-Algebraic Equations.
@@ -167,7 +245,7 @@ refer to the printed pages.
 | §4.2, Theorems 4.2.2 and 4.2.4, pp. 254 and 257 | Regular semi-explicit systems and hidden constraints motivate testing rate coefficients and the Jacobian of each differentiated constraint. |
 | §4.2, Theorems 4.2.9 and 4.2.10, Example 4.2.11, pp. 264–265 | Index reduction by successive differentiation, including the velocity and acceleration constraints of (4.2.9) and (4.2.10). The implementation differentiates general residuals and checks each discarded level at the initial point. |
 | §4.3, (4.3.8) and Theorem 4.3.2, pp. 270–271 | The reduced equations may contain free functions and identities. Here the triangular certificate establishes the dimension of the initial rate space constructively. |
-| §6.2, (6.2.14), Theorem 6.2.4 and Remarks 6.2.5–6, pp. 392–393 | Consistency requires compatible derivative data. The implementation uses exact elimination for prescribed rational data. It does not implement the numerical Gauss–Newton initialization algorithm or infer a strangeness index from a pointwise rank. |
+| §6.2, (6.2.14), Theorem 6.2.4 and Remarks 6.2.5–6, pp. 392–393 | Consistency requires compatible derivative data. Page 393 discusses preserving selected components. P17e keeps them fixed, derives necessary polynomial identities with Quaerens Math and verifies existence separately. It does not implement the numerical Gauss–Newton initialization algorithm or infer a strangeness index from a pointwise rank. |
 
 The polynomial divisibility and cycle checks are sufficient conditions
 derived from the homogeneous equation above. These checks cover systems
@@ -177,10 +255,11 @@ general derivative-array rank hypotheses from the book without evidence.
 ## Reproduction
 
 Run the test groups **physics/test_flow_dae** and
-**checker/test_flow_dae_certificates**. The first includes all 51
+**checker/test_flow_dae_certificates**. The first includes all 94
 items of the flow_dae block in quaerens/tests/all.tex and replays its
-36 certified answers. The second runs with the checker alone and includes
-forged pivots, missing derivative steps, poles and altered answers.
+69 certified answers. The second runs with the checker alone and includes
+forged pivots, missing derivative steps, poles, altered answers, invalid
+cofactors, nonpositive margins and repeated witnesses.
 
 ~~~sh
 python3 -I tools/fuzz/fuzz_physical_dae.py ./mathresearcher ./checker 3600 231778 "$work"
@@ -214,3 +293,17 @@ product constraint and triangular power systems. Of 2,400 jets, 909
 selected a unique nearby branch, 299 had nearby free rates and 1,192
 were incompatible. Every answer matched and replayed. The standalone
 checker rejected all 4,800 source and answer mutations.
+
+~~~sh
+python3 -I tools/fuzz/fuzz_physical_dae.py ./mathresearcher ./checker 5000 241772 "$work/initialize" --initialize
+~~~
+
+The initialization oracle withholds coordinates of time-dependent
+graphs, polynomial chains, constrained motion and feedback cycles.
+It also generates translated quadratics with either two explicit roots
+or a strictly positive minimum. All 2,005 unique states, 498 pairs and
+2,497 incompatible systems matched. The checker accepted the 5,000
+original certificates and rejected 5,000 altered sources, 5,000 altered
+answers and 5,000 altered proofs. The cycle tests
+exposed unnecessary differentiation when a derivative was a sum of
+multiples of earlier constraints. Two such cases are permanent tests.

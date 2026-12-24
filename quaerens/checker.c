@@ -39,6 +39,9 @@
  * Per physical-flow (870) si assumono le leggi scritte e le coordinate
  * reali in unità coerenti. La tangente certifica la compatibilità locale
  * dei dati per soluzioni C1 e gli eventuali tassi, oppure l'incompatibilità.
+ * Per initialize, a tempo e dati parziali fissati, il numero degli stati
+ * iniziali ammessi da soluzioni locali C1 è zero, uno o almeno due. Non
+ * si conta il numero di soluzioni che passano per il medesimo stato.
  * La domanda branch riguarda solo lo stato e i tassi assegnati insieme.
  * Una inclusione copre al tempo finale tutti i dati della scatola iniziale;
  * per un equilibrio si provano esistenza, unicità e localizzazione
@@ -2626,7 +2629,7 @@
  *  852. Sistemi fisici: il certificato, i valori di regime, l'orizzonte, le
  *       condizioni valid, il segno delle osservazioni, le tolleranze, gli eventi.
  *  870. Dinamica in coordinate: sorgente, dati e tipo della domanda.
- *  871. Equazioni differenziali e algebriche, coerenza locale.
+ *  871. Equazioni differenziali e algebriche, coerenza locale e completamento dei dati.
  *  872. Inclusioni e contrazione intervallare.
  *  873. Programmi ibridi e invarianti differenziali.
  *   16. main
@@ -249577,7 +249580,7 @@ static CkAnswer ck_physical_system(const char **text, const char **why, long lon
  *
  * Il certificato physical-flow, versione 1, contiene source e answer in
  * esadecimale e una derivazione, poi end. Il teorema dipende dalla domanda
- * della sorgente: consistenza locale e tangenti (871), inclusione su un
+ * della sorgente: dati iniziali e tangenti (871), inclusione su un
  * intervallo di tempo o equilibrio nella scatola (872), proprietà di un
  * programma ibrido (873). Ogni capitolo specifica ipotesi e portata.
  * Una stima di simulazione non è una derivazione. Non ci sono classi
@@ -249600,6 +249603,7 @@ typedef struct {
     const CkNetSlot *var;                /* n coordinate, in ordine di dichiarazione */
     const CkNetLaw *law;                 /* laws uguaglianze del sistema */
     int branch;                          /* test del getto iniziale */
+    int initialize, given[32];           /* dati parziali espliciti */
     CkNum rate[32];                      /* tassi del getto in unità coerenti */
     CkNum lo[32], hi[32], start, end;   /* estremi iniziali SI, tempi in secondi */
     int steps, equilibrium, reachable;    /* numero di passi o 0, varianti della domanda */
@@ -249759,7 +249763,11 @@ static int ck_flow_read(CkFlow *f, const char *source) {
         } while (ck_net_take(q, ","));
         ck_net_expect(q, ";");
     }
-    for (int i = 0; i < c->slots; i++) if (!seen[i]) return 0;
+    f->initialize = !box && ck_net_is(q, "\\mathbf{initialize}");
+    for (int i = 0; i < c->slots; i++) {
+        f->given[i] = seen[i];
+        if (!seen[i] && !f->initialize) return 0;
+    }
     if (!ck_net_fine()) return 0;
 
     /* Una simulazione in qualunque verso, con o senza eventi, produce
@@ -249783,7 +249791,8 @@ static int ck_flow_read(CkFlow *f, const char *source) {
         }
     } else if (ck_net_take(q, "\\mathbf{equilibrium}")) f->equilibrium = 1;
     else if (box) return 0;
-    else if (ck_net_take(q, "\\mathbf{tangent}") || (f->branch = ck_net_take(q, "\\mathbf{branch}"))) {
+    else if (ck_net_take(q, "\\mathbf{tangent}") || ck_net_take(q, "\\mathbf{initialize}") ||
+             (f->branch = ck_net_take(q, "\\mathbf{branch}"))) {
         rule = 871;
         ck_net_expect(q, "t");
         ck_net_expect(q, "=");
@@ -249884,7 +249893,7 @@ static int ck_dae_read(const CkFlow *f, const CkNetNode *node, const CkNum *poin
         break;
     case CK_NET_POWER:
         if (!ck_dae_read(f, node->child, point, out)) return 0;
-        if (node->power <= 0 && ((!f->branch && !ck_dae_affine(out->num, n, 0)) || ck_num_is_zero(ck_ag_value(out->num, point)))) return 0;
+        if (node->power <= 0 && ((!f->branch && !ck_dae_affine(out->num, n, 0)) || !out->num.count || (point && ck_num_is_zero(ck_ag_value(out->num, point))))) return 0;
         *out = ck_rat_power(*out, node->power);
         break;
     case CK_NET_SUM: case CK_NET_PRODUCT:
@@ -249895,7 +249904,7 @@ static int ck_dae_read(const CkFlow *f, const CkNetNode *node, const CkNum *poin
             if (node->kind == CK_NET_SUM) *out = ck_rat_add(*out, x, a->flag);
             else if (!a->flag) *out = ck_rat_mul(*out, x);
             else {
-                if ((!f->branch && !ck_dae_affine(x.num, n, 0)) || ck_num_is_zero(ck_ag_value(x.num, point))) return 0;
+                if ((!f->branch && !ck_dae_affine(x.num, n, 0)) || !x.num.count || (point && ck_num_is_zero(ck_ag_value(x.num, point)))) return 0;
                 *out = ck_rat_div(*out, x);
             }
         }
@@ -249913,6 +249922,17 @@ static CkPoly ck_dae_partial(CkPoly p, int j) {
     return ck_gcell_partial(p, j);
 }
 
+/* Regola della catena per un vincolo privo di tassi. Il tempo è
+ * una coordinata distinta la cui derivata vale uno. */
+static CkPoly ck_dae_total(CkPoly g, int n) {
+    CkPoly d = ck_dae_partial(g, 2*n);
+    for (int k = 0; k < n && ck_net_fine(); k++) {
+        CkPoly h = ck_dae_partial(g, k);
+        if (h.count) d = ck_poly_add(d, ck_poly_mul(h, ck_poly_variable(n+k)), 0);
+    }
+    return d;
+}
+
 /* Legge un intero naturale di una componente del vettore di risposta.
  * Si accettano solo cifre decimali, senza zeri di riempimento. */
 static int ck_dae_natural(const char **at, CkNum *x) {
@@ -249922,13 +249942,11 @@ static int ck_dae_natural(const char **at, CkNum *x) {
     return 1;
 }
 
-/* Legge la tupla dei tassi nell'ordine delle dichiarazioni. Il chiamante
- * valuta con essa tutte le righe, compresi i termini dipendenti dal tempo. */
-static int ck_dae_rates(const char *answer, int n, CkNum *point) {
-    static const char head[] = "locally consistent, initial rates in SI = (";
-    if (strncmp(answer, head, sizeof head-1)) return 0;
-    answer += sizeof head-1;
-    for (int j = n; j < 2*n; j++) {
+/* Una tupla della risposta, in ordine di dichiarazione. */
+static int ck_dae_tuple(const char **at, int n, CkNum *point) {
+    const char *answer = *at;
+    if (*answer++ != '(') return 0;
+    for (int j = 0; j < n; j++) {
         CkNum a, b;
         int minus = *answer == '-';
         answer += minus;
@@ -249939,12 +249957,21 @@ static int ck_dae_rates(const char *answer, int n, CkNum *point) {
             a = ck_num_mul(a, ck_num_inv(b));
         }
         point[j] = minus ? ck_num_neg(a) : a;
-        if (j+1 < 2*n) {
+        if (j+1 < n) {
             if (strncmp(answer, ", ", 2)) return 0;
             answer += 2;
         }
     }
-    return ck_net_fine() && !strcmp(answer, ")");
+    if (!ck_net_fine() || *answer != ')') return 0;
+    *at = answer+1;
+    return 1;
+}
+
+static int ck_dae_rates(const char *answer, int n, CkNum *point) {
+    static const char head[] = "locally consistent, initial rates in SI = ";
+    if (strncmp(answer, head, sizeof head-1)) return 0;
+    answer += sizeof head-1;
+    return ck_dae_tuple(&answer, n, point+n) && !*answer;
 }
 
 /* Una catena conserva solo i vincoli di una singola legge, dal più recente.
@@ -249960,6 +249987,20 @@ typedef struct CkDaeChain {
     struct CkDaeChain *previous;
 } CkDaeChain;
 
+/* Coefficiente ed esponenti degli stati e del tempo. Un moltiplicatore
+ * non può inserire incognite estranee nel certificato. */
+static int ck_dae_monomial(int n, CkPoly *term) {
+    CkNum c;
+    if (!ck_ag_rational(&c)) return 0;
+    *term = ck_poly_number(c);
+    for (int j = 0; j <= n; j++) {
+        int e;
+        if (!ck_tr_int(&e, 0, CK_MAX_EXPONENT)) return 0;
+        if (e) *term = ck_poly_mul(*term, ck_poly_power(ck_poly_variable(j == n ? 2*n : j), e));
+    }
+    return ck_net_fine() && ck_tr_line();
+}
+
 /* Ogni multiplo dà la distanza dal vincolo corrente, un coefficiente e gli
  * esponenti degli stati e del tempo. Si ricostruisce la somma senza alcuna
  * scelta di monomi o ordine di divisione. */
@@ -249967,18 +250008,13 @@ static int ck_dae_cycle(CkPoly d, const CkDaeChain *head, int n) {
     if (!head->previous || !d.count || !ck_dae_affine(d, n, 0)) return 0;
     CkPoly sum = ck_poly_number(ck_num_int(0));
     for (int i = 0; ck_net_fine() && ck_word("multiple"); i++) {
-        int offset, e;
-        CkNum c;
-        if (i >= 1024 || !ck_tr_int(&offset, 0, 63) || !ck_ag_rational(&c) || !ck_net_work(1+offset)) return 0;
+        int offset;
+        if (i >= 1024 || !ck_tr_int(&offset, 0, 63) || !ck_net_work(1+offset)) return 0;
         const CkDaeChain *p = head;
         while (p && offset-- > 0) p = p->previous;
         if (!p || !ck_net_work((unsigned long long)p->constraint.count + sum.count)) return 0;
-        CkPoly term = ck_poly_number(c);
-        for (int j = 0; j <= n; j++) {
-            if (!ck_tr_int(&e, 0, CK_MAX_EXPONENT)) return 0;
-            if (e) term = ck_poly_mul(term, ck_poly_power(ck_poly_variable(j == n ? 2*n : j), e));
-        }
-        if (!ck_tr_line()) return 0;
+        CkPoly term;
+        if (!ck_dae_monomial(n, &term)) return 0;
         sum = ck_poly_add(sum, ck_poly_mul(term, p->constraint), 0);
     }
     return ck_net_fine() && ck_word("closed") && ck_tr_line() && ck_poly_equal(sum, d);
@@ -249992,6 +250028,23 @@ typedef struct {
     CkDaeChain *chain;
     int reduced, col;
 } CkDaeLine;
+
+/* Rigenera tutte le righe originali. Se point manca, si ricavano solo
+ * conseguenze necessarie per un'eventuale soluzione. In ogni altro caso
+ * ogni divisore va verificato nel punto prima delle semplificazioni. */
+static CkDaeLine *ck_dae_lines(const CkFlow *f, const CkNum *point) {
+    const int n = f->n, m = f->laws;
+    CkDaeLine *line = ck_net_array((size_t)m, sizeof *line);
+    if (!line) return NULL;
+    for (int i = 0; i < m; i++) {
+        CkRat a, b;
+        if (f->law[i].relation != CK_NET_ZERO || !ck_dae_read(f, f->law[i].left, point, &a) ||
+            !ck_dae_read(f, f->law[i].right, point, &b)) return NULL;
+        line[i].residual = ck_rat_add(a, b, 1).num;
+        if (!ck_net_fine() || (!f->branch && !ck_dae_affine(line[i].residual, n, 1))) return NULL;
+    }
+    return line;
+}
 
 /* Riduce solo la riga nominata nel passo corrente. La riga r diventa
  * p_v r - r_v p: resta affine e non contiene più v. */
@@ -250043,9 +250096,7 @@ static int ck_dae_branch(const CkFlow *f, CkDaeLine *line, const CkNum *at, cons
         CkPoly r = line[i].residual;
         int miss = !ck_num_is_zero(ck_ag_value(r, at));
         if (!miss && ck_dae_affine(r, n, 0)) {
-            CkPoly d = ck_dae_partial(r, 2*n);
-            for (int k = 0; k < n && ck_net_fine(); k++)
-                d = ck_poly_add(d, ck_poly_mul(ck_dae_partial(r, k), ck_poly_variable(n+k)), 0);
+            CkPoly d = ck_dae_total(r, n);
             miss = !ck_num_is_zero(ck_ag_value(d, at));
             line[i].residual = d;
         }
@@ -250080,7 +250131,7 @@ static int ck_dae_branch(const CkFlow *f, CkDaeLine *line, const CkNum *at, cons
 /* Le righe e le colonne del certificato partono da 1. Un perno non si
  * riusa. Ogni vincolo derivato deve valere nel punto e non contenere
  * derivate, anche dopo aver eliminato i perni delle righe precedenti. */
-static int ck_flow_dae(const CkFlow *f, const char *answer) {
+static int ck_dae_point(const CkFlow *f, const char *answer) {
     const int n = f->n, m = f->laws;
     if (n < 1 || n > (CK_MAX_VARS-1)/2 || m < 1) return 0;
     CkNum point[CK_MAX_VARS];
@@ -250092,21 +250143,15 @@ static int ck_flow_dae(const CkFlow *f, const char *answer) {
         point[n+j] = f->branch ? f->rate[j] : ck_num_int(0);
     }
     point[2*n] = f->start;
-    CkDaeLine *line = ck_net_array((size_t)m, sizeof *line);
+    CkDaeLine *line = ck_dae_lines(f, point);
     if (!line) return 0;
-    for (int i = 0; i < m; i++) {
-        CkRat a, b;
-        if (f->law[i].relation != CK_NET_ZERO || !ck_dae_read(f, f->law[i].left, point, &a) ||
-            !ck_dae_read(f, f->law[i].right, point, &b)) return 0;
-        line[i].residual = ck_rat_add(a, b, 1).num;
-        if (!ck_net_fine() || (!f->branch && !ck_dae_affine(line[i].residual, n, 1))) return 0;
-    }
     if (f->branch) return ck_dae_branch(f, line, point, answer);
     while (ck_net_work(1)) {
         if (ck_word("tangent")) {
             if (!ck_tr_line()) return 0;
             for (int i = 0; i < m; i++) if (!line[i].col &&
                 (!ck_dae_reduce(&line[i], basis, rank) || line[i].residual.count)) return 0;
+            if (!answer) return ck_net_fine();
             if (rank < n) {
                 char wanted[80];
                 snprintf(wanted, sizeof wanted, "locally consistent, free rates = %d", n-rank);
@@ -250132,12 +250177,7 @@ static int ck_flow_dae(const CkFlow *f, const char *answer) {
         } else if (derive || preserve || cycle) {
             CkPoly g = r->residual;
             if (!ck_tr_line() || !ck_dae_affine(g, n, 0) || !ck_num_is_zero(ck_ag_value(g, point))) return 0;
-            CkPoly d = ck_dae_partial(g, 2*n);
-            for (int k = 0; k < n && ck_net_fine(); k++) {
-                CkPoly h = ck_dae_partial(g, k);
-                if (h.count) d = ck_poly_add(d, ck_poly_mul(h, ck_poly_variable(n+k)), 0);
-            }
-            r->residual = d;
+            r->residual = ck_dae_total(g, n);
             r->reduced = 0;
             CkDaeChain *link = ck_net_array(1, sizeof *link);
             if (!link) return 0;
@@ -250149,12 +250189,171 @@ static int ck_flow_dae(const CkFlow *f, const char *answer) {
                 r->residual = ck_poly_number(ck_num_int(0));
             }
         } else {
-            if (!ck_tr_line() || strcmp(answer, "inconsistent initial data") || ck_num_is_zero(ck_ag_value(r->residual, point))) return 0;
+            if (!answer || !ck_tr_line() || strcmp(answer, "inconsistent initial data") || ck_num_is_zero(ck_ag_value(r->residual, point))) return 0;
             for (int k = n; k < 2*n; k++) if (!ck_num_is_zero(ck_ag_value(ck_dae_partial(r->residual, k), point))) return 0;
             return ck_net_fine();
         }
     }
     return 0;
+}
+
+/* 871b. Dati iniziali incompleti (Kunkel e Mehrmann, seconda ed.,
+ * §§6.1–6.2, equazione 6.2.14). Per initialize il teorema riguarda
+ * l'insieme degli stati iniziali che rispettano i dati e appartengono
+ * ad almeno una soluzione C¹ locale. Si può certificarne il vuoto,
+ * l'unico elemento oppure due elementi distinti, senza alcuna affermazione
+ * sul numero delle curve che passano per uno stesso stato.
+ *
+ * Insegnante. I generatori si annullano su tutti gli stati ammissibili.
+ * Per le leggi basta il numeratore, perché una soluzione è definita solo
+ * dove esistono tutti i quozienti. Ogni eliminazione è una combinazione
+ * polinomiale di equazioni necessarie: non occorre che sia reversibile.
+ * Un vincolo senza tassi è nullo lungo la curva, quindi lo è anche la
+ * sua derivata totale. Soltanto i vincoli ottenuti così si valutano
+ * all'istante prescritto insieme ai dati iniziali, mai prima.
+ *
+ * Se una combinazione dei generatori è strettamente positiva, non esiste
+ * uno stato ammissibile. Se dà x_j-a_j, ogni stato ammissibile ha quella
+ * coordinata. Queste identità da sole non provano l'esistenza: il controllo
+ * locale della tangente ricomincia dal testo originale e da tutti i suoi
+ * divisori per ciascun testimone. Nessuna base di Gröbner è presupposta. */
+enum { CK_DAE_GENERATORS = 128 };
+
+/* Ricostruzione delle conseguenze indicate. Righe del sistema e generatori
+ * sono due numerazioni diverse. I primi generatori sono l'istante e i
+ * dati assegnati nell'ordine delle dichiarazioni. */
+static int ck_dae_generators(const CkFlow *f, CkPoly *gen, int *count) {
+    const int n = f->n, m = f->laws;
+    CkDaeLine *basis[CK_MAX_VARS];
+    CkDaeLine *line = ck_dae_lines(f, NULL);
+    int rank = 0;
+    if (!line) return 0;
+    gen[0] = ck_poly_add(ck_poly_variable(2*n), ck_poly_number(f->start), 1);
+    *count = 1;
+    for (int j = 0; j < n; j++) if (f->given[j])
+        gen[(*count)++] = ck_poly_add(ck_poly_variable(j), ck_poly_number(f->lo[j]), 1);
+    while (ck_net_work(1)) {
+        int row, j, eliminate = ck_word("eliminate");
+        if (!eliminate && !ck_word("constraint")) return 1;
+        if (!ck_tr_int(&row, 1, m)) return 0;
+        CkDaeLine *r = &line[row-1];
+        if (r->col || !ck_dae_reduce(r, basis, rank) || !r->residual.count) return 0;
+        if (eliminate) {
+            if (rank == n || !ck_tr_int(&j, 1, n) || !ck_tr_line()) return 0;
+            r->col = n+j-1;
+            for (int i = 0; i < rank; i++) if (basis[i]->col == r->col) return 0;
+            r->a = ck_dae_partial(r->residual, r->col);
+            if (!r->a.count) return 0;
+            basis[rank++] = r;
+        } else {
+            CkPoly g = r->residual;
+            if (*count == CK_DAE_GENERATORS || !ck_tr_line() || !ck_dae_affine(g, n, 0)) return 0;
+            gen[(*count)++] = g;
+            r->residual = ck_dae_total(g, n);
+            r->reduced = 0;
+        }
+    }
+    return 0;
+}
+
+/* Verifica diretta dei cofattori, indipendente dall'ordine di divisione
+ * del motore. Per una contraddizione si accettano monomi pari con
+ * coefficiente positivo e termini lineari b x_j se compare anche
+ * a x_j² con a > 0: a x_j² + b x_j >= -b²/(4a). La somma di questi
+ * limiti e del termine costante deve essere strettamente positiva.
+ * Ogni quadrato è usato al più una volta perché i monomi sono distinti. */
+static int ck_dae_consequence(const CkPoly *gen, int count, int n, const CkPoly *target) {
+    CkPoly sum = ck_poly_number(ck_num_int(0));
+    while (ck_net_work(1) && ck_word("multiple")) {
+        int i;
+        CkPoly a;
+        if (!ck_tr_int(&i, 1, count) || !ck_dae_monomial(n, &a) ||
+            !ck_net_work((unsigned long long)gen[i-1].count + sum.count)) return 0;
+        sum = ck_poly_add(sum, ck_poly_mul(a, gen[i-1]), 0);
+    }
+    if (!ck_net_fine() || !ck_word("closed") || !ck_tr_line()) return 0;
+    if (target) return ck_poly_equal(sum, *target);
+    CkNum lower = ck_num_int(0);
+    for (int i = 0; i < sum.count && ck_net_fine(); i++) {
+        const CkTerm *t = &sum.term[i];
+        int degree = 0, odd = -1;
+        for (int j = 0; j < CK_MAX_VARS; j++) {
+            if (t->e[j] % 2) odd = j;
+            degree += t->e[j];
+        }
+        if (!degree) lower = ck_num_add(lower, t->coef);
+        else if (degree == 1) {
+            if (odd < 0 || !ck_net_work(sum.count)) return 0;
+            CkNum a = ck_num_int(0);
+            for (int k = 0; k < sum.count; k++) if (sum.term[k].e[odd] == 2) {
+                int pure = 1;
+                for (int j = 0; j < CK_MAX_VARS; j++) if (j != odd && sum.term[k].e[j]) pure = 0;
+                if (pure) a = sum.term[k].coef;
+            }
+            if (ck_num_sign(a) <= 0) return 0;
+            CkNum square = ck_num_mul(t->coef, t->coef);
+            lower = ck_num_add(lower, ck_num_mul(square, ck_num_inv(ck_num_mul(ck_num_int(-4), a))));
+        } else if (odd >= 0 || ck_num_sign(t->coef) <= 0) return 0;
+    }
+    return ck_net_fine() && ck_num_sign(lower) > 0;
+}
+
+/* Controllo di uno stato completo. Il certificato locale non deve
+ * fornire la tupla dei tassi: basta il campo regolare già verificato.
+ * Il caso excluded richiede invece una vera impossibilità nel punto. */
+static int ck_dae_witness(const CkFlow *f, const CkNum *state, int excluded) {
+    CkFlow point = *f;
+    if (!ck_word("witness") || !ck_tr_line()) return 0;
+    point.initialize = 0;
+    for (int j = 0; j < f->n; j++) {
+        if (f->given[j] && !ck_num_same(state[j], f->lo[j])) return 0;
+        point.lo[j] = point.hi[j] = state[j];
+    }
+    return ck_dae_point(&point, excluded ? "inconsistent initial data" : NULL);
+}
+
+/* Gli stati dichiarati possibili si leggono direttamente dalla risposta.
+ * Per due distinti non è necessaria alcuna conseguenza algebrica. Per
+ * escluderne altri si richiede un'identità per ogni dato omesso. */
+static int ck_flow_dae(const CkFlow *f, const char *answer) {
+    if (!f->initialize) return ck_dae_point(f, answer);
+    const int n = f->n;
+    if (n < 1 || n > (CK_MAX_VARS-1)/2 || f->laws < 1 || f->branch || !answer) return 0;
+    static const char many[] = "multiple initial states in SI, examples = ";
+    static const char unique[] = "unique initial state in SI = ";
+    static const char empty[] = "incompatible initial conditions";
+    CkNum state[CK_MAX_VARS], other[CK_MAX_VARS];
+    if (!strncmp(answer, many, sizeof many-1)) {
+        answer += sizeof many-1;
+        if (!ck_dae_tuple(&answer, n, state) || strncmp(answer, ", ", 2)) return 0;
+        answer += 2;
+        if (!ck_dae_tuple(&answer, n, other) || *answer) return 0;
+        int distinct = 0;
+        for (int j = 0; j < n; j++) if (!ck_num_same(state[j], other[j])) distinct = 1;
+        return distinct && ck_dae_witness(f, state, 0) && ck_dae_witness(f, other, 0);
+    }
+    CkPoly gen[CK_DAE_GENERATORS];
+    int count;
+    if (!ck_dae_generators(f, gen, &count)) return 0;
+    if (ck_word("empty"))
+        return !strcmp(answer, empty) && ck_tr_line() && ck_dae_consequence(gen, count, n, NULL);
+    int excluded = ck_word("excluded");
+    if (excluded) {
+        if (strcmp(answer, empty)) return 0;
+        for (int j = 0; j < n; j++) if (!ck_ag_rational(&state[j])) return 0;
+    } else {
+        if (strncmp(answer, unique, sizeof unique-1) || !ck_word("unique")) return 0;
+        answer += sizeof unique-1;
+        if (!ck_dae_tuple(&answer, n, state) || *answer) return 0;
+    }
+    if (!ck_tr_line()) return 0;
+    for (int j = 0; j < n; j++) if (!f->given[j]) {
+        int index;
+        CkPoly target = ck_poly_add(ck_poly_variable(j), ck_poly_number(state[j]), 1);
+        if (!ck_word("fixed") || !ck_tr_int(&index, j+1, j+1) || !ck_tr_line() ||
+            !ck_dae_consequence(gen, count, n, &target)) return 0;
+    }
+    return ck_dae_witness(f, state, excluded);
 }
 
 /* =============================================================================

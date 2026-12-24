@@ -486230,7 +486230,7 @@ static int phy_events_find(const char *source, const char **answer, const char *
  * modello di riferimento risolto, solved[1] quello più semplice, se è un
  * altro; NULL quando mancano. Li azzera phy_decide() prima di leggere la voce. */
 static struct {
-    int built, flow, kind, equilibrium, reachable, branch;
+    int built, flow, kind, equilibrium, reachable, branch, initialize;
     PhySolution *solved[2];
     int sample_top, sample_bottom;   /* P13: eventuale istante positivo della smentita in secondi */
     const char *proof;    /* P15: soli passi accettati, nell'arena della voce */
@@ -486483,6 +486483,7 @@ typedef struct {
     const PhyLaw *law;                   /* le laws equazioni, anche implicite */
     Frac lo[32], hi[32];                 /* scatola iniziale in unità SI coerenti */
     int branch;                          /* getto iniziale con tassi prescritti */
+    int initialize, given[32];           /* completamento e coordinate prescritte */
     Frac rate[32];                       /* derivate SI solo per branch */
     Frac start, end, accuracy;           /* istanti in secondi, tolleranza pura */
     int steps, equilibrium, reachable;   /* passi richiesti (0 automatico), due varianti logiche */
@@ -486569,8 +486570,11 @@ static int phy_flow_data(PhyFlow *f, int *box) {
         } while (phy_take_char(','));
         if (!phy_need_char(';')) return 0;
     }
-    for (int i = 0; i < f->n; i++)
-        if (!seen[i]) return phy_error(phy_say("missing initial value for %s", phy_name_text[f->var[i].name]));
+    f->initialize = !*box && phy_is_word(PHY_T_KEYWORD, "initialize");
+    for (int i = 0; i < f->n; i++) {
+        f->given[i] = seen[i];
+        if (!seen[i] && !f->initialize) return phy_error(phy_say("missing initial value for %s", phy_name_text[f->var[i].name]));
+    }
     return 1;
 }
 
@@ -486706,7 +486710,8 @@ static int phy_flow_read(PhyFlow *f, const char *source) {
     else if (phy_take_word(PHY_T_KEYWORD, "simulate")) {
         f->kind = PHY_SIMULATE;
         if (!phy_flow_span(f)) return 0;
-    } else if (phy_take_word(PHY_T_KEYWORD, "tangent") || (f->branch = phy_take_word(PHY_T_KEYWORD, "branch"))) {
+    } else if (phy_take_word(PHY_T_KEYWORD, "tangent") || phy_take_word(PHY_T_KEYWORD, "initialize") ||
+               (f->branch = phy_take_word(PHY_T_KEYWORD, "branch"))) {
         f->kind = PHY_TANGENT;
         const PhyNode *t = phy_read_sum(0);
         if (!t || t->kind != PHY_N_TIME || !phy_need_char('=')) return phy_expected("the initial time t");
@@ -487516,6 +487521,7 @@ static Verdict phy_flow_rk(const PhyFlow *f) {
  * P17b. Eliminazione dei tassi e derivazione dei vincoli nascosti.
  * P17c. Il ramo di un getto iniziale prescritto.
  * P17d. Certificato dei perni, delle derivate e della risposta locale (871).
+ * P17e. Completamento esatto di dati iniziali parziali.
  *
  * Kunkel e Mehrmann, seconda edizione, §§4.2 e 6.2: un vincolo di posizione
  * può imporre vincoli sulle velocità, e questi sulle accelerazioni. La nostra
@@ -487551,7 +487557,9 @@ static int phy_dae_degree(QpPoly p, int n) {
  * deve essere non nullo nel punto di partenza. Solo se i tassi sono
  * prescritti il divisore può dipendere anche da questi.
  * Anche un quoziente cancellato da una somma o elevato a zero deve esistere.
- * L'ordine della verifica assicura la regolarità in un intorno del punto. */
+ * Senza un punto, in P17e, si ricavano solo condizioni necessarie per le
+ * curve ammissibili. La verifica del dominio torna obbligatoria appena
+ * si costruisce una curva passante per un punto concreto. */
 static int phy_dae_expression(const PhyFlow *f, const PhyNode *x, const Frac *at, int depth, MwFraction *out) {
     if (!x || depth > PHY_NESTING || failure || qp_exhausted || !qa_work(1)) return 0;
     int i, k = x->order;
@@ -487572,7 +487580,7 @@ static int phy_dae_expression(const PhyFlow *f, const PhyNode *x, const Frac *at
     case PHY_N_POWER:
         if (!phy_dae_expression(f, x->a, at, depth+1, &a)) return 0;
         if (k <= 0) {
-            if ((!f->branch && phy_dae_degree(a.num, f->n)) || frac_is_zero(qp_eval(a.num, at))) return 0;
+            if ((!f->branch && phy_dae_degree(a.num, f->n)) || !a.num.count || (at && frac_is_zero(qp_eval(a.num, at)))) return 0;
             a = (MwFraction){a.den, a.num};
             k = -k;
         }
@@ -487581,7 +487589,7 @@ static int phy_dae_expression(const PhyFlow *f, const PhyNode *x, const Frac *at
     case PHY_N_ADD: case PHY_N_SUB: case PHY_N_MUL: case PHY_N_DIV:
         if (!phy_dae_expression(f, x->a, at, depth+1, &a) || !phy_dae_expression(f, x->b, at, depth+1, &b)) return 0;
         if (x->kind == PHY_N_DIV) {
-            if ((!f->branch && phy_dae_degree(b.num, f->n)) || frac_is_zero(qp_eval(b.num, at))) return 0;
+            if ((!f->branch && phy_dae_degree(b.num, f->n)) || !b.num.count || (at && frac_is_zero(qp_eval(b.num, at)))) return 0;
             b = (MwFraction){b.den, b.num};
         }
         *out = x->kind == PHY_N_ADD || x->kind == PHY_N_SUB ? mw_fraction_add(a, b, x->kind == PHY_N_ADD ? 1 : -1)
@@ -487754,46 +487762,38 @@ static Verdict phy_dae_branch(const PhyFlow *f, QpPoly *row, const Frac *at) {
  * sceglie un nuovo perno o si deriva un vincolo. Una riga che conserva
  * tassi ma non ha più un perno regolare non basta a dire che il problema
  * non ha soluzioni o ne ha più d'una. */
-static Verdict phy_flow_dae(const PhyFlow *f) {
-    const int n = f->n, m = f->laws;
-    if (n < 1 || n > PHY_DAE_VARS || m < 1)
-        return (Verdict){.outcome=UNSUPPORTED, .reason="DAE reduction needs laws and at most 15 state variables"};
-    Frac at[QP_VARS];
-    for (int j = 0; j < n; j++) {
-        if (!frac_same(f->lo[j], f->hi[j]))
-            return (Verdict){.outcome=UNSUPPORTED, .reason="DAE reduction needs point initial data"};
-        at[j] = f->lo[j];
-        at[n+j] = f->branch ? f->rate[j] : frac_int(0);
-    }
-    at[2*n] = f->start;
-    QpPoly *row = arena_alloc((size_t)m * sizeof *row);
-    PhyDaeChain **chain = arena_alloc((size_t)m * sizeof *chain);
-    int *derived = arena_alloc((size_t)m * sizeof *derived);
-    PhyDaePivot pivot[PHY_DAE_VARS];
-    PhyText proof = {0};
-    int rank = 0;
-    const char *answer = NULL;
-    qp_order_reset();
-    qp_work = qp_exhausted = 0;
-    qp_work_limit = QP_WORK;
-    if (!row || !chain || !derived) goto exhausted;
-    for (int i = 0; i < m; i++) {
+static int phy_dae_rows(const PhyFlow *f, const Frac *at, QpPoly *row, const char **why) {
+    for (int i = 0; i < f->laws; i++) {
         const PhyLaw *law = &f->law[i];
         MwFraction a, b;
         if (law->relation != PHY_EQ || !phy_dae_expression(f, law->left, at, 0, &a) ||
             !phy_dae_expression(f, law->right, at, 0, &b)) {
-            if (failure || qp_exhausted || qa_stopped) goto exhausted;
-            return (Verdict){.outcome=UNSUPPORTED, .reason="DAE laws need rational expressions with regular divisors"};
+            *why = "DAE laws need rational expressions with regular divisors";
+            return 0;
         }
         row[i] = mw_fraction_add(a, b, -1).num;
-        if (!f->branch && phy_dae_degree(row[i], n) > 1)
-            return (Verdict){.outcome=UNSUPPORTED, .reason="DAE laws must be affine in the rates"};
+        if (!f->branch && phy_dae_degree(row[i], f->n) > 1) {
+            *why = "DAE laws must be affine in the rates";
+            return 0;
+        }
+    }
+    return !failure && !qp_exhausted && !qa_stopped;
+}
+
+/* L'esito locale per la prova: -1 incompatibilità, 0 arresto, 1 esistenza.
+ * Per un completamento serve solo l'esistenza, non la tupla dei tassi.
+ * Il verdetto pubblico richiede sempre il controllo dell'intero certificato. */
+static int phy_dae_tangent(const PhyFlow *f, QpPoly *row, Frac *at, PhyText *proof, const char **answer, const char **why) {
+    const int n = f->n, m = f->laws;
+    PhyDaeChain **chain = arena_alloc((size_t)m * sizeof *chain);
+    int *derived = arena_alloc((size_t)m * sizeof *derived);
+    PhyDaePivot pivot[PHY_DAE_VARS];
+    int rank = 0;
+    if (!chain || !derived) return 0;
+    for (int i = 0; i < m; i++) {
         derived[i] = 0;
         chain[i] = NULL;
     }
-
-    if (failure || qp_exhausted || qa_stopped) goto exhausted;
-    if (f->branch) return phy_dae_branch(f, row, at);
 
     /* Le righe non nulle sono già ridotte rispetto ai perni precedenti.
      * Se nessun tasso ha coefficiente non nullo nel punto, una costante
@@ -487810,25 +487810,26 @@ static Verdict phy_flow_dae(const PhyFlow *f) {
             }
             if (choice >= 0) break;
             if (!frac_is_zero(qp_eval(row[i], at))) {
-                phy_put(&proof, "inconsistent %d\n", i+1);
-                answer = "inconsistent initial data";
-                break;
+                phy_put(proof, "inconsistent %d\n", i+1);
+                return -1;
             }
             if (phy_dae_degree(row[i], n)) singular = 1;
             else if (constraint < 0) constraint = i;
         }
-        if (failure || qp_exhausted || qa_stopped || answer) break;
+        if (failure || qp_exhausted || qa_stopped) break;
         if (choice >= 0) {
-            phy_put(&proof, "pivot %d %d\n", choice+1, rate-n+1);
+            phy_put(proof, "pivot %d %d\n", choice+1, rate-n+1);
             QpPoly lead = qp_coefficient(row[choice], rate, 1);
-            if (rank == n) goto exhausted;
+            if (rank == n) return 0;
             PhyDaePivot *p = &pivot[rank++];
             *p = (PhyDaePivot){row[choice], lead, rate, qp_eval(lead, at)};
             row[choice] = qp_zero();
             for (int i = 0; i < m && !failure && !qp_exhausted; i++) row[i] = phy_dae_remove(row[i], p);
         } else if (constraint >= 0) {
-            if (++derived[constraint] > PHY_DAE_DEPTH)
-                return (Verdict){.outcome=NOT_PROVED, .reason="DAE constraint differentiation limit reached"};
+            if (++derived[constraint] > PHY_DAE_DEPTH) {
+                *why = "DAE constraint differentiation limit reached";
+                return 0;
+            }
             QpPoly g = row[constraint], d = phy_dae_derivative(g, n), q;
             for (int i = 0; i < rank && !failure && !qp_exhausted; i++) d = phy_dae_remove(d, &pivot[i]);
 
@@ -487837,31 +487838,365 @@ static Verdict phy_flow_dae(const PhyFlow *f) {
              * L'equazione omogenea per g, con partenza nulla, lo conserva
              * anche senza la riga, come ricontrolla la regola 871. */
             if (d.count && !failure && !qp_exhausted && qp_divide(d, g, &q)) {
-                phy_put(&proof, "preserve %d\n", constraint+1);
+                phy_put(proof, "preserve %d\n", constraint+1);
                 row[constraint] = qp_zero();
             } else {
                 PhyDaeChain *link = arena_alloc(sizeof *link);
-                if (!link || failure || qp_exhausted) goto exhausted;
+                if (!link || failure || qp_exhausted) return 0;
                 *link = (PhyDaeChain){g, chain[constraint]};
                 chain[constraint] = link;
-                if (phy_dae_cycle(link, d, n, constraint+1, &proof)) row[constraint] = qp_zero();
+                if (phy_dae_cycle(link, d, n, constraint+1, proof)) row[constraint] = qp_zero();
                 else {
-                    phy_put(&proof, "derive %d\n", constraint+1);
+                    phy_put(proof, "derive %d\n", constraint+1);
                     row[constraint] = d;
                 }
             }
         } else {
-            if (singular)
-                return (Verdict){.outcome=NOT_PROVED, .reason="singular DAE reduction at the initial point"};
-            phy_put(&proof, "tangent\n");
-            answer = phy_dae_answer(n, rank, pivot, at);
-            break;
+            if (singular) {
+                *why = "singular DAE reduction at the initial point";
+                return 0;
+            }
+            phy_put(proof, "tangent\n");
+            if (answer) *answer = phy_dae_answer(n, rank, pivot, at);
+            return 1;
         }
     }
-    if (!failure && !qp_exhausted && !qa_stopped && answer)
+    return 0;
+}
+
+/* P17e. Completamento di dati parziali. Kunkel e Mehrmann, seconda ed.,
+ * §§6.1–6.2, in particolare (6.2.14), pp. 392–393: le coordinate assegnate
+ * restano fisse e occorre soddisfare anche i vincoli derivati. Qui si cerca
+ * in modo esatto, con una base di Gröbner (91c), senza correggere dati
+ * sperimentali e senza scegliere arbitrariamente un punto come soluzione.
+ *
+ * I primi generatori sono t-t0 e x_i-a_i per le coordinate prescritte.
+ * I successivi sono condizioni necessarie ricavate lungo curve ammissibili.
+ * Solo dopo averle derivate si impone l'istante iniziale: sostituirlo
+ * prima farebbe sparire, per esempio, la derivata di un ingresso. */
+enum { PHY_DAE_GENERATORS = 128, PHY_DAE_TRIALS = 32 };
+
+typedef struct {
+    QpPoly h[PHY_DAE_GENERATORS];
+    int count, base;
+    PhyText steps;
+} PhyDaeConstraints;
+
+/* Una direzione sola: p_v r - r_v p si annulla lungo ogni soluzione.
+ * Anche se il coefficiente p_v si annulla in qualche punto, non abbiamo
+ * diviso per esso. Una conseguenza algebrica g si conserva e dà luogo
+ * a Dg, a sua volta ridotto con le stesse righe. Il controllo separato
+ * di esistenza ripartirà sempre da tutte le equazioni originali. */
+static int phy_dae_constraints(const PhyFlow *f, QpPoly *row, PhyDaeConstraints *c) {
+    const int n = f->n, m = f->laws;
+    PhyDaePivot pivot[PHY_DAE_VARS];
+    QpPoly monic[PHY_DAE_GENERATORS];
+    QpBasis dynamic = {.g=monic};
+    int rank = 0;
+    c->h[c->count++] = qp_sub(qp_variable(2*n), qp_constant(f->start));
+    for (int j = 0; j < n; j++) if (f->given[j])
+        c->h[c->count++] = qp_sub(qp_variable(j), qp_constant(f->lo[j]));
+    c->base = c->count;
+    for (int depth = 0; depth < PHY_DAE_DEPTH && c->count < PHY_DAE_GENERATORS; depth++) {
+        /* Preferiamo perni costanti per non moltiplicare inutilmente
+         * il grado delle conseguenze. Il verificatore accetta ogni
+         * perno formalmente non nullo nella colonna indicata. */
+        while (rank < n && !failure && !qp_exhausted && qa_work(m)) {
+            int pick = -1, rate = -1;
+            QpPoly lead = qp_zero();
+            for (int i = 0; i < m && !failure && (!lead.count || !mw_is_constant(lead)); i++)
+                for (int j = n; j < 2*n; j++) if (qp_uses(row[i], j)) {
+                    QpPoly a = qp_coefficient(row[i], j, 1);
+                    if (a.count && (!lead.count || mw_is_constant(a))) {
+                        pick = i;
+                        rate = j;
+                        lead = a;
+                        if (mw_is_constant(lead)) break;
+                    }
+                }
+            if (pick < 0) break;
+            phy_put(&c->steps, "eliminate %d %d\n", pick+1, rate-n+1);
+            PhyDaePivot *p = &pivot[rank++];
+            *p = (PhyDaePivot){.row=row[pick], .rate=rate, .lead=lead};
+            row[pick] = qp_zero();
+            for (int i = 0; i < m && !failure && !qp_exhausted; i++) row[i] = phy_dae_remove(row[i], p);
+        }
+        if (failure || qp_exhausted || !qa_work(m)) return 0;
+        int previous = c->count;
+        for (int i = 0; i < m && !failure && !qp_exhausted && c->count < PHY_DAE_GENERATORS; i++) {
+            QpPoly g = row[i];
+            if (!g.count || phy_dae_degree(g, n)) continue;
+            int duplicate = 0;
+            for (int j = c->base; j < c->count; j++) if (qp_equal(g, c->h[j])) { duplicate = 1; break; }
+            row[i] = qp_zero();
+            if (duplicate) continue;
+            c->h[c->count++] = g;
+            phy_put(&c->steps, "constraint %d\n", i+1);
+            dynamic.g[dynamic.count++] = qp_scale(g, frac_div(frac_int(1), g.t[0].c));
+            QpPoly d = phy_dae_derivative(g, n);
+            for (int k = 0; k < rank && !failure && !qp_exhausted; k++) d = phy_dae_remove(d, &pivot[k]);
+            /* Un ciclo può chiudersi su una somma di prodotti. Lo zero
+             * come resto dei soli vincoli dinamici lo attesta, anche se
+             * i divisori non formano una base di Gröbner. Il controllo
+             * della necessità può comunque fermarsi in qualsiasi punto. */
+            if (d.count && !failure && !qp_exhausted && !phy_dae_degree(d, n)
+                && !qp_reduce(d, &dynamic, NULL).count) d = qp_zero();
+            row[i] = d;
+        }
+        if (previous == c->count) break;
+    }
+    return !failure && !qp_exhausted && !qa_stopped;
+}
+
+/* Un certificato di appartenenza all'ideale scrive solo i monomi dei
+ * cofattori. I generatori si numerano da 1. L'ordine della base calcolata
+ * dal motore non ha alcun ruolo nel controllo dell'identità. */
+static void phy_dae_combination(PhyText *proof, const QpPoly *cof, int count, int n) {
+    for (int i = 0; i < count && !failure; i++) for (int k = 0; k < cof[i].count && !failure; k++) {
+        QpTerm a = cof[i].t[k];
+        char top[FRAC_DIGITS], bottom[FRAC_DIGITS];
+        phy_put(proof, "multiple %d %s/%s", i+1, frac_decimal(a.c, FRAC_TOP, top, 1),
+                frac_decimal(a.c, FRAC_BOTTOM, bottom, 1));
+        for (int j = 0; j < n; j++) phy_put(proof, " %d", (int)a.e[j]);
+        phy_put(proof, " %d\n", (int)a.e[2*n]);
+    }
+    phy_put(proof, "closed\n");
+}
+
+/* Un polinomio strettamente positivo nell'ideale esclude ogni punto
+ * reale. Si accettano monomi pari positivi e termini lineari assorbiti
+ * dalle rispettive potenze seconde completando i quadrati. */
+static int phy_dae_positive(QpPoly p) {
+    Frac margin = frac_int(0), linear[QP_VARS], square[QP_VARS];
+    for (int j = 0; j < QP_VARS; j++) linear[j] = square[j] = frac_int(0);
+    for (int i = 0; i < p.count; i++) {
+        const QpTerm *t = &p.t[i];
+        int degree = qp_degree(t->e);
+        if (!degree) margin = t->c;
+        else if (degree == 1) {
+            for (int j = 0; j < QP_VARS; j++) if (t->e[j]) linear[j] = t->c;
+        } else {
+            if (frac_sign(t->c) <= 0) return 0;
+            for (int j = 0; j < QP_VARS; j++) {
+                if (t->e[j] % 2) return 0;
+                if (degree == 2 && t->e[j]) square[j] = t->c;
+            }
+        }
+    }
+    for (int j = 0; j < QP_VARS; j++) if (!frac_is_zero(linear[j])) {
+        if (frac_sign(square[j]) <= 0) return 0;
+        Frac loss = frac_div(frac_mul(linear[j], linear[j]), frac_mul(frac_int(4), square[j]));
+        margin = frac_add(margin, frac_neg(loss));
+    }
+    return frac_sign(margin) > 0;
+}
+
+/* Verifica locale di un punto candidato. Le condizioni necessarie usate
+ * per generarlo non garantiscono né la definitezza delle leggi originali
+ * né la possibilità di soddisfarle su un intervallo. */
+static int phy_dae_witness(const PhyFlow *f, const Frac *state, PhyText *trace) {
+    Frac at[QP_VARS];
+    for (int j = 0; j < f->n; j++) {
+        if (f->given[j] && !frac_same(state[j], f->lo[j])) return 0;
+        at[j] = state[j];
+        at[f->n+j] = frac_int(0);
+    }
+    at[2*f->n] = f->start;
+    QpPoly *row = arena_alloc((size_t)f->laws * sizeof *row);
+    const char *why = NULL;
+    if (!row || !phy_dae_rows(f, at, row, &why)) return 0;
+    phy_put(trace, "witness\n");
+    return phy_dae_tangent(f, row, at, trace, NULL, &why);
+}
+
+/* Una tupla SI nell'ordine delle dichiarazioni. Per una riga di prova
+ * separiamo invece i numeri con spazi. */
+static void phy_dae_state(PhyText *text, int n, const Frac *state, int tuple) {
+    if (tuple) phy_put(text, "(");
+    for (int j = 0; j < n && !failure; j++) {
+        char top[FRAC_DIGITS], bottom[FRAC_DIGITS];
+        phy_put(text, "%s%s", tuple ? (j ? ", " : "") : " ", frac_decimal(state[j], FRAC_TOP, top, 1));
+        if (!frac_is_int(state[j])) phy_put(text, "/%s", frac_decimal(state[j], FRAC_BOTTOM, bottom, 1));
+    }
+    phy_put(text, tuple ? ")" : "\n");
+}
+
+/* Ricerca di testimoni quando l'ideale non fissa tutte le coordinate.
+ * Si valutano le forme normali su semi razionali distinti. Si può
+ * correggere una coordinata libera alla volta risolvendo la restrizione
+ * lineare o quadratica di un vincolo con le altre coordinate fissate.
+ * I tentativi non giustificano alcuna conclusione negativa. */
+static int phy_dae_sample(const PhyFlow *f, const PhyDaeConstraints *c, const QpPoly *normal, int trial, Frac *x) {
+    int n = f->n;
+    Frac seed[QP_VARS];
+    int k = trial/2;
+    for (int j = 0; j < n; j++) {
+        int a = (k+1)/2 * (k%2 ? 1 : -1);
+        if (k > 4) a += (j+1)*(k-4);
+        seed[j] = f->given[j] ? f->lo[j] : frac_int(a);
+    }
+    seed[2*n] = x[2*n] = f->start;
+    for (int j = 0; j < n; j++) x[j] = qp_eval(normal[j], seed);
+    for (int sweep = 0; sweep < n && !failure && !qp_exhausted && qa_work(c->count); sweep++) {
+        int changed = 0;
+        for (int i = c->base; i < c->count && !failure && !qp_exhausted; i++) {
+            QpPoly g = c->h[i];
+            if (frac_is_zero(qp_eval(g, x))) continue;
+            int solved = 0;
+            for (int degree = 1; degree <= 2 && !solved; degree++) for (int j = 0; j < n; j++) {
+                if (f->given[j] || mw_is_constant(normal[j]) || qp_degree_in(g, j) != degree) continue;
+                Frac a = qp_eval(qp_coefficient(g, j, degree), x);
+                if (frac_is_zero(a)) continue;
+                Frac constant = qp_eval(qp_coefficient(g, j, 0), x);
+                if (degree == 1) x[j] = frac_div(frac_neg(constant), a);
+                else {
+                    Frac b = qp_eval(qp_coefficient(g, j, 1), x), root;
+                    Frac disc = frac_add(frac_mul(b, b), frac_mul(frac_int(-4), frac_mul(a, constant)));
+                    if (!qp_rational_root(disc, &root)) continue;
+                    x[j] = frac_div(frac_add(frac_neg(b), trial%2 ? frac_neg(root) : root), frac_mul(frac_int(2), a));
+                }
+                solved = changed = 1;
+                break;
+            }
+        }
+        if (!changed) break;
+    }
+    for (int i = 0; i < c->count; i++) if (!frac_is_zero(qp_eval(c->h[i], x))) return 0;
+    return !failure && !qp_exhausted && !qa_stopped;
+}
+
+/* Il completamento unico richiede insieme le identità x_i-a_i per
+ * tutte le coordinate mancanti e una prova locale nel punto. Due prove
+ * locali in due punti distinti bastano invece a escludere l'unicità. */
+static Verdict phy_dae_initialize(const PhyFlow *f, QpPoly *row) {
+    const char *method = "by exact DAE initialization", *empty = "incompatible initial conditions";
+    const int n = f->n;
+    PhyDaeConstraints c = {0};
+    QpBasis basis;
+    if (!phy_dae_constraints(f, row, &c) || !qp_groebner(c.h, c.count, 1, &basis)) goto undecided;
+    PhyText proof = c.steps;
+    /* La base di 91c può avere code non ridotte. Riducendo il solo
+     * monomio direttivo si ottiene un'altra conseguenza, talvolta
+     * positiva dopo la sostituzione delle coordinate note. */
+    for (int i = 0; i < basis.count && !failure && !qp_exhausted && qa_work(c.count); i++) {
+        QpPoly acc[PHY_DAE_GENERATORS], *cof = &basis.cof[i*c.count];
+        if (!phy_dae_positive(basis.g[i])) {
+            if (basis.g[i].count < 2) continue;
+            for (int j = 0; j < c.count; j++) acc[j] = qp_zero();
+            QpPoly lead = {1, basis.g[i].t};
+            QpPoly normal = qp_reduce(lead, &basis, acc);
+            if (!phy_dae_positive(qp_sub(lead, normal))) continue;
+            cof = acc;
+        }
+        phy_put(&proof, "empty\n");
+        phy_dae_combination(&proof, cof, c.count, n);
+        if (failure || qp_exhausted || qa_stopped) goto undecided;
+        return phy_flow_checked(f, SOLVED, method, empty, proof.text);
+    }
+    if (failure || qp_exhausted || qa_stopped) goto undecided;
+
+    QpPoly normal[PHY_DAE_VARS];
+    Frac point[QP_VARS], first[PHY_DAE_VARS];
+    PhyText fixed = {0}, trace = {0}, answer = {0};
+    int determined = 1;
+    for (int j = 0; j < n; j++) {
+        if (f->given[j]) {
+            point[j] = f->lo[j];
+            normal[j] = qp_constant(point[j]);
+            continue;
+        }
+        QpPoly cof[PHY_DAE_GENERATORS];
+        for (int i = 0; i < c.count; i++) cof[i] = qp_zero();
+        normal[j] = qp_reduce(qp_variable(j), &basis, cof);
+        if (failure || qp_exhausted || qa_stopped) goto undecided;
+        if (!mw_is_constant(normal[j])) { determined = 0; continue; }
+        point[j] = normal[j].count ? normal[j].t[0].c : frac_int(0);
+        phy_put(&fixed, "fixed %d\n", j+1);
+        phy_dae_combination(&fixed, cof, c.count, n);
+    }
+    if (failure || qp_exhausted || qa_stopped) goto undecided;
+    if (determined) {
+        int result = phy_dae_witness(f, point, &trace);
+        if (!result || failure || qp_exhausted || qa_stopped) goto undecided;
+        if (result > 0) {
+            phy_put(&proof, "unique\n");
+            phy_put(&answer, "unique initial state in SI = ");
+            phy_dae_state(&answer, n, point, 1);
+        } else {
+            phy_put(&proof, "excluded");
+            phy_dae_state(&proof, n, point, 0);
+        }
+        phy_put(&proof, "%s%s", fixed.text ? fixed.text : "", trace.text);
+        return phy_flow_checked(f, SOLVED, method, result > 0 ? answer.text : empty, proof.text);
+    }
+
+    int found = 0;
+    proof = (PhyText){0};
+    for (int trial = 0; trial < PHY_DAE_TRIALS && !failure && !qp_exhausted && qa_work(1); trial++) {
+        trace = (PhyText){0};
+        size_t mark = arena_used;
+        if (!phy_dae_sample(f, &c, normal, trial, point)) {
+            if (failure || qp_exhausted || qa_stopped) goto undecided;
+            arena_used = mark;
+            continue;
+        }
+        int distinct = !found;
+        for (int j = 0; j < n && !distinct; j++) if (!frac_same(point[j], first[j])) distinct = 1;
+        if (!distinct || phy_dae_witness(f, point, &trace) != 1) {
+            if (failure || qp_exhausted || qa_stopped) goto undecided;
+            arena_used = mark;
+            continue;
+        }
+        if (failure || qp_exhausted || qa_stopped) goto undecided;
+        phy_put(&proof, "%s", trace.text);
+        if (!found) {
+            for (int j = 0; j < n; j++) first[j] = point[j];
+            phy_put(&answer, "multiple initial states in SI, examples = ");
+            phy_dae_state(&answer, n, point, 1);
+            found = 1;
+        } else {
+            phy_put(&answer, ", ");
+            phy_dae_state(&answer, n, point, 1);
+            return phy_flow_checked(f, SOLVED, method, answer.text, proof.text);
+        }
+    }
+undecided:
+    return (Verdict){.outcome=NOT_PROVED, .reason=failure ? failure :
+                     qp_exhausted || qa_stopped ? "DAE initialization budget exhausted" :
+                     "DAE initialization needs stronger constraints or a regular completion"};
+}
+
+/* La domanda stabilisce quando si possono sostituire i dati. */
+static Verdict phy_flow_dae(const PhyFlow *f) {
+    const int n = f->n, m = f->laws;
+    if (n < 1 || n > PHY_DAE_VARS || m < 1)
+        return (Verdict){.outcome=UNSUPPORTED, .reason="DAE reduction needs laws and at most 15 state variables"};
+    Frac at[QP_VARS];
+    for (int j = 0; j < n; j++) {
+        if (!f->initialize && !frac_same(f->lo[j], f->hi[j]))
+            return (Verdict){.outcome=UNSUPPORTED, .reason="DAE reduction needs point initial data"};
+        at[j] = f->initialize && !f->given[j] ? frac_int(0) : f->lo[j];
+        at[n+j] = f->branch ? f->rate[j] : frac_int(0);
+    }
+    at[2*n] = f->start;
+    QpPoly *row = arena_alloc((size_t)m * sizeof *row);
+    PhyText proof = {0};
+    const char *answer = NULL, *why = "DAE reduction budget exhausted";
+    qp_order_reset();
+    qp_work = qp_exhausted = 0;
+    qp_work_limit = QP_WORK;
+    if (!row || !phy_dae_rows(f, f->initialize ? NULL : at, row, &why)) {
+        if (failure || qp_exhausted || qa_stopped)
+            return (Verdict){.outcome=NOT_PROVED, .reason=failure ? failure : "DAE reduction budget exhausted"};
+        return (Verdict){.outcome=UNSUPPORTED, .reason=why};
+    }
+    if (f->branch) return phy_dae_branch(f, row, at);
+    if (f->initialize) return phy_dae_initialize(f, row);
+    int result = phy_dae_tangent(f, row, at, &proof, &answer, &why);
+    if (result < 0) answer = "inconsistent initial data";
+    if (!failure && !qp_exhausted && !qa_stopped && result)
         return phy_flow_checked(f, SOLVED, "by exact local DAE reduction", answer, proof.text);
-exhausted:
-    return (Verdict){.outcome=NOT_PROVED, .reason=failure ? failure : "DAE reduction budget exhausted"};
+    return (Verdict){.outcome=NOT_PROVED, .reason=failure ? failure : why};
 }
 
 /* =============================================================================
@@ -488792,6 +489127,7 @@ static Verdict phy_flow_decide(const char *source) {
     phy_found.equilibrium = f.equilibrium;
     phy_found.reachable = f.reachable;
     phy_found.branch = f.branch;
+    phy_found.initialize = f.initialize;
     Verdict v;
     switch (f.kind) {
     case PHY_SIMULATE: v = phy_flow_rk(&f); break;
@@ -489507,6 +489843,24 @@ static void phy_doc_flow(PhyText *t) {
         if (sscanf(line, "pivot %d %d", &i, &j) == 2)
             phy_put(t, "Use row %d to eliminate $\\dot{%s}$ from the remaining rows. ", i,
                     phy_name_text[phy.system.variable[j-1].name]);
+        else if (sscanf(line, "eliminate %d %d", &i, &j) == 2)
+            phy_put(t, "Combine row %d with the other laws to eliminate $\\dot{%s}$ without division. ", i,
+                    phy_name_text[phy.system.variable[j-1].name]);
+        else if (sscanf(line, "constraint %d", &i) == 1)
+            phy_put(t, "Keep the algebraic consequence of row %d and differentiate it along a solution. ", i);
+        else if (!strncmp(line, "unique\n", 7))
+            phy_put(t, "Substitute the prescribed time and data. ");
+        else if (sscanf(line, "fixed %d", &i) == 1)
+            phy_put(t, "A checked polynomial identity forces the reported initial value of $%s$. ",
+                    phy_name_text[phy.system.variable[i-1].name]);
+        else if (!strncmp(line, "empty\n", 6))
+            phy_put(t, "A polynomial combination of the initial constraints is strictly positive, although every solution must make it zero. ");
+        else if (!strncmp(line, "excluded ", 9))
+            phy_put(t, "Check the only candidate state in SI, \\texttt{(%.*s)}, for incompatibility. ", (int)(end-line-9), line+9);
+        else if (!strncmp(line, "witness\n", 8))
+            phy_put(t, "Return to the original laws at the candidate state and check the local reduction. ");
+        else if (!strncmp(line, "tangent\n", 8))
+            phy_put(t, "The remaining equations define a regular local field after any free rates are fixed. ");
         else if (sscanf(line, "mismatch %d", &i) == 1)
             phy_put(t, "The proposed state and rates violate row %d or its required derivative. ", i);
         else if (!strncmp(line, "regular ", 8)) {
@@ -489564,6 +489918,9 @@ static void phy_doc_guarantee(PhyText *t, const Verdict *v) {
                        "A sampled crossing does not establish that the event occurs or that it is the first.");
         else if (!v->certificate)
             phy_put(t, "No conclusion about this flow has been verified.");
+        else if (phy_found.initialize)
+            phy_put(t, "The checker verified the number of possible initial states as zero, one or at least two. "
+                       "Each reported state admits a local solution. This does not count the trajectories through that state.");
         else if (phy_found.branch)
             phy_put(t, "The decision concerns the given state and prescribed rates together. "
                        "Any uniqueness is local to that branch. Other initial rates may belong to a different branch.");

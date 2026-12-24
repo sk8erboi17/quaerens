@@ -109598,7 +109598,7 @@ The query asks for derivatives in coherent SI units, in declaration order.
 The cases distinguish regular local solutions, free rates, inconsistent data,
 a singular reduction, undefined expressions and unsupported syntax.
 The geometry examples change only the initial velocity or multiplier.
-The last group checks local branches through prescribed rates and
+The branch group checks local solutions through prescribed rates and
 distinguishes an inconsistent jet from an incompatible initial state.
 The test compares every outcome and replays every certificate.
 \begin{enumerate}
@@ -109704,6 +109704,101 @@ The test compares every outcome and replays every certificate.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}\dot{y}=6\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=2\,\mathrm{Hz},\dot{x}=3\,\mathrm{Hz}$
 % EXPECT: UNSUPPORTED
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}\dot{y}=6\,\mathrm{Hz^2};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=2\,\mathrm{Hz}$
+\end{enumerate}
+
+\subsection{Completing partial initial states}
+The missing coordinates can be forced by algebraic relations or by their
+derivatives. A unique state also needs a regular local solution. Two
+different witnesses establish nonuniqueness. Some singular or irrational
+cases must remain undecided. The last examples test polynomial positivity,
+dependent equations and hidden acceleration constraints.
+\begin{enumerate}
+% EXPECT: incompatible initial conditions
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ w,y,v,z,x,u \colon 1;\ \mathbf{laws}\ x=t\,\mathrm{Hz}, z\,\mathrm{Hz}=\dot{y}, (y+1)\,\mathrm{Hz}=\dot{x}, \dot{v}=w\,\mathrm{Hz}, (5 (x-t\,\mathrm{Hz})+6 y^{3}+6 z^{2}+5 u^{1}+7 v^{3}+2 w^{3})\,\mathrm{Hz}=\dot{w}, u\,\mathrm{Hz}=\dot{z}, v\,\mathrm{Hz}=\dot{u};\ \mathbf{initially}\ y=0,z=-1;\ \mathbf{initialize}\ t=3\,\mathrm{s}$
+% EXPECT: unique initial state in SI = (0, 0, 0, 2)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ y,u,z,x \colon 1;\ \mathbf{laws}\ \dot{u}=(4 (x-t\,\mathrm{Hz})+4 y^{1}+1 z^{3}+3 u^{1})\,\mathrm{Hz}, z\,\mathrm{Hz}=\dot{y}, t\,\mathrm{Hz}=x, u\,\mathrm{Hz}=\dot{z}, \dot{x}=(y+1)\,\mathrm{Hz};\ \mathbf{initially}\ y=0;\ \mathbf{initialize}\ t=2\,\mathrm{s}$
+% EXPECT: unique initial state in SI = (3, 10)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},y=x^{2}+1;\ \mathbf{initially}\ x=3;\ \mathbf{initialize}\ t=0$
+% EXPECT: multiple initial states in SI, examples = (-3, 10), (3, 10)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},y=x^{2}+1;\ \mathbf{initially}\ y=10;\ \mathbf{initialize}\ t=0$
+% EXPECT: incompatible initial conditions
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},y=x^{2}+1;\ \mathbf{initially}\ y=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: multiple initial states in SI, examples = (0, 1), (1, 2)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},y=x^{2}+1;\ \mathbf{initialize}\ t=0$
+% EXPECT: unique initial state in SI = (8, 12, 12)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v,z \colon 1;\ \mathbf{laws}\ \dot{x}=v\,\mathrm{Hz}, \dot{v}=z\,\mathrm{Hz}, x=(t\,\mathrm{Hz})^{3};\ \mathbf{initialize}\ t=2\,\mathrm{s}$
+% EXPECT: incompatible initial conditions
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v,z \colon 1;\ \mathbf{laws}\ \dot{x}=v\,\mathrm{Hz}, \dot{v}=z\,\mathrm{Hz}, x=(t\,\mathrm{Hz})^{3};\ \mathbf{initially}\ z=13;\ \mathbf{initialize}\ t=2\,\mathrm{s}$
+% EXPECT: unique initial state in SI = (1, 0, 0, 1, 1)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,u,v,l \colon 1;\ \mathbf{laws}\ \dot{x}=u\,\mathrm{Hz}, \dot{y}=v\,\mathrm{Hz}, \dot{u}=-l x\,\mathrm{Hz}, \dot{v}=(-1-l y)\,\mathrm{Hz}, x^{2}+y^{2}=1;\ \mathbf{initially}\ x=1,y=0,v=1;\ \mathbf{initialize}\ t=0$
+% EXPECT: incompatible initial conditions
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,u,v,l \colon 1;\ \mathbf{laws}\ \dot{x}=u\,\mathrm{Hz}, \dot{y}=v\,\mathrm{Hz}, \dot{u}=-l x\,\mathrm{Hz}, \dot{v}=(-1-l y)\,\mathrm{Hz}, x^{2}+y^{2}=1;\ \mathbf{initially}\ x=1,y=0,u=1;\ \mathbf{initialize}\ t=0$
+% EXPECT: unique initial state in SI = (1, 1)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}+\dot{y}=5\,\mathrm{Hz}, 2\dot{x}+2\dot{y}=(10+y-x^{2})\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{initialize}\ t=0$
+% EXPECT: unique initial state in SI = (7/3, 11/3)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ x+y=6, 2x-y=1;\ \mathbf{initialize}\ t=0$
+% EXPECT: incompatible initial conditions
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ x+y=6, 2x-y=1;\ \mathbf{initially}\ y=3;\ \mathbf{initialize}\ t=0$
+% EXPECT: incompatible initial conditions
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x\dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: unique initial state in SI = (2, 3)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, x y=6;\ \mathbf{initially}\ x=2;\ \mathbf{initialize}\ t=0$
+% EXPECT: incompatible initial conditions
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, x y=6;\ \mathbf{initially}\ x=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: unique initial state in SI = (2, 1/2)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, y=\frac{1}{x};\ \mathbf{initially}\ x=2;\ \mathbf{initialize}\ t=0$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, y=\frac{x}{x};\ \mathbf{initially}\ x=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{2}=2;\ \mathbf{initialize}\ t=0$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{2}=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: incompatible initial conditions
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{2}+1=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: multiple initial states in SI, examples = (3), (-3)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{2}=9;\ \mathbf{initialize}\ t=0$
+% EXPECT: multiple initial states in SI, examples = (0), (1)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: multiple initial states in SI, examples = (1/3, 1), (-1/3, -1)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=\frac{1}{x}\,\mathrm{Hz}, y=3 x;\ \mathbf{initialize}\ t=0$
+% EXPECT: unique initial state in SI = (5, 6)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon \mathrm{m}, v \colon \mathrm{m/s};\ \mathbf{laws}\ \dot{x}=v, x=2\,\mathrm{m}+3 t^{2}\,\mathrm{m/s^2};\ \mathbf{initially}\ x=500\,\mathrm{cm};\ \mathbf{initialize}\ t=1000\,\mathrm{ms}$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{tangent}\ t=0$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{branch}\ t=0;\ \mathbf{rates}\ \dot{x}=0,\dot{y}=0$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz};\ \mathbf{box}\ x\in [0,1];\ \mathbf{initialize}\ t=0$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}^{2}=1\,\mathrm{Hz^2};\ \mathbf{initialize}\ t=0$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz}, y=2;\ \mathbf{initially}\ x=0,x=1;\ \mathbf{initialize}\ t=0$
+% EXPECT: UNSUPPORTED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz}, y=2;\ \mathbf{initially}\ x=0;\ \mathbf{initialize}\ t=3\,\mathrm{m}$
+% EXPECT: incompatible initial conditions
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{2}-6x+10=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: NOT PROVED
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{2}-6x+9=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: multiple initial states in SI, examples = (4), (2)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ x^{2}-6x+8=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: incompatible initial conditions
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ t^{2}=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: unique initial state in SI = (0, 0)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, \dot{y}=-x\,\mathrm{Hz}, x=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: multiple initial states in SI, examples = (2, 2), (-2, -2)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ x y=4, y=x;\ \mathbf{initialize}\ t=0$
+% EXPECT: multiple initial states in SI, examples = (3, 4), (3, -4)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ x^{2}+y^{2}=25;\ \mathbf{initially}\ x=3;\ \mathbf{initialize}\ t=0$
+% EXPECT: incompatible initial conditions
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=\frac{1}{x}\,\mathrm{Hz}, x=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: multiple initial states in SI, examples = (0, 2), (1, 2)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz}, y=2;\ \mathbf{initialize}\ t=0$
+% EXPECT: unique initial state in SI = (2, 0)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ x=2, \dot{x}=y\,\mathrm{Hz}, y=0;\ \mathbf{initialize}\ t=0$
+% EXPECT: unique initial state in SI = (9, 6, 2, 4)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v,m,f \colon 1;\ \mathbf{laws}\ \dot{x}=v\,\mathrm{Hz}, m\dot{v}=f\,\mathrm{Hz}, m=2, x=(t\,\mathrm{Hz})^{2};\ \mathbf{initialize}\ t=3\,\mathrm{s}$
+% EXPECT: unique initial state in SI = (1, 0, 2)
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v,y \colon 1;\ \mathbf{laws}\ \dot{x}=v\,\mathrm{Hz}, \dot{v}=xy\,\mathrm{Hz}, x=(t\,\mathrm{Hz})^{2}+1;\ \mathbf{initialize}\ t=0$
 \end{enumerate}
 
 % FILE: physical_hybrid

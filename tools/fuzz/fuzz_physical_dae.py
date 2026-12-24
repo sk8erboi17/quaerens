@@ -1,12 +1,13 @@
 r"""Confronta le derivate iniziali con famiglie di soluzioni note.
 
-Uso: python3 -I tools/fuzz/fuzz_physical_dae.py PROGRAM CHECKER COUNT SEED FOLDER [--cycles|--branches]
+Uso: python3 -I tools/fuzz/fuzz_physical_dae.py PROGRAM CHECKER COUNT SEED FOLDER [--cycles|--branches|--initialize]
 
-Ogni prova ha un dato compatibile e uno incompatibile, a equazioni invariate.
+Ogni prova confronta un dato compatibile e uno incompatibile.
 L'oracolo usa frazioni e identità esplicite delle famiglie generate, senza
 costruire l'anello polinomiale o il triangolo dei due programmi in C. Dopo
 il confronto conserva il certificato e scambia prima la risposta e poi la
-sorgente, pretendendo il rifiuto in entrambi i casi.
+sorgente, pretendendo il rifiuto in entrambi i casi. Nei completamenti
+altera anche la delimitazione dei testimoni e delle identità.
 """
 from fractions import Fraction as Q
 from pathlib import Path
@@ -167,6 +168,56 @@ def branch_case(rng, index):
     return (source(True), bad, source(False), good) if rng.randrange(2) else (source(False), good, source(True), bad)
 
 
+def initialize_case(rng, index):
+    # Le stesse curve chiuse danno ora le coordinate omesse. Per il
+    # cerchio, x e y positivi e v fissata determinano u e il moltiplicatore.
+    bad = "incompatible initial conditions"
+    suffix = r";\ \mathbf{initialize}\ t="
+    if index % 5 == 4:
+        # Contrassegno le due radici di (x-c)^2 = r^2 mediante il segno.
+        # Nel caso impossibile il quadrato dovrebbe valere -1.
+        c = rng.randint(2, 20)
+        r = rng.randint(1, c-1)
+        prefix = (r"\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ " +
+                  rf"x^{{2}}-{2*c} x+")
+        end = "=0"+suffix+"0"
+        source = prefix+str(c*c-r*r)+end
+        wrong = prefix+str(c*c+1)+end
+        good = f"multiple initial states in SI, examples = ({c+r}), ({c-r})"
+        return (source, good, wrong, bad) if rng.randrange(2) else (wrong, bad, source, good)
+
+    group = index % 5
+    time, laws, initial, changed, _ = (coupled, chain, constrained, cycles)[group](rng)
+    names = list(initial)
+    rng.shuffle(names)
+    rng.shuffle(laws)
+    laws = [law if rng.randrange(2) else "=".join(reversed(law.split("="))) for law in laws]
+    prefix = (r"\displaystyle \mathbf{system}\ \mathbf{variables}\ " + ",".join(names) +
+              r" \colon 1;\ \mathbf{laws}\ " + ", ".join(laws))
+    if group == 0:
+        known = ["x"]
+    elif group == 2:
+        known = ["x", "y", "v"]
+        changed = rng.choice("ul")
+    else:
+        known = [k for k in names if k != changed and rng.randrange(3) == 1]
+
+    def source(broken):
+        body = dict((k, initial[k]) for k in known)
+        if broken:
+            body[changed] = initial[changed]+rng.choice([-1, 1])
+        values = r";\ \mathbf{initially}\ "+",".join(f"{k}={scalar(v)}" for k, v in body.items()) if body else ""
+        return prefix+values+suffix+rf"{time}\,\mathrm{{s}}"
+
+    def unique(delta):
+        return "unique initial state in SI = (" + ", ".join(
+            str(initial[k]+(delta if k == changed else 0)) for k in names) + ")"
+
+    if rng.randrange(2):
+        return source(False), unique(0), source(True), unique(1)
+    return source(True), bad, source(False), unique(0)
+
+
 def field(name, value):
     data = value.encode("ascii")
     return f"{name} {len(data)} {data.hex()}"
@@ -177,8 +228,12 @@ def main(program, checker, count, seed, folder, suite):
         raise SystemExit("positive count required")
     folder.mkdir(exist_ok=True, parents=True)
     rng = random.Random(seed)
-    cases = [case(rng, i, suite) if suite else branch_case(rng, i) for i in range(count)]
-    method = "reduction" if suite else "branch analysis"
+    if suite is None:
+        cases = [initialize_case(rng, i) for i in range(count)]
+        method = "DAE initialization"
+    else:
+        cases = [case(rng, i, suite) if suite else branch_case(rng, i) for i in range(count)]
+        method = "local DAE reduction" if suite else "local DAE branch analysis"
     doc, proof = folder / "items.tex", folder / "good.cert"
     doc.write_text("\\begin{enumerate}\n" + "".join("\\item $" + c[0] + "$\n" for c in cases) + "\\end{enumerate}\n")
     run = subprocess.run([program, "--physics", "--certificates", proof, doc], capture_output=True, text=True)
@@ -186,7 +241,7 @@ def main(program, checker, count, seed, folder, suite):
     results = re.findall(r"^\s*\d+\. (.*)$", run.stdout, re.M)
     bad = []
     for i, (result, c) in enumerate(zip(results, cases), 1):
-        if result != f"SOLVED by exact local DAE {method}, certificate checked: " + c[1]:
+        if result != f"SOLVED by exact {method}, certificate checked: " + c[1]:
             bad.append(f"{i}. {c[0]}\nExpected {c[1]}\nObserved {result}")
     (folder / "findings.txt").write_text("\n".join(bad))
     if bad or run.returncode or len(results) != count:
@@ -195,9 +250,16 @@ def main(program, checker, count, seed, folder, suite):
     certs = proof.read_text().split("end\n")
     if len(certs) != count+1 or certs[-1]:
         raise SystemExit("BUG unexpected certificate count")
-    for kind, expected in (("good", count), ("source", 0), ("answer", 0)):
+    checks = [("good", count), ("source", 0), ("answer", 0)]
+    if suite is None:
+        checks.append(("steps", 0))
+    for kind, expected in checks:
         dest = folder / (kind+".cert")
-        if kind != "good":
+        if kind == "steps":
+            # Ogni risposta usa almeno una chiusura o un testimone.
+            data = proof.read_text().replace("\nwitness\n", "\ntangent\n").replace("\nclosed\n", "\nwitness\n")
+            dest.write_text(data)
+        elif kind != "good":
             offset = int(kind == "answer")
             with dest.open("w") as out:
                 for i, (cert, data) in enumerate(zip(certs, cases), 1):
@@ -210,13 +272,15 @@ def main(program, checker, count, seed, folder, suite):
         summary = f"Summary: {expected} certificates accepted, {count-expected} not."
         if summary not in replay.stdout or replay.stdout.count("REJECTED") != count-expected:
             raise SystemExit(f"BUG replay {kind} expected {summary}")
-    print(f"PASS seed {seed}, {count} exact comparisons and replays, {2*count} rejected mutations")
+    print(f"PASS seed {seed}, {count} exact comparisons and replays, {(len(checks)-1)*count} rejected mutations")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 6 and sys.argv[6:] not in (["--cycles"], ["--branches"]):
-        raise SystemExit("Usage: python3 -I tools/fuzz/fuzz_physical_dae.py PROGRAM CHECKER COUNT SEED FOLDER [--cycles|--branches]")
+    if len(sys.argv) != 6 and sys.argv[6:] not in (["--cycles"], ["--branches"], ["--initialize"]):
+        raise SystemExit("Usage: python3 -I tools/fuzz/fuzz_physical_dae.py PROGRAM CHECKER COUNT SEED FOLDER [--cycles|--branches|--initialize]")
     selected = (cycles,) if sys.argv[6:] == ["--cycles"] else (coupled, chain, constrained)
     if sys.argv[6:] == ["--branches"]:
         selected = ()
+    elif sys.argv[6:] == ["--initialize"]:
+        selected = None
     main(*sys.argv[1:3], int(sys.argv[3]), int(sys.argv[4]), Path(sys.argv[5]), selected)
