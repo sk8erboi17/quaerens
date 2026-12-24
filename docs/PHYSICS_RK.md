@@ -97,18 +97,21 @@ Page references use the 1987 Springer edition of E. Hairer, S. P. Nørsett and G
 | II.13, (13.1)–(13.3), p. 260 | Advance the augmented state with the same Runge–Kutta method, illustrated in the book on a second-order system. |
 | II.1, Definition 1.1 and (1.8)–(1.9), p. 132 | The stage time uses the sum of its tableau row. Each stage evaluates the full vector at one common time and state. |
 | II.2, Theorem 2.13 and Table 2.3, p. 153 | Exact rational tests enumerate rooted trees and check the order conditions on the stored tableau. |
+| II.3, (3.22)–(3.24), pp. 159–160 | Propagation of successive local errors to the terminal state. |
 | II.3, Lemma 3.5 and Theorem 3.6, pp. 162–163 | Conditional global convergence of the ideal fifth order method. |
 | II.4, p. 167 and Table 4.6, p. 171 | Dormand–Prince 5(4), shared stages, mixed scaling, and step size selection adapted from (4.7′). |
 | II.4, (4.4) and (4.6), pp. 166–167 | Compare a step with two shorter steps before accepting a very small indicator. Unequal lengths are a Quaerens adaptation. |
+| II.4, pp. 173–174 | Instability can amplify accepted local errors. |
+| II.8, Theorem 8.1 and (8.10)–(8.11), pp. 211–214 | Global asymptotic error expansion. P16e applies a leading-term estimate experimentally to subdivisions of an adaptive mesh. |
 | II.5, pp. 182–183 | The initial slope informs the starting step. The dyadic displacement limit below is a Quaerens adaptation. |
 | II.5, (5.7), pp. 176–179 | Fourth-order continuous extension of Dormand–Prince using the first six slopes. |
 | II.5, Algorithm 5.4 and discussion, pp. 180–181 | Detect a change of sign of a function of time and state. P16c uses bisection and new Runge–Kutta evaluations for refinement. |
 | Appendix, DOPRI5, pp. 433–435 | Separate the sign of the time increment from its magnitude, clip the last increment, and suppress immediate growth after a rejection. |
 
-P16b advances with the fifth order state. The seventh stage gives the derivative for the start of the next accepted step. The embedded fourth order weights use the same seven slopes. Write `z` for the rounded fifth order endpoint and `w` for the fourth order combination. The indicator in P16d uses the SI numerical values
+P16b advances with the fifth order state. The seventh stage gives the derivative for the start of the next accepted step. The embedded fourth order weights use the same seven slopes. Write `z` for the rounded fifth order endpoint and `w` for the fourth order combination. The indicator in P16b uses the SI numerical values and a positive scale floor dᵢ for each coordinate, defaulting to one.
 
 ```text
-E = max_i |z_i − w_i| / max(1, |y_i|, |z_i|).
+E = max_i |z_i − w_i| / max(d_i, |y_i|, |z_i|).
 ```
 
 For sufficiently smooth data the leading difference is typically of order h⁵. It may vanish or be dominated by rounding. The dimensionless accuracy controls this local indicator. It supplies no bound on global error, on the number of correct digits, or on event time.
@@ -117,11 +120,61 @@ For event queries, or when E is at most 1/64 of the requested accuracy, P16b-1 a
 
 If the endpoint equals the starting state and the slopes at both ends are zero, P16b-2 reevaluates the mass and force expressions at that fixed state over the whole time interval. All components of the resulting rate enclosure must round to zero. Otherwise the solver halves the proposed step. This applies the inclusion principle from Moore, Kearfott and Cloud, §5.4, (5.24), pp. 45–47, to the time argument. The extra rejection criterion is a Quaerens adaptation. Interval dependency or a poorly resolved pivot can prevent an estimate even for a stationary solution. A moving trajectory may still alias a periodic input. For validated endpoint bounds use [interval integration](PHYSICS_BOX.md).
 
-P16b-3 applies the acceptance tests both to the full trial and to any shorter step selected by the event search. P16d uses the positive width `|h|` for scales, clipping and the controller. Stage times, increments, substeps and event localization all use the signed `h`. Each proposed width is clipped to the remaining distance from the final time.
+P16b-3 applies the acceptance tests both to the full trial and to any shorter step selected by the event search. P16f uses the positive width `|h|` for scales, clipping and the controller. Stage times, increments, substeps and event localization all use the signed `h`. Each proposed width is clipped to the remaining distance from the final time.
 
-The following are implementation choices. The controller halves the width and retries when the local indicator exceeds the requested accuracy, the stationary test fails, or a trial field or event evaluation fails. A rejected trial leaves the state, time, slope and previous event residuals unchanged. This allows a smaller trial to stay inside the domain even if a large trial sampled beyond a square root boundary. The controller may double a step when the combined indicator is at most 1/64 of the accuracy and there was no rejection on that step. Doubling scales the leading difference by 32, leaving a factor of two in reserve. The starting proposal is one quarter of the horizon. With an event the proposal and maximum step are one sixteenth of the horizon. Halve the proposal until the absolute Euler displacement in each coordinate is at most half the larger of one and the initial absolute coordinate, or until reaching the minimum step. This adapts the initial slope idea without the book's Euler reevaluation. Accuracy below 10⁻¹⁵, a failed trial at width 2⁻⁵² of the absolute span, 20,000 exhausted trials, an undefined initial sample or an arithmetic or work limit can cause refusal. The method is intended for nonstiff problems.
+The following are implementation choices. The controller halves the width and retries when the local indicator exceeds the requested accuracy, the stationary test fails, or a trial field or event evaluation fails. A rejected trial leaves the state, time, slope and previous event residuals unchanged. This allows a smaller trial to stay inside the domain even if a large trial sampled beyond a square root boundary. The controller may double a step when the combined indicator is at most 1/64 of the accuracy and there was no rejection on that step. Doubling scales the leading difference by 32, leaving a factor of two in reserve. The starting proposal is one quarter of the horizon. With an event the proposal and maximum step are one sixteenth of the horizon. Halve the proposal until the absolute Euler displacement in each coordinate is at most half the larger of the scale floor and the initial absolute coordinate, or until reaching the minimum step. This adapts the initial slope idea without the book's Euler reevaluation. Accuracy below 10⁻¹⁵, a failed trial at width 2⁻⁵² of the absolute span, 20,000 exhausted trials, an undefined initial sample or an arithmetic or work limit can cause refusal. The method is intended for nonstiff problems.
 
 For an exact arithmetic convergence argument in either direction, let the one-step error on the exact solution be at most C |h|⁶ and the increment function be Lipschitz with constant Λ near the solution. With exact initial data the error after a step is at most `(1 + Λ|h|)` times the preceding error plus `C |h|⁶`. Iteration over positive duration T with `h_max = max |h|` gives the bound `C h_max⁵ (exp(ΛT) − 1) / Λ`, with multiplier T when Λ is zero. This argument assumes the steps stay in the required neighborhood. P16 does not establish these hypotheses, bound rounding effects or compute C and Λ.
+
+## Estimating global error at a common time
+
+Append `\mathbf{refine}` to a fixed-endpoint simulation of explicit state coordinates. All four trajectories use exactly the requested start and end times. Event stopping could yield different end times and cannot be combined with this option. Network projections through `observe` are outside the scope of this error estimate.
+
+```tex
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon\mathrm{m},y\colon\mathrm{K};\ \mathbf{laws}\ \dot{x}=x\,\mathrm{Hz},\dot{y}=-y\,\mathrm{Hz};\ \mathbf{initially}\ x=10^{-12}\,\mathrm{m},y=10^{12}\,\mathrm{K};\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-6}\ \mathbf{refine}\ \mathbf{scales}\ (10^{-12}\,\mathrm{m},10^{12}\,\mathrm{K})$
+\end{enumerate}
+```
+
+For this example the base grid takes four steps and the finest takes 32. The estimated absolute errors of the finest state are about 2.02 × 10⁻²³ m and 3.39 K. Comparing the finest output directly with the analytic values 10⁻¹² e m and 10¹²/e K gives discrepancies of about 2.13 × 10⁻²³ m and 3.21 K. The estimate can be smaller than the true error.
+
+### Mixed scales
+
+Each optional `scales` entry supplies the floor dᵢ of the mixed local scale, also used in the starting step proposal. The floor is one in coherent SI coordinates by default. Write a positive rational constant with the dimensions of each expanded state entry. P4 converts units. The order follows the declared coordinates, with each coordinate immediately followed by its derivatives in ascending order through one less than the equation order. Permutations of the laws or initial data do not change this order. A second-order length x, first-order temperature y and third-order mass z have the following scale positions.
+
+| Entry | x | x′ | y | z | z′ | z″ |
+|---|---|---|---|---|---|---|
+| Example scale | 100 cm | 1000 mm/s | 1 K | 1 kg | 1 kg/s | 1 kg/s² |
+
+With dimensionless accuracy ε, the absolute allowance near zero is εdᵢ. For a state much larger than its floor the test becomes relative. The floor does not replace the state magnitude in the global rounding diagnostic.
+
+### Four independent trajectories
+
+In P16e the base controller accepts each signed step h. On this same interval three other trajectories take 2, 4 and 8 equal substeps. Each starts from its own preceding endpoint, with its own last slope. Only the initial state and slope are shared. Each substep must pass the usual stage, domain, orientation and local indicator checks. A failed substep stops refinement. Finer grids cannot change the base controller. The largest reported local indicator includes all four accepted trajectories. If there are N accepted base steps and R rejected trials, the budget requires 15N + R ≤ 20,000, in addition to the arithmetic and work limits.
+
+Times advance as exact rational numbers. Every substep must advance in the intended direction, and the last substep in each cell must land exactly on the base endpoint. This still works when adding h/8 would leave a binary64 clock unchanged. When the displayed initial and final times round to the same 15-digit value, the report also shows the signed increment. State and slope rounding remain subject to the binary64 restrictions above.
+
+Let Yⱼ be one endpoint coordinate at subdivision factor 2ʲ, j = 0,1,2,3. Write Δⱼ = Yⱼ − Yⱼ₋₁. If the transported leading global error has a nonzero coefficient C and order five, then Yⱼ ≈ y(T) + C 2⁻⁵ʲ. Under this assumption P16e computes
+
+```text
+p₁ = log₂ |Δ₁/Δ₂|
+p₂ = log₂ |Δ₂/Δ₃|
+estimated absolute error in Y₃ = |Δ₃| / (2⁵ − 1).
+```
+
+This applies the leading-term elimination behind II.4 (4.4) to a global expansion as in II.8. The local two-step formula by itself says nothing about the accumulated error at T. The adaptive grid is frozen cell by cell before subdivision. This is a numerical adaptation, without any assumption that the realized adaptive widths come from a smooth spacing function. The reported state is Y₃, without extrapolating its value.
+
+### When an estimate is withheld
+
+The following tests are conservative implementation choices. Each coordinate needs three nonzero differences of the same sign. The orders must satisfy 4 ≤ p₁ ≤ 6, 4.5 ≤ p₂ ≤ 5.5 and |p₁ − p₂| ≤ 0.5. Exact rational comparisons of squared ratios enforce these conditions before logarithms are printed. The Math logarithm intervals must agree to three significant digits. A coordinate also needs an estimated error above
+
+```text
+8N max(2⁻⁵² M, 2⁻¹⁰⁷⁴),
+```
+
+where M is its largest absolute value at any retained grid node, including the initial point. This threshold is a warning for possible accumulation of rounding error. It cannot bound the propagated effects of rounding, cancellation or conditioning. A refusal in one coordinate leaves the other diagnostics available. Coincident grids do not establish that the global error is zero.
+
+The expansion requires smoothness and stability. A cusp, a nearly singular mass matrix, an unstable solution, oscillations missed by all four grids, or a vanishing leading coefficient can defeat this test. None of the diagnostics verifies the assumptions. Even a consistent observed order can be misleading. A requested local accuracy is never a guarantee of absolute or relative global error. Every estimate remains **NOT PROVED**.
 
 ## Continuous interpolation and events
 
@@ -173,9 +226,12 @@ The `physics/test_flow_orders` group adds 52 requests. It exercises orders up to
 
 The `physics/test_flow_dense` group verifies all continuous order conditions through order four, as well as equality of the endpoint weights. Perturbing the interior while preserving both endpoints must trigger rejection. The 32 integration requests include clusters down to the first instant of order 10⁻³⁰, four distinct crossings, trigonometric phase aliasing, repeated roots, endpoint competitors, simultaneous guards, variable masses, derivatives and network observations. Their certificate stream must remain empty.
 
+The `physics/test_flow_refine` group checks 38 requests and a controlled fourth-grid sequence with a known limiting value. It covers dimensions in mixed-order states, large and small time scales, a subnormal rate, nonsmooth laws, ill-formed requests, missing scales, event and projection exclusions, and forged certificates. It checks that every offered global estimate is reported as numerical.
+
 For a separate analytic comparison use new empty work directories outside the source tree.
 
 ```sh
+python3 -I tools/fuzz/fuzz_flow_refine.py ./mathresearcher 2040 991177 "$(mktemp -d)"
 python3 -I tools/fuzz/fuzz_flow_events.py ./mathresearcher 2040 908873 "$(mktemp -d)"
 python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 1024 76180 "$(mktemp -d)"
 python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 1024 267039 "$(mktemp -d)" --domains
@@ -188,3 +244,5 @@ python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 2160 981218 "$(mktemp -d)
 The default run covers eight families compared against analytic values or expected refusals. The `--domains` run adds eight families covering composite inputs, uncertain pivots, singular matrices, underflow and regular trajectories. The `--directed` run checks twelve more families in both directions with competing surfaces, double roots, moving parameters, domain recovery and expected refusals. The first three runs use absolute and relative tolerances of 2 × 10⁻⁷. The `--events` run compares pairs of very early crossings with the same relative tolerance and zero absolute tolerance, so errors at small times remain visible. The `--mixed` run adds twelve families with analytic solutions or expected refusals. It compares both the coordinates and their reported rates. The `--orders` run exercises twelve more families. The independent oracle evaluates every derivative of a finite polynomial directly or uses a known exponential solution at every order from 3 through 32. It also checks singularities and malformed data. Each run checks event status and an empty certificate file. The derivative-order seed shown here produced no discrepancies among 2,160 cases in a C11 development build.
 
 The separate event oracle generates ten families. It chooses the roots of product surfaces before composing them, uses logarithms for the exponential field and known phase angles for fast oscillations, and checks the order of competing equalities. Other families include nonlinear contacts, two coupled rates and observations of higher derivatives. The comparisons use analytic values, independently of the continuous extension and the step controller.
+
+The refinement oracle compares physical values and individual error estimates against analytic solutions computed with 80-digit decimal arithmetic. It checks the refinement counts, the SI units of states and errors, and refusals on constant, nonsmooth or malformed cases. For cases with an estimate it flags discrepancies beyond a factor of three after allowing for the displayed state rounding. This is a regression criterion, without any guarantee of that factor on another problem.

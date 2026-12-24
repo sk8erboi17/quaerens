@@ -1545,6 +1545,7 @@
  *       30.P15 test_flow_contracts, significato delle domande
  *       30.P16 test_flow_rk, integrazione numerica dei sistemi regolari
  *       30.P16 test_flow_dense, curva continua e contatti interni
+ *       30.P16 test_flow_refine, confronto globale di quattro griglie
  *       30.P16 test_flow_mixed, riduzione delle equazioni del secondo ordine
  *       30.P16 test_flow_orders, catene di derivate fino al limite dello stato
  *       30.P17 test_flow_dae, dati compatibili e derivate iniziali
@@ -285834,6 +285835,123 @@ static int test_flow_dense(void) {
                          "continuous Runge-Kutta estimates, interior contacts and ordered competitors");
 }
 
+/* P16e. Quattro valori che seguono esattamente il modello C h^5.
+ * Il valore limite è zero, quindi l'errore dell'ultima griglia è uno.
+ * Cambiare un segno o rendere enorme la scala di arrotondamento deve
+ * impedire la pubblicazione di ordini e stime fuorvianti. */
+static int rk_test_refinement(void) {
+    PhyRkStudy study = {0};
+    Frac base = frac_int(32768), order[2], error;
+    study.largest[0] = base;
+    for (int j = 0; j < PHY_RK_LEVELS; j++) study.grid[j].y[0] = frac_int(1 << (5*(2-j)));
+    if (phy_rk_global(&study, 0, base, 1, order, &error) || !frac_same(error, frac_int(1)) ||
+        strcmp(phy_rk_digits(order[0], 3), "5") || strcmp(phy_rk_digits(order[1], 3), "5")) return 0;
+    study.largest[0] = frac_int(1LL << 55);
+    if (!phy_rk_global(&study, 0, base, 1, order, &error)) return 0;
+    study.largest[0] = base;
+    study.grid[2].y[0] = frac_int(33);
+    if (!phy_rk_global(&study, 0, base, 1, order, &error)) return 0;
+    study.grid[2].y[0] = frac_int(31);
+    if (!phy_rk_global(&study, 0, base, 1, order, &error)) return 0;
+    study.grid[2].y[0] = frac_int(32);
+    if (!phy_rk_global(&study, 0, base, 1, order, &error)) return 0;
+    /* L'intero intervallo è più piccolo di una singola unità nella
+     * rappresentazione dei tempi in binary64. I razionali progrediscono. */
+    Frac t = phy_ten(30), end = frac_add(t, frac_int(1)), a, b;
+    return frac_cmp(t, end) < 0 && phy_rk_round(t, &a) && phy_rk_round(end, &b) && frac_same(a, b) && !failure;
+}
+
+/* Il cammino pubblico distingue dati incompatibili e fallimenti
+ * numerici. Un ordine osservato non autorizza alcun certificato. */
+static int test_flow_refine(void) {
+    engine_init();
+    if (!rk_test_refinement()) return !check_result(0, "nested grid consistency and rounding checks");
+    char *data = read_domain_file("flow_refine");
+    if (!data) return 1;
+    const char *pos = data, *start, *end;
+    int total = 0, correct = 0;
+    while (next_item(&pos, &start, &end)) {
+        total++;
+        Item item;
+        if (read_item(start, end, &item)) continue;
+        Verdict v = phy_decide(item.formula);
+        const char *s = v.reason ? v.reason : "";
+        int invalid = total == 9 || (total >= 17 && total <= 27) || total == 29 || total == 36 || total == 38;
+        int stopped = total == 12 || total == 33 || total == 37;
+        int ok = !v.certificate && v.outcome == (invalid ? UNSUPPORTED : NOT_PROVED);
+        if (invalid || stopped) {
+            ok &= !strstr(s, "estimate at t") && !strstr(s, "observed orders");
+            if (total == 9) ok &= strstr(s, "units of \\dot{x}") != NULL;
+            if (total == 12) ok &= strstr(s, "outside the numerical range") != NULL;
+            if (total == 24) ok &= strstr(s, "fixed end time") != NULL;
+            if (total == 27) ok &= strstr(s, "explicit state coordinates") != NULL;
+        } else {
+            ok &= strstr(s, "uncertified Dormand-Prince") && strstr(s, "on the finest grid") &&
+                  strstr(s, "nested grids of") && strstr(s, "no global bound");
+            const char *draft = "certificate physical-flow\nversion 1\nsource 0 -\nanswer 4 74727565\nend\n";
+            char *line = ps_hex_line("source", item.formula);
+            char *forged = line ? ps_replace_line(draft, "source ", line) : NULL;
+            ok &= ps_check_alone(forged) == CK_REJECTED;
+            free(line);
+            free(forged);
+            switch (total) {
+            case 1:
+                ok &= rk_test_value(s, "x = ", 2718281828459LL, 350) &&
+                      strstr(s, "nested grids of 3, 6, 12 and 24 steps") && strstr(s, "x observed orders");
+                break;
+            case 2: case 15: case 32:
+                ok &= rk_test_value(s, "x = ", 2718281828459LL, 25) &&
+                      strstr(s, "x observed orders 4.66 and 4.84, estimated absolute global error 2.02e-11,");
+                if (total == 32) ok &= strstr(s, "time increment 1 s") != NULL;
+                break;
+            case 3: case 4:
+                ok &= rk_test_value(s, "x = ", 2718281828459LL, 1) &&
+                      strstr(s, "x global error unavailable") && !strstr(s, "observed orders");
+                break;
+            case 5:
+                ok &= rk_test_value(s, "x = ", 367879441171LL, 5) &&
+                      strstr(s, "x observed orders 5.29 and 5.15, estimated absolute global error 3.39e-12,");
+                break;
+            case 6: case 34: case 35:
+                ok &= strstr(s, "x global error unavailable") && !strstr(s, "observed orders");
+                if (total == 35) ok &= strstr(s, "t = 1e-352 s") != NULL;
+                break;
+            case 7:
+                ok &= strstr(s, "global error 2.02e-23 m,") && strstr(s, "global error 3.39 K,");
+                break;
+            case 8:
+                ok &= strstr(s, "global error 2.02e-11 m/s,") && strstr(s, "y global error unavailable");
+                break;
+            case 10: case 11:
+                ok &= strstr(s, total == 10 ? "time increment 1 s), x = 0.5," : "time increment -1 s), x = -0.5,") != NULL;
+                break;
+            case 13: case 14: case 16:
+                ok &= strstr(s, "x global error unavailable") && !strstr(s, "estimated absolute global error");
+                break;
+            case 28:
+                ok &= phy_found.coordinates == 6 && strstr(s, "\\dot{x} observed orders") &&
+                      strstr(s, "y observed orders") && strstr(s, "\\ddot{z} observed orders") &&
+                      strstr(s, "global error 2.02e-11 N/m,");
+                break;
+            case 30: case 31:
+                ok &= strstr(s, total == 30 ? "3 accepted base steps" : "8 accepted base steps") != NULL;
+                if (total == 31) ok &= strstr(s, "global error 1.1e-34 m,") != NULL;
+                break;
+            default: ok = 0;
+            }
+        }
+        if (ok) correct++;
+        else printf("  refined simulation case %d: %s\n", total, s);
+    }
+    FILE *out = tmpfile(), *cert = tmpfile();
+    int empty = out && cert && !phy_run(data, 1, out, cert, NULL) && ftell(cert) == 0;
+    if (out) fclose(out);
+    if (cert) fclose(cert);
+    free(data);
+    return !check_result(total == 38 && correct == total && empty,
+                         "nested-grid global estimates with dimensional scales and independent refusals");
+}
+
 /* P15a. Le leggi del secondo ordine ammettono termini non lineari
  * nelle velocità, le accelerazioni entrano invece in modo affine.
  * Verifica anche l'ordine del testo nel documento e sul percorso pubblico
@@ -304718,6 +304836,7 @@ static const Test tests[] = {
     {"physics/test_physical_observations", WITH_ENGINE, IN_ENGINE(test_physical_observations)},
     {"physics/test_flow_rk", WITH_ENGINE, IN_ENGINE(test_flow_rk)},
     {"physics/test_flow_dense", WITH_ENGINE, IN_ENGINE(test_flow_dense)},
+    {"physics/test_flow_refine", WITH_ENGINE, IN_ENGINE(test_flow_refine)},
     {"physics/test_flow_mixed", WITH_ENGINE, IN_ENGINE(test_flow_mixed)},
     {"physics/test_flow_orders", WITH_ENGINE, IN_ENGINE(test_flow_orders)},
     {"physics/test_flow_dae", WITH_ENGINE, IN_ENGINE(test_flow_dae)},

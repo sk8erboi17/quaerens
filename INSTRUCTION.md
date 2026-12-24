@@ -22539,7 +22539,8 @@ inputs and masses in the laws. A parameter with known or uncertain
 initial value can also have its own rate equation, including a zero rate.
 
 ```text
-flowQuestion := \mathbf{simulate}\ directedSpan \mathbf{accuracy}\ eps [\mathbf{until}\ events]
+flowQuestion := \mathbf{simulate}\ directedSpan \mathbf{accuracy}\ eps
+                [\mathbf{until}\ events | \mathbf{refine}\ [\mathbf{scales}\ (s_1,...,s_n)]]
               | \mathbf{tangent}\ t=a
               | \mathbf{initialize}\ t=a [; \mathbf{enclose}\ directedSpan [\mathbf{steps}\ N]]
               | \mathbf{branch}\ t=a; \mathbf{rates}\ \dot{x}=r, ... [; \mathbf{enclose}\ directedSpan [\mathbf{steps}\ N]]
@@ -22613,6 +22614,28 @@ among $C^2$ solutions through these data on the specified span.
 Each tube must preserve the domains of the original laws and verify
 the reduced system in both positions and velocities. A regular initial
 point alone cannot establish continuation.
+
+For a `simulate` request with explicit coordinates and a fixed end time,
+you may append `\mathbf{refine}` after the accuracy. It cannot be
+combined with `until` or `observe`. To set the lower scale in the local
+error test, append `\mathbf{scales}\ (s_1,...,s_n)` after `refine`.
+Give one positive rational quantity per expanded entry, in the same
+dimensions and order as the reported state. For example, coordinates
+`x,y,z` of orders 2, 1 and 3 require scales for
+`x, \dot{x}, y, z, \dot{z}, \ddot{z}`. The order of the laws and initial
+data does not affect this list. Defaults are one unit per SI coordinate.
+The local scale is the maximum of the supplied value and the absolute
+values at both ends of a step.
+
+Each accepted step of the adaptive base grid is also taken in 2, 4 and
+8 equal parts on separate trajectories. The report gives the finest
+state. It adds two observed orders and an estimated absolute global
+error in each coordinate’s units when the differences consistently
+suggest fifth-order convergence above rounding noise. Otherwise it
+gives the reason that the estimate is unavailable. These diagnostics
+assume a sufficiently smooth, stable problem. They cannot establish
+a bound or guarantee any digits. Every simulation remains **NOT PROVED**.
+See [how the refinement test works](docs/PHYSICS_RK.md#estimating-global-error-at-a-common-time).
 
 For `simulate`, an optional `until` list gives 1–64 alternative equalities
 in time and state. Search stops at the earliest detected event in the

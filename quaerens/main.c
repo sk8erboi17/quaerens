@@ -487313,6 +487313,8 @@ typedef struct {
     Frac rate[32];                       /* derivate SI solo per branch */
     Frac start, end, accuracy;           /* istanti in secondi, tolleranza pura */
     int cells;                           /* numero di foglie per l'insieme dei dati */
+    int refine;                         /* confronto globale di quattro griglie annidate */
+    Frac *scale;                        /* soglie della scala mista in coordinate SI */
     int steps, equilibrium, reachable;   /* passi richiesti (0 automatico), due varianti logiche */
     int stops;                          /* numero di uguaglianze di arresto */
     const PhyLaw *stop;                  /* alternative in ordine di lettura */
@@ -487698,6 +487700,24 @@ static int phy_flow_direction(PhyFlow *f) {
     return !failure;
 }
 
+/* Per il raffinamento le soglie assolute della scala mista seguono
+ * l'ordine di stampa dello stato espanso, derivate comprese. Si usano
+ * esattamente le unità fisiche già verificate da P4 e P15a. */
+static int phy_flow_scales(PhyFlow *f) {
+    if (!phy_need_char('(')) return 0;
+    f->scale = arena_alloc((size_t)f->n*sizeof *f->scale);
+    if (!f->scale) return 0;
+    for (int i = 0; i < f->n; i++) {
+        if (i && !phy_need_char(',')) return 0;
+        const PhyNode *x = phy_read_sum(0);
+        PhyDim d;
+        if (!x || !phy_dimension(&phy.system, x, phy_body, 1, &d) || !phy_dim_same(d, f->var[i].dim) ||
+            !phy_flow_constant(x, &f->scale[i], 0) || frac_sign(f->scale[i]) <= 0)
+            return phy_error(phy_say("expected a positive rational scale in the units of %s", phy_name_text[f->var[i].name]));
+    }
+    return phy_need_char(')');
+}
+
 /* L'intervallo di tempo è finito. La precisione della simulazione è un
  * parametro numerico nelle coordinate SI, mai una garanzia sull'errore. */
 static int phy_flow_span(PhyFlow *f) {
@@ -487709,6 +487729,13 @@ static int phy_flow_span(PhyFlow *f) {
         if (!x || !phy_dimension(&phy.system, x, phy_body, 1, &d) || !phy_dim_pure(d) ||
             !phy_flow_constant(x, &f->accuracy, 0) || frac_sign(f->accuracy) <= 0)
             return phy_error("expected a positive dimensionless accuracy");
+        if (phy_take_word(PHY_T_KEYWORD, "refine")) {
+            if (f->output) return phy_error("refinement needs explicit state coordinates");
+            f->refine = 1;
+            if (phy_take_word(PHY_T_KEYWORD, "scales") && !phy_flow_scales(f)) return 0;
+            if (phy_is_word(PHY_T_KEYWORD, "until"))
+                return phy_error("refinement needs a fixed end time without events");
+        }
         if (phy_take_word(PHY_T_KEYWORD, "until")) {
             if (!phy_flow_conditions(f, &f->stop, &f->stops, 1)) return 0;
             if (f->stops > PHY_EVENTS) return phy_error("too many event equations");
@@ -488116,7 +488143,9 @@ static Verdict phy_flow_checked(const PhyFlow *f, Outcome outcome, const char *m
  *   P16a  risolve M(t,y) y' = b(t,y) nei punti necessari;
  *   P16b  avanza di un passo con la coppia di Dormand e Prince;
  *   P16c  suddivide la curva continua, ordina e ricontrolla gli eventi;
- *   P16d  regola il passo e riferisce la stima.
+ *   P16d  scrive i valori numerici e le osservazioni;
+ *   P16e  confronta quattro griglie allo stesso tempo finale;
+ *   P16f  regola il passo e riferisce la stima.
  *
  * Tutta la traiettoria è numerica, anche se le singole operazioni usano
  * razionali. Non si dimostrano esistenza, unicità, regolarità o precisione
@@ -488510,10 +488539,11 @@ static Frac phy_rk_interpolate(const PhyRkDense *dense, int i, Frac y, Frac thet
 
 /* Scala mista di II.4 (p. 167) in coordinate SI. La stessa unità
  * numerica pesa lo scarto fra gli ordini e quello fra due griglie. */
-static Frac phy_rk_scale(Frac a, Frac b) {
+static Frac phy_rk_scale(const PhyFlow *f, int i, Frac a, Frac b) {
     Frac x = ln_absolute(a), y = ln_absolute(b);
     if (frac_cmp(x, y) < 0) x = y;
-    return frac_cmp(x, frac_int(1)) < 0 ? frac_int(1) : x;
+    Frac minimum = f->scale ? f->scale[i] : frac_int(1);
+    return frac_cmp(x, minimum) < 0 ? minimum : x;
 }
 
 /* Avanza i sette stadi rispettando la dipendenza triangolare. */
@@ -488536,7 +488566,7 @@ static const char *phy_rk_advance(const PhyFlow *f, Frac t, const Frac *y, const
                 if (row == 5) step->raw[i] = value;
                 if (!phy_rk_round(value, &stage[i])) return "a stage is outside the numerical range";
             } else {
-                Frac scale = phy_rk_scale(y[i], step->next[i]);
+                Frac scale = phy_rk_scale(f, i, y[i], step->next[i]);
                 Frac err = frac_div(ln_absolute(frac_add(step->next[i], frac_neg(value))), scale);
                 if (frac_cmp(err, step->error) > 0) step->error = err;
             }
@@ -488593,7 +488623,7 @@ static const char *phy_rk_compare(const PhyFlow *f, Frac t, const Frac *y, const
     Frac half = frac_make(1, 2), theta[] = {frac_mul(r, half), r, frac_mul(frac_add(frac_int(1), r), half)};
     for (int i = 0; i < f->n; i++) {
         Frac delta = ln_absolute(frac_add(step->next[i], frac_neg(end.next[i])));
-        Frac err = frac_div(delta, phy_rk_scale(y[i], step->next[i]));
+        Frac err = frac_div(delta, phy_rk_scale(f, i, y[i], step->next[i]));
         if (frac_cmp(err, step->error) > 0) step->error = err;
         if (!dense) continue;
         Frac checks[] = {phy_rk_interpolate(&left, i, y[i], half), part.raw[i],
@@ -488601,7 +488631,7 @@ static const char *phy_rk_compare(const PhyFlow *f, Frac t, const Frac *y, const
         for (int k = 0; k < 3; k++) {
             Frac x = phy_rk_interpolate(dense, i, y[i], theta[k]);
             delta = ln_absolute(frac_add(x, frac_neg(checks[k])));
-            err = frac_div(delta, phy_rk_scale(y[i], x));
+            err = frac_div(delta, phy_rk_scale(f, i, y[i], x));
             if (frac_cmp(err, step->error) > 0) step->error = err;
         }
     }
@@ -489076,9 +489106,9 @@ static const char *phy_rk_events(const PhyFlow *f, Frac t, const Frac *y, const 
 
 /* P16d. Scrive la stima con quindici cifre significative al più, arrotondate
  * con i razionali di 321c. Le cifre stampate non sono cifre garantite. */
-static const char *phy_rk_decimal(Frac x) {
+static const char *phy_rk_digits(Frac x, int digits) {
     DgDecimal d;
-    if (!dg_endpoint(x, 15, &d)) {
+    if (!dg_endpoint(x, digits, &d)) {
         fail("a simulation value is outside the decimal output range");
         return "";
     }
@@ -489087,11 +489117,14 @@ static const char *phy_rk_decimal(Frac x) {
     int n = snprintf(s, sizeof s, "%lld", llabs(d.coefficient)), point = n + d.exponent;
     const char *sign = d.coefficient < 0 ? "-" : "";
     while (n > 1 && s[n-1] == '0') s[--n] = 0;
-    if (point < -4 || point > 15) return phy_say("%s%c%s%se%d", sign, *s, n > 1 ? "." : "", s+1, point-1);
+    if (point < -4 || point > digits) return phy_say("%s%c%s%se%d", sign, *s, n > 1 ? "." : "", s+1, point-1);
     if (point <= 0) return phy_say("%s0.%.*s%s", sign, -point, "0000", s);
     if (point >= n) return phy_say("%s%s%.*s", sign, s, point - n, "000000000000000");
     return phy_say("%s%.*s.%s", sign, point, s, s + point);
 }
+
+/* Mantiene la precisione di stampa della simulazione ordinaria. */
+static const char *phy_rk_decimal(Frac x) { return phy_rk_digits(x, 15); }
 
 /* Al punto approssimato (t,y) la forma sviluppata può perdere una
  * cancellazione, per esempio a - a y con a irrazionale e y = 1. In
@@ -489119,13 +489152,159 @@ static int phy_rk_observe(const PhyFlow *f, int i, Frac t, const Frac *y, Frac *
     return 0;
 }
 
-/* Regolatore quantizzato della formula II.4 (4.7'): l'errore stimato varia
+/* P16e. Stima sperimentale dell'errore globale all'istante richiesto.
+ *
+ * Hairer, Nørsett e Wanner, II.3, (3.22)–(3.24), pp. 159–160:
+ * gli errori locali si trasportano fino all'estremo. Non basta il loro
+ * massimo. Per ogni intervallo accettato si proseguono tre calcoli
+ * separati, con 2, 4 e 8 sottopassi. Soltanto i dati iniziali del
+ * problema sono comuni. A ogni nodo si conservano stato e pendenza
+ * della griglia corrispondente. Non si azzerano gli errori accumulati.
+ *
+ * II.8, teorema 8.1 e (8.10)–(8.11), pp. 211–214. Per un metodo
+ * regolare d'ordine cinque si ipotizza un termine dominante C h^5.
+ * Qui il reticolo di base è adattivo. Fissate le sue celle, si dimezza
+ * ogni ampiezza allo stesso modo. Il comportamento asintotico è una
+ * condizione da controllare sperimentalmente, mai una garanzia. */
+enum { PHY_RK_LEVELS = 3, PHY_RK_FINE = 1 << PHY_RK_LEVELS };
+
+typedef struct {
+    Frac y[PHY_RK_SIZE], first[PHY_RK_SIZE];
+} PhyRkGrid;
+
+typedef struct {
+    PhyRkGrid grid[PHY_RK_LEVELS];
+    Frac largest[PHY_RK_SIZE]; /* valore assoluto massimo ai nodi delle quattro griglie */
+    Frac peak;
+} PhyRkStudy;
+
+static void phy_rk_study_start(PhyRkStudy *study, int n, const Frac *y, const Frac *first) {
+    study->peak = frac_int(0);
+    for (int i = 0; i < n; i++) {
+        study->largest[i] = ln_absolute(y[i]);
+        for (int j = 0; j < PHY_RK_LEVELS; j++) {
+            study->grid[j].y[i] = y[i];
+            study->grid[j].first[i] = first[i];
+        }
+    }
+}
+
+/* Una griglia raffinata non adatta nuovamente il passo. Se un suo
+ * stadio o un indicatore non è utilizzabile non si confrontano nodi
+ * diversi. I tempi rimangono razionali anche quando h è minore della
+ * distanza tra due tempi rappresentabili in binary64. */
+static const char *phy_rk_refine(const PhyFlow *f, PhyRkStudy *study, Frac t, Frac h,
+                                 int orientation, const PhyRkStep *base) {
+    Frac end = frac_add(t, h);
+    for (int i = 0; i < f->n; i++)
+        if (frac_cmp(ln_absolute(base->next[i]), study->largest[i]) > 0) study->largest[i] = ln_absolute(base->next[i]);
+    for (int j = 0; j < PHY_RK_LEVELS; j++) {
+        PhyRkGrid *grid = study->grid+j;
+        int pieces = 2 << j;
+        Frac dt = frac_div(h, frac_int(pieces)), at = t;
+        for (int k = 0; k < pieces; k++) {
+            Frac next = frac_add(at, dt);
+            if (failure || !frac_sign(dt) || frac_cmp(next, at) != frac_sign(h))
+                return "insufficient time resolution for the requested refinement";
+            PhyRkStep part;
+            const char *why = phy_rk_step(f, at, grid->y, grid->first, dt, orientation, &part);
+            if (!why) why = phy_rk_validate(f, at, grid->y, grid->first, dt, orientation, &part, NULL);
+            if (why) return why;
+            if (frac_cmp(part.error, study->peak) > 0) study->peak = part.error;
+            for (int i = 0; i < f->n; i++) {
+                grid->y[i] = part.next[i];
+                grid->first[i] = part.last[i];
+                Frac size = ln_absolute(part.next[i]);
+                if (frac_cmp(size, study->largest[i]) > 0) study->largest[i] = size;
+            }
+            at = next;
+        }
+        if (!frac_same(at, end)) return "the refinement grids have different endpoints";
+    }
+    return failure;
+}
+
+/* Logaritmo in base due del rapporto delle differenze. Prima di
+ * stampare tre cifre si chiede lo stesso arrotondamento ai due
+ * estremi forniti dai capitoli 61 e 321c di Math. */
+static int phy_rk_order(Frac ratio, Frac *out) {
+    LaWork work = la_work();
+    Mb r, two, x, y, z;
+    Frac a, b;
+    DgDecimal l, u;
+    mb_set_ll(&two, 2);
+    if (!ln_mb_fraction(&work, ratio, 128, &r) || mb_ln(&x, &r, 128) != 1 || mb_ln(&y, &two, 128) != 1 ||
+        !mb_div(&z, &x, &y, 128) || !phy_rk_finite(&z) ||
+        !ln_fraction_mf(&work, &z.lo, &a) || !ln_fraction_mf(&work, &z.hi, &b) ||
+        !dg_endpoint(a, 3, &l) || !dg_endpoint(b, 3, &u) ||
+        l.coefficient != u.coefficient || l.exponent != u.exponent) return 0;
+    *out = a;
+    return !failure;
+}
+
+/* II.4, teorema 4.1 (4.4) e scala di (4.6), pp. 166–167. Applicando
+ * l'eliminazione di Richardson all'ipotesi globale di II.8, la stima
+ * sull'ultima griglia è |Y_3-Y_2|/(2^5-1). Due rapporti consecutivi
+ * devono essere compatibili con l'ordine cinque. Le soglie sono scelte
+ * prudenziali di Quaerens e non un limite sull'errore di arrotondamento.
+ * Il minimo tra i numeri positivi di binary64 impedisce una scala di
+ * rumore nulla nel campo subnormale. */
+static const char *phy_rk_global(const PhyRkStudy *study, int i, Frac base, int steps, Frac *order, Frac *error) {
+    Frac delta[PHY_RK_LEVELS], previous = base;
+    int sign = 0;
+    for (int j = 0; j < PHY_RK_LEVELS; j++) {
+        Frac current = study->grid[j].y[i], change = frac_add(current, frac_neg(previous));
+        if (!frac_sign(change)) return "equal grid values";
+        if (sign && sign != frac_sign(change)) return "inconsistent refinement signs";
+        sign = frac_sign(change);
+        delta[j] = ln_absolute(change);
+        previous = current;
+    }
+    Frac unit = frac_mul(study->largest[i], frac_make(1, 1LL << 52));
+    Frac tiny = lg_fp_value(1);
+    if (frac_cmp(unit, tiny) < 0) unit = tiny;
+    Frac noise = frac_mul(unit, frac_int(steps*PHY_RK_FINE));
+    *error = frac_div(delta[2], frac_int(31));
+    if (frac_cmp(*error, noise) <= 0) return "differences near rounding noise";
+    Frac r = frac_div(delta[0], delta[1]), s = frac_div(delta[1], delta[2]);
+    Frac r2 = frac_mul(r, r), s2 = frac_mul(s, s);
+    if (frac_cmp(r, frac_int(16)) < 0 || frac_cmp(r, frac_int(64)) > 0 ||
+        frac_cmp(s2, frac_int(512)) < 0 || frac_cmp(s2, frac_int(2048)) > 0 ||
+        frac_cmp(r2, frac_mul(s2, frac_int(2))) > 0 || frac_cmp(s2, frac_mul(r2, frac_int(2))) > 0)
+        return "observed convergence is inconsistent with order five";
+    if (!phy_rk_order(r, &order[0]) || !phy_rk_order(s, &order[1])) return "unresolved observed order";
+    return failure;
+}
+
+/* L'errore è espresso nelle unità dello stato raffinato. La mancanza
+ * di un termine dominante in una coordinata non impone uno zero né
+ * la stessa diagnosi alle altre. */
+static void phy_rk_study_report(const PhyFlow *f, const PhyRkStudy *study, int steps, const Frac *base,
+                                PhyText *report) {
+    phy_put(report, ", nested grids of %d, %d, %d and %d steps", steps, steps*2, steps*4, steps*PHY_RK_FINE);
+    for (int i = 0; i < f->n && !failure; i++) {
+        Frac order[2], error;
+        const char *why = phy_rk_global(study, i, base[i], steps, order, &error);
+        const char *name = phy_name_text[f->var[i].name];
+        if (why) phy_put(report, ", %s global error unavailable (%s)", name, why);
+        else {
+            const char *unit = phy_unit_text(f->var[i].dim);
+            if (!unit) { fail("could not display a refinement unit"); return; }
+            phy_put(report, ", %s observed orders %s and %s, estimated absolute global error %s%s%s",
+                    name, phy_rk_digits(order[0], 3), phy_rk_digits(order[1], 3), phy_rk_digits(error, 3),
+                    *unit ? " " : "", unit);
+        }
+    }
+}
+
+/* P16f. Regolatore quantizzato della formula II.4 (4.7'): l'errore stimato varia
  * come h^5. Si dimezza se supera la soglia e si raddoppia se il margine è
  * almeno 2 * 2^5. Dopo un rifiuto si evita il raddoppio immediato. Ogni
  * rifiuto conserva lo stato e la prima pendenza. Con una guardia si limita
  * anche il passo massimo per campionare il segno più spesso. */
 static const char *phy_rk_run(const PhyFlow *f) {
     if (f->n < 1 || f->n > PHY_RK_SIZE || f->laws != f->n) return "simulation needs one equation per state";
+    if (f->refine && (f->stops || f->output)) return "refinement needs a fixed end time and explicit coordinates";
     int direction = frac_cmp(f->end, f->start);
     if (!direction || frac_sign(f->accuracy) <= 0 || f->stops < 0 || f->stops > PHY_EVENTS ||
         (f->stops && !f->stop)) return "invalid simulation settings";
@@ -489140,6 +489319,12 @@ static const char *phy_rk_run(const PhyFlow *f) {
     int orientation = 0;
     const char *why = phy_rk_field(f, t, y, first, &orientation);
     if (why) return why;
+    PhyRkStudy *study = NULL;
+    if (f->refine) {
+        study = arena_alloc(sizeof *study);
+        if (!study) return "insufficient memory for the refinement grids";
+        phy_rk_study_start(study, f->n, y, first);
+    }
     /* Una guardia ridotta ha una propria espressione. La riga della
      * superficie non ridotta di P15b non va sostituita al suo posto. */
     PhyLaw monitors[PHY_EVENTS];
@@ -489179,7 +489364,7 @@ static const char *phy_rk_run(const PhyFlow *f) {
      * griglia lascia al confronto degli ordini la decisione finale. */
     Frac floor = frac_div(span, frac_int(1LL << 52));
     for (int i = 0; i < f->n && !failure; i++) {
-        Frac speed = ln_absolute(first[i]), scale = phy_rk_scale(y[i], y[i]);
+        Frac speed = ln_absolute(first[i]), scale = phy_rk_scale(f, i, y[i], y[i]);
         while (frac_cmp(width, floor) > 0 && frac_cmp(frac_mul(frac_mul(width, frac_int(2)), speed), scale) > 0)
             width = frac_mul(width, frac_make(1, 2));
     }
@@ -489190,7 +489375,9 @@ static const char *phy_rk_run(const PhyFlow *f) {
      * lungo ne esce. Un errore iniziale, un limite di risorse o un
      * fallimento alla minima ampiezza restano invece definitivi. */
     while (!hit && !frac_same(t, f->end)) {
-        if (accepted + rejected >= 20000 || !qa_work(1))
+        /* I pannelli di raffinamento contano nello stesso limite. */
+        int panels = study ? 2*PHY_RK_FINE-1 : 1;
+        if ((accepted+1)*panels + rejected > 20000 || !qa_work(1))
             return "simulation step budget exhausted" RESOURCE_LIMIT(RESOURCE_WORK);
         Frac left = ln_absolute(frac_add(f->end, frac_neg(t)));
         if (frac_cmp(width, left) > 0) width = left;
@@ -489209,6 +489396,11 @@ static const char *phy_rk_run(const PhyFlow *f) {
             continue;
         }
 
+        if (study) {
+            why = phy_rk_refine(f, study, t, h, orientation, &step);
+            if (why) return why;
+            if (frac_cmp(study->peak, peak) > 0) peak = study->peak;
+        }
         /* L'ultimo stadio ha la stessa ascissa e lo stesso stato del primo
          * del passo successivo (II.4, p. 171). */
         t = frac_add(t, h);
@@ -489230,7 +489422,16 @@ static const char *phy_rk_run(const PhyFlow *f) {
         phy_found.coordinates = f->n;
     }
     PhyText report = {0};
-    phy_put(&report, "uncertified Dormand-Prince 5(4) estimate at t = %s s", phy_rk_decimal(t));
+    const char *time = phy_rk_decimal(t);
+    phy_put(&report, "uncertified Dormand-Prince 5(4) estimate at t = %s s", time);
+    if (study) {
+        phy_put(&report, " on the finest grid");
+        /* I tempi razionali possono restare distinti anche quando la
+         * stampa a quindici cifre li confonde. Si indica anche lo spostamento. */
+        const char *start = phy_rk_decimal(f->start);
+        if (!failure && start && time && !strcmp(start, time))
+            phy_put(&report, " (time increment %s s)", phy_rk_decimal(frac_add(t, frac_neg(f->start))));
+    }
     if (f->stops) phy_put(&report, hit ? " (event detected)" : " (no event detected)");
     if (hit && f->stops > 1) phy_put(&report, ", event index = %d", hit);
     for (int i = 0; i < (f->output ? phy.goals : f->n); i++) {
@@ -489240,11 +489441,13 @@ static const char *phy_rk_run(const PhyFlow *f) {
         Frac value;
         if (f->output) {
             if (!phy_rk_observe(f, i, t, y, &value)) return "could not round a component observation";
-        } else value = y[i];
+        } else value = study ? study->grid[PHY_RK_LEVELS-1].y[i] : y[i];
         phy_put(&report, ", %s = %s%s%s", name, phy_rk_decimal(value), *unit ? " " : "", unit);
     }
-    phy_put(&report, ", %d accepted steps, %d rejected, maximum scaled local estimate %s, no global bound",
-            accepted, rejected, phy_rk_decimal(peak));
+    phy_put(&report, ", %d accepted %ssteps, %d rejected, maximum scaled local estimate %s",
+            accepted, study ? "base " : "", rejected, phy_rk_decimal(peak));
+    if (study) phy_rk_study_report(f, study, accepted, y, &report);
+    phy_put(&report, ", no global bound");
     return report.text ? report.text : "could not display the simulation";
 }
 
