@@ -22418,7 +22418,7 @@ inputs and masses in the laws. A parameter with known or uncertain
 initial value can also have its own rate equation, including a zero rate.
 
 ```text
-flowQuestion := \mathbf{simulate}\ span \mathbf{accuracy}\ eps [\mathbf{until}\ L=R]
+flowQuestion := \mathbf{simulate}\ directedSpan \mathbf{accuracy}\ eps [\mathbf{until}\ events]
               | \mathbf{tangent}\ t=a
               | \mathbf{branch}\ t=a; \mathbf{rates}\ \dot{x}=r, ...
               | [box] \mathbf{enclose}\ span [\mathbf{steps}\ N]
@@ -22428,6 +22428,8 @@ flowQuestion := \mathbf{simulate}\ span \mathbf{accuracy}\ eps [\mathbf{until}\ 
                 (\mathbf{invariant}\ comparisons | \mathbf{reachable}\ comparisons)
 box          := \mathbf{box}\ x\in [l,u], ...;
 span         := a \le t \le b
+directedSpan := span | a \ge t \ge b
+events       := L=R, ...
 comparisons  := L op R, ...
 op           := = | \ne | < | \le | > | \ge
 assignments  := x=R, ...
@@ -22437,9 +22439,17 @@ Use first derivatives in the laws. Introduce extra state coordinates for
 higher derivatives. Conditions and reset expressions use time and bare
 coordinates without derivatives or sample times. The special `rates` section assigns each first derivative exactly once. Write `x\cdot(y+1)`
 for a product in a condition. A form such as `x(0)` is refused there.
-A span requires finite time bounds with `a<b`. Initial data refer to `a`
-for a span, tangent or branch query and to zero for a hybrid program. Numerical
-values in the answer use coherent SI units in declaration order.
+Use finite rational times with `a<b` for `a \le t \le b`. Only `simulate`
+also accepts `a \ge t \ge b` with `a>b` for backward integration. The
+initial state applies at the first written time `a` in both directions,
+at `a` in a tangent or branch query and at zero in a hybrid program.
+Numerical values use coherent SI units in declaration order.
+
+For `simulate`, an optional `until` list gives 1–64 alternative equalities
+in time and state. Search stops at the earliest detected event in the
+integration direction. With several equalities the report gives a
+one-based index. Ties in the estimated times use declaration order.
+Detection can miss events and supplies no proof of a first crossing.
 
 ```tex
 \begin{enumerate}
@@ -22452,7 +22462,7 @@ Changing the question changes what the result establishes.
 
 | Question | Meaning and scope |
 | --- | --- |
-| [simulate](docs/PHYSICS_RK.md) | Dormand–Prince 5(4) for regular nonstiff systems affine in the first derivatives. The positive dimensionless `eps` controls a scaled local estimate. One optional equality requests a numerical event search. The output remains `NOT PROVED`, including at a detected event. |
+| [simulate](docs/PHYSICS_RK.md) | Dormand–Prince 5(4) for regular nonstiff systems affine in the first derivatives. The positive dimensionless `eps` controls a scaled local estimate. An optional list of equalities requests a numerical event search in the specified direction. The output remains `NOT PROVED`, including at a detected event. |
 | [tangent](docs/PHYSICS_DAE.md) | Exact local consistency at the prescribed point for rational implicit laws affine in the first derivatives, up to 15 coordinates. A `SOLVED` answer gives incompatibility, unique initial rates, or the number of free rates. An unresolved singularity stays open. |
 | [branch](docs/PHYSICS_DAE.md) | Check a rational initial rate for every coordinate, including systems nonlinear in the rates. A local branch requires a full row rank rate Jacobian after any algebraic constraints have been differentiated once. A mismatch rules out the prescribed rates. Other rates at this point may be consistent. |
 | [enclose](docs/PHYSICS_BOX.md) | For explicit smooth fields, a checked tube on each step and an enclosure of all final states from the initial box. `N` is a minimum partition count from 1 to 4096. The default is 8. The search may refine by doubling. |

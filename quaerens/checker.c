@@ -249762,6 +249762,10 @@ static int ck_flow_read(CkFlow *f, const char *source) {
     for (int i = 0; i < c->slots; i++) if (!seen[i]) return 0;
     if (!ck_net_fine()) return 0;
 
+    /* Una simulazione in qualunque verso, con o senza eventi, produce
+     * solo stime numeriche. Non esiste una prova da controllare. */
+    if (ck_net_is(q, "\\mathbf{simulate}")) return 0;
+
     /* Il capitolo che deve controllare la prova: lo sceglie la domanda. */
     int rule = 872;
     if (ck_net_take(q, "\\mathbf{enclose}")) {

@@ -1,6 +1,6 @@
 r"""Controlli indipendenti sulle simulazioni adattive di Quaerens Physics.
 
-Uso: python3 -I tools/fuzz/fuzz_flow_rk.py PROGRAM COUNT SEED FOLDER [--domains]
+Uso: python3 -I tools/fuzz/fuzz_flow_rk.py PROGRAM COUNT SEED FOLDER [--domains | --directed]
 
 Ogni traiettoria ha una soluzione elementare o una condizione esplicita
 di rifiuto. Si confrontano i valori stampati, le decisioni sulle guardie
@@ -136,6 +136,94 @@ def generate_domain(rng, index):
     return formula, expected, kind
 
 
+def generate_directed(rng, index):
+    """Genera condizioni su tempi, masse, domini e competizione fra eventi."""
+    kind = 16 + index % 12
+    direction = rng.choice((-1, 1))
+    t0 = rng.randint(-7, 7)
+    duration = direction * rng.randint(1, 3)
+    t1 = t0 + duration
+    relation = r"\le" if direction > 0 else r"\ge"
+    x, y = rng.randint(-8, 8), rng.randint(-8, 8)
+    a, b = rng.randint(1, 3), rng.randint(1, 4)
+    variables = r"x\colon 1"
+    initial = f"x={x}"
+    until = ""
+    law = rf"\dot{{x}}={a}\,\mathrm{{Hz}}"
+    expected = {"x": x + a*duration, "t": t1}
+    accuracy = 10
+    if kind == 16:
+        # Una matrice antisimmetrica genera la rotazione di angolo firmato.
+        variables, initial = r"x,y\colon 1", f"x={x},y={y}"
+        law = rf"\dot{{x}}={a}y\,\mathrm{{Hz}},\dot{{y}}=-{a}x\,\mathrm{{Hz}}"
+        u = a*duration
+        expected.update(x=x*math.cos(u)+y*math.sin(u), y=y*math.cos(u)-x*math.sin(u))
+    elif kind == 17:
+        # La derivata della seconda coordinata rimane zero e parametrizza la massa.
+        variables, initial = r"x,y\colon 1", f"x={x},y={y}"
+        c = 20 + b
+        law = rf"\dot{{y}}=0,({c}+y+t\,\mathrm{{Hz}})\dot{{x}}={a}x\,\mathrm{{Hz}}"
+        expected.update(x=x*((c+y+t1)/(c+y+t0))**a, y=y)
+    elif kind == 18:
+        # La massa 1+x lascia l'integrale del termine noto uguale alla variazione di x+x²/2.
+        initial = f"x={abs(x)}"
+        law = rf"(1+x)\dot{{x}}=({direction*b}+{a}(t\,\mathrm{{Hz}}-({t0})))\,\mathrm{{Hz}}"
+        expected["x"] = math.sqrt((abs(x)+1)**2 + 2*b*abs(duration) + a*duration**2) - 1
+    elif kind == 19:
+        # Le due combinazioni hanno primitive elementari per entrambi i versi.
+        variables, initial = r"x,y\colon 1", f"x={x},y={y}"
+        law = rf"\dot{{x}}+\dot{{y}}={a}t\,\mathrm{{Hz}}^2,\dot{{x}}-\dot{{y}}={b}\,\mathrm{{Hz}}"
+        area = a*(t1*t1 - t0*t0)/2
+        expected.update(x=x+(area+b*duration)/2, y=y+(area-b*duration)/2)
+    elif kind == 20:
+        # I tre eventi cadono tutti nel primo sedicesimo del percorso.
+        times = rng.sample(range(1, 62), 3)
+        guards = [f"1000(x-({x}))={times[0]*a*duration}",
+                  rf"1000(t\,\mathrm{{Hz}}-({t0}))={times[1]*duration}",
+                  f"1000(x-({x}))={times[2]*a*duration}"]
+        until = r"\ \mathbf{until}\ " + ",".join(guards)
+        u = min(times)*duration/1000
+        expected.update(x=x+a*u, t=t0+u)
+        expected["event index"] = times.index(min(times)) + 1
+    elif kind == 21:
+        # Due zeri interni con estremi di segno concorde, o un contatto doppio.
+        m = rng.randint(3, 57)
+        n = m + rng.randint(0, 3)
+        u = rf"1000(t\,\mathrm{{Hz}}-({t0}))"
+        until = rf"\ \mathbf{{until}}\ ({u}-({m*duration}))\cdot({u}-({n*duration}))=0"
+        expected.update(x=x+a*m*duration/1000, t=t0+m*duration/1000)
+    elif kind == 22:
+        # Il primo tentativo supera il bordo della radice, la soluzione rimane regolare.
+        k = rng.randint(6, 14)
+        law = rf"\dot{{x}}=\frac{{{-direction*k}}}{{100}}(1+1000x)\sqrt{{1+1000x}}\,\mathrm{{Hz}}"
+        initial, accuracy = "x=0", 11
+        expected["x"] = ((1+5*k*abs(duration))**-2-1)/1000
+    elif kind == 23:
+        # Un evento è già vero al punto iniziale, con un secondo indice a pari merito.
+        until = rf"\ \mathbf{{until}}\ x={x+a},x={x},t={t0}\,\mathrm{{s}}"
+        expected = {"x": x, "t": t0, "event index": 2}
+    elif kind == 24:
+        # Nessuna delle superfici può essere raggiunta nel tempo richiesto.
+        until = rf"\ \mathbf{{until}}\ x={x-direction*b},x={x+a*duration+direction*b}"
+    elif kind == 25:
+        # Il dominio della seconda guardia finisce oltre il primo evento.
+        until = (rf"\ \mathbf{{until}}\ 100(x-({x}))={direction*a},"
+                 rf"\sqrt{{3-({100*direction})(t\,\mathrm{{Hz}}-({t0}))}}=4")
+        expected = {"x": x + a*direction/100, "t": t0+direction/100, "event index": 1}
+    elif kind == 26:
+        # Lo zero iniziale di una guardia non rende definita una seconda guardia.
+        until = rf"\ \mathbf{{until}}\ x={x},\frac{{{b}}}{{x-({x})}}=0"
+        expected = None
+    else:
+        # Ogni passo non nullo esce dal dominio della radice.
+        law = rf"\dot{{x}}=\sqrt{{{-direction*a}(t\,\mathrm{{Hz}}-({t0}))}}\,\mathrm{{Hz}}"
+        expected = None
+    formula = (rf"\mathbf{{system}}\ \mathbf{{variables}}\ {variables};\ \mathbf{{laws}}\ {law};\ "
+               rf"\mathbf{{initially}}\ {initial};\ \mathbf{{simulate}}\ {t0}\,\mathrm{{s}}{relation} t{relation} "
+               rf"{t1}\,\mathrm{{s}}\ \mathbf{{accuracy}}\ 10^{{-{accuracy}}}{until}")
+    return formula, expected, kind
+
+
 def examine(line, expected, kind):
     """Un rifiuto e una stima sono entrambi esiti senza prova."""
     if not line.startswith("NOT PROVED: "):
@@ -146,9 +234,9 @@ def examine(line, expected, kind):
         return None
     if "uncertified" not in line or "no global bound" not in line:
         return "missing estimate or status"
-    if kind in (5, 14) and "(event detected)" not in line:
+    if kind in (5, 14, 20, 21, 23, 25) and "(event detected)" not in line:
         return "missed event"
-    if kind in (6, 13) and "(no event detected)" not in line:
+    if kind in (6, 13, 24) and "(no event detected)" not in line:
         return "unexpected event"
     for variable, reference in expected.items():
         field = re.search(rf"\b{variable} = ([0-9.e+-]+)", line)
@@ -164,7 +252,9 @@ def main():
     parser.add_argument("count", type=int)
     parser.add_argument("seed", type=int)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--domains", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--domains", action="store_true")
+    mode.add_argument("--directed", action="store_true")
     args = parser.parse_args()
     if args.count < 1:
         parser.error("count must be positive")
@@ -172,7 +262,7 @@ def main():
     data = args.folder / "flow.tex"
     certificates = args.folder / "flow.cert"
     rng = random.Random(args.seed)
-    generator = generate_domain if args.domains else generate
+    generator = generate_directed if args.directed else generate_domain if args.domains else generate
     cases = [generator(rng, i) for i in range(args.count)]
     data.write_text("\\begin{enumerate}\n" + "".join(
         "\\item $\\displaystyle " + formula + "$\n" for formula, _, _ in cases) + "\\end{enumerate}\n")

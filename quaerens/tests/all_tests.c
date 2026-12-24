@@ -285047,13 +285047,15 @@ static int rk_test_table(void) {
     return 1;
 }
 
-/* Per x'=x, x(0)=1 la serie di e fino a 20 e una maggiorazione geometrica
+/* Per x'=x, x(0)=1 le serie di exp(±1) fino a 20 e una maggiorazione geometrica
  * della coda fissano le prime quindici cifre dopo la virgola. Dimezzando
  * h, l'errore globale deve diminuire di un fattore vicino a 2^5. Si misura
  * il passo vero di P16b con il campo letto da P15, a passi uniformi. */
 static int rk_test_convergence(const char *source) {
     PhyFlow f;
     if (!phy_read_model(phy_catalogue, source) || !phy_flow_read(&f, source) || f.n != 1) return 0;
+    int direction = frac_cmp(f.end, f.start);
+    Frac reference = frac_make(direction < 0 ? 367879441171442LL : 2718281828459045LL, 1000000000000000LL);
     Frac prev = frac_int(0);
     for (int n = 4; n <= 16; n *= 2) {
         Frac x = f.lo[0], dx;
@@ -285061,16 +285063,32 @@ static int rk_test_convergence(const char *source) {
         if (phy_rk_field(&f, f.start, &x, &dx, &orientation)) return 0;
         for (int i = 0; i < n; i++) {
             PhyRkStep step;
-            if (phy_rk_step(&f, frac_make(i, n), &x, &dx, frac_make(1, n), orientation, &step)) return 0;
+            if (phy_rk_step(&f, frac_make(direction*i, n), &x, &dx, frac_make(direction, n), orientation, &step)) return 0;
             x = step.next[0];
             dx = step.last[0];
         }
-        Frac error = ln_absolute(frac_add(x, frac_make(-2718281828459045LL, 1000000000000000LL)));
+        Frac error = ln_absolute(frac_add(x, frac_neg(reference)));
         if (n > 4 && (frac_cmp(prev, frac_mul(error, frac_int(18))) < 0 ||
                       frac_cmp(prev, frac_mul(error, frac_int(45))) > 0)) return 0;
         prev = error;
     }
     return !failure && frac_sign(prev) > 0;
+}
+
+/* Il filtro P16b-2 deve respingere un campionamento stazionario
+ * apparente anche indipendentemente dal confronto fra due griglie.
+ * Sul primo quarto della durata tutti gli stadi della prima griglia
+ * vedono zeri. Il seno al quadrato ha integrale strettamente positivo. */
+static int rk_test_stationary_filter(const char *source) {
+    PhyFlow f;
+    if (!phy_read_model(phy_catalogue, source) || !phy_flow_read(&f, source) || f.n != 1) return 0;
+    Frac slope, h = frac_make(1, 4);
+    int orientation = 0;
+    PhyRkStep step = {0};
+    return !phy_rk_field(&f, f.start, f.lo, &slope, &orientation) &&
+           !phy_rk_step(&f, f.start, f.lo, &slope, h, orientation, &step) &&
+           frac_is_zero(step.error) && !phy_rk_stationary_check(&f, f.start, f.lo, &slope, h, &step) &&
+           !failure && !qa_stopped;
 }
 
 /* Lettura, campionamento, eventi e regola di arresto. Anche una traiettoria
@@ -285090,7 +285108,8 @@ static int test_flow_rk(void) {
         const char *s = v.reason ? v.reason : "";
         int ok = !v.certificate && (v.outcome == NOT_PROVED || v.outcome == UNSUPPORTED);
         if (total < 8 || (total >= 15 && total <= 18) || total == 24 || total == 25 || total == 29 ||
-            total == 30 || (total >= 32 && total <= 34) || total == 36 || (total >= 40 && total <= 44) || (total >= 46 && total <= 52)) {
+            total == 30 || (total >= 32 && total <= 34) || total == 36 || (total >= 40 && total <= 44) || (total >= 46 && total <= 71) ||
+            (total >= 85 && total <= 89) || (total >= 91 && total <= 93)) {
             ok &= v.outcome == NOT_PROVED && strstr(s, "uncertified Dormand-Prince") &&
                   strstr(s, "maximum scaled local estimate") && strstr(s, "no global bound");
             /* Anche un certificato falso, con domanda correttamente
@@ -285148,10 +285167,59 @@ static int test_flow_rk(void) {
         /* La prima soluzione vale (1+50t)^(-2)-1. Nella seconda la
          * media su un numero intero di periodi è esattamente 1/2. */
         case 47: ok &= rk_test_value(s, "x = ", -999615532488LL, 100000); break;
-        case 48: case 49: ok &= rk_test_value(s, "x = ", 500000000000LL, 100000000); break;
+        case 48: case 49: ok &= rk_test_value(s, "x = ", 500000000000LL, 100000000);
+                          if (total == 49) ok &= rk_test_stationary_filter(item.formula);
+                          break;
         case 50: ok &= strstr(s, "(event detected)") && rk_test_value(s, "t = ", 333333333333LL, 2); break;
         case 51: ok &= strstr(s, "(event detected)") && rk_test_value(s, "t = ", 330000000000LL, 2); break;
         case 52: ok &= strstr(s, "t = 1 s (no event detected)") != NULL; break;
+        /* La prima proposta porta uno stadio fuori dominio. Cambiando
+         * il segno del campo e quello del passo si trova lo stesso stato.
+         * Nei due versi valgono anche il confronto degli ordini e il
+         * controllo dell'oscillazione nascosta. */
+        case 53: case 54: ok &= rk_test_value(s, "x = ", -999615532LL, 2) && !strstr(s, ", 0 rejected") &&
+                               strstr(s, total == 53 ? "t = 1 s" : "t = -1 s"); break;
+        case 55: ok &= rk_test_value(s, "x = ", 367879441171LL, 10) && rk_test_convergence(item.formula); break;
+        case 56: ok &= strstr(s, "t = 1.5 s") && rk_test_value(s, "x = ", 540302305868LL, 500) &&
+                       rk_test_value(s, "y = ", 841470984808LL, 500); break;
+        case 57: ok &= rk_test_value(s, "x = ", 1306852819440LL, 500); break;
+        case 58: ok &= strstr(s, "x = -3, y = 1,") != NULL; break;
+        case 59: ok &= rk_test_value(s, "x = ", -500000000000LL, 100000000); break;
+        /* Nel verso decrescente si incontra prima la radice maggiore.
+         * In caso di parità esatta prevale l'indice minore. L'evento
+         * all'estremo non deve nascondere uno zero già campionabile. */
+        case 60: ok &= strstr(s, "(event detected)") && rk_test_value(s, "t = ", 333333333333LL, 2); break;
+        case 61: ok &= strstr(s, "(event detected)") && rk_test_value(s, "t = ", 336666666667LL, 2); break;
+        case 62: case 71: ok &= strstr(s, "t = 0.98 s (event detected), event index = 2, x = 0.98,") != NULL;
+                          if (total == 71) ok &= !strstr(s, ", 0 rejected");
+                          break;
+        case 63: ok &= strstr(s, "t = 0.02 s (event detected), event index = 2, x = 0.02,") != NULL; break;
+        case 64: ok &= strstr(s, "t = 1 s (event detected), event index = 2, x = 1, 0 accepted") != NULL; break;
+        case 65: ok &= strstr(s, "t = 0.98 s (event detected), event index = 1, x = 0.98,") != NULL; break;
+        case 66: ok &= strstr(s, "t = 0 s (no event detected), x = 0,") != NULL; break;
+        case 67: ok &= strstr(s, "t = 0 s (event detected), x = 0,") != NULL; break;
+        case 68: ok &= strstr(s, "t = 0.975 s (event detected), event index = 2, x = 0.975,") != NULL; break;
+        case 69: ok &= strstr(s, "t = 0.01 s (event detected), x = 0.01,") != NULL; break;
+        case 70: ok &= strstr(s, "t = 0.02 s (event detected)") && rk_test_value(s, "x = ", 2797434948LL, 50)
+                       && !strstr(s, ", 0 rejected"); break;
+        case 72: case 73: case 74: case 75: case 76: case 78: case 79: case 80:
+            ok &= v.outcome == UNSUPPORTED; break;
+        case 77: case 81: ok &= strstr(s, "every event") != NULL; break;
+        case 82: ok &= strstr(s, "a sampled law") != NULL; break;
+        case 83: ok &= strstr(s, "mass determinant changes sign") != NULL; break;
+        case 84: ok &= strstr(s, "possible discontinuity") != NULL; break;
+        /* Anche in presenza di una coordinata mobile una griglia
+         * regolare può mancare gli impulsi della forzante. Gli zeri
+         * doppi richiedono tre campioni arrotondati coerentemente. */
+        case 85: case 86: ok &= rk_test_value(s, "x = ", 500000000000LL, 100000000) &&
+                               rk_test_value(s, "y = ", 1000000000000LL, 5); break;
+        case 87: ok &= strstr(s, "(event detected)") && rk_test_value(s, "t = ", 233333333333LL, 2); break;
+        case 88: case 91: ok &= strstr(s, "x = 0,") != NULL; break;
+        case 89: ok &= strstr(s, "t = 0.01 s (event detected), x = 0.11,") != NULL; break;
+        case 90: ok &= strstr(s, "a sampled law") != NULL; break;
+        case 92: ok &= rk_test_value(s, "x = ", -248375724142LL, 5000000); break;
+        case 93: ok &= strstr(s, "(event detected), event index = 64, x = 0.1, 0 accepted") != NULL; break;
+        case 94: ok &= v.outcome == UNSUPPORTED && strstr(s, "too many event equations"); break;
         default: ok = 0;
         }
         if (ok) correct++;
@@ -285164,7 +285232,7 @@ static int test_flow_rk(void) {
     if (out) fclose(out);
     if (cert) fclose(cert);
     free(data);
-    return !check_result(total == 52 && correct == total && empty,
+    return !check_result(total == 94 && correct == total && empty,
                          "adaptive physical flows: convergence, estimates, events, singularities and no certificates");
 }
 

@@ -486486,7 +486486,8 @@ typedef struct {
     Frac rate[32];                       /* derivate SI solo per branch */
     Frac start, end, accuracy;           /* istanti in secondi, tolleranza pura */
     int steps, equilibrium, reachable;   /* passi richiesti (0 automatico), due varianti logiche */
-    const PhyLaw *stop;                  /* evento nullo o uguaglianza di arresto */
+    int stops;                          /* numero di uguaglianze di arresto */
+    const PhyLaw *stop;                  /* alternative in ordine di lettura */
     int domains, guards, choices, cuts, goals; /* guards somma le lunghezze di tutte le guardie */
     const PhyLaw *domain, *cut, *goal;    /* evoluzione, annotazioni e tesi */
     PhyFlowChoice choice[PHY_DL_CHOICES]; /* alternative discrete in ordine di lettura */
@@ -486632,23 +486633,46 @@ static int phy_flow_program(PhyFlow *f) {
     return phy_flow_conditions(f, &f->goal, &f->goals, 0);
 }
 
+/* Per la simulazione il primo estremo è sempre l'istante dei dati.
+ * Le due relazioni concordi dichiarano il verso. Una catena con estremi
+ * invertiti o con relazioni diverse non definisce l'intervallo voluto. */
+static int phy_flow_direction(PhyFlow *f) {
+    PhyRelation r, s;
+    const PhyNode *a = phy_read_sum(0);
+    if (!phy_read_bound(a) || !phy_flow_constant(a, &f->start, 0) ||
+        !phy_read_relation(&r) || (r != PHY_LE && r != PHY_GE))
+        return phy_expected("a rational starting time followed by \\le or \\ge");
+    const PhyNode *t = phy_read_sum(0);
+    if (!t || t->kind != PHY_N_TIME || !phy_read_relation(&s) || s != r)
+        return phy_expected("a directed span a \\le t \\le b or a \\ge t \\ge b");
+    const PhyNode *b = phy_read_sum(0);
+    if (!phy_read_bound(b) || !phy_flow_constant(b, &f->end, 0)) return phy_expected("a rational ending time");
+    int order = frac_cmp(f->start, f->end);
+    if (r == PHY_LE ? order >= 0 : order <= 0) return phy_error("simulation times must follow the indicated direction strictly");
+    return !failure;
+}
+
 /* L'intervallo di tempo è finito. La precisione della simulazione è un
  * parametro numerico nelle coordinate SI, mai una garanzia sull'errore. */
 static int phy_flow_span(PhyFlow *f) {
-    if (!phy_read_horizon() || !phy.until || !phy_flow_constant(phy.from, &f->start, 0) ||
-        !phy_flow_constant(phy.until, &f->end, 0) || frac_cmp(f->start, f->end) >= 0)
-        return phy_error("expected increasing finite rational times");
     if (f->kind == PHY_SIMULATE) {
+        if (!phy_flow_direction(f)) return 0;
         PhyDim d;
         if (!phy_take_word(PHY_T_KEYWORD, "accuracy")) return phy_expected("a simulation accuracy");
         const PhyNode *x = phy_read_sum(0);
         if (!x || !phy_dimension(&phy.system, x, phy_body, 1, &d) || !phy_dim_pure(d) ||
             !phy_flow_constant(x, &f->accuracy, 0) || frac_sign(f->accuracy) <= 0)
             return phy_error("expected a positive dimensionless accuracy");
-        int stops = 0;
-        if (phy_take_word(PHY_T_KEYWORD, "until") &&
-            (!phy_flow_conditions(f, &f->stop, &stops, 1) || stops != 1)) return phy_expected("one event equation");
-    } else if (phy_take_word(PHY_T_KEYWORD, "steps")) {
+        if (phy_take_word(PHY_T_KEYWORD, "until")) {
+            if (!phy_flow_conditions(f, &f->stop, &f->stops, 1)) return 0;
+            if (f->stops > PHY_EVENTS) return phy_error("too many event equations");
+        }
+        return 1;
+    }
+    if (!phy_read_horizon() || !phy.until || !phy_flow_constant(phy.from, &f->start, 0) ||
+        !phy_flow_constant(phy.until, &f->end, 0) || frac_cmp(f->start, f->end) >= 0)
+        return phy_error("expected increasing finite rational times");
+    if (phy_take_word(PHY_T_KEYWORD, "steps")) {
         Frac n = phy_token.value;
         if (phy_token.kind != PHY_T_NUMBER || !frac_is_int(n) || frac_sign(n) <= 0 || frac_cmp(n, frac_int(4096)) > 0)
             return phy_expected("a step count from 1 to 4096");
@@ -486840,6 +486864,18 @@ static int phy_rk_op(PhyRkPrecision *p, int op, PhyRkValue a, PhyRkValue b, PhyR
     return !failure;
 }
 
+/* Identità strutturale dopo la lettura e la verifica dimensionale.
+ * Due occorrenze della stessa espressione hanno lo stesso valore anche
+ * quando il tempo percorre un intervallo. Si confrontano solo alberi
+ * già valutati con successo, senza eludere controlli del dominio. */
+static int phy_rk_same_term(const PhyFlow *f, const PhyNode *a, const PhyNode *b) {
+    if (!a || !b) return a == b;
+    if (a->kind != b->kind || a->order != b->order || !qa_work(1)) return 0;
+    if (a->kind == PHY_N_NUMBER) return frac_same(a->value, b->value);
+    if (a->kind == PHY_N_PATH) return phy_flow_index(f, a) == phy_flow_index(f, b);
+    return phy_rk_same_term(f, a->a, b->a) && phy_rk_same_term(f, a->b, b->b);
+}
+
 /* Calcola il membro x nello stato y all'istante t. Nessun prodotto di due
  * forme con derivate, neppure se una vale zero nello stato campionato. */
 static int phy_rk_term(const PhyFlow *f, const PhyNode *x, Frac t, const Frac *y, int depth,
@@ -486889,7 +486925,8 @@ static int phy_rk_term(const PhyFlow *f, const PhyNode *x, Frac t, const Frac *y
         b.dotted = 0;
     } else if (!phy_rk_term(f, x->b, t, y, depth + 1, p, &b)) return 0;
     if ((op == '*' && a.dotted && b.dotted) || (op == '/' && b.dotted)) return 0;
-    if (!phy_rk_op(p, op, a.v, b.v, &out->v)) return 0;
+    if (op == '-' && (a.v.bound || b.v.bound) && phy_rk_same_term(f, x->a, x->b)) out->v = zero;
+    else if (!phy_rk_op(p, op, a.v, b.v, &out->v)) return 0;
     out->dotted = a.dotted || b.dotted;
     if (out->dotted) for (int i = 0; i < f->n; i++) {
         PhyRkValue u = a.dotted ? a.c[i] : zero, v = b.dotted ? b.c[i] : zero;
@@ -487090,19 +487127,24 @@ static const char *phy_rk_step(const PhyFlow *f, Frac t, const Frac *y, const Fr
 
 /* P16b-1. II.4, pp. 166-167. Se i due ordini concordano tanto da
  * suggerire il raddoppio, possono aver campionato la stessa fase di
- * una forzante. Confrontiamo il passo con due mezzi passi, includendo
+ * una forzante. Confrontiamo il passo con due sottopassi, includendo
  * anche gli errori interni di questi. Si conserva la soluzione sul
  * passo intero, perciò si usa lo scarto senza il divisore di (4.6).
- * Anche una seconda griglia può mancare delle oscillazioni. */
+ *
+ * Scelta di Quaerens: due metà possono ricampionare le stesse fasi
+ * della griglia diadica. Per tenere confrontabili le lunghezze e
+ * spostare i campioni si divide alla frazione 13860/33461, ottenuta
+ * iterando r = 1/(2+r) da zero verso sqrt(2)-1. Anche questa seconda
+ * griglia razionale può mancare delle oscillazioni. */
 static const char *phy_rk_compare(const PhyFlow *f, Frac t, const Frac *y, const Frac *first,
                                   Frac h, int orientation, PhyRkStep *step) {
-    PhyRkStep half, end;
-    Frac d = frac_mul(h, frac_make(1, 2));
-    const char *why = phy_rk_step(f, t, y, first, d, orientation, &half);
+    PhyRkStep part, end;
+    Frac d = frac_mul(h, frac_make(13860, 33461));
+    const char *why = phy_rk_step(f, t, y, first, d, orientation, &part);
     if (why) return why;
-    why = phy_rk_step(f, frac_add(t, d), half.next, half.last, d, orientation, &end);
+    why = phy_rk_step(f, frac_add(t, d), part.next, part.last, frac_add(h, frac_neg(d)), orientation, &end);
     if (why) return why;
-    if (frac_cmp(half.error, step->error) > 0) step->error = half.error;
+    if (frac_cmp(part.error, step->error) > 0) step->error = part.error;
     if (frac_cmp(end.error, step->error) > 0) step->error = end.error;
     for (int i = 0; i < f->n; i++) {
         Frac delta = ln_absolute(frac_add(step->next[i], frac_neg(end.next[i])));
@@ -487139,21 +487181,36 @@ static int phy_rk_stationary_check(const PhyFlow *f, Frac t, const Frac *y, cons
     return ok;
 }
 
+/* P16b-3. Prima di accettare un passo, anche troncato a un evento, si
+ * controllano gli indicatori al punto che verrebbe effettivamente usato.
+ * Un campione fuori dominio o mal risolto può dipendere dalla lunghezza
+ * del passo. Decide il chiamante se sia possibile riprovare. */
+static const char *phy_rk_validate(const PhyFlow *f, Frac t, const Frac *y, const Frac *first,
+                                   Frac h, int orientation, PhyRkStep *step) {
+    if (frac_cmp(frac_mul(step->error, frac_int(64)), f->accuracy) <= 0) {
+        const char *why = phy_rk_compare(f, t, y, first, h, orientation, step);
+        if (why) return why;
+    }
+    if (frac_cmp(step->error, f->accuracy) > 0) return "a trial step misses the requested accuracy";
+    if (!phy_rk_stationary_check(f, t, y, first, h, step)) return "stationary samples may hide a changing rate";
+    return failure;
+}
+
 /* P16c. Il residuo g(t,y) = sinistra - destra è valutato per intero
  * prima di decidere il segno. Lo zero richiede una riduzione esatta o
  * l'intervallo [0,0]. Il centro di un intervallo di segno certo serve
  * solo per il controllo della diminuzione del residuo in bisezione.
  * Un valore piccolo e positivo conserva il segno anche sotto la soglia
  * del binary64. */
-static int phy_rk_guard(const PhyFlow *f, Frac t, const Frac *y, Frac *residual) {
-    if (f->stop->relation != PHY_EQ) return 0;
+static int phy_rk_guard(const PhyFlow *f, const PhyLaw *stop, Frac t, const Frac *y, Frac *residual) {
+    if (stop->relation != PHY_EQ) return 0;
     for (int bits = 96; bits <= 384; bits *= 2) {
         PhyRkPrecision p = {.bits = bits};
         PhyRkForm l, r;
         PhyRkValue v;
         size_t mark = arena_used;
-        int ok = phy_rk_term(f, f->stop->left, t, y, 0, &p, &l) &&
-                 phy_rk_term(f, f->stop->right, t, y, 0, &p, &r) && !l.dotted && !r.dotted &&
+        int ok = phy_rk_term(f, stop->left, t, y, 0, &p, &l) &&
+                 phy_rk_term(f, stop->right, t, y, 0, &p, &r) && !l.dotted && !r.dotted &&
                  phy_rk_op(&p, '-', l.v, r.v, &v);
         if (ok && v.bound) {
             LaWork work = la_work();
@@ -487171,7 +487228,7 @@ static int phy_rk_guard(const PhyFlow *f, Frac t, const Frac *y, Frac *residual)
 
 /* Ogni prova interna riparte dallo stesso stato, anche quando il punto
  * è stato suggerito da un'interpolazione del residuo. */
-static const char *phy_rk_event_point(const PhyFlow *f, Frac t, const Frac *y, const Frac *first,
+static const char *phy_rk_event_point(const PhyFlow *f, const PhyLaw *stop, Frac t, const Frac *y, const Frac *first,
                                       int orientation, Frac dt, PhyRkStep *step, Frac *residual) {
     const char *why = phy_rk_step(f, t, y, first, dt, orientation, step);
     if (why) return why;
@@ -487179,46 +487236,64 @@ static const char *phy_rk_event_point(const PhyFlow *f, Frac t, const Frac *y, c
     /* Nel punto interno la combinazione è ancora razionale. Arrotondarla
      * prima della guardia può cancellare uno zero doppio anche in un
      * moto affine. Le pendenze usate rimangono approssimazioni. */
-    if (!phy_rk_guard(f, frac_add(t, dt), step->raw, residual))
+    if (!phy_rk_guard(f, stop, frac_add(t, dt), step->raw, residual))
         return "the sampled event function is undefined or its sign is unresolved";
     return NULL;
 }
 
 /* P16c-1. Due estremi dello stesso segno possono nascondere due radici
- * o un contatto. Si prova il centro e, se serve, il vertice interno
- * della parabola per g(0), g(1/2), g(1), sul passo normalizzato.
- * Il vertice suggerisce un istante, non un evento: si trattiene solo
- * uno zero ricampionato o un cambio di segno da raffinare. */
-static const char *phy_rk_contact(const PhyFlow *f, Frac t, const Frac *y, const Frac *first,
-                                  int orientation, Frac a, Frac *b, Frac *h, PhyRkStep *step) {
-    Frac dt = frac_mul(frac_make(1, 2), *h);
-    for (int probe = 0; probe < 2; probe++) {
-        PhyRkStep sample;
-        Frac g;
-        const char *why = phy_rk_event_point(f, t, y, first, orientation, dt, &sample, &g);
-        if (why) return why;
-        if (frac_sign(g) != frac_sign(a)) {
-            *b = g;
-            *h = dt;
-            *step = sample;
-            break;
+ * o un contatto. Anche se g(1) è zero può esserci uno zero precedente.
+ * Si prova il centro e, se serve, il vertice interno della parabola
+ * per g(0), g(1/2), g(1), sul passo normalizzato. Il vertice suggerisce
+ * un istante, non un evento: si trattiene solo uno zero ricampionato
+ * o un cambio di segno da raffinare. Il passo fino al centro, comune
+ * alle guardie, è già stato calcolato. */
+static const char *phy_rk_contact(const PhyFlow *f, const PhyLaw *stop, Frac t, const Frac *y, const Frac *first,
+                                  int orientation, Frac a, Frac *b, Frac *h, PhyRkStep *step, const PhyRkStep *middle) {
+    Frac dt = frac_mul(frac_make(1, 2), *h), g;
+    if (!phy_rk_guard(f, stop, frac_add(t, dt), middle->raw, &g))
+        return "the sampled event function is undefined or its sign is unresolved";
+    /* Nel calcolo del vertice anche l'estremo deve provenire dalla
+     * combinazione prima dell'arrotondamento, come il centro. Un solo
+     * arrotondamento diverso può spostare uno zero doppio. */
+    Frac end = *b;
+    for (int i = 0; i < f->n; i++) if (!frac_same(step->next[i], step->raw[i])) {
+        if (!phy_rk_guard(f, stop, frac_add(t, *h), step->raw, &end))
+            return "the sampled event function is undefined or its sign is unresolved";
+        if (frac_sign(end) != frac_sign(a)) *b = end;
+        break;
+    }
+    Frac second = frac_add(frac_add(a, end), frac_mul(frac_int(-2), g));
+    if (frac_sign(second) == frac_sign(a) && !frac_same(a, end)) {
+        Frac offset = frac_div(frac_add(a, frac_neg(end)), frac_mul(frac_int(4), second));
+        if (frac_cmp(ln_absolute(offset), frac_make(1, 2)) < 0 &&
+            (frac_sign(g) == frac_sign(a) || (frac_is_zero(g) && frac_sign(offset) < 0))) {
+            PhyRkStep sample = {0};
+            Frac v, point = frac_mul(*h, frac_add(frac_make(1, 2), offset));
+            const char *why = phy_rk_event_point(f, stop, t, y, first, orientation, point, &sample, &v);
+            if (why) return why;
+            if (frac_sign(v) != frac_sign(a)) {
+                *b = v;
+                *h = point;
+                *step = sample;
+                return NULL;
+            }
         }
-        if (probe) break;
-        Frac second = frac_add(frac_add(a, *b), frac_mul(frac_int(-2), g));
-        if (frac_sign(second) != frac_sign(a) || frac_same(a, *b)) break;
-        Frac offset = frac_div(frac_add(a, frac_neg(*b)), frac_mul(frac_int(4), second));
-        if (frac_cmp(ln_absolute(offset), frac_make(1, 2)) >= 0) break;
-        dt = frac_mul(*h, frac_add(frac_make(1, 2), offset));
+    }
+    if (frac_sign(g) != frac_sign(a)) {
+        *b = g;
+        *h = dt;
+        *step = *middle;
     }
     return failure;
 }
 
 /* II.5, algoritmo 5.4 (p. 180). Dopo un cambio di segno fra gli estremi
  * usiamo bisezione invece di Newton: non serve la derivata della guardia.
- * Il passo di prova riparte sempre da (t,y). L'estremo destro resta quello
+ * Il passo di prova riparte sempre da (t,y). L'estremo di arrivo resta quello
  * di segno opposto o nullo. Si può perdere un contatto tangente o un numero
  * pari di attraversamenti: mai affermare che l'evento sia il primo. */
-static const char *phy_rk_locate(const PhyFlow *f, Frac t, const Frac *y, const Frac *first,
+static const char *phy_rk_locate(const PhyFlow *f, const PhyLaw *stop, Frac t, const Frac *y, const Frac *first,
                                  int orientation, Frac before, Frac after, Frac *h, PhyRkStep *step) {
     Frac low = frac_int(0), scale = ln_absolute(before);
     if (frac_cmp(scale, ln_absolute(after)) < 0) scale = ln_absolute(after);
@@ -487226,7 +487301,7 @@ static const char *phy_rk_locate(const PhyFlow *f, Frac t, const Frac *y, const 
         PhyRkStep middle = {0};
         Frac dt = frac_mul(frac_make(1, 2), frac_add(low, *h));
         Frac residual;
-        const char *why = phy_rk_event_point(f, t, y, first, orientation, dt, &middle, &residual);
+        const char *why = phy_rk_event_point(f, stop, t, y, first, orientation, dt, &middle, &residual);
         if (why) return why;
         if (frac_sign(residual) == frac_sign(before)) low = dt;
         else {
@@ -487242,6 +487317,56 @@ static const char *phy_rk_locate(const PhyFlow *f, Frac t, const Frac *y, const 
      * di diminuzione, come precauzione numerica senza valore di prova. */
     if (frac_cmp(frac_mul(ln_absolute(after), frac_int(1 << 16)), scale) > 0)
         return "event sign change without a small residual, possible discontinuity";
+    return NULL;
+}
+
+/* P16c-2. Ogni superficie usa lo stesso intervallo di prova. Il primo
+ * evento rilevato è quello con il minimo |dt|, anche andando a ritroso.
+ * A parità di stima si sceglie la prima dichiarazione. Residui, passo e
+ * indice dell'evento cambiano solo se tutte le valutazioni riescono. */
+static const char *phy_rk_events(const PhyFlow *f, Frac t, const Frac *y, const Frac *first, int orientation,
+                                 Frac *before, Frac *h, PhyRkStep *step, int *hit) {
+    Frac after[PHY_EVENTS], best = *h;
+    PhyRkStep chosen = {0}, middle = {0};
+    int index = 0, sampled = 0;
+    for (int j = 0; j < f->stops; j++) {
+        const PhyLaw *stop = &f->stop[j];
+        if (!phy_rk_guard(f, stop, frac_add(t, *h), step->next, &after[j]))
+            return "the sampled event function is undefined or its sign is unresolved";
+        Frac dt = *h, a = before[j], b = after[j];
+        PhyRkStep candidate = *step;
+        if (frac_sign(a) * frac_sign(b) >= 0) {
+            if (!sampled) {
+                Frac half = frac_mul(dt, frac_make(1, 2));
+                const char *why = phy_rk_step(f, t, y, first, half, orientation, &middle);
+                if (why) return why;
+                if (frac_cmp(middle.error, f->accuracy) > 0) return "a step in event location misses the requested accuracy";
+                sampled = 1;
+            }
+            const char *why = phy_rk_contact(f, stop, t, y, first, orientation, a, &b, &dt, &candidate, &middle);
+            if (why) return why;
+        }
+        if (frac_sign(a) == frac_sign(b)) continue;
+        if (!frac_is_zero(b)) {
+            const char *why = phy_rk_locate(f, stop, t, y, first, orientation, a, b, &dt, &candidate);
+            if (why) return why;
+        }
+        if (!index || frac_cmp(ln_absolute(dt), ln_absolute(best)) < 0) {
+            index = j + 1;
+            best = dt;
+            chosen = candidate;
+        }
+    }
+    if (index && !frac_same(best, *h)) {
+        const char *why = phy_rk_validate(f, t, y, first, best, orientation, &chosen);
+        if (why) return why;
+    }
+    if (failure || qa_stopped) return "the event search exceeded its arithmetic or work budget";
+    if (index) {
+        *h = best;
+        *step = chosen;
+        *hit = index;
+    } else memcpy(before, after, (size_t)f->stops * sizeof *before);
     return NULL;
 }
 
@@ -487271,7 +487396,9 @@ static const char *phy_rk_decimal(Frac x) {
  * anche il passo massimo per campionare il segno più spesso. */
 static const char *phy_rk_run(const PhyFlow *f) {
     if (f->n < 1 || f->n > PHY_RK_SIZE || f->laws != f->n) return "simulation needs one equation per state";
-    if (frac_sign(f->accuracy) <= 0 || frac_cmp(f->start, f->end) > 0) return "invalid simulation settings";
+    int direction = frac_cmp(f->end, f->start);
+    if (!direction || frac_sign(f->accuracy) <= 0 || f->stops < 0 || f->stops > PHY_EVENTS ||
+        (f->stops && !f->stop)) return "invalid simulation settings";
     if (frac_cmp(f->accuracy, frac_make(1, 1000000000000000LL)) < 0)
         return "the requested accuracy is below the simulation precision";
     Frac y[PHY_RK_SIZE], first[PHY_RK_SIZE], t = f->start;
@@ -487283,12 +487410,20 @@ static const char *phy_rk_run(const PhyFlow *f) {
     int orientation = 0;
     const char *why = phy_rk_field(f, t, y, first, &orientation);
     if (why) return why;
-    Frac residual = frac_int(1);
-    int accepted = 0, rejected = 0, retry = 0;
-    if (f->stop && !phy_rk_guard(f, t, y, &residual)) return "simulation needs a defined state and time equality as its event";
-    Frac span = frac_add(f->end, frac_neg(t)), peak = frac_int(0);
-    Frac cap = frac_div(span, frac_int(f->stop ? 16 : 1));
-    Frac h = f->stop ? cap : frac_div(cap, frac_int(4));
+    Frac residual[PHY_EVENTS];
+    int accepted = 0, rejected = 0, retry = 0, hit = 0;
+    for (int j = 0; j < f->stops; j++) {
+        if (!phy_rk_guard(f, &f->stop[j], t, y, &residual[j]))
+            return "simulation needs a defined state and time equality for every event";
+        if (!hit && frac_is_zero(residual[j])) hit = j+1;
+    }
+
+    /* Come nell'appendice DOPRI5, pp. 433–435, si distingue il verso
+     * del passo dalla sua ampiezza. Gli stadi usano il tempo firmato,
+     * le scale, i limiti e il regolatore solo valori assoluti. */
+    Frac span = ln_absolute(frac_add(f->end, frac_neg(t))), peak = frac_int(0);
+    Frac cap = frac_div(span, frac_int(f->stops ? 16 : 1));
+    Frac width = f->stops ? cap : frac_div(cap, frac_int(4));
 
     /* II.5, pp. 182-183: la pendenza iniziale informa la scelta del
      * passo. Qui si dimezza fino a prevedere una variazione di Eulero
@@ -487297,48 +487432,32 @@ static const char *phy_rk_run(const PhyFlow *f) {
     Frac floor = frac_div(span, frac_int(1LL << 52));
     for (int i = 0; i < f->n && !failure; i++) {
         Frac speed = ln_absolute(first[i]), scale = phy_rk_scale(y[i], y[i]);
-        while (frac_cmp(h, floor) > 0 && frac_cmp(frac_mul(frac_mul(h, frac_int(2)), speed), scale) > 0)
-            h = frac_mul(h, frac_make(1, 2));
+        while (frac_cmp(width, floor) > 0 && frac_cmp(frac_mul(frac_mul(width, frac_int(2)), speed), scale) > 0)
+            width = frac_mul(width, frac_make(1, 2));
     }
     if (failure) return failure;
 
-    /* Tentativi e profondità dei dimezzamenti hanno limiti distinti:
-     * il secondo ferma il calcolo anche davanti ad una singolarità. */
-    while (!frac_is_zero(residual) && frac_cmp(t, f->end) < 0) {
+    /* Nessuno stadio di prova impegna lo stato. Un passo più corto può
+     * restare nel dominio anche quando uno stadio intermedio del passo
+     * lungo ne esce. Un errore iniziale, un limite di risorse o un
+     * fallimento alla minima ampiezza restano invece definitivi. */
+    while (!hit && !frac_same(t, f->end)) {
         if (accepted + rejected >= 20000 || !qa_work(1))
             return "simulation step budget exhausted" RESOURCE_LIMIT(RESOURCE_WORK);
-        if (frac_cmp(h, floor) < 0)
-            return "simulation step too small relative to the time horizon";
-        Frac left = frac_add(f->end, frac_neg(t));
-        if (frac_cmp(h, left) > 0) h = left;
-        PhyRkStep step;
+        Frac left = ln_absolute(frac_add(f->end, frac_neg(t)));
+        if (frac_cmp(width, left) > 0) width = left;
+        Frac h = direction > 0 ? width : frac_neg(width);
+        PhyRkStep step = {0};
         why = phy_rk_step(f, t, y, first, h, orientation, &step);
-        if (why) return why;
-        if (frac_cmp(frac_mul(step.error, frac_int(64)), f->accuracy) <= 0) {
-            why = phy_rk_compare(f, t, y, first, h, orientation, &step);
-            if (why) return why;
-        }
-        int stationary = phy_rk_stationary_check(f, t, y, first, h, &step);
-        if (failure || qa_stopped) return "the stationary sample check exceeded the arithmetic or work budget";
-        if (!stationary && frac_cmp(h, floor) <= 0) return "stationary samples may hide a changing rate";
-        if (!stationary || frac_cmp(step.error, f->accuracy) > 0) {
-            h = frac_mul(h, frac_make(1, 2));
+        if (!why) why = phy_rk_validate(f, t, y, first, h, orientation, &step);
+        if (!why && f->stops) why = phy_rk_events(f, t, y, first, orientation, residual, &h, &step, &hit);
+        if (failure || qa_stopped) return "the simulation exceeded its arithmetic or work budget";
+        if (why) {
+            if (frac_cmp(width, floor) <= 0) return why;
+            width = frac_mul(width, frac_make(1, 2));
             retry = 1;
             rejected++;
             continue;
-        }
-        if (f->stop) {
-            Frac after;
-            if (!phy_rk_guard(f, frac_add(t, h), step.next, &after)) return "the sampled event function is undefined or its sign is unresolved";
-            if (frac_sign(after) == frac_sign(residual)) {
-                why = phy_rk_contact(f, t, y, first, orientation, residual, &after, &h, &step);
-                if (why) return why;
-            }
-            if (frac_sign(after) * frac_sign(residual) < 0) {
-                why = phy_rk_locate(f, t, y, first, orientation, residual, after, &h, &step);
-                if (why) return why;
-                residual = frac_int(0);
-            } else residual = after;
         }
 
         /* L'ultimo stadio ha la stessa ascissa e lo stesso stato del primo
@@ -487349,8 +487468,8 @@ static const char *phy_rk_run(const PhyFlow *f) {
         accepted++;
         if (frac_cmp(step.error, peak) > 0) peak = step.error;
         if (!retry && frac_cmp(frac_mul(step.error, frac_int(64)), f->accuracy) <= 0) {
-            h = frac_mul(h, frac_int(2));
-            if (frac_cmp(h, cap) > 0) h = cap;
+            width = frac_mul(width, frac_int(2));
+            if (frac_cmp(width, cap) > 0) width = cap;
         }
         retry = 0;
         if (failure) return failure;
@@ -487359,7 +487478,8 @@ static const char *phy_rk_run(const PhyFlow *f) {
     /* Lo stato di verifica è parte del messaggio, compreso per t = t_0. */
     PhyText report = {0};
     phy_put(&report, "uncertified Dormand-Prince 5(4) estimate at t = %s s", phy_rk_decimal(t));
-    if (f->stop) phy_put(&report, frac_is_zero(residual) ? " (event detected)" : " (no event detected)");
+    if (f->stops) phy_put(&report, hit ? " (event detected)" : " (no event detected)");
+    if (hit && f->stops > 1) phy_put(&report, ", event index = %d", hit);
     for (int i = 0; i < f->n; i++) {
         const char *unit = phy_unit_text(f->var[i].dim);
         if (!unit || failure) return "could not display the units of the flow";
