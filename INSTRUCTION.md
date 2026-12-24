@@ -22607,6 +22607,11 @@ For `simulate`, an optional `until` list gives 1–64 alternative equalities
 in time and state. Search stops at the earliest detected event in the
 integration direction. With several equalities the report gives a
 one-based index. Ties in the estimated times use declaration order.
+The continuous Runge–Kutta extension checks interior values against
+shorter steps. The solver searches the interpolant in integration
+order and recomputes candidate events with fresh Runge–Kutta stages.
+Some repeated roots can be recognized by their factors or an exact
+sampled zero. An unresolved domain or contact can prevent an estimate.
 Detection can miss events and supplies no proof of a first crossing.
 
 ```tex

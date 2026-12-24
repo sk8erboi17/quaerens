@@ -1544,6 +1544,7 @@
  *       30.P13a test_physical_observations, misure in più istanti
  *       30.P15 test_flow_contracts, significato delle domande
  *       30.P16 test_flow_rk, integrazione numerica dei sistemi regolari
+ *       30.P16 test_flow_dense, curva continua e contatti interni
  *       30.P16 test_flow_mixed, riduzione delle equazioni del secondo ordine
  *       30.P16 test_flow_orders, catene di derivate fino al limite dello stato
  *       30.P17 test_flow_dae, dati compatibili e derivate iniziali
@@ -285486,11 +285487,11 @@ static int rk_test_value(const char *text, const char *name, long long trilliont
  * sono innocue. Phi del nodo è il prodotto dei contributi dei figli,
  * gamma il prodotto delle taglie dei sottoalberi. Confrontiamo esattamente
  * b Phi e 1/gamma sui coefficienti che il metodo usa davvero. */
-static int rk_test_order(const Frac *b, int stages, int n, int *parent, int used) {
+static int rk_test_order(const Frac *b, int stages, int n, int *parent, int used, int target) {
     if (used < n) {
         for (int p = 0; p < used; p++) {
             parent[used] = p;
-            if (!rk_test_order(b, stages, n, parent, used + 1)) return 0;
+            if (!rk_test_order(b, stages, n, parent, used + 1, target)) return 0;
         }
         return 1;
     }
@@ -285512,7 +285513,7 @@ static int rk_test_order(const Frac *b, int stages, int n, int *parent, int used
     }
     Frac sum = frac_int(0);
     for (int i = 0; i < stages; i++) sum = frac_add(sum, frac_mul(b[i], phi[0][i]));
-    return frac_same(sum, frac_make(1, gamma)) && !failure;
+    return frac_same(sum, frac_make(target, gamma)) && !failure;
 }
 
 /* Per entrambe le formule richiediamo tutte le identità fino all'ordine
@@ -285522,7 +285523,7 @@ static int rk_test_table(void) {
     for (int row = 5; row <= 6; row++) {
         int order = row == 5 ? 5 : 4;
         for (int n = 1; n <= order+1; n++)
-            if (rk_test_order(phy_rk_weights[row], row+1, n, parent, 1) != (n <= order) || failure) return 0;
+            if (rk_test_order(phy_rk_weights[row], row+1, n, parent, 1, 1) != (n <= order) || failure) return 0;
     }
     return 1;
 }
@@ -285724,6 +285725,98 @@ static int test_flow_rk(void) {
     free(data);
     return !check_result(total == 102 && correct == total && empty,
                          "adaptive physical flows: convergence, estimates, events, singularities and no certificates");
+}
+
+/* II.5, (5.7). Per un albero di ordine n, il membro destro
+ * dell'identità di II.2.13 è theta^n/gamma. Confrontando i quattro
+ * coefficienti razionali la verifica vale per ogni theta. */
+static int rk_test_continuous_table(void) {
+    int parent[6] = {0};
+    for (int p = 0; p < 4; p++)
+        for (int n = 1; n <= 4; n++)
+            if (!rk_test_order(phy_rk_continuous[p], 6, n, parent, 1, n == p+1)) return 0;
+    for (int j = 0; j < 6; j++) {
+        Frac sum = frac_int(0);
+        for (int p = 0; p < 4; p++) sum = frac_add(sum, phy_rk_continuous[p][j]);
+        if (!frac_same(sum, phy_rk_weights[5][j])) return 0;
+    }
+    return !failure;
+}
+
+/* Nel campo unitario la curva è la retta esatta. Alteriamo la sola
+ * parte interna con theta^2(1-theta), conservando entrambi gli estremi
+ * e il primo coefficiente. Il confronto con i sottopassi deve fallire. */
+static int rk_test_inner_check(const char *source) {
+    PhyFlow f;
+    if (!phy_read_model(phy_catalogue, source) || !phy_flow_read(&f, source) || f.n != 1) return 0;
+    Frac first, h = frac_make(1,16), mid = frac_make(1,2);
+    int orientation = 0;
+    PhyRkStep step;
+    PhyRkDense dense;
+    if (phy_rk_field(&f, f.start, f.lo, &first, &orientation) ||
+        phy_rk_advance(&f, f.start, f.lo, &first, h, orientation, &step, &dense) ||
+        phy_rk_validate(&f, f.start, f.lo, &first, h, orientation, &step, &dense) ||
+        !frac_same(phy_rk_interpolate(&dense, 0, f.lo[0], mid), frac_make(1,32))) return 0;
+    dense.q[0][1] = frac_add(dense.q[0][1], frac_int(1));
+    dense.q[0][2] = frac_add(dense.q[0][2], frac_int(-1));
+    return frac_same(phy_rk_interpolate(&dense, 0, f.lo[0], frac_int(1)), step.raw[0]) &&
+           phy_rk_validate(&f, f.start, f.lo, &first, h, orientation, &step, &dense) &&
+           frac_cmp(step.error, f.accuracy) > 0 && !failure && !qa_stopped;
+}
+
+/* Le radici dei prodotti sono assegnate direttamente. Le altre
+ * soluzioni sono date dai primi angoli del cerchio, da exp e log,
+ * dall'integrazione di un monomio o da leggi di moto costante.
+ * I tempi di confronto sono in millesimi di miliardesimo di secondo. */
+static int test_flow_dense(void) {
+    engine_init();
+    if (!rk_test_continuous_table()) return !check_result(0, "continuous order-four conditions");
+    char *data = read_domain_file("flow_dense");
+    if (!data) return 1;
+    const char *pos = data, *start, *end;
+    const long long expect[] = {
+        0, 3000000000LL, 3000000000LL, 14142135624LL, 14142135624LL, 976562500,
+        651041667, 976562500, 3000000000LL, 3000000000LL, 1000000000000LL,
+        0, 2000000000, 33333333333LL, 1000000000000LL, 993000000000LL,
+        1000000000, 1000000010, 0, -462962963, 2000000000,
+        5000000000LL, 20000000000LL, 9950330853LL, 1000000000000LL, 10000000000LL,
+        1000000000, 10101010101LL, 10000000000LL, 10050335854LL, 0, 3000000000LL, 2000000000
+    };
+    int total = 0, correct = 0;
+    while (next_item(&pos, &start, &end)) {
+        total++;
+        Item item;
+        if ((size_t)total >= sizeof expect/sizeof expect[0] || read_item(start, end, &item)) continue;
+        Verdict v = phy_decide(item.formula);
+        const char *s = v.reason ? v.reason : "";
+        int ok = v.outcome == NOT_PROVED && !v.certificate;
+        if (total == 11 || total == 30) {
+            ok &= !strstr(s, "estimate at t") && strstr(s, "event");
+        } else {
+            int none = total == 10 || total == 14 || total == 24;
+            ok &= strstr(s, "uncertified Dormand-Prince") && strstr(s, "no global bound") &&
+                  strstr(s, none ? "(no event detected)" : "(event detected)");
+            if (total == 18) ok &= strstr(s, "t = 1e-30 s (event detected)") != NULL;
+            else ok &= rk_test_value(s, "t = ", expect[total], 2);
+            if (total == 15) ok &= strstr(s, "event index = 2,") != NULL;
+            if (total == 4 || total == 8 || total == 16 || total == 17 || total == 20 ||
+                total == 21 || total == 22 || total == 25 || total == 32)
+                ok &= strstr(s, "event index = 1,") != NULL;
+            if (total == 21) ok &= strstr(s, "y = 1.01,") != NULL;
+            if (total == 22) ok &= strstr(s, "\\ddot{x} = 0.12 m/s^{2}") != NULL;
+            if (total == 25) ok &= strstr(s, "b.p.f b.v = 0.02 W") != NULL;
+        }
+        if (total == 1) ok &= rk_test_inner_check(item.formula);
+        if (ok) correct++;
+        else printf("  continuous flow case %d: %s\n", total, s);
+    }
+    FILE *out = tmpfile(), *cert = tmpfile();
+    int empty = out && cert && !phy_run(data, 1, out, cert, NULL) && ftell(cert) == 0;
+    if (out) fclose(out);
+    if (cert) fclose(cert);
+    free(data);
+    return !check_result(total == 32 && correct == total && empty,
+                         "continuous Runge-Kutta estimates, interior contacts and ordered competitors");
 }
 
 /* P15a. Le leggi del secondo ordine ammettono termini non lineari
@@ -304364,6 +304457,7 @@ static const Test tests[] = {
     {"physics/test_physical_modes", WITH_ENGINE, IN_ENGINE(test_physical_modes)},
     {"physics/test_physical_observations", WITH_ENGINE, IN_ENGINE(test_physical_observations)},
     {"physics/test_flow_rk", WITH_ENGINE, IN_ENGINE(test_flow_rk)},
+    {"physics/test_flow_dense", WITH_ENGINE, IN_ENGINE(test_flow_dense)},
     {"physics/test_flow_mixed", WITH_ENGINE, IN_ENGINE(test_flow_mixed)},
     {"physics/test_flow_orders", WITH_ENGINE, IN_ENGINE(test_flow_orders)},
     {"physics/test_flow_dae", WITH_ENGINE, IN_ENGINE(test_flow_dae)},

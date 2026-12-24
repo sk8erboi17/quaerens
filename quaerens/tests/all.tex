@@ -108103,6 +108103,48 @@ A request can give an estimate or a refusal. None can give a certificate.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ x=0.0625-10^{-32}$
 \end{enumerate}
 
+% FILE: flow_dense
+\subsection{Continuous Runge--Kutta estimates and competing events}
+The first fourteen requests use a unit-rate clock. Products place several
+crossings in one trial, including repeated zeros and a pair of interior
+poles. Circular functions exercise repeated phases. Later requests vary
+direction, units, masses, derivative coordinates, observables and domains.
+Every estimate is numerical and leaves the verdict open.
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ (x-0.003)(x-0.004)(x-0.02)=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ (x-0.003)(x-0.004)(x-0.025)(x-0.026)=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ (x^2-0.0002)^2=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ (x^2-0.0002)^4=0,x=0.02$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ \cos(512\pi x)=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ \sin(256\pi x)=0.5$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ (\cos(512\pi x))^2=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ (x-0.003)(x-0.004)(x-0.02)=0,x=0.01$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ (x-0.003)^2(x-0.02)=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ (x-0.003)^2+10^{-25}=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ \frac{1}{(x-0.003)(x-0.004)}=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ \cos(500\pi x)=-1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ 900 x^2-60 x+1=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ 10^{-10}+(x-0.003)^4=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{simulate}\ 1\,\mathrm{s}\ge t\ge 0\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ x=0.98,(x-0.987)(x-0.991)(x-0.993)=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ x=0.001,(x-0.001)^2=0,t=1\,\mathrm{ms}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ (x-0.00100000001)(x-0.00100000002)=0,x=0.001000000015$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ (x-10^{-28})(x-10^{-29})(x-10^{-30})=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\ge t\ge -1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ (\sin(360\pi x))^4=0.0625$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ 0=(x-0.002)(x-0.002),t=5\,\mathrm{ms}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ (2+x^2)\dot{x}+\dot{y}=(4+x^2)\,\mathrm{Hz},\dot{y}=2\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=1;\ \mathbf{simulate}\ 0\le t\le 1000\,\mathrm{ms}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ (y-1.024)(y-1.01)(y-1.08)=0,x=0.01$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon \mathrm{m};\ \mathbf{laws}\ x^{(3)}=6\,\mathrm{m/s^3};\ \mathbf{initially}\ x=0,\dot{x}=0,\ddot{x}=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ (\ddot{x}-12\,\mathrm{cm/s^2})(\ddot{x}-18\,\mathrm{cm/s^2})=0,t=22\,\mathrm{ms}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=x\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ (x-1.01)(x-1.02)(x-1.036)=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ \ln(1+x)=1$
+\item $\displaystyle \mathbf{system}\ \operatorname{Force}\ a(F=2\,\mathrm{N});\ \operatorname{Mass}\ b(m=2\,\mathrm{kg});\ \mathbf{connect}\ a.p,b.p;\ \mathbf{initially}\ b.s=0,b.v=0;\ \mathbf{observe}\ b.s,b.v,b.p.f b.v;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ (b.v-10\,\mathrm{mm/s})(b.v-20\,\mathrm{mm/s})(b.v-30\,\mathrm{mm/s})=0,t=15\,\mathrm{ms}$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ \tan(250\pi x)=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ \frac{1}{1+x}=0.99$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ \sqrt{x}=0.1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ \exp(-x)=0.99$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ \sqrt{(x-0.003)(x-0.004)}=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ (x-0.003)(x-0.004)(x-0.0625)=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ t=2\,\mathrm{ms},\cos(500\pi x)=-1$
+\end{enumerate}
+
 % FILE: flow_mixed
 \subsection{Mixed orders, initial rates and event surfaces}
 These requests use velocity coordinates defined by the second derivatives

@@ -101,6 +101,7 @@ Page references use the 1987 Springer edition of E. Hairer, S. P. Nørsett and G
 | II.4, p. 167 and Table 4.6, p. 171 | Dormand–Prince 5(4), shared stages, mixed scaling, and step size selection adapted from (4.7′). |
 | II.4, (4.4) and (4.6), pp. 166–167 | Compare a step with two shorter steps before accepting a very small indicator. Unequal lengths are a Quaerens adaptation. |
 | II.5, pp. 182–183 | The initial slope informs the starting step. The dyadic displacement limit below is a Quaerens adaptation. |
+| II.5, (5.7), pp. 176–179 | Fourth-order continuous extension of Dormand–Prince using the first six slopes. |
 | II.5, Algorithm 5.4 and discussion, pp. 180–181 | Detect a change of sign of a function of time and state. P16c uses bisection and new Runge–Kutta evaluations for refinement. |
 | Appendix, DOPRI5, pp. 433–435 | Separate the sign of the time increment from its magnitude, clip the last increment, and suppress immediate growth after a rejection. |
 
@@ -112,7 +113,7 @@ E = max_i |z_i − w_i| / max(1, |y_i|, |z_i|).
 
 For sufficiently smooth data the leading difference is typically of order h⁵. It may vanish or be dominated by rounding. The dimensionless accuracy controls this local indicator. It supplies no bound on global error, on the number of correct digits, or on event time.
 
-When E is at most 1/64 of the requested accuracy, P16b-1 also computes two consecutive substeps of sizes `rh` and `(1−r)h` from the same start. The choice `r = 13860/33461` comes from iterating `r ← 1/(2+r)` from zero toward √2−1. It keeps the lengths comparable while shifting the samples away from the phases repeated by a grid of half steps. The comparison takes the maximum of E, both embedded indicators, and the difference between the two final states scaled like E. The full step is retained on acceptance, so the comparison uses the unextrapolated difference. This check can detect sampling of the same phase of an oscillation by all seven stages. A forcing can still vanish on both grids.
+For event queries, or when E is at most 1/64 of the requested accuracy, P16b-1 also computes two consecutive substeps of sizes `rh` and `(1−r)h` from the same start. The choice `r = 13860/33461` comes from iterating `r ← 1/(2+r)` from zero toward √2−1. It keeps the lengths comparable while shifting the samples away from the phases repeated by a grid of half steps. The comparison takes the maximum of E, both embedded indicators, and the difference between the two final states scaled like E. The full step is retained on acceptance, so the comparison uses the unextrapolated difference. This check can detect sampling of the same phase of an oscillation by all seven stages. A forcing can still vanish on both grids.
 
 If the endpoint equals the starting state and the slopes at both ends are zero, P16b-2 reevaluates the mass and force expressions at that fixed state over the whole time interval. All components of the resulting rate enclosure must round to zero. Otherwise the solver halves the proposed step. This applies the inclusion principle from Moore, Kearfott and Cloud, §5.4, (5.24), pp. 45–47, to the time argument. The extra rejection criterion is a Quaerens adaptation. Interval dependency or a poorly resolved pivot can prevent an estimate even for a stationary solution. A moving trajectory may still alias a periodic input. For validated endpoint bounds use [interval integration](PHYSICS_BOX.md).
 
@@ -122,17 +123,45 @@ The following are implementation choices. The controller halves the width and re
 
 For an exact arithmetic convergence argument in either direction, let the one-step error on the exact solution be at most C |h|⁶ and the increment function be Lipschitz with constant Λ near the solution. With exact initial data the error after a step is at most `(1 + Λ|h|)` times the preceding error plus `C |h|⁶`. Iteration over positive duration T with `h_max = max |h|` gives the bound `C h_max⁵ (exp(ΛT) − 1) / Λ`, with multiplier T when Λ is zero. This argument assumes the steps stay in the required neighborhood. P16 does not establish these hypotheses, bound rounding effects or compute C and Λ.
 
-## Event limitations
+## Continuous interpolation and events
 
-Each of up to 64 optional equalities defines a residual equal to the left side minus the right side, with time and the expanded state, including all derivatives below the highest order of their coordinate. The equalities are alternatives. All must be defined initially, including when one already holds. A sampled zero requires exact evaluation or a singleton zero interval. For a strict sign the midpoint is retained as a rational for the residual decrease test. If refinement and width reduction leave the sign unresolved, the simulation stops without an event estimate. The initial point and accepted endpoints are tested for a sampled zero. A sign change brackets a potential event. The book refines with Newton iterations. P16c uses bisection, recomputing each shorter step from the start of the trial and checking its indicator. This avoids a derivative of the event expression.
+Each of up to 64 optional equalities defines a residual equal to the left side minus the right side. A residual may depend on time and any coordinate of the expanded state, including derivatives below the highest order. Projected networks can also supply component quantities. Every equality must be defined at the initial point, including when one already holds. The first detected event ends the simulation. The results describe samples and a numerical search. They do not prove a first crossing, continuity or the absence of an event.
 
-Refinement ends at a sampled zero or when the bracket width is at most 2⁻⁴⁸ times the absolute elapsed time from the start of the trial to the retained candidate. Measuring relative to this elapsed time helps distinguish events near the beginning of a long step. If 256 bisections do not suffice, the trial fails. The retained residual must shrink to at most 2⁻¹⁶ times the larger original absolute endpoint residual. Its magnitude must also stay below or equal to the initial magnitude on the retained side. A nearby pole could otherwise inflate the initial scale on the other side. These thresholds are numerical safeguards. They can reject poorly resolved roots and do not exclude every discontinuity.
+For example, the following equality has three roots in the first proposed step. The estimate should stop at the first one, at 0.003 s. Reversing the motion from a suitable starting point changes their order.
 
-For two endpoint residuals of the same strict sign or a zero at the end of the trial, P16c-1 also tries the midpoint. This allows detection of a crossing that precedes a zero at the endpoint. With samples a, g and b at normalized times 0, 1/2 and 1, the quadratic interpolant has vertex at 1/2 + (a − b)/(4(a − 2g + b)) when its quadratic coefficient is nonzero. An interior vertex bending toward zero is a second candidate. Each candidate gets a fresh integration from the start of the step. The interpolant uses the fifth order combinations before final binary64 rounding at both the midpoint and endpoint. A sampled zero at the rounded endpoint also triggers detection. The stages are still approximate. A sampled zero or a bracket must be found on this reevaluation. The interpolant alone supplies no event. This extra search is a Quaerens adaptation.
+```tex
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-9}\ \mathbf{until}\ (x-0.003)(x-0.004)(x-0.02)=0,x=0.01$
+\end{enumerate}
+```
 
-P16c-2 compares candidate times for every equality starting with the same trial, reusing the midpoint step. It chooses the smallest absolute elapsed time from the start of the trial. If several equalities give the same estimate, the first declared one wins. For a list of multiple equalities the event report includes its index starting at 1. No index appears when no event was detected.
+### An interior accuracy check
 
-A detected event can be spurious. Tangencies, multiple crossings in a step and discontinuities can escape detection. Neither the first crossing nor the absence of crossings is guaranteed. There is no reset or continuation after the reported event.
+For a trial starting at time t with signed step h, the continuous extension of II.5 (5.7) forms the polynomial
+
+```text
+Y(θ) = y + h Σ_{j=1}^6 b_j(θ) k_j,    0 ≤ θ ≤ 1.
+```
+
+P16b stores the four vector coefficients of the powers of θ. The polynomials have zero constant terms and at θ = 1 recover the fifth-order weights exactly. The seventh stage remains available as the next initial slope. The continuous approximation has order four in exact arithmetic under the smoothness assumptions of the Runge–Kutta expansion. For the rooted trees of order n up to four, the exact tests compare each coefficient with the corresponding coefficient of θⁿ/γ. The actual stage states and slopes have already been rounded.
+
+Every trial used for event detection also gets two independent shorter integrations using the unequal split r from P16b-1. Compare the full interpolant with the shorter interpolants at θ = r/2 and θ = (1+r)/2, and with the first shorter step’s raw endpoint at θ = r. Each difference uses the same mixed scale as the endpoint indicator. The largest of the three scaled differences, the original and shorter embedded indicators and the endpoint discrepancy governs acceptance. This extra control is a Quaerens adaptation of II.4 and II.5. The three samples supply no uniform bound. Without events the original conditional two-grid check applies.
+
+### Searching a step in integration order
+
+P16c adapts II.5 Algorithm 5.4. The book warns that an endpoint sign test can miss two crossings. Even an odd number of crossings can give the wrong first event. The search traverses subintervals of θ from zero towards one. Signed h places this order in the correct direction for both forward and reverse time.
+
+For an equality with residual g, P16c computes interval values for g(t+hθ,Y(θ)) and, where possible, its derivative with respect to θ. Horner evaluation bounds each coordinate and its derivative on the current cell. The chain rule propagates the time derivative h and these coordinate derivatives through the original expression using the arithmetic of Math chapter 321b. A range excluding zero discards a cell. On a monotone cell endpoint signs suffice. Otherwise the search bisects and visits the earlier half first. A cell whose expression domain is unresolved also needs subdivision. The interval calculation applies to the interpolating polynomial only. No enclosure of the true solution is inferred.
+
+For a comparison with zero, a strictly positive integer power can be replaced by its base while preserving its zeros. The search can apply this identity inside products and numerators and collapse repeated identical factors. It preserves denominators and verifies domains. This reveals sign changes hidden by even multiplicity, for example in `(x²−0.0002)⁴=0`. At a possible extremum inside a cell narrower than 2⁻²⁴ times its upper normalized endpoint, P16c can also try the cell boundaries, a rational point from common continued-fraction quotients and the vertex of a three-point quadratic through the endpoint and midpoint residuals. A contact proposal needs an actual zero at a fresh Runge–Kutta sample. A small nonzero value cannot establish a contact. The structural transformations, subdivision strategy and rational proposals are implementation choices.
+
+A candidate crossing must still bracket a zero after recomputing the stages from the trial origin to the ends of the candidate cell. The search then uses bisection with fresh stages, stopping at an exact sampled zero or a bracket width at most 2⁻⁴⁸ times the absolute elapsed time from the trial origin. A step at a sampled point must meet its embedded tolerance. An exact sampled zero means an exact reduction or a singleton zero interval. For a strict sign the midpoint of the residual interval is retained for a numerical decrease test. The final absolute residual must not exceed the initial absolute residual on the retained side, and it must drop to at most 2⁻¹⁶ times the larger original absolute endpoint residual. This helps detect poles. It cannot rule out every discontinuity. A failed trial can be shortened by the controller.
+
+P16c allows at most 1,024 cells per surface in one trial and 192 levels of subdivision. An unresolved cell reaching relative width 2⁻⁴⁸ triggers a retry. The separate bisection of a sign bracket allows at most 256 iterations. These deterministic limits allow unresolved outcomes, including near repeated roots, poles and extremely early crossings.
+
+The search compares the candidate durations for all equalities on the same trial. The earliest detected time wins. Equal estimated times use declaration order. At the selected point a fresh evaluation can also recognize an earlier-listed equality whose exact sampled zero coincides with the retained candidate. A list of multiple equalities produces a one-based event index when an event is detected. For a truncated step the solver recomputes the stages and the interior accuracy check before accepting it. There is no reset or continuation after the reported event.
+
+Interpolation error, rounding, unresolved domains and finite work can still hide an event or lead to a spurious report. Tangencies without a usable factorization or exactly sampled zero can remain unresolved. When a physical statement needs a certified result, use a supported proof or enclosure question.
 
 ## Regression evidence
 
@@ -142,9 +171,12 @@ The native `physics/test_flow_mixed` group checks 32 additional requests. These 
 
 The `physics/test_flow_orders` group adds 52 requests. It exercises orders up to 32, alternating block sizes, coupled highest derivatives, nonlinear lower derivatives, a mass depending on acceleration, equivalent spellings, SI conversions, crossing order, missing and duplicate data and refusal in other physical questions. The standalone checker rejects a forged affirmative answer for every case that produces an estimate.
 
+The `physics/test_flow_dense` group verifies all continuous order conditions through order four, as well as equality of the endpoint weights. Perturbing the interior while preserving both endpoints must trigger rejection. The 32 integration requests include clusters down to the first instant of order 10⁻³⁰, four distinct crossings, trigonometric phase aliasing, repeated roots, endpoint competitors, simultaneous guards, variable masses, derivatives and network observations. Their certificate stream must remain empty.
+
 For a separate analytic comparison use new empty work directories outside the source tree.
 
 ```sh
+python3 -I tools/fuzz/fuzz_flow_events.py ./mathresearcher 2040 908873 "$(mktemp -d)"
 python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 1024 76180 "$(mktemp -d)"
 python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 1024 267039 "$(mktemp -d)" --domains
 python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 2112 573331 "$(mktemp -d)" --directed
@@ -154,3 +186,5 @@ python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 2160 981218 "$(mktemp -d)
 ```
 
 The default run covers eight families compared against analytic values or expected refusals. The `--domains` run adds eight families covering composite inputs, uncertain pivots, singular matrices, underflow and regular trajectories. The `--directed` run checks twelve more families in both directions with competing surfaces, double roots, moving parameters, domain recovery and expected refusals. The first three runs use absolute and relative tolerances of 2 × 10⁻⁷. The `--events` run compares pairs of very early crossings with the same relative tolerance and zero absolute tolerance, so errors at small times remain visible. The `--mixed` run adds twelve families with analytic solutions or expected refusals. It compares both the coordinates and their reported rates. The `--orders` run exercises twelve more families. The independent oracle evaluates every derivative of a finite polynomial directly or uses a known exponential solution at every order from 3 through 32. It also checks singularities and malformed data. Each run checks event status and an empty certificate file. The derivative-order seed shown here produced no discrepancies among 2,160 cases in a C11 development build.
+
+The separate event oracle generates ten families. It chooses the roots of product surfaces before composing them, uses logarithms for the exponential field and known phase angles for fast oscillations, and checks the order of competing equalities. Other families include nonlinear contacts, two coupled rates and observations of higher derivatives. The comparisons use analytic values, independently of the continuous extension and the step controller.
