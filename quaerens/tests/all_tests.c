@@ -763,6 +763,7 @@
  *       24a.41 test_program_array_functions
  *         test_book_negative_sentinel_and_minimum
  *       24a.41b test_book_count_lemmas
+ *       24a.170 test_program_specification_books
  *       24a.42 test_program_quicksort
  *       24a.43 test_program_datatype_books
  *       24a.44 test_program_defined_operands
@@ -59005,6 +59006,61 @@ static int test_program_synthesis(void) {
                                  "%d of %d false items with holes refuted, each with an input that the run confirms") && passed;
     passed = program_check_block("tests/programs/wrong_synthesis.tex", NOT_PROVED, reasons, (int)(sizeof reasons / sizeof *reasons),
                                  "%d of %d items whose holes cannot be filled not proved and not refuted") && passed;
+    passed = check_result(unjustified_steps == 0, "every step passed its independent check") && passed;
+    return passed ? 0 : 1;
+}
+
+/* -----------------------------------------------------------------------------
+ * 24a.170 test_program_specification_books
+ * -----------------------------------------------------------------------------
+ *
+ * Gli esercizi di Leino (2, 3, 5, 11, 15, 16, 17) e di Zhang e Zhang (9) su
+ * cicli, array e specifiche che nessun altro blocco mostra. Il motore trova
+ * da sé solo le condizioni chieste (book_specification_requests, con la
+ * risposta attesa controllata a mano) e le misure
+ * (book_specification_measures); negli altri blocchi gli invarianti, i lemmi
+ * e i programmi li ha scritti chi trascrive, e il test dice solo che la
+ * costruzione è giusta. Le formule di book_verification_conditions vengono
+ * da un'altra implementazione dell'algoritmo VC del libro. Poi le varianti:
+ * quelle false, smentite da un'esecuzione, e quelle con le annotazioni che
+ * non bastano, mai dimostrate né smentite.
+ */
+static int test_program_specification_books(void) {
+    static const char *const conditions[] = {
+        "x < y \\lor 10 \\le y",
+        "d \\ne 0 \\lor p \\ne 1",
+        "\\operatorname{P}(x) = 1 \\land (\\operatorname{E}(x) = 1 \\implies \\operatorname{Q}(x) = 1)",
+        "\\operatorname{P}(x) = 1 \\land (\\operatorname{E}(x) = 1 \\implies \\operatorname{Q}(x) = 1)",
+        "\\operatorname{P}(x) = 1 \\land (\\operatorname{E}(x) = 1 \\lor \\operatorname{Q}(x) = 1)",
+        "\\operatorname{P}(x) = 1 \\land (\\operatorname{E}(x) \\ne 1 \\implies \\operatorname{Q}(x) = 1)",
+        "\\operatorname{P}(x) = 1 \\land (\\operatorname{E}(x) = 1 \\implies \\operatorname{Q}(x) = 1)",
+        "\\operatorname{P}(x) = 1 \\land (\\operatorname{E}(x) = 1 \\implies \\operatorname{Q}(x) = 1)",
+        "\\operatorname{P}(x) = 1",
+        "y = \\operatorname{E}(x) \\land \\operatorname{P}(x) = 1",
+        "(x = \\operatorname{E}(y) \\land \\operatorname{P}(x) = 1 \\land \\operatorname{P}(y) = 1) \\lor (y = \\operatorname{E}(x) \\land \\operatorname{P}(x) = 1 \\land \\operatorname{P}(\\operatorname{E}(x)) = 1)",
+        "xz = \\operatorname{Pow}(x, y)",
+        "xz \\cdot \\operatorname{Pow}(x, y) = c",
+        "xz \\cdot \\operatorname{Pow}(x, y - 1) = c \\land 0 < y",
+        "z \\cdot \\operatorname{Pow}(x, y \\operatorname{div} 2) = c",
+        "z \\cdot \\operatorname{Pow}(x^{2}, y \\operatorname{div} 2) = c",
+        "(y \\bmod 2 = 1 \\implies (0 < y \\land xz \\cdot \\operatorname{Pow}(x, y - 1) = c)) \\land (y \\bmod 2 = 0 \\implies z \\cdot \\operatorname{Pow}(x^{2}, y \\operatorname{div} 2) = c)",
+        "(y \\bmod 2 = 1 \\implies xz \\cdot \\operatorname{Pow}(x, y - 1) = c) \\land (y \\bmod 2 = 0 \\implies z \\cdot \\operatorname{Pow}(x^{2}, y \\operatorname{div} 2) = c)",
+    };
+    static const char *const measures[] = {"\\operatorname{M}, $1 - b$", "\\operatorname{N}, $2x + b$"};
+    static const char *const reasons[] = {"is not proved", "a recursive declaration needs a measure", "is not proved", "is not proved"};
+    engine_init();
+    int passed = program_check_block("tests/programs/book_specification_triples.tex", PROVED, NULL, 0,
+                                     "%d of %d book items on loops, arrays and specifications proved, every verification condition with a checked certificate");
+    passed = program_check_block("tests/programs/book_specification_requests.tex", SOLVED, conditions, (int)(sizeof conditions / sizeof *conditions),
+                                 "%d of %d book requests on definedness and preconditions solved with the expected condition") && passed;
+    passed = program_synthesis_block("tests/programs/book_specification_measures.tex", measures, (int)(sizeof measures / sizeof *measures),
+                                     "%d of %d recursive functions of the book proved, with the expected measure found by the engine") && passed;
+    passed = program_check_block("tests/programs/book_verification_conditions.tex", PROVED, NULL, 0,
+                                 "%d of %d formulas returned by the algorithm VC proved, every one with a checked certificate") && passed;
+    passed = program_check_block("tests/programs/false_book_specification_triples.tex", REFUTED, NULL, 0,
+                                 "%d of %d false variants of the book items refuted, each with an input that the run confirms") && passed;
+    passed = program_check_block("tests/programs/wrong_book_specification_annotations.tex", NOT_PROVED, reasons, (int)(sizeof reasons / sizeof *reasons),
+                                 "%d of %d book items with weak annotations not proved and not refuted") && passed;
     passed = check_result(unjustified_steps == 0, "every step passed its independent check") && passed;
     return passed ? 0 : 1;
 }
@@ -306858,6 +306914,7 @@ static const Test tests[] = {
     {"programs/test_program_case_trees", WITH_ENGINE, IN_ENGINE(test_program_case_trees)},
     {"programs/test_program_case_tree_books", WITH_ENGINE, IN_ENGINE(test_program_case_tree_books)},
     {"programs/test_program_array_functions", WITH_ENGINE, IN_ENGINE(test_program_array_functions)},
+    {"programs/test_program_specification_books", WITH_ENGINE, IN_ENGINE(test_program_specification_books)},
     {"programs/test_book_count_lemmas", WITH_ENGINE, IN_ENGINE(test_book_count_lemmas)},
     {"programs/test_book_intersection_advance", WITH_ENGINE, IN_ENGINE(test_book_intersection_advance)},
     {"programs/test_book_negative_sentinel_and_minimum", WITH_ENGINE, IN_ENGINE(test_book_negative_sentinel_and_minimum)},
