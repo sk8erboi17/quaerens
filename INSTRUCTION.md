@@ -22772,8 +22772,9 @@ pieces is read back piece by piece, like every answer.
   letters is positive when, multiplied by a power of one plus the sum of
   its letters and minus positive multiples of squares, it has no negative
   coefficient), a validity condition that is not shown, a quantity without a
-  limit, modes that are the roots of a factor of degree three or more of
-  the characteristic polynomial, two most accurate fragments of which
+  limit, unresolved modes that survive the initial values and forcing
+  (see [response reduction](docs/PHYSICS_DYNAMICS.md#which-modes-affect-a-response)),
+  two most accurate fragments of which
   neither approximates the other (choose one with `\mathbf{model}`), or a
   limit of size or work.
   With `\mathbf{within}` also: a quantity of the model in the tolerance or

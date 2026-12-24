@@ -117,6 +117,37 @@ retains its own semantics. The engines share arithmetic and the conventions
 for proof obligations, work limits and evidence. No external solver or
 learned model participates.
 
+## Which modes affect a response
+
+Hairer, Nørsett and Wanner I.11, Theorems 11.1 and 11.2, give uniqueness
+for the linear initial value problem and the variation of constants
+formula. P9c-0 adapts this principle to the existing rational transforms.
+Consider $x'=A x+g$ with constant $A$. Write the resolvent as $N/\chi$
+and the sum of the initial state and transformed forcing as $B/D$.
+If factoring $\chi$ leaves an unsupported factor, compute
+
+$$
+H=\gcd(\chi D,(NB)_1,\ldots,(NB)_n)
+$$
+
+in the univariate rational arithmetic of Math chapter 30d. Divide all
+numerators and the denominator by $H$. This step can remove modes that
+are present in the two separate responses and cancel in their sum. Even
+one coordinate exciting a mode prevents its complete removal. The search
+uses rational coefficients with $n+\deg D\le 24$. The usual symbolic
+route still runs first.
+
+For example, in SI coordinates take $x'=y$, $y'=z$ and $z'=x+y-1$.
+At $(1,0,0)$ the constant trajectory satisfies every equation although
+the characteristic polynomial is $s^3-s-1$. Changing the forcing to
+$-2$ excites the unresolved factor. The checker needs no new rule.
+It verifies the initial values and identities for **all** coordinates
+against the original equations. The `--forced` campaign of
+`tools/fuzz/fuzz_physical_claims.py` generates dense matrices and derives
+the forcing by differentiating a prescribed solution, without factoring
+a polynomial. The `physical_modes` test data also cover a proper common
+factor and a component network with trigonometric forcing.
+
 ## Reference-model claims
 
 [Claims](../INSTRUCTION.md#claims-on-a-reference-model) use the existing

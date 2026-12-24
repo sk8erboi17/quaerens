@@ -109430,6 +109430,29 @@ prints one line, PASS or FAIL.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ u \colon 1;\ \mathbf{laws}\ \dot{u} = -1\,\mathrm{s^{-1}} \sin(u);\ \mathbf{initially}\ u = 1;\ \mathbf{find}\ u$
 \end{enumerate}
 
+% FILE: physical_modes
+\subsection{Which modes survive the initial values and the forcing}
+A cubic factor can disappear from the entire response. Changing one
+initial condition or one coefficient of the forcing can reintroduce it.
+A fourth state tests cancellation of only a proper factor. The final
+network combines regular poles with a trigonometric load.
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=z\,\mathrm{Hz},\dot{z}=(x+y-1)\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=0,z=0;\ \mathbf{find}\ x,y,z$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=z\,\mathrm{Hz},\dot{z}=(x+y-1)\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=0,z=0;\ \mathbf{prove}\ x=1,y=0,z=0$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=z\,\mathrm{Hz},\dot{z}=(x+y-1)\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=0,z=0;\ \mathbf{prove}\ x=1,y=0,z=1$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=z\,\mathrm{Hz},\dot{z}=(x+y-t\,\mathrm{Hz}-1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=1,z=0;\ \mathbf{find}\ x,y,z$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=z\,\mathrm{Hz},\dot{z}=(x+y-t^2\,\mathrm{Hz^2}-2t\,\mathrm{Hz})\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=2;\ \mathbf{find}\ x,y,z$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=z\,\mathrm{Hz},\dot{z}=(x+y-e^{t\,\mathrm{Hz}})\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=1,z=1;\ \mathbf{find}\ x,y,z$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=z\,\mathrm{Hz},\dot{z}=(x+y-\sin(t\,\mathrm{Hz})-2\cos(t\,\mathrm{Hz}))\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=1,z=0;\ \mathbf{find}\ x,y,z$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=z\,\mathrm{Hz},\dot{z}=(x+y)\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=0,z=0;\ \mathbf{find}\ x,y,z$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=z\,\mathrm{Hz},\dot{z}=(x+y)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{find}\ x,y,z$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=z\,\mathrm{Hz},\dot{z}=(x+y-2)\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=0,z=0;\ \mathbf{find}\ x,y,z$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z,w\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=z\,\mathrm{Hz},\dot{z}=w\,\mathrm{Hz},\dot{w}=(2w+z-y-2x)\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=2,z=4,w=8;\ \mathbf{prove}\ x=e^{2t\,\mathrm{Hz}},w=8x$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z,w\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=z\,\mathrm{Hz},\dot{z}=w\,\mathrm{Hz},\dot{w}=(2w+z-y-2x)\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=2,z=4,w=8;\ \mathbf{prove}\ x=e^{2t\,\mathrm{Hz}},w=7x$
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z,w\colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=z\,\mathrm{Hz},\dot{z}=w\,\mathrm{Hz},\dot{w}=(2w+z-y-2x)\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=2,z=4,w=7;\ \mathbf{find}\ x$
+\item $\displaystyle \mathbf{class}\ \operatorname{Module}\ \mathbf{connect}\ b_{7}, N_{6}.p;\ \operatorname{Inductor}\ N_{6}(L = 3\;\mathrm{Wb/A});\ \mathbf{connect}\ y_2, N_6.n;\ \mathbf{ports}\ y_2 \colon \operatorname{Pin}, b_{7} \colon \operatorname{Pin};\ \mathbf{end};\ \mathbf{system}\ \operatorname{Resistor}\ k_1(R = 2 \mathrm{\Omega});\ \mathbf{connect}\ c.p, U_{out}.y_{2};\ \operatorname{Module}\ k_{in}, k, U_{out};\ \mathbf{connect}\ B.p, U_{out}.y_{2};\ \operatorname{Ground}\ \theta;\ \mathbf{connect}\ k_{in}.b_{7}, k.y_2, B.n;\ \mathbf{connect}\ k_{in}.y_{2}, R.n;\ \mathbf{connect}\ k_{1}.p, R.n;\ \operatorname{Resistor}\ R(R = (\frac{1000}{3}\,\mathrm{mS})^{-1}), B(R = 0.5\,\mathrm{V/A});\ \mathbf{connect}\ R.n, U_{out}.b_7, k_1.p;\ \mathbf{initially}\ U_{out}.N_{6}.i = 0, k.N_{6}.i = 0, k_{in}.N_{6}.i = 0;\ \mathbf{connect}\ \theta.p, c.n, k_1.n;\ \operatorname{VoltageSource}\ c(V = 1\,\mathrm{V} \cdot \cos(1 \mathrm{Hz} \cdot t));\ \mathbf{connect}\ k.b_7, k_{1}.n;\ \mathbf{connect}\ R.p, B.p;\ \mathbf{find}\ k_1.v(2\;\mathrm{s}) \cdot B.v(2 \mathrm{s})$
+\end{enumerate}
+
 % FILE: physical_observations
 \subsection{Fixed observations and trajectories}
 Products and differences keep each observation at its own instant.

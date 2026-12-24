@@ -1,12 +1,13 @@
 r"""Controlli indipendenti delle tesi su un modello di riferimento.
 
-Uso: python3 -I tools/fuzz/fuzz_physical_claims.py PROGRAM CHECKER COUNT SEED FOLDER [--observations]
+Uso: python3 -I tools/fuzz/fuzz_physical_claims.py PROGRAM CHECKER COUNT SEED FOLDER [--observations|--forced]
 
 Per ogni famiglia si conosce il segno da una soluzione elementare o
 dalla legge ai morsetti. Ogni tesi falsa ha un testimone all'istante
 iniziale oppure alla lettura indicata esplicitamente nella formula.
 Con --observations le somme alternate limitano le funzioni elementari
 in due razionali e scelgono una soglia vicina al valore esatto.
+Con --forced si ricava la forza dalla soluzione prima di porre la domanda.
 """
 import random
 import re
@@ -98,6 +99,53 @@ def observe(rng):
     return head+pair[choice], head+pair[1-choice], "FALSE" if choice else "PROVED"
 
 
+def forced(rng):
+    """Sceglie prima la soluzione e solo dopo le leggi e le forze.
+
+    Nella variabile adimensionale u=t Hz il vettore prescritto è una
+    combinazione di potenze e, a scelta, di due termini circolari o di
+    un esponenziale. La forza è la sua derivata meno il prodotto per una
+    matrice densa. Non si calcolano poli o trasformate. L'unicità deriva
+    dalla linearità a coefficienti costanti.
+    """
+    n = rng.randint(3, 6)
+    names = rng.sample("abcghkmpruvxyz", n)
+    deg = rng.randint(0, 3)
+    mode = rng.randrange(3)
+    k = rng.randint(1, 4)
+    factors = [""] + [rf"(t\,\mathrm{{Hz}})^{{{i}}}" for i in range(1, deg+1)]
+    if mode == 1:
+        factors.extend([rf"\cos({k}t\,\mathrm{{Hz}})", rf"\sin({k}t\,\mathrm{{Hz}})"])
+    elif mode == 2:
+        factors.append(rf"e^{{-{k}t\,\mathrm{{Hz}}}}")
+    coeff = [[rng.randint(-5, 5) for _ in factors] for _ in names]
+    matrix = [[rng.choice((-3, -2, -1, 1, 2, 3)) for _ in names] for _ in names]
+
+    def form(c, basis):
+        """Scrive la combinazione lineare con tutti i segni espliciti."""
+        return "".join(f"{a:+}{b}" for a, b in zip(c, basis) if a).lstrip("+") or "0"
+
+    laws, initial, claims = [], [], []
+    for name, row, c in zip(names, matrix, coeff):
+        dy = [(i+1)*c[i+1] for i in range(deg)]+[0]
+        if mode == 1:
+            dy.extend([k*c[-1], -k*c[-2]])
+        elif mode == 2:
+            dy.append(-k*c[-1])
+        force = [d-sum(a*q[j] for a, q in zip(row, coeff)) for j, d in enumerate(dy)]
+        laws.append(rf"\dot{{{name}}}=({form(row+force, names+factors)})\,\mathrm{{Hz}}")
+        initial.append(f"{name}={c[0]+(c[deg+1] if mode else 0)}")
+        claims.append(f"{name}={form(c, factors)}")
+    head = (rf"\mathbf{{system}}\ \mathbf{{variables}}\ {','.join(names)}\colon 1;"
+            rf"\ \mathbf{{laws}}\ {','.join(laws)};\ \mathbf{{initially}}\ {','.join(initial)};"
+            r"\ \mathbf{prove}\ ")
+    pair = [head+",".join(claims)]
+    claims[rng.randrange(n)] += "+1"
+    pair.append(head+",".join(claims))
+    choice = rng.randrange(2)
+    return pair[choice], pair[1-choice], "FALSE" if choice else "PROVED"
+
+
 def run(engine, checker, count, seed, folder, factory):
     """Confronta anche i certificati con tesi e risposte scambiate separatamente."""
     rng = random.Random(seed)
@@ -144,7 +192,7 @@ def run(engine, checker, count, seed, folder, factory):
 
 
 if __name__ == "__main__":
-    if (len(sys.argv) != 6 and sys.argv[6:] != ["--observations"]) or int(sys.argv[3]) < 1:
+    if (len(sys.argv) != 6 and sys.argv[6:] not in (["--forced"], ["--observations"])) or int(sys.argv[3]) < 1:
         raise SystemExit(__doc__)
     sys.exit(run(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), Path(sys.argv[5]),
-                 observe if len(sys.argv) == 7 else generate))
+                 forced if sys.argv[6:] == ["--forced"] else observe if len(sys.argv) == 7 else generate))

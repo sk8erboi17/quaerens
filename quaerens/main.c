@@ -1702,7 +1702,7 @@
  *   P6.  Le funzioni del tempo, e come si scrivono con le unità (P6a)
  *   P7.  Gli oggetti, il modello e le equazioni
  *   P8.  La forma esplicita: stati, derivate, riduzione dell'indice
- *   P9.  Le soluzioni in forma chiusa
+ *   P9.  Le soluzioni in forma chiusa e i modi non eccitati
  *   P10. Il certificato
  *   P11. La scelta del modello: di riferimento, poi uno più semplice
  *   P12. Il catalogo delle leggi, con le fonti
@@ -480938,7 +480938,8 @@ static int phy_reduce(PhySystem *s, PhyEquation *equation, int equations, const 
  *   9b. Le radici di \chi, i POLI: ogni polo a \pm i w dà un modo
  *       e^{a t} \cos(w t), e^{a t} \sin(w t). Si scompone \chi; restano fattori
  *       di primo e secondo grado, e di quarto con sole potenze pari. Con un
- *       fattore diverso non c'è forma chiusa con radici quadrate, e lo si dice.
+ *       fattore diverso P9c-0 può ancora eliminarlo se i dati e le forze
+ *       ne annullano il contributo in ogni coordinata.
  *   9c. Fratti semplici: vicino a un polo \lambda di molteplicità m la funzione
  *       è \sum_k c_k/(s-\lambda)^{k+1}, e c_k è un coefficiente di Taylor di
  *       (s-\lambda)^m X(s). Il suo contributo è c_k t^k e^{\lambda t}/k!.
@@ -481135,7 +481136,8 @@ static int phy_factor(QpPoly q, MwFactors *f) {
 /* Aggiunge i poli del fattore q, polinomio nella lettera s, contati times
  * volte. Con square = 1 q è un polinomio in y = s^2, e i poli sono le radici
  * quadrate delle sue radici. Ritorna 0 con il motivo in failure se non si
- * scrivono con radici quadrate o se manca un segno.
+ * scrivono con radici quadrate o se manca un segno, salvo il grado
+ * trasmesso in *unresolved per il secondo tentativo di P9c-0.
  *
  * Insegnante: un fattore pari. Masse e molle senza attrito danno polinomi con
  * le sole potenze pari di s: m s^2 + k per una massa, e per tre masse fra
@@ -481145,7 +481147,7 @@ static int phy_factor(QpPoly q, MwFactors *f) {
  * la radice -50, e resta y^2 + 100 y + 1250, di secondo grado. Le radici in y
  * si leggono poi come s^2 = y: due poli opposti se y > 0, due coniugati
  * immaginari se y < 0 (phy_quadratic_poles() con square = 1). */
-static int phy_factor_poles(QpPoly q, int s, int times, int square, PhyPole *pole, int *poles) {
+static int phy_factor_poles(QpPoly q, int s, int times, int square, PhyPole *pole, int *poles, int *unresolved) {
     int degree = qp_degree_in(q, s), even = !square;
     PhyCoef c[2], zero = phy_c_int(0);
     if (degree < 1) return 1;
@@ -481165,11 +481167,14 @@ static int phy_factor_poles(QpPoly q, int s, int times, int square, PhyPole *pol
         for (int k = 0; 2 * k <= degree && !failure; k++) y = qp_add(y, qp_mul(qp_coefficient(q, s, 2 * k), qp_pow(qp_variable(s), k)));
         if (!phy_factor(y, &f)) return 0;
         for (int i = 0; i < f.count && !failure; i++)
-            if (!phy_factor_poles(f.at[i], s, times * f.power[i], 1, pole, poles)) return 0;
+            if (!phy_factor_poles(f.at[i], s, times * f.power[i], 1, pole, poles, unresolved)) return 0;
         return !failure;
     }
     if (degree > 2) {
-        fail(phy_say("the modes of the system are the roots of a polynomial of degree %d", square ? 2 * degree : degree));
+        /* Una parte può scomparire quando si sommano le risposte.
+         * Lasciamo che P9c-0 esamini i dati prima di dare il motivo. */
+        if (unresolved) *unresolved = square ? 2 * degree : degree;
+        else fail(phy_say("the modes of the system are the roots of a polynomial of degree %d", square ? 2 * degree : degree));
         return 0;
     }
     PhyCoef lead = phy_c_poly(qp_coefficient(q, s, degree));
@@ -481180,13 +481185,14 @@ static int phy_factor_poles(QpPoly q, int s, int times, int square, PhyPole *pol
     return phy_quadratic_poles(pole, poles, c[1], c[0], times, square);
 }
 
-/* Le radici del polinomio monico p. Ritorna 0 con il motivo in failure se non
- * si scrivono con radici quadrate o se manca un segno.
+/* Le radici del polinomio monico p. Se un fattore resta di grado
+ * alto lo segnala in *unresolved, quando disponibile. Per gli altri
+ * insuccessi ritorna 0 con il motivo in failure.
  *
  * La variabile s prende il posto della prima lettera libera, e il polinomio si
  * scompone come polinomio in tutte le lettere: ogni scomposizione così trovata
  * vale anche quando alcune lettere sono radici quadrate. */
-static int phy_find_poles(PhyPolynomial p, PhyPole *pole, int *poles) {
+static int phy_find_poles(PhyPolynomial p, PhyPole *pole, int *poles, int *unresolved) {
     int s = phy_letters;
     PhyCoef whole = phy_c_int(0);
     MwFactors f;
@@ -481194,7 +481200,7 @@ static int phy_find_poles(PhyPolynomial p, PhyPole *pole, int *poles) {
     for (int i = p.degree; i >= 0 && !failure; i--) whole = phy_c_add(phy_c_mul(whole, phy_c_letter(s)), p.c[i], 1);
     if (!phy_factor(whole.num, &f)) return 0;
     for (int i = 0; i < f.count && !failure; i++)
-        if (!phy_factor_poles(f.at[i], s, f.power[i], 0, pole, poles)) return 0;
+        if (!phy_factor_poles(f.at[i], s, f.power[i], 0, pole, poles, unresolved)) return 0;
     return !failure;
 }
 
@@ -481290,31 +481296,147 @@ static PhyPolynomial phy_transform(const PhyWaveTerm *t, int n) {
     return phy_s_mul(r, scale);
 }
 
-/* Risolve x' = A x + g, x(0) = start, per n stati: a[i * n + k] è A. Mette le
- * soluzioni in value. Ritorna 0 con il motivo in failure. */
-static int phy_solve_linear(const PhyCoef *a, const PhyWave *g, const PhyCoef *start, int n, PhyWave *value) {
-    /* 9a: M_1 = I, c_{n-k} = -tr(A M_k)/k, M_{k+1} = A M_k + c_{n-k} I; il
-     * numeratore è \sum_k M_k s^{n-k}. */
-    PhyCoef *m = arena_alloc(sizeof *m * (size_t)(n * n * (n + 1)));
-    PhyPolynomial chi = phy_s_make(n);
+/* Le tabelle com'erano prima di una prova. Una prova fallita non lascia
+ * niente: la memoria torna indietro, e con lei le colonne, i nomi e le lettere
+ * nati nel frattempo. */
+typedef struct {
+    size_t arena;
+    PhyColumn *column;
+    int columns, letters, conditions, radicals, names, divisors, positives;
+} PhyMark;
+
+static PhyMark phy_mark(void) { return (PhyMark){arena_used, phy_column, phy_columns, phy_letters, phy_conditions, phy_radicals, phy_names, phy_divisors, phy_positives}; }
+
+static void phy_release(PhyMark m) {
+    for (int u = 0; u < phy_unknowns; u++)
+        for (int k = 0; k < PHY_ORDERS; k++) if (phy_unknown[u].jet[k] > m.columns) phy_unknown[u].jet[k] = 0;
+    for (int i = 0; i < PHY_SLOTS; i++) if (phy_name_slot[i] > m.names) phy_name_slot[i] = 0;
+    phy_column = m.column;
+    phy_columns = m.columns;
+    phy_letters = m.letters;
+    phy_conditions = m.conditions;
+    phy_radicals = m.radicals;
+    phy_names = m.names;
+    phy_divisors = m.divisors;
+    phy_positives = m.positives;
+    arena_used = m.arena;
+}
+
+/* P9c-0. Cancellazione dei modi non eccitati.
+ *
+ * Insegnante: la formula di variazione delle costanti (Hairer, Nørsett
+ * e Wanner, I.11, teorema 11.2) somma moto libero e risposta alla forza.
+ * I due addendi possono contenere modi che si cancellano. Qui adattiamo
+ * il calcolo di P9a: se x(0)+G(s)=B(s)/D(s), basta scomporre chi D
+ * dopo averlo diviso per il massimo comune divisore con TUTTE le
+ * componenti di N B. Così ogni modo rimasto in almeno una coordinata
+ * sopravvive. Eseguiamo questa riduzione in Q[s] con i polinomi di
+ * Quaerens Math (30d). P9d e il verificatore controllano come sempre
+ * le equazioni originali e i dati, indipendentemente dalla ricerca.
+ */
+
+/* Il quoziente è usato solo per divisori comuni già calcolati. */
+static QPoly phy_exact_quotient(QPoly a, QPoly b) {
+    QPoly q, r;
+    if (failure || b.degree < 0) {
+        if (!failure) fail("zero divisor in the reduction of the response");
+        return qpoly_zero();
+    }
+    qpoly_divide(a, b, &q, &r);
+    if (!failure && r.degree >= 0) fail("inexact division in the reduction of the response");
+    return q;
+}
+
+/* Trasferisce a P9c i coefficienti nell'ordine crescente dei gradi. */
+static PhyPolynomial phy_from_qpoly(QPoly q) {
+    PhyPolynomial p = phy_s_make(q.degree);
+    for (int i = 0; i <= q.degree && !failure; i++) p.c[i] = phy_c_frac(q.c[i]);
+    return p;
+}
+
+/* Aggiunge un termine alla coordinata j aggiornando il minimo comune
+ * denominatore di tutti i carichi. Un grado troppo alto o un parametro
+ * simbolico lasciano disponibile la normale via per gruppi di poli. */
+static int phy_extend_load(QPoly *load, int n, int j, QPoly *d, const PhyWaveTerm *t) {
+    if (t->c.letters || t->rate.letters || t->turn.letters || !phy_w_plain(t)) return 0;
+    int circular = !phy_c_is_zero(t->turn);
+    if (t->power < 0 || t->power >= (MAX_QPOLY - n) / (1 + circular)) return 0;
+    QPoly x = qpoly_power_of_x(1), bottom = qpoly_power_of_x(0);
+    x.c[0] = frac_neg(t->rate.number);
+    if (circular) {
+        x = qpoly_mul(x, x);
+        x.c[0] = frac_add(x.c[0], frac_mul(t->turn.number, t->turn.number));
+    }
+    for (int i = 0; i <= t->power && !failure; i++) bottom = qpoly_mul(bottom, x);
+    if (failure) return 0;
+    QPoly gcd = qpoly_gcd(*d, bottom);
+    if (failure || d->degree + bottom.degree - gcd.degree > MAX_QPOLY - n) return 0;
+    QPoly left = phy_exact_quotient(bottom, gcd), right = phy_exact_quotient(*d, gcd);
+    PhyPolynomial term = phy_transform(t, t->power + 1);
+    if (failure || term.degree >= bottom.degree) return 0;
+    QPoly top = qpoly_zero();
+    for (int i = 0; i <= term.degree; i++) {
+        if (term.c[i].letters) return 0;
+        top.c[i] = term.c[i].number;
+    }
+    top.degree = term.degree;
+    qpoly_trim(&top);
+    if (left.degree) {
+        *d = qpoly_mul(*d, left);
+        for (int i = 0; i < n; i++) load[i] = qpoly_mul(load[i], left);
+    }
+    load[j] = qpoly_add(load[j], qpoly_mul(top, right), frac_int(1));
+    return !failure;
+}
+
+/* Si arriva qui solo per un fattore irrisolto. Senza alcuna
+ * cancellazione il secondo tentativo non lo eliminerebbe. */
+static int phy_reduced_response(const PhyCoef *m, PhyPolynomial chi, const PhyWave *g,
+                                const PhyCoef *start, int n, PhyWave *value) {
+    if (n < 3 || n > MAX_QPOLY) return 0;
+    QPoly characteristic = qpoly_power_of_x(n), d = qpoly_power_of_x(0);
+    for (int i = 0; i < n; i++) {
+        if (chi.c[i].letters || start[i].letters) return 0;
+        characteristic.c[i] = chi.c[i].number;
+    }
+    for (int i = 0; i < n*n*n; i++) if (m[i].letters) return 0;
+    QPoly *load = arena_alloc((size_t)n * sizeof *load), *num = arena_alloc((size_t)n * sizeof *num);
+    if (!load || !num) return 0;
+    for (int i = 0; i < n; i++) load[i] = qpoly_scale(d, start[i].number);
+    for (int i = 0; i < n; i++)
+        for (int k = 0; k < g[i].count; k++)
+            if (!qa_work(1) || !phy_extend_load(load, n, i, &d, &g[i].term[k])) return 0;
+    QPoly den = qpoly_mul(characteristic, d), common = den;
+    for (int i = 0; i < n && !failure; i++) {
+        num[i] = qpoly_zero();
+        for (int j = 0; j < n && !failure; j++) {
+            if (!qa_work(n)) return 0;
+            QPoly entry = qpoly_zero();
+            entry.degree = n - 1;
+            for (int k = 0; k < n; k++) entry.c[n-1-k] = m[(k*n+i)*n+j].number;
+            qpoly_trim(&entry);
+            num[i] = qpoly_add(num[i], qpoly_mul(entry, load[j]), frac_int(1));
+        }
+        if (failure) return 0;
+        common = qpoly_gcd(common, num[i]);
+        if (failure || common.degree < 1) return 0;
+    }
+    if (failure) return 0;
+    QPoly reduced = phy_exact_quotient(den, common);
     PhyPole pole[PHY_POLES];
     int poles = 0;
-    if (!m || failure) return 0;
-    for (int i = 0; i < n * n; i++) m[i] = phy_c_int(i % (n + 1) == 0);
-    chi.c[n] = phy_c_int(1);
-    for (int k = 1; k <= n && !failure; k++) {
-        PhyCoef *now = m + (k - 1) * n * n, *next = m + k * n * n, trace = phy_c_int(0);
-        for (int i = 0; i < n; i++)
-            for (int j = 0; j < n && qa_work(1); j++) {
-                PhyCoef sum = phy_c_int(0);
-                for (int l = 0; l < n && !failure; l++) if (!phy_c_is_zero(a[i * n + l])) sum = phy_c_add(sum, phy_c_mul(a[i * n + l], now[l * n + j]), 1);
-                next[i * n + j] = sum;
-            }
-        for (int i = 0; i < n; i++) trace = phy_c_add(trace, next[i * n + i], 1);
-        chi.c[n - k] = phy_c_mul(trace, phy_c_frac(frac_make(-1, k)));
-        for (int i = 0; i < n; i++) next[i * n + i] = phy_c_add(next[i * n + i], chi.c[n - k], 1);
+    if (failure || (reduced.degree && !phy_find_poles(phy_from_qpoly(reduced), pole, &poles, NULL))) return 0;
+    for (int i = 0; i < n && !failure; i++) {
+        value[i] = (PhyWave){0};
+        QPoly top = phy_exact_quotient(num[i], common);
+        if (!failure) phy_inverse_transform(phy_from_qpoly(top), pole, poles, &value[i]);
     }
-    if (failure || !phy_find_poles(chi, pole, &poles)) return 0;
+    return !failure;
+}
+
+/* Via per gruppi, senza riduzione del denominatore comune. */
+static int phy_response_by_poles(const PhyCoef *m, const PhyPole *pole, int poles, const PhyWave *g,
+                                 const PhyCoef *start, int n, PhyWave *value) {
 
     for (int i = 0; i < n; i++) value[i] = (PhyWave){0};
     /* La risposta al dato iniziale. */
@@ -481362,7 +481484,45 @@ static int phy_solve_linear(const PhyCoef *a, const PhyWave *g, const PhyCoef *s
                 phy_inverse_transform(num, all, count, &value[i]);
             }
         }
+    return !failure;
+}
+
+/* Risolve x' = A x + g, x(0) = start, per n stati: a[i * n + k] è A. Mette le
+ * soluzioni in value. Ritorna 0 con il motivo in failure. */
+static int phy_solve_linear(const PhyCoef *a, const PhyWave *g, const PhyCoef *start, int n, PhyWave *value) {
+    /* 9a: M_1 = I, c_{n-k} = -tr(A M_k)/k, M_{k+1} = A M_k + c_{n-k} I; il
+     * numeratore è \sum_k M_k s^{n-k}. */
+    PhyCoef *m = arena_alloc(sizeof *m * (size_t)(n * n * (n + 1)));
+    PhyPolynomial chi = phy_s_make(n);
+    if (!m || failure) return 0;
+    for (int i = 0; i < n * n; i++) m[i] = phy_c_int(i % (n + 1) == 0);
+    chi.c[n] = phy_c_int(1);
+    for (int k = 1; k <= n && !failure; k++) {
+        PhyCoef *now = m + (k - 1) * n * n, *next = m + k * n * n, trace = phy_c_int(0);
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n && qa_work(1); j++) {
+                PhyCoef sum = phy_c_int(0);
+                for (int l = 0; l < n && !failure; l++) if (!phy_c_is_zero(a[i * n + l])) sum = phy_c_add(sum, phy_c_mul(a[i * n + l], now[l * n + j]), 1);
+                next[i * n + j] = sum;
+            }
+        for (int i = 0; i < n; i++) trace = phy_c_add(trace, next[i * n + i], 1);
+        chi.c[n - k] = phy_c_mul(trace, phy_c_frac(frac_make(-1, k)));
+        for (int i = 0; i < n; i++) next[i * n + i] = phy_c_add(next[i * n + i], chi.c[n - k], 1);
+    }
     if (failure) return 0;
+    PhyPole pole[PHY_POLES];
+    int poles = 0, unresolved = 0;
+    PhyMark before = phy_mark();
+    if (phy_find_poles(chi, pole, &poles, &unresolved)) {
+        if (!phy_response_by_poles(m, pole, poles, g, start, n, value)) return 0;
+    } else {
+        if (failure || !unresolved) return 0;
+        phy_release(before);
+        if (!phy_reduced_response(m, chi, g, start, n, value)) {
+            if (!failure) fail(phy_say("the modes of the system are the roots of a polynomial of degree %d", unresolved));
+            return 0;
+        }
+    }
 
     /* 9d: la prova. */
     for (int i = 0; i < n && !failure; i++) {
@@ -483744,32 +483904,6 @@ static const char *phy_answer_text(int i, const PhyAnswer *a) {
 /* -----------------------------------------------------------------------------
  * P11d. Un modello più semplice
  */
-
-/* Le tabelle com'erano prima di una prova. Una prova fallita non lascia
- * niente: la memoria torna indietro, e con lei le colonne, i nomi e le lettere
- * nati nel frattempo. */
-typedef struct {
-    size_t arena;
-    PhyColumn *column;
-    int columns, letters, conditions, radicals, names, divisors, positives;
-} PhyMark;
-
-static PhyMark phy_mark(void) { return (PhyMark){arena_used, phy_column, phy_columns, phy_letters, phy_conditions, phy_radicals, phy_names, phy_divisors, phy_positives}; }
-
-static void phy_release(PhyMark m) {
-    for (int u = 0; u < phy_unknowns; u++)
-        for (int k = 0; k < PHY_ORDERS; k++) if (phy_unknown[u].jet[k] > m.columns) phy_unknown[u].jet[k] = 0;
-    for (int i = 0; i < PHY_SLOTS; i++) if (phy_name_slot[i] > m.names) phy_name_slot[i] = 0;
-    phy_column = m.column;
-    phy_columns = m.columns;
-    phy_letters = m.letters;
-    phy_conditions = m.conditions;
-    phy_radicals = m.radicals;
-    phy_names = m.names;
-    phy_divisors = m.divisors;
-    phy_positives = m.positives;
-    arena_used = m.arena;
-}
 
 /* Prova il modello corrente. Se dà le risposte di reference lo ritorna;
  * altrimenti ritorna NULL, disfa ciò che la prova ha costruito e mette in

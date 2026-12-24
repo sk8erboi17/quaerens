@@ -1537,6 +1537,7 @@
  *   29. Il lanciatore
  *   30. Le grandezze fisiche e le equazioni affini, certificati del 25.392
  *       30.P13 test_physical_claims, tesi sul modello di riferimento
+ *       30.P9c test_physical_modes, cancellazione dei modi non eccitati
  *       30.P13a test_physical_observations, misure in più istanti
  *       30.P15 test_flow_contracts, significato delle domande
  *       30.P16 test_flow_rk, integrazione numerica dei sistemi regolari
@@ -284810,6 +284811,44 @@ static int test_physical_claims(void) {
     return failures != before;
 }
 
+/* P9c-0. La risposta completa deve soddisfare ogni riga originale,
+ * anche se nessuna radice del cubico compare nel certificato. */
+static int test_physical_modes(void) {
+    engine_init();
+    const Outcome expected[] = {
+        SOLVED, PROVED, REFUTED, SOLVED, SOLVED, SOLVED, SOLVED, NOT_PROVED, SOLVED,
+        NOT_PROVED, PROVED, REFUTED, NOT_PROVED, SOLVED
+    };
+    char *data = read_domain_file("physical_modes");
+    if (!data) return 1;
+    const char *position = data, *start, *end;
+    size_t i = 0, n = sizeof expected / sizeof *expected;
+    int before = failures;
+    while (i < n && next_item(&position, &start, &end)) {
+        Item item;
+        if (read_item(start, end, &item)) break;
+        Verdict v = phy_decide(item.formula);
+        check(v.outcome == expected[i], "a common factor is removed only when every state permits it");
+        if (expected[i] == NOT_PROVED) {
+            check(!v.certificate && v.reason && strstr(v.reason, "polynomial of degree 3"),
+                  "a surviving unresolved mode has no closed-form certificate");
+        } else {
+            const char *cursor = v.certificate, *why = NULL;
+            CkExpected bound = {item.formula, expected[i] == SOLVED ? (v.detail ? v.detail : "") :
+                expected[i] == PROVED ? "true" : "false"};
+            check(cursor && ck_check_request(&cursor, &why, 0, &bound) == CK_ACCEPTED && !*cursor,
+                  "the checker verifies the original initial data and all equations");
+            char *bad = v.certificate ? ps_replace_line(v.certificate, "solution ", "solution x 42") : NULL;
+            check(bad && ps_check_alone(bad) != CK_ACCEPTED, "a forged component is rejected");
+            free(bad);
+        }
+        i++;
+    }
+    check(i == n && !next_item(&position, &start, &end), "every mode test was read");
+    free(data);
+    return failures != before;
+}
+
 /* P13. Un campione fissato non cambia al variare del testimone. Per
  * le somme di onde controlliamo anche il confine fra una disuguaglianza
  * stretta verificabile e l'uguaglianza con il troncamento decimale. */
@@ -302933,6 +302972,7 @@ static const Test tests[] = {
 #endif
     {"physics/test_flow_contracts", WITH_ENGINE, IN_ENGINE(test_flow_contracts)},
     {"physics/test_physical_claims", WITH_ENGINE, IN_ENGINE(test_physical_claims)},
+    {"physics/test_physical_modes", WITH_ENGINE, IN_ENGINE(test_physical_modes)},
     {"physics/test_physical_observations", WITH_ENGINE, IN_ENGINE(test_physical_observations)},
     {"physics/test_flow_rk", WITH_ENGINE, IN_ENGINE(test_flow_rk)},
     {"physics/test_flow_dae", WITH_ENGINE, IN_ENGINE(test_flow_dae)},
