@@ -1,6 +1,6 @@
 r"""Controlli indipendenti sulle simulazioni adattive di Quaerens Physics.
 
-Uso: python3 -I tools/fuzz/fuzz_flow_rk.py PROGRAM COUNT SEED FOLDER [--domains | --directed | --events | --mixed]
+Uso: python3 -I tools/fuzz/fuzz_flow_rk.py PROGRAM COUNT SEED FOLDER [--domains | --directed | --events | --mixed | --orders]
 
 Ogni traiettoria ha una soluzione elementare o una condizione esplicita
 di rifiuto. Si confrontano i valori stampati, le decisioni sulle guardie
@@ -338,10 +338,119 @@ def generate_mixed(rng, index):
     return formula, expected, kind
 
 
+def generate_orders(rng, index):
+    """Costruisce polinomi e soluzioni esponenziali di ordine variabile."""
+    def symbol(name, j, accent=False):
+        if not j:
+            return name
+        if accent and j in (1, 2):
+            return "\\" + "d"*j + "ot{" + name + "}"
+        return rf"{name}^{{({j})}}"
+
+    def quantity(v, j):
+        if not j:
+            return str(v)
+        return rf"{v}\,\mathrm{{Hz}}^{{{j}}}"
+
+    def series(name, derivatives, n, u):
+        # Per ogni derivata si valuta direttamente il polinomio di Taylor
+        # finito. Non si integrano né si campionano le leggi del programma.
+        return {symbol(name, j, True): sum(v*u**k/math.factorial(k) for k, v in enumerate(derivatives[j:]))
+                for j in range(n)}
+
+    kind = 41 + index % 12
+    sign = rng.choice((-1, 1))
+    relation = r"\le" if sign > 0 else r"\ge"
+    t0 = rng.randint(-7, 7)
+    t1 = t0 + sign
+    n = rng.randint(3, 7)
+    if kind in (43, 48):
+        n = 3 + (index // 12) % 30
+    elif kind in (44, 45, 47):
+        n = 3
+    x = [rng.randint(-4, 4) for _ in range(n)]
+    a = rng.choice((-3, -2, -1, 1, 2, 3))
+    b = rng.randint(1, 5)
+    top = symbol("x", n)
+    last = symbol("x", n-1)
+    variables = r"x\colon 1"
+    law = f"{top}={quantity(a, n)}"
+    until = ""
+    extras = []
+    expected = series("x", x+[a], n, sign)
+    if kind == 42:
+        # La forza affine può comparire a sinistra o a destra.
+        law = rf"({a}+{b}(t\,\mathrm{{Hz}}-({t0})))\,\mathrm{{Hz}}^{{{n}}}={top}"
+        expected = series("x", x+[a,b], n, sign)
+    elif kind == 43:
+        # Un esponenziale e tutte le sue derivate soddisfano la legge.
+        rate = rng.choice((-1, 1))
+        x = [a * rate**j for j in range(n)]
+        law = f"{top}={rate**n}x" + rf"\,\mathrm{{Hz}}^{{{n}}}"
+        expected = {symbol("x", j, True): v*math.exp(rate*sign) for j, v in enumerate(x)}
+    elif kind == 44:
+        # Due equazioni accoppiate in derivate di ordine diverso.
+        variables = rng.choice((r"x,y\colon 1", r"y,x\colon 1"))
+        y = [rng.randint(-4, 4), rng.randint(-3, 3)]
+        law = (rf"{top}+y^{{(2)}}\,\mathrm{{Hz}}={quantity(a+b,3)},"
+               rf"{top}-\ddot{{y}}\,\mathrm{{Hz}}={quantity(a-b,3)}")
+        extras = [f"y={y[0]}", rf"y^{{(1)}}={quantity(y[1],1)}"]
+        expected.update(series("y", y+[b], 2, sign))
+    elif kind == 45:
+        # La massa è variabile ma strettamente positiva lungo tutto il moto.
+        mass = rf"({b}+x^2+(x^{{(2)}}\,\mathrm{{s}}^2)^2+(t\,\mathrm{{Hz}})^2)"
+        law = rf"{mass}{top}={mass}\cdot({quantity(a,n)})"
+    elif kind == 46:
+        # L'ultima derivata osservabile è affine e attraversa due soglie.
+        q = rng.randint(3, 11)
+        u = sign/q
+        until = (rf"\ \mathbf{{until}}\ {q}{last}={quantity(q*x[-1]+2*a*sign,n-1)},"
+                 rf"{quantity(q*x[-1]+a*sign,n-1)}={q}{last}")
+        expected = series("x", x+[a], n, u)
+        expected.update(t=t0+u)
+        expected["event index"] = 2
+    elif kind == 47:
+        # Conversione simultanea di posizione e due derivate iniziali.
+        variables = r"x\colon \mathrm{m}"
+        law = rf"{top}={100*a}\,\mathrm{{cm/s^3}}"
+    elif kind == 48:
+        # Copertura fino a 32 componenti con arresto sull'istante iniziale.
+        until = rf"\ \mathbf{{until}}\ {last}={quantity(x[-1],n-1)}"
+        expected = series("x", x, n, 0)
+        expected.update(t=t0)
+    elif kind == 49:
+        extras = [rf"\dot{{x}}={quantity(x[1],1)}"]
+        expected = None
+    elif kind == 50:
+        extras = [f"{top}={quantity(a,n)}"]
+        expected = None
+    elif kind == 51:
+        variables = r"x,y\colon 1"
+        law += r",\dot{y}=0"
+        extras = ["y=0"]
+        until = rf"\ \mathbf{{until}}\ {top}=0"
+        expected = None
+    elif kind == 52:
+        law = f"0{top}={quantity(a,n)}"
+        expected = None
+    if kind == 47:
+        values = [rf"{100*x[0]}\,\mathrm{{cm}}", rf"{100*x[1]}\,\mathrm{{cm/s}}", rf"{100*x[2]}\,\mathrm{{cm/s^2}}"]
+    else:
+        values = [quantity(v, j) for j, v in enumerate(x)]
+    initial = [f"{symbol('x', j, kind != 49 and bool(rng.randrange(2)))}={v}" for j, v in enumerate(values)] + extras
+    rng.shuffle(initial)
+    if expected is not None:
+        expected.setdefault("t", t1)
+    formula = (rf"\mathbf{{system}}\ \mathbf{{variables}}\ {variables};\ \mathbf{{laws}}\ {law};\ "
+               rf"\mathbf{{initially}}\ {','.join(initial)};\ \mathbf{{simulate}}\ {t0}\,\mathrm{{s}}{relation} t{relation} "
+               rf"{t1}\,\mathrm{{s}}\ \mathbf{{accuracy}}\ 10^{{-10}}{until}")
+    return formula, expected, kind
+
+
 def examine(line, expected, kind):
     """Un rifiuto e una stima sono entrambi esiti senza prova."""
-    if kind in (37, 38):
-        if line.startswith("UNSUPPORTED: ") and ("initial" if kind == 37 else "derivative order") in line:
+    if kind in (37, 38, 49, 50, 51):
+        if line.startswith("UNSUPPORTED: ") and ("initial" if kind in (37, 49, 50) else "derivative order") in line:
             return None
         return "unexpected acceptance or refusal of invalid mixed data"
     if not line.startswith("NOT PROVED: "):
@@ -352,7 +461,7 @@ def examine(line, expected, kind):
         return None
     if "uncertified" not in line or "no global bound" not in line:
         return "missing estimate or status"
-    if kind in (5, 14, 20, 21, 23, 25, 28, 34, 39) and "(event detected)" not in line:
+    if kind in (5, 14, 20, 21, 23, 25, 28, 34, 39, 46, 48) and "(event detected)" not in line:
         return "missed event"
     if kind in (6, 13, 24) and "(no event detected)" not in line:
         return "unexpected event"
@@ -377,6 +486,7 @@ def main():
     mode.add_argument("--directed", action="store_true")
     mode.add_argument("--events", action="store_true")
     mode.add_argument("--mixed", action="store_true")
+    mode.add_argument("--orders", action="store_true")
     args = parser.parse_args()
     if args.count < 1:
         parser.error("count must be positive")
@@ -391,6 +501,8 @@ def main():
         generator = generate_close_events
     if args.mixed:
         generator = generate_mixed
+    if args.orders:
+        generator = generate_orders
     cases = [generator(rng, i) for i in range(args.count)]
     data.write_text("\\begin{enumerate}\n" + "".join(
         "\\item $\\displaystyle " + formula + "$\n" for formula, _, _ in cases) + "\\end{enumerate}\n")

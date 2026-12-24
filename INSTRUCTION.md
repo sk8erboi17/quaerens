@@ -22496,14 +22496,24 @@ field        := \dot{x}=R, ...
 assignments  := x=R, ...
 ```
 
-For `simulate`, the laws may mix first and second derivatives. Supply
-one equation per declared coordinate. Whenever `\ddot{x}` occurs in
-any law, include both `x` and `\dot{x}` exactly once in `initially`.
-The latter has the units of `x` divided by time. It follows `x` in
-the output, and it can appear on either side of an `until` equality.
-The expanded state has at most 32 entries. The equations must be affine
-in the highest derivatives, so a first derivative may occur nonlinearly
-if its second derivative is in the laws.
+For `simulate`, write the time derivative of order `k` of a coordinate
+as `x^{(k)}`. Replace `k` with a decimal integer from 1 to 32, without
+a sign or leading zeros. The forms `\dot{x}` and `\ddot{x}` are aliases
+of `x^{(1)}` and `x^{(2)}`. Write `x^{3}` for the cube of `x` and
+`(x^{(3)})^2` for the square of its third derivative. The numbered
+derivative suffix attaches directly to a coordinate name, including a
+subscripted name such as `x_2^{(3)}`. It belongs only to `simulate`.
+
+Supply one equation per declared coordinate. The highest derivative order
+of each coordinate in the laws determines its block of state entries.
+For a coordinate of order `d` give its value and all derivatives of
+orders 1 through `d−1` exactly once in `initially`, in any order. The
+unit of derivative `k` is the coordinate unit divided by seconds to power
+`k`. The report lists each coordinate followed by its state derivatives
+in increasing order. These entries can appear on either side of an
+`until` equality. The expanded state has at most 32 entries in total.
+Laws may depend nonlinearly on the state and must be affine in the
+highest derivatives.
 
 In the other flow questions use first derivatives in the laws. For
 higher orders introduce extra state coordinates and equations. Conditions
@@ -22543,7 +22553,7 @@ Changing the question changes what the result establishes.
 
 | Question | Meaning and scope |
 | --- | --- |
-| [simulate](docs/PHYSICS_RK.md) | Dormand–Prince 5(4) for regular nonstiff systems of order one or two, affine in the highest derivatives. The positive dimensionless `eps` controls a scaled local estimate. An optional list of equalities requests a numerical event search in the specified direction. The output remains `NOT PROVED`, including at a detected event. |
+| [simulate](docs/PHYSICS_RK.md) | Dormand–Prince 5(4) for regular nonstiff systems of mixed orders, affine in the highest derivatives. The positive dimensionless `eps` controls a scaled local estimate. An optional list of equalities requests a numerical event search in the specified direction. The output remains `NOT PROVED`, including at a detected event. |
 | [tangent](docs/PHYSICS_DAE.md) | Exact local consistency at the prescribed point for rational implicit laws affine in the first derivatives, up to 15 coordinates. A `SOLVED` answer gives incompatibility, unique initial rates, or the number of free rates. An unresolved singularity stays open. |
 | [initialize](docs/PHYSICS_DAE.md) | Keep all supplied initial values fixed and determine missing ones at the given time. The laws and state limit are the same as for tangent. A checked answer gives the unique admissible initial state, two distinct examples, or incompatibility. State uniqueness leaves open how many trajectories start there. |
 | [branch](docs/PHYSICS_DAE.md) | Check a rational initial rate for every coordinate, including systems nonlinear in the rates. A local branch requires a full row rank rate Jacobian after any algebraic constraints have been differentiated once. A mismatch rules out the prescribed rates. Other rates at this point may be consistent. |

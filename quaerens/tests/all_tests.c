@@ -1544,6 +1544,7 @@
  *       30.P15 test_flow_contracts, significato delle domande
  *       30.P16 test_flow_rk, integrazione numerica dei sistemi regolari
  *       30.P16 test_flow_mixed, riduzione delle equazioni del secondo ordine
+ *       30.P16 test_flow_orders, catene di derivate fino al limite dello stato
  *       30.P17 test_flow_dae, dati compatibili e derivate iniziali
  *       30.P18 test_flow_box, inclusioni ed equilibri
  *       30.P19 test_flow_dl, invarianti e tracce esatte
@@ -285653,6 +285654,106 @@ static int test_flow_mixed(void) {
                          "mixed physical flows: ordered second-order states, initial rates, events and scope");
 }
 
+/* P15a. Per x di ordine d si verificano anche le d-1 derivate
+ * intermedie. Gli ordini di due coordinate adiacenti non devono confondersi.
+ * L'ordine numerico e gli accenti sono due grafie dello stesso dato. */
+static int test_flow_orders(void) {
+    engine_init();
+    char *data = read_domain_file("flow_orders");
+    if (!data) return 1;
+    const char *pos = data, *start, *end;
+    int total = 0, correct = 0;
+    while (next_item(&pos, &start, &end)) {
+        total++;
+        Item item;
+        if (read_item(start, end, &item)) continue;
+        Verdict v = phy_decide(item.formula);
+        const char *s = v.reason ? v.reason : "";
+        int estimate = total <= 15 || (total >= 48 && total <= 50);
+        int ok = !v.certificate;
+        if (estimate) {
+            ok &= v.outcome == NOT_PROVED && strstr(s, "uncertified Dormand-Prince") && strstr(s, "no global bound");
+            const char *draft = "certificate physical-flow\nversion 1\nsource 0 -\nanswer 4 74727565\nend\n";
+            char *line = ps_hex_line("source", item.formula);
+            char *forged = line ? ps_replace_line(draft, "source ", line) : NULL;
+            ok &= ps_check_alone(forged) == CK_REJECTED;
+            free(line);
+            free(forged);
+        } else ok &= !strstr(s, "estimate at t") && v.outcome == (total == 37 || total == 38 ? NOT_PROVED : UNSUPPORTED);
+        switch (total) {
+        case 1: ok &= strstr(s, "x = 1, \\dot{x} = 3 s^{-1}, \\ddot{x} = 6 s^{-2},") != NULL; break;
+        case 2: ok &= strstr(s, "x = 1, \\dot{x} = 3 s^{-1}, \\ddot{x} = 6 s^{-2}, y = 2, z = 1, "
+                               "\\dot{z} = 2 s^{-1}, w = 1, \\dot{w} = 4 s^{-1}, \\ddot{w} = 12 s^{-2}, w^{(3)} = 24 s^{-3},")
+                       && phy_found.coordinates == 10; break;
+        case 3: ok &= rk_test_value(s, "x = ", 2718281828459LL, 500) &&
+                      rk_test_value(s, "x^{(5)} = ", 2718281828459LL, 500); break;
+        case 4: ok &= strstr(s, "x = 3, \\dot{x} = 1 s^{-1}, \\ddot{x} = 0 s^{-2},") != NULL; break;
+        /* La derivata terza vale 1/(1+t), la seconda ln(1+t). */
+        case 5: ok &= rk_test_value(s, "x = ", 136294361120LL, 500) &&
+                      rk_test_value(s, "\\dot{x} = ", 386294361120LL, 500) &&
+                      rk_test_value(s, "\\ddot{x} = ", 693147180560LL, 500) &&
+                      rk_test_value(s, "x^{(3)} = ", 500000000000LL, 500); break;
+        case 6: ok &= strstr(s, "t = 0.5 s (event detected), event index = 2, x = 0.0625,") &&
+                      strstr(s, "x^{(3)} = 12 s^{-3}"); break;
+        case 7: ok &= strstr(s, "t = -0.5 s (event detected), x = 0.0625,") &&
+                      strstr(s, "x^{(3)} = -12 s^{-3}"); break;
+        case 8: ok &= strstr(s, "t = 0.5 s (event detected), x_{1} = 2.125 m, \\dot{x_{1}} = 2.75 m/s, "
+                               "\\ddot{x_{1}} = 3 m/s^{2},") != NULL; break;
+        case 9: ok &= strstr(s, "\\theta = 1, \\dot{\\theta} = 3 s^{-1}, \\ddot{\\theta} = 6 s^{-2}, "
+                               "\\theta^{(3)} = 6 s^{-3},") != NULL; break;
+        case 10: ok &= strstr(s, "y = 2, x = 1, \\dot{x} = 3 s^{-1}, \\ddot{x} = 6 s^{-2},") != NULL; break;
+        case 11: ok &= strstr(s, "t = 0 s (event detected)") && phy_found.coordinates == 32 &&
+                       strstr(s, "x^{(31)} = 1 s^{-31}, 0 accepted"); break;
+        case 12: ok &= strstr(s, "t = 1 s, x = 1, \\dot{x} = 1 s^{-1},") && phy_found.coordinates == 32 &&
+                       strstr(s, "x^{(31)} = 0 s^{-31},"); break;
+        case 13: ok &= strstr(s, "t = 1 s, x = 2,") && !strstr(s, "\\dot{x}"); break;
+        case 14: ok &= strstr(s, "t = 0.5 s (event detected), x = 0.25, \\dot{x} = 1 s^{-1},") != NULL; break;
+        case 15: ok &= strstr(s, "t = 0.5 s (event detected), x = 0.125, \\dot{x} = 0.75 s^{-1},") != NULL; break;
+        case 16: ok &= strstr(s, "missing initial value for \\ddot{x}") != NULL; break;
+        case 17: case 47: ok &= strstr(s, "one initial value per coordinate") != NULL; break;
+        case 18: case 19: case 36: ok &= strstr(s, "initial derivative") != NULL; break;
+        case 20: case 21: case 22: case 23: ok &= strstr(s, "derivative order") != NULL; break;
+        case 24: ok &= strstr(s, "32 states") != NULL; break;
+        case 25: case 26: case 27: case 28: case 29: ok &= strstr(s, "derivative order from 1 to 32") != NULL; break;
+        case 30: case 31: case 32: case 46: break;
+        case 33: case 34: case 35: case 51: ok &= strstr(s, "incompatible physical dimensions") != NULL; break;
+        case 37: ok &= strstr(s, "sampled law") != NULL; break;
+        case 38: ok &= strstr(s, "singular") != NULL; break;
+        case 39: case 40: case 41: case 42: case 43: case 44: case 52:
+            ok &= strstr(s, "numbered derivatives require") != NULL; break;
+        case 45: ok &= strstr(s, "bare coordinates") != NULL; break;
+        case 48: ok &= strstr(s, "t = 0 s (event detected)") && strstr(s, "0 accepted"); break;
+        /* La massa dipende dall'accelerazione. Due primitive di
+         * x''=2(sqrt(1+t)-1) determinano la velocità e la posizione. */
+        case 49: ok &= rk_test_value(s, "x = ", 150322266396LL, 500) &&
+                       rk_test_value(s, "\\dot{x} = ", 437902832995LL, 500) &&
+                       rk_test_value(s, "\\ddot{x} = ", 828427124746LL, 500); break;
+        case 50: ok &= rk_test_value(s, "x = ", 1333333333333LL, 1) &&
+                       strstr(s, "\\dot{x} = 4 s^{-1}, \\ddot{x} = 8 s^{-2}, y = 2,"); break;
+        default: ok = 0;
+        }
+        if (ok) correct++;
+        else printf("  physical derivative case %d: %s\n", total, s);
+    }
+    FILE *out = tmpfile(), *cert = tmpfile();
+    Document d = {.tex = tmpfile()};
+    int empty = out && cert && d.tex && !phy_run(data, 1, out, cert, &d) && ftell(cert) == 0;
+    int ordered = 0;
+    if (d.tex) {
+        char line[4096];
+        rewind(d.tex);
+        while (fgets(line, sizeof line, d.tex))
+            if (strstr(line, "state in output order is $(x, \\dot{x}, \\ddot{x}, y, z, \\dot{z}, w, "
+                             "\\dot{w}, \\ddot{w}, w^{(3)})$")) ordered++;
+        fclose(d.tex);
+    }
+    if (out) fclose(out);
+    if (cert) fclose(cert);
+    free(data);
+    return !check_result(total == 52 && correct == total && empty && ordered == 1,
+                         "mixed derivative orders: state chains, event coordinates, limits and syntax");
+}
+
 /* P17. La risposta locale sul percorso pubblico di Physics. In particolare
  * la sola equazione delle posizioni non basta: anche le derivate nascoste
  * decidono se le condizioni iniziali sono compatibili. */
@@ -303880,6 +303981,7 @@ static const Test tests[] = {
     {"physics/test_physical_observations", WITH_ENGINE, IN_ENGINE(test_physical_observations)},
     {"physics/test_flow_rk", WITH_ENGINE, IN_ENGINE(test_flow_rk)},
     {"physics/test_flow_mixed", WITH_ENGINE, IN_ENGINE(test_flow_mixed)},
+    {"physics/test_flow_orders", WITH_ENGINE, IN_ENGINE(test_flow_orders)},
     {"physics/test_flow_dae", WITH_ENGINE, IN_ENGINE(test_flow_dae)},
     {"checker/test_flow_dae_certificates", CHECKER_ONLY, IN_CHECKER(test_flow_dae_certificates)},
     {"physics/test_physical_quantities", WITH_ENGINE, IN_ENGINE(test_physical_quantities)},

@@ -476429,6 +476429,7 @@ static int phy_compute(const char *source, char *answer, size_t size, int *outco
 #define PHY_PATH 12         /* nomi di un cammino come r_{1}.p.v */
 #define PHY_NESTING 64      /* annidamento di un'espressione */
 #define PHY_EXPONENT 32     /* esponente intero più grande di una potenza */
+#define PHY_FLOW_STATES 32  /* componenti dello stato, comprese le derivate di P15a */
 #define PHY_EVENTS 64       /* istanti di eventi diversi in una voce (P11e) */
 
 /* Aggiunge un messaggio composto con la sintassi di printf e lo ritorna: è
@@ -476841,6 +476842,7 @@ static struct {
     PhyClass **class;
     PhyClass system;
     int initials, forced, goals, claims, declarations;
+    int allow_order, read_order;    /* P4: ambito e presenza della notazione x^{(k)} */
     PhyLaw *initial;               /* i dati iniziali, uguaglianze */
     PhyForced *force;
     const PhyNode **goal;          /* le espressioni chieste da \mathbf{find} */
@@ -477003,6 +477005,30 @@ static int phy_read_exponent(int *k) {
     return !braces || phy_need_char('}');
 }
 
+/* x^{(k)} indica una derivata della coordinata x, mentre x^{k} resta
+ * una potenza. Si riconosce il suffisso subito dopo il nome, prima delle
+ * eventuali valutazioni a un istante. Per elevare la derivata a potenza
+ * si racchiude l'intera derivata tra parentesi. Il solo ordine è già
+ * limitato dal numero di componenti che richiederebbe in P15a. */
+static int phy_read_derivative(PhyNode *x) {
+    if (!phy_is_char('^')) return 1;
+    const char *p = phy_blank(phy_cursor);
+    if (*p != '{' || *phy_blank(p+1) != '(') return 1;
+    if (!phy.allow_order || x->order || x->parts != 1)
+        return phy_error("numbered derivatives require a bare coordinate in a simulation");
+    phy_next();
+    if (!phy_need_char('{') || !phy_need_char('(')) return 0;
+    if (phy_token.kind != PHY_T_NUMBER || *phy_token.at == '0' ||
+        phy_token.at + strspn(phy_token.at, "0123456789") != phy_cursor ||
+        !frac_is_int(phy_token.value) || frac_cmp(phy_token.value, frac_int(PHY_FLOW_STATES)) > 0)
+        return phy_expected("a derivative order from 1 to 32");
+    x->order = (int)frac_num(phy_token.value);
+    phy.read_order = 1;
+    phy_next();
+    if (!phy_need_char(')') || !phy_need_char('}')) return 0;
+    return !phy_is_char('^') || phy_error("parenthesize a numbered derivative before taking a power");
+}
+
 /* La funzione elementare che la parola corrente nomina, o -1. */
 static int phy_function_word(void) {
     static const struct { const char *word; PhyNodeKind kind; } functions[] = {
@@ -477045,6 +477071,7 @@ static const PhyNode *phy_read_factor(int depth) {
         if (phy_evaluated) r = phy_find(phy_evaluated, phy_token.part, phy_token.parts, NULL, phy_body);
         phy_next();
         if (braces && !phy_need_char('}')) return NULL;
+        if (!phy_read_derivative(n)) return NULL;
 
         /* Nelle domande x(t), x(3 s) e x(\infty) sono valori a un istante. */
         if (phy_is_char('(') && (r.meaning == PHY_R_VARIABLE || r.meaning == PHY_R_FIELD)) {
@@ -478154,8 +478181,14 @@ static int phy_read_model(const char *const *catalogue, const char *source) {
     phy.declarations = !phy_is_word(PHY_T_KEYWORD, "system");
     if (!phy_read_classes()) return 0;
     if (!phy_take_word(PHY_T_KEYWORD, "system")) return phy_expected("\\mathbf{class}, \\mathbf{port} or \\mathbf{system}");
+    /* La domanda segue le dichiarazioni. Fino a quel punto la nuova
+     * scrittura si ammette con riserva, mai nelle classi del catalogo.
+     * Soltanto simulate può conservarla anche nei propri eventi. */
+    phy.allow_order = 1;
     for (int read; (read = phy_read_system_section()) != -1;)
         if (!read || !phy_need_char(';')) return 0;
+    phy.allow_order = phy_is_word(PHY_T_KEYWORD, "simulate");
+    if (phy.read_order && !phy.allow_order) return phy_error("numbered derivatives require a simulation");
     if (!phy_check_class(&phy.system)) return 0;
     for (int i = 0; i < phy.initials; i++) if (!phy_homogeneous(&phy.system, &phy.initial[i], 1)) return 0;
     for (int i = 0; i < phy.forced; i++) {
@@ -486954,10 +486987,10 @@ typedef struct {
     PhyFlowKind kind;                    /* cosa deve garantire la risposta */
     int n, laws;                         /* da 1 a 32 coordinate, almeno una legge */
     int declared;                        /* numero delle coordinate scritte in P4 */
-    int velocity[32];                    /* in P16 indice della derivata nello stato, 0 se assente */
+    int chain[PHY_FLOW_STATES];          /* lunghezza del blocco alla prima posizione, 0 altrove */
     const PhyVariable *var;              /* n coordinate in ordine di dichiarazione */
     const PhyLaw *law;                   /* le laws equazioni, anche implicite */
-    Frac lo[32], hi[32];                 /* scatola iniziale in unità SI coerenti */
+    Frac lo[PHY_FLOW_STATES], hi[PHY_FLOW_STATES]; /* scatola iniziale in unità SI coerenti */
     int branch;                          /* getto iniziale con tassi prescritti */
     int initialize, given[32];           /* completamento e coordinate prescritte */
     const char *initial_answer, *initial_proof; /* stato unico di P17e e relativi passi per P18 */
@@ -487031,41 +487064,51 @@ static int phy_flow_tree(const PhyFlow *f, const PhyNode *x, int order, int dept
     return phy_flow_tree(f, x->a, order, depth + 1) && phy_flow_tree(f, x->b, order, depth + 1);
 }
 
-/* P15a. Hairer, Nørsett e Wanner, I.1 (1.4)–(1.6), p. 2 e II.13
- * (13.1)–(13.3), p. 260. Dove compare x'' si sceglie la coppia (x,v)
- * con x'=v. La legge originale si legge sostituendo v a ogni x' e v'
- * a ogni x''. In ciascun verso della corrispondenza una soluzione
- * dell'uno è soluzione dell'altro finché valgono le leggi. Il campo
- * può accoppiare più coppie e altre coordinate del primo ordine.
+/* P15a. Hairer, Nørsett e Wanner, I.1 (1.4)–(1.6), p. 2, I.11
+ * (11.1)–(11.1′), p. 63 e II.13 (13.1)–(13.3), p. 260. La riduzione
+ * scalare lineare del libro si applica qui a ogni coordinata x di
+ * ordine d, anche se le leggi accoppiano coordinate di ordini diversi
+ * e dipendono in modo non lineare dallo stato.
  *
- * Si guarda l'intero sistema, non la posizione di un termine in una
- * legge. Né i dati né le guardie possono aumentare l'ordine del moto.
- * Gli alberi sono già stati controllati da P4 e da phy_flow_tree. */
-static int phy_flow_orders(const PhyFlow *f, const PhyNode *x, int *second) {
+ * Si introduce un blocco z_j = x^{(j)}, 0 <= j < d. Le d-1 leggi
+ * z_j' = z_{j+1} garantiscono per induzione l'identità delle derivate
+ * lungo ogni soluzione. Nelle leggi date x^{(d)} diventa z_{d-1}'.
+ * Viceversa una soluzione delle leggi date fornisce tutti gli z_j e
+ * soddisfa i collegamenti. P16 controlla la forma affine nelle derivate
+ * massime e campiona la matrice di massa. Non si presume una soluzione.
+ *
+ * L'ordine si determina dalle leggi, prima dei dati e degli eventi.
+ * Un'incognita priva di derivate ha comunque un posto nello stato:
+ * l'assenza del suo tasso rende singolare la matrice di P16. */
+static int phy_flow_orders(const PhyFlow *f, const PhyNode *x, int *orders) {
     if (!x) return 1;
     if (!qa_work(1)) return 0;
-    if (x->kind == PHY_N_PATH && x->order == 2) {
+    if (x->kind == PHY_N_PATH) {
         int i = phy_flow_index(f, x);
         if (i < 0) return 0;
-        second[i] = 1;
+        if (orders[i] < x->order) orders[i] = x->order;
     }
-    return phy_flow_orders(f, x->a, second) && phy_flow_orders(f, x->b, second);
+    return phy_flow_orders(f, x->a, orders) && phy_flow_orders(f, x->b, orders);
 }
 
 /* Si copiano soltanto i cammini che portano a una derivata trasformata.
- * Un indice positivo in velocity indica sempre la coordinata successiva,
- * anche se vi sono ordini alternati. Le foglie conservano la posizione
- * nel testo originale, che non viene riscritto. */
+ * La posizione i apre il blocco di x. Anche se esistono altri blocchi,
+ * nessun ordine può identificare una coordinata nel blocco successivo.
+ * Le foglie conservano la posizione nel testo originale. */
 static const PhyNode *phy_flow_lower(const PhyFlow *f, const PhyNode *x) {
     if (!x || failure || !qa_work(1)) return NULL;
     if (x->kind == PHY_N_PATH && x->order) {
         int i = phy_flow_index(f, x);
-        if (i < 0 || !f->velocity[i]) return x;
+        if (i < 0 || x->order > f->chain[i]) {
+            phy_error("unexpected coordinate or derivative order");
+            return NULL;
+        }
+        if (f->chain[i] == 1) return x;
         PhyNode *v = arena_alloc(sizeof *v);
         if (!v) return NULL;
         *v = *x;
-        v->part = &f->var[f->velocity[i]].name;
-        v->order--;
+        v->order = x->order == f->chain[i];
+        v->part = &f->var[i + x->order - v->order].name;
         return v;
     }
     const PhyNode *a = phy_flow_lower(f, x->a), *b = phy_flow_lower(f, x->b);
@@ -487079,30 +487122,41 @@ static const PhyNode *phy_flow_lower(const PhyFlow *f, const PhyNode *x) {
     return copy;
 }
 
-/* La dimensione di v è quella di x divisa per il tempo. Si ricontrollano
- * nella base ampliata sia le equazioni trasformate sia i collegamenti.
- * I nomi con l'accento sono distinti dai nomi dichiarabili in P2. */
+/* Si conservano i due accenti tradizionali anche per i dati scritti
+ * mediante l'ordine numerico. Questi nomi interni sono distinti dai
+ * nomi dichiarabili in P2, compresi quelli con un indice. */
+static const char *phy_flow_label(const char *name, int order) {
+    if (order == 1) return phy_say("\\dot{%s}", name);
+    if (order == 2) return phy_say("\\ddot{%s}", name);
+    return phy_say("%s^{(%d)}", name, order);
+}
+
+/* La dimensione di z_j è quella di x divisa per la potenza j del
+ * tempo. Nella base ampliata si ricontrollano le equazioni trasformate
+ * e tutti i collegamenti, lasciando intatte le dichiarazioni di P4. */
 static int phy_flow_expand(PhyFlow *f) {
-    int second[32] = {0}, n = f->declared;
+    int orders[PHY_FLOW_STATES] = {0}, n = 0;
+    for (int i = 0; i < f->declared; i++) orders[i] = 1;
     for (int k = 0; k < f->laws; k++)
-        if (!phy_flow_orders(f, f->law[k].left, second) || !phy_flow_orders(f, f->law[k].right, second)) return 0;
-    for (int i = 0; i < f->declared; i++) n += second[i];
+        if (!phy_flow_orders(f, f->law[k].left, orders) || !phy_flow_orders(f, f->law[k].right, orders)) return 0;
+    for (int i = 0; i < f->declared; i++) n += orders[i];
     if (n == f->declared) return 1;
-    if (n > 32) return phy_error("a simulation admits at most 32 states including initial derivatives");
+    if (n > PHY_FLOW_STATES) return phy_error("a simulation admits at most 32 states including initial derivatives");
     if (f->laws != f->declared) return phy_error("simulation needs one equation per declared coordinate");
     PhyVariable *state = arena_alloc((size_t)n * sizeof *state);
     PhyLaw *laws = arena_alloc((size_t)n * sizeof *laws);
     if (!state || !laws) return 0;
     int count = 0;
     for (int i = 0; i < f->declared; i++) {
-        int j = count++;
-        state[j] = f->var[i];
-        if (!second[i]) continue;
-        int name = phy_known(phy_say("\\dot{%s}", phy_name_text[state[j].name]));
-        if (name < 0 || failure) return 0;
-        f->velocity[j] = count;
-        state[count++] = (PhyVariable){.name = name, .owner = phy_body,
-                                       .dim = phy_dim_mul(state[j].dim, phy_time_dim, -1)};
+        const PhyVariable *base = &f->var[i];
+        f->chain[count] = orders[i];
+        state[count++] = *base;
+        for (int j = 1; j < orders[i]; j++) {
+            int name = phy_known(phy_flow_label(phy_name_text[base->name], j));
+            if (name < 0 || failure) return 0;
+            state[count++] = (PhyVariable){.name = name, .owner = phy_body,
+                                           .dim = phy_dim_mul(base->dim, phy_time_dim, -j)};
+        }
     }
     f->var = state;
     f->n = count;
@@ -487112,12 +487166,12 @@ static int phy_flow_expand(PhyFlow *f) {
         laws[k].right = phy_flow_lower(f, laws[k].right);
         if (!laws[k].left || !laws[k].right) return 0;
     }
-    for (int i = 0; i < n; i++) if (f->velocity[i]) {
+    for (int i = 1; i < n; i++) if (!f->chain[i]) {
         PhyNode *dx = phy_node(PHY_N_PATH, NULL, NULL), *v = phy_node(PHY_N_PATH, NULL, NULL);
         if (!dx || !v) return 0;
-        dx->part = &state[i].name;
+        dx->part = &state[i-1].name;
         dx->parts = dx->order = v->parts = 1;
-        v->part = &state[f->velocity[i]].name;
+        v->part = &state[i].name;
         int k = f->laws++;
         laws[k] = (PhyLaw){.left = dx, .right = v, .relation = PHY_EQ, .owner = phy_body, .number = k+1};
     }
@@ -487133,8 +487187,8 @@ static int phy_flow_expand(PhyFlow *f) {
 static int phy_flow_initial(PhyFlow *f, int *seen, const PhyNode *x, const PhyNode *lo, const PhyNode *hi) {
     int i = phy_flow_index(f, x);
     if (i >= 0 && x->order) {
-        if (x->order != 1 || !f->velocity[i]) return phy_error("an initial derivative requires a second-order coordinate");
-        i = f->velocity[i];
+        if (x->order >= f->chain[i]) return phy_error("an initial derivative must be below the order in the laws");
+        i += x->order;
     }
     if (i < 0 || seen[i]) return phy_error("expected one initial value per coordinate");
     PhyLaw bound = {.left = x, .right = lo, .owner = phy_body};
@@ -487204,14 +487258,14 @@ static int phy_flow_conditions(const PhyFlow *f, const PhyLaw **list, int *count
     int ok = phy_read_laws(&laws, count, phy_body, !equations);
     phy_evaluated = NULL;
     if (!ok) return 0;
-    /* Una guardia numerica può leggere v dove P4 scrive una derivata
-     * presente nello stato. Le pendenze ancora incognite restano
-     * vietate. La verifica dimensionale usa i nomi originali. */
-    int expanded = f->kind == PHY_SIMULATE && f->n > f->declared;
+    /* Solo una guardia numerica può leggere le derivate già presenti
+     * nello stato. Le pendenze ancora incognite restano vietate.
+     * La verifica dimensionale usa i nomi originali. */
+    int order = f->kind == PHY_SIMULATE && f->n > f->declared ? PHY_FLOW_STATES-1 : 0;
     for (int i = 0; i < *count; i++) {
-        if (!phy_flow_tree(f, laws[i].left, expanded || equations == 2, 0) ||
-            !phy_flow_tree(f, laws[i].right, expanded, 0) || !phy_homogeneous(&phy.system, &laws[i], 1)) return 0;
-        if (expanded) {
+        if (!phy_flow_tree(f, laws[i].left, equations == 2 ? 1 : order, 0) ||
+            !phy_flow_tree(f, laws[i].right, order, 0) || !phy_homogeneous(&phy.system, &laws[i], 1)) return 0;
+        if (order) {
             laws[i].left = phy_flow_lower(f, laws[i].left);
             laws[i].right = phy_flow_lower(f, laws[i].right);
             if (!laws[i].left || !laws[i].right ||
@@ -487344,7 +487398,7 @@ static int phy_flow_read(PhyFlow *f, const char *source) {
     *f = (PhyFlow){.source = source, .n = c->variables, .declared = c->variables,
                    .var = c->variable, .laws = c->laws, .law = c->law,
                    .start = frac_int(0), .end = frac_int(0), .accuracy = frac_int(0)};
-    int simulation = phy_is_word(PHY_T_KEYWORD, "simulate"), order = simulation ? 2 : 1;
+    int simulation = phy_is_word(PHY_T_KEYWORD, "simulate"), order = simulation ? PHY_FLOW_STATES : 1;
     for (int k = 0; k < f->laws; k++)
         if (!phy_flow_tree(f, f->law[k].left, order, 0) || !phy_flow_tree(f, f->law[k].right, order, 0)) return 0;
     if (simulation && !phy_flow_expand(f)) return 0;

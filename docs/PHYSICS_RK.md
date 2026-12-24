@@ -24,9 +24,19 @@ For integration backward from 1 second to zero, write the inequalities in decrea
 
 Both event surfaces fall in the first proposed step. The estimate stops at 0.98 seconds and identifies the second equality with `event index = 2`. Keep the signs of the physical laws unchanged when reversing the direction. The step carries the sign.
 
-## Mixed first and second derivatives
+## Mixed derivative orders
 
-Use one equation per declared coordinate. Each coordinate needs one rational initial value. If `\ddot{x}` appears on either side of any law, supply a second datum `\dot{x}` with the units of `x` divided by time. Initial data may be in any order. The same `\dot{x}` can occur in an event equality, in nonlinear expressions and in coefficients of the highest derivatives.
+Use one equation per declared coordinate. Write `x^{(k)}` with a positive decimal integer `k` from 1 to 32 for a time derivative in a `simulate` request. Write the integer without a sign, decimal point or leading zero. The order follows the bare coordinate name, including a possible subscript. A derivative of a compound expression needs an explicit coordinate. Other physical questions retain their original syntax.
+
+| Expression | Meaning |
+|---|---|
+| `x^{(1)}` or `\dot{x}` | First derivative |
+| `x^{(2)}` or `\ddot{x}` | Second derivative |
+| `x_2^{(3)}` | Third derivative of `x_2` |
+| `x^{3}` | Cube of `x` |
+| `(x^{(3)})^2` | Square of the third derivative |
+
+P15a determines each coordinate's order `d` from the largest derivative appearing on either side of any law. Supply `d` rational initial values for that coordinate, starting with the coordinate itself and continuing through derivative `d−1`. Assignments may appear in any order. Giving the same derivative twice, even under different spellings, is an error. Initial values and events never increase the order. The lower derivatives can occur in an event equality, in nonlinear expressions and in coefficients of the highest derivatives.
 
 ```tex
 \begin{enumerate}
@@ -36,9 +46,23 @@ Use one equation per declared coordinate. Each coordinate needs one rational ini
 
 The estimated event occurs at 0.5 seconds, with `z` near 1.75 metres and `\dot{z}` near 1 metre per second.
 
-P15a scans the laws before binding initial values. For each second-order coordinate `x` it inserts a state `v` immediately after `x`, adds the equation `x′ = v`, and replaces every original `x′` with `v` and `x″` with `v′` in the laws. Each resulting equation passes the dimension check again. An original solution extends to this system by setting `v = x′`. Conversely, the added equation fixes `v` along any solution of the expanded system, so substitution recovers the original equations. The same change of coordinates preserves event values. This correspondence assumes differentiable solutions. The numerical estimates do not establish existence, uniqueness or differentiability.
+A fourth-order equation can use the second and third derivatives as competing events.
 
-The report and the document follow declaration order, with each auxiliary coordinate printed as the derivative it represents. A system with `n` declared coordinates and `k` second-order coordinates needs `n + k` initial values and generates `n + k` equations. The expanded state may have at most 32 entries. The order depends only on the occurrences of derivatives in the laws, even if a coefficient happens to vanish. An event or an initial assignment cannot increase the order. The highest derivatives cannot serve as initial data or event coordinates. For orders beyond two, supply further first-order variables and equations explicitly.
+```tex
+\begin{enumerate}
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ x^{(4)}=24\,\mathrm{Hz}^4;\ \mathbf{initially}\ x=0,x^{(1)}=0,x^{(2)}=0,x^{(3)}=0;\ \mathbf{simulate}\ 0\le t\le 1\,\mathrm{s}\ \mathbf{accuracy}\ 10^{-10}\ \mathbf{until}\ x^{(3)}=18\,\mathrm{Hz}^3,3\,\mathrm{Hz}^2=\ddot{x}$
+\end{enumerate}
+```
+
+The analytic reference in SI coordinates is `x(t) = t⁴`. The second equality is reached at 0.5 seconds and the first at 0.75 seconds. The numerical report gives event index 2 and estimates of `x`, `\dot{x}`, `\ddot{x}` and `x^{(3)}` at the detected time. Their reference values are 0.0625, 0.5, 3 and 12 in the corresponding SI units.
+
+### Reduction to first order
+
+For each coordinate `x` of order `d`, P15a builds a contiguous block `z₀, …, z_{d−1}`. Entry `z_j` represents the derivative of order `j`, with the original dimension divided by time to power `j`. The reader adds `d−1` equations of the form `z_j′ = z_{j+1}`. In each original law it replaces lower derivatives by their block entries and the highest derivative by `z_{d−1}′`. The same mapping applies to the initial data and events, which may use only the block entries. Each transformed equation and each new link passes the dimension check.
+
+Any sufficiently differentiable solution of the original equations extends to this system by taking its successive derivatives. Conversely, the added equations imply by induction that every block entry is the indicated derivative of `z₀`. Substitution recovers the original equations, initial conditions and event values. This correspondence does not establish existence, uniqueness or differentiability for a numerical estimate.
+
+The report and the document follow declaration order, with increasing derivative orders within each block. The sum of the block lengths must be at most 32. For example, orders 3, 1, 2 and 4 need ten state entries. The order is structural even if a coefficient happens to vanish. A coordinate missing every derivative occupies one entry and leaves its rate undetermined. The resulting singular mass matrix prevents an estimate.
 
 ## From equations to a vector field
 
@@ -69,7 +93,8 @@ Page references use the 1987 Springer edition of E. Hairer, S. P. Nørsett and G
 | Reference | Use in P15a, P16 and tests |
 |---|---|
 | I.1, (1.4)–(1.6), p. 2 | Turn a second-order coordinate and its two initial data into a pair of first-order coordinates. |
-| II.13, (13.1)–(13.3), p. 260 | Advance the augmented system with the same Runge–Kutta method. P15a applies the change of variables to the second-order part of a mixed system before solving its mass matrix at each stage. |
+| I.11, (11.1)–(11.1′), p. 63 | Introduce one chain of derivatives for a higher-order linear equation. P15a adapts this construction to coupled, mixed-order laws by expanding each coordinate separately and retaining the original implicit equations. |
+| II.13, (13.1)–(13.3), p. 260 | Advance the augmented state with the same Runge–Kutta method, illustrated in the book on a second-order system. |
 | II.1, Definition 1.1 and (1.8)–(1.9), p. 132 | The stage time uses the sum of its tableau row. Each stage evaluates the full vector at one common time and state. |
 | II.2, Theorem 2.13 and Table 2.3, p. 153 | Exact rational tests enumerate rooted trees and check the order conditions on the stored tableau. |
 | II.3, Lemma 3.5 and Theorem 3.6, pp. 162–163 | Conditional global convergence of the ideal fifth order method. |
@@ -99,7 +124,7 @@ For an exact arithmetic convergence argument in either direction, let the one-st
 
 ## Event limitations
 
-Each of up to 64 optional equalities defines a residual equal to the left side minus the right side, with time and the expanded state, including the first derivatives of second-order coordinates. The equalities are alternatives. All must be defined initially, including when one already holds. A sampled zero requires exact evaluation or a singleton zero interval. For a strict sign the midpoint is retained as a rational for the residual decrease test. If refinement and width reduction leave the sign unresolved, the simulation stops without an event estimate. The initial point and accepted endpoints are tested for a sampled zero. A sign change brackets a potential event. The book refines with Newton iterations. P16c uses bisection, recomputing each shorter step from the start of the trial and checking its indicator. This avoids a derivative of the event expression.
+Each of up to 64 optional equalities defines a residual equal to the left side minus the right side, with time and the expanded state, including all derivatives below the highest order of their coordinate. The equalities are alternatives. All must be defined initially, including when one already holds. A sampled zero requires exact evaluation or a singleton zero interval. For a strict sign the midpoint is retained as a rational for the residual decrease test. If refinement and width reduction leave the sign unresolved, the simulation stops without an event estimate. The initial point and accepted endpoints are tested for a sampled zero. A sign change brackets a potential event. The book refines with Newton iterations. P16c uses bisection, recomputing each shorter step from the start of the trial and checking its indicator. This avoids a derivative of the event expression.
 
 Refinement ends at a sampled zero or when the bracket width is at most 2⁻⁴⁸ times the absolute elapsed time from the start of the trial to the retained candidate. Measuring relative to this elapsed time helps distinguish events near the beginning of a long step. If 256 bisections do not suffice, the trial fails. The retained residual must shrink to at most 2⁻¹⁶ times the larger original absolute endpoint residual. Its magnitude must also stay below or equal to the initial magnitude on the retained side. A nearby pole could otherwise inflate the initial scale on the other side. These thresholds are numerical safeguards. They can reject poorly resolved roots and do not exclude every discontinuity.
 
@@ -115,6 +140,8 @@ Run `physics/test_flow_rk` in the native test driver. The test enumerates every 
 
 The native `physics/test_flow_mixed` group checks 32 additional requests. These include mixed orders in alternating declaration order, mass matrices coupling different orders, SI conversion of initial rates, derivative events in both time directions, a state of size 32, an oversized state and malformed initial data. It also checks the variable order in the generated document and rejections on certified paths.
 
+The `physics/test_flow_orders` group adds 52 requests. It exercises orders up to 32, alternating block sizes, coupled highest derivatives, nonlinear lower derivatives, a mass depending on acceleration, equivalent spellings, SI conversions, crossing order, missing and duplicate data and refusal in other physical questions. The standalone checker rejects a forged affirmative answer for every case that produces an estimate.
+
 For a separate analytic comparison use new empty work directories outside the source tree.
 
 ```sh
@@ -123,6 +150,7 @@ python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 1024 267039 "$(mktemp -d)
 python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 2112 573331 "$(mktemp -d)" --directed
 python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 512 885328 "$(mktemp -d)" --events
 python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 2040 787611 "$(mktemp -d)" --mixed
+python3 -I tools/fuzz/fuzz_flow_rk.py ./mathresearcher 2160 981218 "$(mktemp -d)" --orders
 ```
 
-The default run covers eight families compared against analytic values or expected refusals. The `--domains` run adds eight families covering composite inputs, uncertain pivots, singular matrices, underflow and regular trajectories. The `--directed` run checks twelve more families in both directions with competing surfaces, double roots, moving parameters, domain recovery and expected refusals. The first three runs use absolute and relative tolerances of 2 × 10⁻⁷. The `--events` run compares pairs of very early crossings with the same relative tolerance and zero absolute tolerance, so errors at small times remain visible. The `--mixed` run adds twelve families with analytic solutions or expected refusals. It compares both the coordinates and their reported rates. Each run checks event status and an empty certificate file. The mixed-order seed shown here produced no discrepancies among 2,040 cases in a C11 development build.
+The default run covers eight families compared against analytic values or expected refusals. The `--domains` run adds eight families covering composite inputs, uncertain pivots, singular matrices, underflow and regular trajectories. The `--directed` run checks twelve more families in both directions with competing surfaces, double roots, moving parameters, domain recovery and expected refusals. The first three runs use absolute and relative tolerances of 2 × 10⁻⁷. The `--events` run compares pairs of very early crossings with the same relative tolerance and zero absolute tolerance, so errors at small times remain visible. The `--mixed` run adds twelve families with analytic solutions or expected refusals. It compares both the coordinates and their reported rates. The `--orders` run exercises twelve more families. The independent oracle evaluates every derivative of a finite polynomial directly or uses a known exponential solution at every order from 3 through 32. It also checks singularities and malformed data. Each run checks event status and an empty certificate file. The derivative-order seed shown here produced no discrepancies among 2,160 cases in a C11 development build.
