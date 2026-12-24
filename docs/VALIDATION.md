@@ -1,5 +1,145 @@
 # Validation evidence
 
+## 24 December 2026, connected models and repeated differentiation
+
+The reviewed code at `c9c2010` passed **1,983 of 1,983 groups** in
+15 minutes and 58 seconds with nine workers, including 91 Physics groups
+and 662 checker-only groups. The standalone checker, the engine and
+the full test executable used Apple Clang 21.0.0 on arm64 with
+`-std=c11 -O2 -Wall -Wextra -Werror`. The four source and fixture hashes
+matched before and after the unfiltered run. Earlier candidates were
+withdrawn during review of the scope of derivatives. The counts below
+exclude those runs.
+
+### What changed after testing
+
+* The [component projection](PHYSICS_NETWORKS.md) initially emitted tubes
+  in discovery order. Independent replay of an electrical and thermal
+  model found that this order could differ from the block order of the
+  proof. Both representations now use the order of the derivation.
+  The observation order remains the one requested by the user.
+* A force multiplied by π exposed a cancellation in an event report
+  (seed 23980531, request 1739). Substitution into the exact rows before
+  evaluation now handles cancellation at a sampled state and time.
+  Separate tests cover a vanishing slope and a guard. These are point
+  evaluations only. Evaluating a whole tube or a time window still
+  requires interval arithmetic. A base raised to zero must be shown
+  nonzero in the component language.
+* A PDF comparison found three overfull lines. P13a prints the verified
+  coordinates on separate lines. The 16 example requests now fit on
+  seven pages without overfull lines. All 14 certificates and all 16
+  verdicts are byte-identical to their pre-layout counterparts.
+* [Math](UPGRADE_SCOPE.md) had selected the real odd root in a principal
+  complex expression. The historical false certificate now fails. Two
+  false proofs and one false refutation in a historical comparison become
+  unsupported. The branch audit kept a tensor index distinct from an
+  imaginary unit. The historical batch of 1,851 requests still has 19
+  discarded internal steps, as on `d6c2a55`. The standalone checker
+  accepted the 48 emitted certificates.
+* A function argument could be captured by an index in a finite sum,
+  changing 18 into 28. A related derivative should give $12k$. The
+  initial correction also lost valid derivative proofs. Fresh local
+  names, simultaneous substitution and a separate independence test
+  recovered the certified cases. The new `partial` verifier checks
+  encoded mathematical terms. It does not certify transcription from
+  external notation. Cross-check refutations without certificates stay
+  distinct from independently checked proofs.
+
+### Whole-file review and CLI replay
+
+A structural scan of all 493,021 lines in `main.c` and 253,673 in
+`checker.c` found 18,028 and 10,115 distinct function names respectively.
+It compared calls by name against `edd3da2`. The 54 added producer
+functions include the `qsort` callback `phy_dae_lexical`. All 25 new
+checker functions occur on potential paths from `ck_check_request`.
+The only added call across the boundary was to this entry point.
+The scan is a navigation aid. Mathematical review concentrated on the
+changed rules, their callers and the replay conditions.
+
+Two CLI runs across 15 formal Physics blocks produced identical reports,
+verdicts and certificates. The 735 inputs comprised 235 `SOLVED`, 82
+`PROVED`, 38 `FALSE`, 247 `NOT PROVED` and 133 `UNSUPPORTED`. The checker
+accepted all 355 original certificates. On 2,840 altered inputs it rejected
+1,974 and could not check 866. No altered input passed. A separate
+`-O0 -fsanitize=undefined -fno-sanitize-recover=all` build repeated the
+runs with matching outputs and no sanitizer diagnostics.
+
+The earlier dispatch comparison covered 8,362 physical inputs, 25
+boundary cases, eight examples and one additional edge case.
+The command-line verdicts and certificate streams matched `edd3da2`
+byte for byte. All 7,855 certificates from the large batch replayed.
+A separate experiment used 25 component models selected for their
+unresolved characteristic factors. Asking for an endpoint after 50 ms
+gave 21 checked enclosures. Three models lacked a determined rational
+initial state and one used free parameters. These are new finite-time
+questions. They do not resolve the original closed-form requests.
+
+### Generated comparisons
+
+The 40 campaigns below covered **86,744 cases or questions** on the
+optimized binaries. For the grouped runs the script uses a model count.
+The question multiplier is seven for `fuzz_flow_questions`, thirteen for
+`fuzz_flow_coupling`, three for `fuzz_flow_observations` and five for
+`fuzz_polynomial_motion`. Other rows count the requested cases. Replays,
+network variants, direct domain checks and altered certificates are
+additional. Run each [generator](../tools/fuzz/) with `python3 -I`,
+the two local executables where applicable and a fresh work directory.
+The mode, count and seed in each row correspond by position.
+
+| Script | Modes | Seeds | Cases or questions |
+| --- | --- | --- | ---: |
+| `fuzz_power_reading` | default, points, log-bases | 1541218, 1541257, 2414027 | 2,400 + 1,200 + 1,200 |
+| `fuzz_law_means` | default | 1541267 | 512 |
+| `fuzz_expectation_admission` | default, default | 1541351, 1541353 | 1,200 + 1,200 |
+| `fuzz_physical_systems` | run (baseline seed), run | 2412713, 2414013 | 750 + 750 |
+| `fuzz_flow_rk` | default, domains, directed, events, mixed, orders | 2414001, 2414002, 2414016, 2414017, 2414023, 2414030 | 2,048 + 1,024 + 2,048 + 1,280 + 2,040 + 2,160 |
+| `fuzz_physical_dae` | default, cycles, branches, initialize, compose | 2414003, 2414004, 2414005, 2414018, 2414024 | 2,600 + 1,200 + 2,400 + 3,000 + 3,000 |
+| `fuzz_flow_box` | default, vector, mass, wide, backward | 2414006, 2414007, 2414019, 2414020, 2414025 | 2,304 + 2,304 + 2,304 + 704 + 2,304 |
+| `fuzz_physical_hybrid` | default | 2414008 | 6,000 |
+| `fuzz_physical_claims` | default, observations, forced, induction | 2414009, 2414021, 2414022, 2414026 | 2,048 + 2,400 + 1,500 + 2,048 |
+| `fuzz_flow_questions` | default | 2414010 | 3,584 |
+| `fuzz_conditional_probability` | default | 2414011 | 3,000 |
+| `fuzz_optimum` | default | 2414012 | 600 |
+| `fuzz_integrals` | fuzz | 2414014 | 600 |
+| `fuzz_flow_coupling` | default | 2414015 | 6,656 |
+| `fuzz_flow_observations` | default | 2414028 | 3,072 |
+| `fuzz_physical_reduction` | default | 2414029 | 3,000 |
+| `fuzz_flow_isolation` | default | 2414031 | 2,304 |
+| `fuzz_imaginary_scope` | default | 2414032 | 2,400 |
+| `fuzz_polynomial_motion` | default | 2414033 | 3,200 |
+| `fuzz_indexed_applications` | default | 2414034 | 2,400 |
+
+### Outcomes and unfinished cases
+
+* The [five-question comparison](PHYSICS_DYNAMICS.md#five-views-of-one-trajectory)
+  covered 640 curves. All 1,920 certificates passed. Replacing the closed
+  boundary with the open boundary invalidated all 640 witnesses.
+* The 1,024 component networks covered eight families, with 2,048
+  numerical requests and 1,024 checked endpoint enclosures. The checker
+  rejected 10,240 alterations. The 3,000 higher-index DAE requests gave
+  3,000 verified enclosures and 15,000 rejected mutations.
+* Equilibrium isolation certified 1,668 answers including 436 empty sets.
+  It declined the 636 expected unresolved cases. All 5,574 altered records
+  failed. Hybrid replay accepted 5,152 proofs and 848 refutations.
+  It rejected 9,525 altered answers, modes, paths and curves. Another
+  12,000 domain checks included interior extrema and irrational contacts.
+* The finite-index Math campaign gave 1,200 checked proofs and 1,200
+  refutations. All 1,200 altered results failed. The complex-scope
+  campaign gave 720 proofs, 240 refutations and 1,440 abstentions.
+  A separate comparison of 1,382 historical applications, derivatives
+  and abstract function inputs returned the same outputs and certificate
+  bytes as the base. The checker accepted all 817 certificates.
+* On seed 2412713 the closed-form network oracle again confirmed 628
+  of 688 answerable models. On seed 2414013 it confirmed 621 of 688.
+  The remaining 60 and 67 cases are open. The optimum generator found
+  27 of 355 true and 15 of 245 false statements still open. Neither
+  a declined case nor a successful numerical comparison counts as a proof.
+
+See the [method guide and open scope](PHYSICS_DYNAMICS.md#scope-still-open).
+The generated tests exercise specific families. They do not prove
+a global error tolerance, the existence of solutions beyond the
+verified window or the completeness of any proof search.
+
 ## 24 December 2026, coupled flows and certificate replay
 
 Revision `edd3da2` passed **1,979 of 1,979 groups** in 19 minutes and 27 seconds with
