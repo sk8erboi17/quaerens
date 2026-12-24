@@ -2976,7 +2976,12 @@ f(x, y, z) = x^{2} + y^{2} + z^{2} \implies \{(x, y, z) \mid \nabla f(x, y, z) =
 \lim_{(x, y) \to (1, 2)} (x^{2} + y) = 3
 ```
 
-The function is defined in the premise. The claims are about partial
+The function is defined in the premise. Its domain comes from that
+definition before any point coordinates are substituted. In particular,
+`f(x,y)=x^y` requires `x>0` even at points where `y` takes an integer
+value. The same condition applies to a partial derivative at that point.
+If it cannot be established, the method leaves the claim unproved.
+The claims are about partial
 derivatives, the gradient (`\nabla`) and the Hessian (`H_{f}`). The
 critical points are asked for with the set of the points where the gradient
 is zero. The elimination method works with rational gradients in two

@@ -1,6 +1,6 @@
 r"""Prove avversarie della lettura delle potenze, regola 4.4.
 
-Uso: python3 -I fuzz_power_reading.py MOTORE SEME NUMERO CARTELLA
+Uso: python3 -I fuzz_power_reading.py MOTORE SEME NUMERO CARTELLA [--points]
 
 L'oracolo genera un'identità polinomiale esatta per cancellazione
 di coefficienti oppure per distributività. Le varianti con esponente
@@ -41,16 +41,33 @@ def generate(rng, index):
     return prefix + rf"({base}^{{{n}+{identity}}}={base}^{{{n}}})", "UNSUPPORTED"
 
 
+def generate_point(rng, index):
+    """Un esponente reale resta tale anche quando la coordinata è intera."""
+    x, y = rng.sample("abcdhjkmnpqrstuvwxyz", 2)
+    n = rng.randint(1, 5)
+    base = rng.randint(1, 7)
+    shift = rng.randint(1, 5)
+    if index % 4 == 0:
+        base = 0
+    elif index % 4 == 1:
+        base = -base
+    value = base ** n + int(index % 4 == 3)
+    text = rf"f({x},{y})=({x}-{shift})^{{{y}}}\implies f({base+shift},{n})={value}"
+    return text, "NOT PROVED" if base <= 0 else "PROVED" if index % 4 == 2 else "FALSE"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("engine", type=Path)
     parser.add_argument("seed", type=int)
     parser.add_argument("count", type=int)
     parser.add_argument("folder", type=Path)
+    parser.add_argument("--points", action="store_true")
     args = parser.parse_args()
     args.folder.mkdir(parents=True, exist_ok=True)
     rng = random.Random(args.seed)
-    probes = [generate(rng, i) for i in range(args.count)]
+    factory = generate_point if args.points else generate
+    probes = [factory(rng, i) for i in range(args.count)]
     source = args.folder / "power-domain.tex"
     source.write_text("".join(r"\item $\displaystyle " + text + "$\n" for text, _ in probes))
     proc = subprocess.run([args.engine.resolve(), source], text=True, capture_output=True)

@@ -192051,6 +192051,32 @@ static int partial_powers_defined(const Node *tree, int p) {
     return partial_powers_defined(tree->a, p) && partial_powers_defined(tree->b, p) && partial_powers_defined(tree->c, p);
 }
 
+/* 35b. Dominio della potenza prima di sostituire le coordinate.
+ * Harrison 3.4, lemma 3.5: cambiare la valutazione delle lettere e
+ * sostituire i termini nelle stesse posizioni devono dare lo stesso
+ * valore. Nella nostra notazione ci sono due operazioni diverse: la
+ * potenza intera e exp(b ln a). Il valore intero che b assume nel punto
+ * non cambia la seconda nella prima. Si sostituiscono le coordinate
+ * nella sua condizione a>0, determinata sull'albero ancora aperto. */
+static int partial_point_powers(const Node *tree, const DeclaredFunction *f, Node *const *coordinate) {
+    if (!tree) return 1;
+    if (tree->kind==N_POW) {
+        int real=0;
+        for (int j=0;j<f->variables;j++) real|=node_uses_letter(tree->b,f->variable[j]);
+        if (real) {
+            size_t kept=arena_used;
+            Node *base=tree->a;
+            for (int j=0;j<f->variables;j++) base=node_replace(base,f->variable[j],coordinate[j]);
+            int undefined=0;
+            Range value=node_range(base,VAR_LINE,range_none(),&undefined);
+            arena_used=kept;
+            if (undefined || !range_known(value) || value.low<=0 || failure) return 0;
+        }
+    }
+    return partial_point_powers(tree->a,f,coordinate) && partial_point_powers(tree->b,f,coordinate) &&
+           partial_point_powers(tree->c,f,coordinate);
+}
+
 /* 35b-1. Dove la catena non basta, due sezioni coordinate P+s h e_i,
  * s=+1,-1 e h>0. Un polinomio esatto ha, subito a destra di zero, il
  * segno del suo primo coefficiente non nullo. Con resto o(h) si usano
@@ -192229,6 +192255,10 @@ static const char *partial_resolve(const PartialStatement *st, int k, Outcome *o
             if (node_has_variable(coordinate[i], f->variable[j])) return "the coordinates of a point cannot contain the variables of the function";
     }
     if (pending) return "a partial derivative uses an operand read after it";
+    if (operand->at && !partial_point_powers(v->body,f,coordinate)) {
+        *outcome=NOT_PROVED;
+        return "a real exponent in the defining expression requires a strictly positive base at the requested point";
+    }
     for (int i = 0; operand->at && i < f->variables; i++) v->domain = node_replace(v->domain, f->variable[i], coordinate[i]);
 
     /* Le regole, una lettera dopo l'altra. */

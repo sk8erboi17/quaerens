@@ -45227,6 +45227,8 @@ static int partial_radical_family(void) {
 static int test_multivariable_calculus(void) {
     char summary[512];
     int passed = 1;
+    /* La sostituzione del punto conserva il dominio della definizione. */
+    passed &= !test_bound_names_block("power_point_substitution","NNNNNNNNPPPPPFF",NULL);
 
     /* Controlli da 1 a 8. */
     passed &= check_all_proved(TRUE_FILE);
@@ -85325,6 +85327,19 @@ typedef struct {
 #define LOG_YY "(/ (- (* 2 (^ x 2)) (* 2 (^ y 2))) (^ (+ (^ x 2) (^ y 2)) 2))"
 
 static const PartialCase partial_cases[] = {
+    /* La base si controlla prima che la coordinata renda intero b. */
+    {"negative diagonal real power", CK_REJECTED, "not defined",
+     PARTIAL(TERM_AT("A","(^ x x)","","(^ x x)","x (neg 1)"),CLAIM("A","(neg 1)"))},
+    {"zero diagonal real power", CK_REJECTED, "not defined",
+     PARTIAL(TERM_AT("A","(^ x x)","","(^ x x)","x 0"),CLAIM("A","1"))},
+    {"negative base and independent exponent", CK_REJECTED, "not defined",
+     PARTIAL(TERM_AT("A","(^ x y)","","(^ x y)","x (neg 2) y 2"),CLAIM("A","4"))},
+    {"a derivative computed outside its original domain", CK_REJECTED, "not defined",
+     PARTIAL(TERM_AT("A","(^ x y)"," x","(/ (* y (^ x y)) x)","x (neg 2) y 2"),CLAIM("A","(neg 4)"))},
+    {"positive base and independent exponent", CK_ACCEPTED, "",
+     PARTIAL(TERM_AT("A","(^ x y)","","(^ x y)","x 2 y 3"),CLAIM("A","8"))},
+    {"negative base and literal integer exponent", CK_ACCEPTED, "",
+     PARTIAL(TERM_AT("A","(^ x 2)","","(^ x 2)","x (neg 2)"),CLAIM("A","4"))},
     /* Formule. */
     {"a first derivative of a polynomial", CK_ACCEPTED, "", PARTIAL(TERM("A", "(* (^ x 2) y)", " x", "(* (* 2 x) y)"), CLAIM("A", "(* (* 2 x) y)"))},
     {"a mixed derivative, in both orders", CK_ACCEPTED, "",

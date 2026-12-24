@@ -1499,7 +1499,9 @@
  *     parziale, anche mista, di una funzione di più lettere, e vale la sua
  *     formula G in ogni punto in cui la funzione è regolare e G è definita;
  *     con un punto e by, lì la funzione è regolare e il termine è il
- *     numero G(P). Con axis il solo limite dei due rapporti incrementali
+ *     numero G(P). La potenza con una lettera reale nell'esponente
+ *     mantiene la condizione di base positiva dopo la valutazione in P.
+ *     Con axis il solo limite dei due rapporti incrementali
  *     lungo l'asse in P esiste ed è G. Con value si certifica soltanto
  *     F(P)=G. Ogni tesi L = R vale dove i termini che nomina esistono e i due
  *     membri sono definiti. Una tesi con un confronto, L < R, L <= R o L
@@ -15209,6 +15211,13 @@ static CkRat ck_real_eval(const CkNode *node) {
          * deve essere positiva, e la potenza è una radice o e^{b ln a}. */
         base = ck_eval(node->a);
         exponent = ck_eval(node->b);
+        /* In 18 le lettere sono reali. Il punto può rendere intero
+         * l'esponente ma non cambia il dominio di exp(b ln a).
+         * L'obbligo si legge prima di ridurre il valore con ck_affine. */
+        if (ck_partial_at_point && ck_recording && ck_uses_kind(node->b,CK_LETTER)) {
+            ck_condition(base,1,1);
+            if (ck_status!=CK_ACCEPTED) return ck_rat_int(0);
+        }
         if (ck_affine(exponent, &a, &c)) return a == 0 ? ck_rat_power(base, c) : ck_eval_power(base, a, c);
         ck_condition(base, 1, 1);
         exponent = ck_rat_plain(exponent);
