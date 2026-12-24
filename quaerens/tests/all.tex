@@ -67516,12 +67516,14 @@ Each item is a statement of \texttt{partial\_derivatives.tex} made false by a sm
 
 
 % FILE: indexed_application
-\subsection{Function applications and the scope of finite indices (37)}
+\subsection{Function applications and the scope of finite indices (41)}
 The arguments use the indices of the call. A bound letter of the
 definition is local to its own sum or product. A free parameter of
 the definition stays free at every call. Altered equalities use the
-values that an accidental capture could produce. Four expressions outside the domain must remain open. A value
-request and a set of simultaneous substitutions follow the initial cases.
+values that an accidental capture could produce. Four expressions outside
+the domain must remain open. A value request and a set of simultaneous
+substitutions follow the initial cases. The final four items check
+derivatives at fixed points.
 \begin{enumerate}
 \item $\displaystyle f(x)=\sum_{k=1}^{3} kx \implies \sum_{k=1}^{2} f(k)=18$
 \item $\displaystyle f(x)=\sum_{k=1}^{3} kx \implies \sum_{k=1}^{2} f(k)=28$
@@ -67560,6 +67562,10 @@ request and a set of simultaneous substitutions follow the initial cases.
 \item $\displaystyle f(x)=x^2 \implies \sum_{x=1}^{3} f(x)=9$
 \item $\displaystyle f(x)=x^x \implies f(x-x-1)=-1$
 \item $\displaystyle f(x)=\sum_{k=1}^{3}kx \implies \sum_{k=1}^{2} f(k)=18 \land f(x)=6x$
+\item $\displaystyle f(x)=\sum_{k=1}^{3}kx \implies f_x(1)=6$
+\item $\displaystyle f(x)=\sum_{k=1}^{3}kx \implies f_x(1)=7$
+\item $\displaystyle f(x)=\sum_{k=1}^{3}k^{2}x \implies f_x(2)=14$
+\item $\displaystyle f(x)=\sum_{k=1}^{3}k^{2}x \implies f_x(2)=13$
 \end{enumerate}
 
 % FILE: power_point_substitution

@@ -45270,7 +45270,7 @@ static int test_multivariable_calculus(void) {
     /* I parametri liberi e gli argomenti appartengono ad ambienti
      * diversi, anche se la stessa lettera compare in più indici. */
     const char *indexed_values[]={"18"};
-    passed &= !test_bound_names_block("indexed_application","PFPFPFPFPPFPPFP" "PFPF" "NNNPPPP" "S" "PFPPPPPFNP",indexed_values);
+    passed &= !test_bound_names_block("indexed_application","PFPFPFPFPPFPPFP" "PFPF" "NNNPPPP" "S" "PFPPPPPFNP" "PFPF",indexed_values);
 
     /* Controlli da 1 a 8. */
     passed &= check_all_proved(TRUE_FILE);

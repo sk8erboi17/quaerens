@@ -192819,8 +192819,13 @@ static int partial_requires_scope(const PartialStatement *st) {
         const PartialOperand *op=&st->operand[i];
         if (!op->at) continue;
         const DeclaredFunction *f=&st->function[op->function];
-        if (node_has_bigop(f->body)) return 1;
+        /* Una coordinata chiusa non contiene lettere catturabili da un
+         * indice interno alla funzione. Per le derivate in un punto
+         * resta così disponibile il controllo con le serie di Taylor.
+         * Una chiamata annidata può invece introdurre un parametro. */
+        int indexed=node_has_bigop(f->body);
         for (int j=0;j<f->variables;j++) {
+            if (indexed && (partial_pending(op->point[j]) || partial_has_letters(op->point[j]))) return 1;
             if (partial_crosses_index(op->point[j])) return 1;
             for (int h=0;h<f->variables;h++) if (node_has_variable(op->point[j],f->variable[h])) return 1;
         }
