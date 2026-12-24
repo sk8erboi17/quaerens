@@ -27,7 +27,7 @@ def example(rng):
     chiusa o con una piccola esecuzione esatta del solo programma discreto."""
     x, y = rng.sample("abcfghijkmnpqrsuvwxyz", 2)
     a, b, c, k = (rng.randint(1, 25) for _ in range(4))
-    family = rng.randrange(24)
+    family = rng.randrange(36)
     point = f"{x}={b}"
     names = x
     if family == 0:
@@ -270,6 +270,128 @@ def example(rng):
                 rf"+{a}\cdot({y}^{{2}}-{x}^{{{2*d}}}))\,\mathrm{{Hz}}")
         query = rf"\mathbf{{reachable}}\ {y}={(start+h)**d};\ \mathbf{{via}}\ \mathbf{{move}}(1,{h}\,\mathrm{{s}})"
         true = True
+    elif family == 24:
+        # Somma e differenza hanno soluzioni esponenziali di tassi b-a
+        # e -b-a. La somma domina in valore assoluto la differenza, anche
+        # dopo lo scambio. Un secondo reset a zero violerebbe la stretta.
+        names, point = f"{x},{y}", f"{x}={k},{y}={c}"
+        laws = (rf"\dot{{{x}}}=({b}{y}-{a}{x})\,\mathrm{{Hz}},"
+                rf"\dot{{{y}}}=({b}{x}-{a}{y})\,\mathrm{{Hz}}")
+        true = rng.randrange(4) != 0
+        query = rf"\mathbf{{reset}}\ {x}={y},{y}={x};\ "
+        if not true:
+            query += rf"\mathbf{{reset}}\ {y}=0;\ "
+        query += rf"\mathbf{{invariant}}\ {x}>0,{y}>0"
+    elif family == 25:
+        # La distanza quadrata pesata dal centro resta nulla. Le due
+        # assegnazioni scambiano gli scarti dal centro.
+        names, point = f"{x},{y}", f"{x}={k},{y}={c}"
+        laws = (rf"\dot{{{x}}}={a}\cdot({y}-{c})\,\mathrm{{Hz}},"
+                rf"\dot{{{y}}}=-{b}\cdot({x}-{k})\,\mathrm{{Hz}}")
+        query = (rf"\mathbf{{reset}}\ {x}={k}+{y}-{c},{y}={c}+{x}-{k};\ "
+                 rf"\mathbf{{invariant}}\ {x}={k}")
+        true = True
+    elif family == 26:
+        # Nel dominio u=(x-a)(b-x) è non negativo. x è costante.
+        # y(t)=y(0) exp(-ct)+u(1-exp(-ct))/c resta positivo e al
+        # salto si somma u solo se la guardia lo permette.
+        b += a
+        names, point = f"{x},{y}", f"{x}={rng.randint(a,b)},{y}={k}"
+        product = rf"({x}-{a})\cdot({b}-{x})"
+        laws = rf"\dot{{{x}}}=0,\dot{{{y}}}=({product}-{c}{y})\,\mathrm{{Hz}}"
+        bounds = rf"{a}\le {x}\le {b}"
+        query = (rf"\mathbf{{domain}}\ {bounds};\ \mathbf{{guard}}\ {bounds};\ "
+                 rf"\mathbf{{reset}}\ {y}={y}+{product};\ \mathbf{{invariant}}\ {y}>0")
+        true = True
+    elif family == 27:
+        # La guardia fissa la somma dei quadrati. Il reset del terzo
+        # stato vale quindi 2ab, controllato anche al bordo a=0.
+        z = rng.choice([v for v in "uvwx" if v not in (x,y)])
+        if rng.randrange(4) == 0:
+            a = 0
+        names, point = f"{x},{y},{z}", f"{x}={a},{y}={b},{z}={k}"
+        laws = rf"\dot{{{x}}}=0,\dot{{{y}}}=0,\dot{{{z}}}=0"
+        radius = a*a + b*b
+        strict = bool(rng.randrange(2))
+        guard, op = (">" if a else r"\ge"), (">" if strict else r"\ge")
+        query = (rf"\mathbf{{guard}}\ {x}^2+{y}^2={radius},{x}{guard} 0,{y}>0;\ "
+                 rf"\mathbf{{reset}}\ {z}={radius}-({x}-{y})^2;\ \mathbf{{invariant}}\ {z}{op} 0")
+        true = not strict or a > 0
+    elif family == 28:
+        # L'immagine d è la somma pesata degli scarti non negativi
+        # x+y-a e x-y-b. Uno è strettamente positivo.
+        z = rng.choice([v for v in "uvwx" if v not in (x,y)])
+        names, point = f"{x},{y},{z}", f"{x}={a+b+2},{y}=1,{z}={k}"
+        laws = rf"\dot{{{x}}}=0,\dot{{{y}}}=0,\dot{{{z}}}=0"
+        query = (rf"\mathbf{{guard}}\ {x}+{y}>{a},{x}-{y}\ge {b};\ "
+                 rf"\mathbf{{reset}}\ {z}={c+k}{x}{c-k:+d}{y}-{a*c+b*k};\ "
+                 rf"\mathbf{{invariant}}\ {z}>0")
+        true = True
+    elif family == 29:
+        # Nel primo campo y è l'integrale di una retta crescente
+        # non negativa. Nel secondo si invertono i ruoli. Ogni salto
+        # inverte le coordinate moltiplicandole per pesi positivi.
+        names, point = f"{x},{y}", f"{x}=0,{y}=0"
+        laws = rf"\dot{{{x}}}={a}\,\mathrm{{Hz}},\dot{{{y}}}={b}{x}\,\mathrm{{Hz}}"
+        query = (rf"\mathbf{{mode}}\ \dot{{{x}}}={c}{y}\,\mathrm{{Hz}},\dot{{{y}}}={k}\,\mathrm{{Hz}};\ "
+                 rf"\mathbf{{reset}}\ {x}={y},{y}={b}{x};\ \mathbf{{invariant}}\ {y}\ge 0,{x}\ge 0")
+        true = True
+    elif family == 30:
+        # La guardia equivale a x>=|y|. La stretta dipende dalla
+        # possibilità che x=|y| prima di un salto.
+        z = rng.choice([v for v in "uvwx" if v not in (x,y)])
+        true = bool(rng.randrange(2))
+        names, point = f"{x},{y},{z}", f"{x}={a+b if true else b},{y}={b},{z}={k}"
+        laws = rf"\dot{{{x}}}=0,\dot{{{y}}}=0,\dot{{{z}}}=0"
+        op = ">" if true else r"\ge"
+        query = (rf"\mathbf{{guard}}\ {x}+{y}{op} 0,{x}-{y}{op} 0;\ "
+                 rf"\mathbf{{reset}}\ {z}={c}{x}^2-{c}{y}^2;\ \mathbf{{invariant}}\ {z}>0")
+    elif family == 31:
+        # Tre integrazioni di una costante positiva danno polinomi
+        # a coefficienti non negativi. x e y ripartono da zero.
+        z = rng.choice([v for v in "uvwx" if v not in (x,y)])
+        names, point = f"{x},{y},{z}", f"{x}=0,{y}=0,{z}=0"
+        laws = (rf"\dot{{{x}}}={a}\,\mathrm{{Hz}},\dot{{{y}}}={b}{x}\,\mathrm{{Hz}},"
+                rf"\dot{{{z}}}={c}{y}\,\mathrm{{Hz}}")
+        query = rf"\mathbf{{reset}}\ {x}=0,{y}=0;\ \mathbf{{invariant}}\ {z}\ge 0"
+        true = True
+    elif family == 32:
+        # Il reset copia x in y e y in x. Con la traslazione positiva
+        # il secondo salto porta la prima coordinata fuori dal livello.
+        names, point = f"{x},{y}", f"{x}={k},{y}={k}"
+        laws = rf"\dot{{{x}}}=0,\dot{{{y}}}=0"
+        offset = 0 if rng.randrange(2) else a
+        query = (rf"\mathbf{{reset}}\ {x}={y},{y}={x}+{offset};\ "
+                 rf"\mathbf{{invariant}}\ {x}={k}")
+        true = not offset
+    elif family == 33:
+        # Il tasso è (x-y)^2 volte una costante positiva. Con x e y
+        # costanti il valore del terzo stato cresce linearmente.
+        z = rng.choice([v for v in "uvwx" if v not in (x,y)])
+        names, point = f"{x},{y},{z}", f"{x}={a},{y}={b},{z}=0"
+        laws = (rf"\dot{{{x}}}=0,\dot{{{y}}}=0,\dot{{{z}}}="
+                rf"({k}{x}^2+{k}{y}^2-{2*k}{x}{y})\,\mathrm{{Hz}}")
+        query = rf"\mathbf{{invariant}}\ {z}\ge 0"
+        true = True
+    elif family == 34:
+        # Controesempio immediato nel secondo dominio. Il primo modo
+        # e la guardia restano irrilevanti per questa esecuzione.
+        names, point = f"{x},{y}", f"{x}=0,{y}={c}"
+        laws = rf"\dot{{{x}}}={a}{y}\,\mathrm{{Hz}},\dot{{{y}}}=0"
+        query = (rf"\mathbf{{domain}}\ {x}\ge 0,{y}\ge 0;\ "
+                 rf"\mathbf{{mode}}\ \dot{{{x}}}=-{k}\,\mathrm{{Hz}},\dot{{{y}}}=0;\ "
+                 rf"\mathbf{{guard}}\ {x}>0;\ \mathbf{{reset}}\ {x}={a};\ \mathbf{{invariant}}\ {x}\ge 0")
+        true = False
+    elif family == 35:
+        # I due campi hanno forme chiuse diverse. In coordinate (x,-y)
+        # la somma cresce come exp(bt), la differenza decade come
+        # exp(-bt), oppure le due componenti sono costanti.
+        names, point = f"{x},{y}", f"{x}={k},{y}=-{c}"
+        laws = rf"\dot{{{x}}}=-{b}{y}\,\mathrm{{Hz}},\dot{{{y}}}=-{b}{x}\,\mathrm{{Hz}}"
+        query = (rf"\mathbf{{mode}}\ \dot{{{x}}}=0,\dot{{{y}}}=0;\ "
+                 rf"\mathbf{{invariant}}\ {x}>0,{y}<0")
+        true = True
+
     else:
         # Per ogni t>=0, y=c+kb t+ka t²/2 >= c.
         names, point = f"{x},{y}", f"{y}={c},{x}={b}"
@@ -413,9 +535,33 @@ def run(program, checker, count, seed, folder):
     curves = folder / "hybrid-curves.cert"
     corrupt = [alter_curve(proof) for proof, (_, _, family) in zip(proofs, cases) if family in (20, 21, 23)]
     curves.write_text("".join(corrupt))
+    # Le mutazioni che lasciano conclusione e sorgente intatte non
+    # possono aggiungere fatti, cambiare pesi in segni opposti, saltare
+    # obblighi o mescolare coefficienti di righe diverse.
+    induction = folder / "hybrid-induction.cert"
+    forged = []
+    for proof, (_, _, family) in zip(proofs, cases):
+        if "\ninduction " not in proof:
+            continue
+        forged.append(proof.replace("\nmode 1\n", "\nmode 2\n", 1))
+        if "\nextra " in proof:
+            forged.append(re.sub(r"^extra (\d+) ", r"extra 0 ", proof, count=1, flags=re.M))
+        if "\nmultiple " in proof:
+            forged.append(re.sub(r"^multiple \d+ ", "multiple 0 ", proof, count=1, flags=re.M))
+        if "\nreset " in proof:
+            forged.append(re.sub(r"^reset \d+\n", "", proof, count=1, flags=re.M))
+        if "\ncoupled " in proof:
+            forged.append(re.sub(r"^coupled (\d+) (\d+) \d+", r"coupled \1 \2 \2", proof, count=1, flags=re.M))
+            if family in (24, 35):
+                forged.append(re.sub(r"^(piece \d+ \d+ )(-?\d+)", lambda m: m[1]+str(-int(m[2])),
+                                     proof, count=1, flags=re.M))
+        if family == 25 and "\nblock " in proof:
+            forged.append(re.sub(r"^(multiple \d+ 1\nterm )(-?\d+)", lambda m: m[1]+str(-int(m[2])),
+                                 proof, count=1, flags=re.M))
+    induction.write_text("".join(forged))
     for file, expected in [(damaged, ["REJECTED"]*len(bad)), (routes, ["REJECTED"]*len(changed)),
                            (segments, [result for _, result in probes]), (curves, ["REJECTED"]*len(corrupt)),
-                           (higher, [result for _, result in high])]:
+                           (higher, [result for _, result in high]), (induction, ["REJECTED"]*len(forged))]:
         if not expected:
             continue
         proc = subprocess.run([checker, file], capture_output=True, text=True)

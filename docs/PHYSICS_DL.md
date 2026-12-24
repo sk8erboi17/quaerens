@@ -160,6 +160,9 @@ search and certificate encodings are Quaerens adaptations.
 
 | Reference | Application |
 | --- | --- |
+| Corollary 2.1, p. 55, Lemma 10.2, p. 304 and Lemma 10.4, p. 305 | The two coupled proof rules below are local consequences of uniqueness for a linear homogeneous system and a first-zero argument for inequalities along a given finite solution. |
+| Lemma 7.3, p. 221, §§11.4–11.5, pp. 329–340 and Lemma 11.6, p. 349 | A strengthened conjunction needs the same proof at the start and at every branch. Choosing its extra comparisons and their order is local search. |
+| Lemmas 12.2 and 12.3, pp. 379–380 | A scalar linear ghost with continuous coefficients exists over the entire given finite segment. The extension to a signed residual uses the product rule and differential induction. |
 | Proposition 2.1, pp. 55–56 and Theorem 2.2, p. 54 | P19c uses closure under polynomial integration and termination for nilpotent linear dynamics. Dependency ordering and coefficient tests for coupled and nonlinear systems are local extensions. A proposed solution still has to satisfy the entire system. |
 | Definitions 3.2 and 3.3, pp. 79–80, §4.4.2, p. 112 | P19a and 873 give tests, assignments, choice, composition, repetition, flows and the two modalities the semantics above. Simultaneous assignment is equivalent to saving the old values in fresh variables before the updates. |
 | Exercise 3.18, pp. 91–92, especially parts 3–6 | The optional location encoding uses a state coordinate with zero rate and distinct rational values for locations. Guards restrict edges and resets update the location. Without a location coordinate the choices are unrestricted except for the stated guards and domains. |
@@ -169,7 +172,7 @@ search and certificate encodings are Quaerens adaptations.
 | §10.3, pp. 295–307 | For every comparison $p\bowtie0$ compute the Lie derivative $L_fp=\partial_t p+\sum_i f_i\partial_{x_i}p$. The solver differentiates monomials by the product rule. The checker constructs each partial derivative separately. |
 | §10.3, Lemma 10.4, p. 305 | On either side of a stationary point a quadratic has a derivative of fixed sign. The segment test uses the mean-value theorem to bound it by its values at the endpoints and any interior vertex. This rational procedure is a local adaptation. |
 | §11.3, p. 327, §11.4, Lemma 11.3, pp. 331–336 | Weakening proves the comparison from the evolution domain. Differential induction proves nondecrease for lower bounds, nonincrease for upper bounds, and zero derivative for equality or disequality. Strict bounds use the strict initial comparison. |
-| §11.8, Lemma 11.6, p. 349 | Differential cut adds a proved comparison to the evolution domain for later comparisons. The checker processes cuts first and goals second. It never assumes the comparison under proof for its own derivative obligation. |
+| §11.8, Lemma 11.6, p. 349 | Differential cut adds a proved comparison to the evolution domain for later comparisons. A scalar step never assumes the comparison under proof for its own derivative obligation. The compact proof processes cuts before goals. The extended proof records the order explicitly. |
 | §12.4, Lemma 12.2, p. 379 and §12.6, p. 386 | P19b finds a polynomial cofactor by exact division. Chapter 873 checks the product identity, which admits a fresh scalar linear differential ghost. |
 | §21.5, Theorem 21.1, pp. 618–621 | P19c uses the sign intervals between roots to try interior points as well as boundaries. The implementation searches using the rational roots it found. It does not implement full virtual substitution or infer impossibility from missed witnesses. |
 | §21.5, Figure 21.3 and the discussion on pp. 620–621 | The full-segment test accounts for every root and every region of constant sign. The higher-degree algorithm uses the existing rational Sturm procedures of Quaerens Math 291 and checker 12a. The book motivates the sign partition, while the multiplicity algorithms below are Quaerens adaptations. |
@@ -194,6 +197,139 @@ particular, no domain condition is available merely because it was needed
 on a continuous segment. The engine reuses the rational polynomial
 operations of chapter 91 and the P5 sign rules. Chapter 873 uses the
 checker's own chapter 4 polynomials and chapter 848 sign reasoning.
+
+## Proving several comparisons together
+
+P19 first tries a proof in the order of the question. If that fails, it
+can order the comparisons independently for each field. For a field with
+$x'=1,\ y'=x$ it proves $x\ge 0$ before $y\ge 0$. For a second field
+with $x'=y,\ y'=1$ it can use the reverse order. A scalar step uses
+only its domain and comparisons proved earlier in the current field.
+The checker counts each supplied cut and goal exactly once per field.
+Every jump uses the entire conjunction in the old state and only the
+guard of that jump.
+
+### Derived comparisons
+
+The solver can strengthen the conjunction with generated comparisons.
+They apply to the real state and clock in coherent SI coordinates.
+A proposed equality might arise from a Lie derivative that needs to
+vanish. A proposed lower bound can come from the sign needed on that
+derivative or on its remainder after polynomial division. A failed
+reset obligation can suggest the preimage of a comparison under that
+reset. These proposals may be stronger than necessary. The solver
+checks the initial point and starts the proof again for the larger
+conjunction, including every field and every reset. The checker receives
+the extra polynomials explicitly and verifies the same obligations,
+without needing the strategy that proposed them.
+
+For example, the following query contains no user-supplied cut.
+
+~~~tex
+\mathbf{system}\ \mathbf{variables}\ x,y\colon 1;
+\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=x\,\mathrm{Hz};
+\ \mathbf{initially}\ x=0,y=0;
+\ \mathbf{invariant}\ y\ge 0
+~~~
+
+The derivative of the goal suggests $x\ge 0$. Its initial value and
+positive derivative prove it. Once it is available as a differential
+cut, it proves that $y$ cannot decrease. Adding a reset $x:=-1$ would
+break the proposed cut. The solver must then look for another proof or
+a genuine counterexample to the goal. The proof document shows the
+generated comparisons in SI coordinates.
+
+### Polynomial arithmetic under hypotheses
+
+Write $H_i$ for the left side minus the right side of the $i$th
+available comparison and put $H_0=1$. The solver looks for identities
+
+$$
+p=R+\sum_{i\colon H_i=0} a_i H_i+
+       \sum_j c_j H_{u_j}H_{v_j} S_j^2.
+$$
+
+Coefficients $c_j$ are rational. Each $a_i$ and $S_j$ is a polynomial.
+For example, the guard $x^2+y^2=25,\ x\ge0,\ y\ge0$ proves the reset
+$z:=25-(x-y)^2$ preserves $z\ge0$, because its image is the sum of
+$-(x^2+y^2-25)$ and $2xy$. A weak sign on either factor allows zero.
+To obtain a strict bound one needs a strict margin from a summand or
+the remainder. The product rule also handles a repeated factor whose
+sign is unknown but whose value is known to be nonzero.
+
+P19 uses Math chapter 91 to reduce polynomials modulo available
+equalities and keep the multipliers. It completes small systems with a
+Gröbner basis. For candidate products and squares it equates polynomial
+coefficients and uses the exact rational simplex of chapter 651 to seek
+nonnegative weights after orienting signs. A strict target requires
+both a positive margin and a positive target weight. They can be
+rescaled together to be at least one. After the search, P19 reconstructs
+the identity. Chapter 873 only subtracts the supplied terms, checks
+the factor signs and evaluates the sign of the resulting $R$ by its own
+rules. It never trusts a claimed ideal membership or a simplex verdict.
+
+For a continuous step this arithmetic can also prove the sign of
+$L_fp-gp$. With the same fresh positive ghost as above, $(pz)' =
+(L_fp-gp)z$. Thus $L_fp-gp\ge0$ preserves both $p\ge0$ and $p>0$
+from their respective starting signs. Equality and disequality require
+a zero remainder. The polynomial $p$ may participate in division to
+find $g$. Its sign is unavailable as a premise for its own proof.
+
+### Coupled equations and inequalities
+
+A group of equality residuals $P$ starting at zero can be proved
+together by demonstrating $L_fP=A P$ modulo already available
+equalities. Along any admissible finite segment, the matrix $A$ is
+continuous and bounded. The homogeneous linear system for $P$ is
+Lipschitz in $P$ on the whole time interval. Uniqueness forces the
+zero solution. Chapter 873 checks exact identities for this step.
+It cannot conclude that a derivative vanishes merely by assuming the
+equality under proof.
+
+For inequalities orient each residual toward $P_i\ge0$. The solver
+can also prove a group with
+
+$$
+L_fP_i=g_iP_i+\sum_j B_{ij}P_j+r_i,\qquad
+B_{ij}\ge0,\quad r_i\ge0.
+$$
+
+The diagonal $g_i$ is unrestricted. A product in this proof may
+reference at most one pending component. Its coefficient has to be
+nonnegative after accounting for the orientations, using only
+earlier facts. The checker excludes the entire pending group when
+computing the sign of the remainder.
+
+To see the result, fix a finite solution segment and choose $M$
+larger than every $g_i+\sum_j B_{ij}$ on it. For each $\epsilon>0$
+all $W_i=P_i+\epsilon\exp(Ms)$ start positive. At the first zero of
+any $W_i$ all $W_j$ would be nonnegative and
+
+$$
+W_i'=\sum_j B_{ij}W_j+r_i+
+\epsilon\exp(Ms)(M-g_i-\sum_j B_{ij})>0.
+$$
+
+A first zero from the left cannot have positive derivative. It
+follows by letting $\epsilon$ decrease to zero that all $P_i\ge0$.
+Now the scalar ghost proves strict positivity for each component
+that started strictly positive. A zero-duration segment preserves
+the starting state directly.
+
+~~~tex
+\mathbf{system}\ \mathbf{variables}\ x,y\colon 1;
+\ \mathbf{laws}\ \dot{x}=(-x+y)\,\mathrm{Hz},\dot{y}=(x-y)\,\mathrm{Hz};
+\ \mathbf{initially}\ x=3,y=1;
+\ \mathbf{reset}\ x=y,y=x;
+\ \mathbf{invariant}\ x>0,y>0
+~~~
+
+Here both diagonal coefficients are $-1$ and both off-diagonal
+coefficients are $1$ in SI coordinates. The jump only swaps the
+two positive values. Replacing the second rate by $-x$ would give
+a negative off-diagonal entry. The checker cannot accept that row
+as a proof of mutual positivity.
+
 
 ## Constructing polynomial moves
 
@@ -273,7 +409,7 @@ invalid segment.
 ## Certificate replay
 
 The `physical-flow` envelope binds source and answer by their exact bytes.
-An invariant proof has answer `true` and a `loop` line. For each field
+An invariant proof has answer `true`. The compact payload starts with `loop`. For each field
 the proof gives one line for each cut, then one for each goal, with
 indices starting at one in each group. With several fields prefix
 each group of cuts and goals by `mode j` in declaration order from
@@ -292,6 +428,53 @@ loop
 cut 1 induct
 goal 1 induct
 ~~~
+
+A second safety payload starts with `induction n`. All indices are
+one-based, except the literal factor index zero described below. An
+`extra sign d` line followed by $d$ terms introduces each generated
+comparison. The sign mask uses 1 for negative, 2 for zero and 4 for
+positive. For instance, 6 means nonnegative. Claim indices refer
+first to the supplied cuts, then to the goals and then to the extra
+comparisons.
+
+Each field starts with `mode j`, even for one field. Every claim
+must occur once, in the order supplied by the proof.
+
+* `weak i` precedes the sign proof for claim $i$.
+* `flow i d` precedes the $d$ terms of its cofactor and then the
+  sign proof for the derivative remainder. Zero terms mean $g=0$.
+* `block k i1 ... ik` lists a group of equalities. Each row has an
+  exact combination of equality multiples, with zero residual.
+* `coupled k i1 ... ik` lists a group of inequalities. Each row
+  starts with `row d`, followed by its cofactor and sign proof.
+
+After all fields, each `reset j` has one sign proof per comparison
+after substitution, in claim index order. No previous reset result
+enters the next comparison.
+
+The sign proof `sum m k` has $m$ entries `multiple i d`, each
+followed by $d$ terms of $a_i$, and $k$ entries
+`piece u v numerator denominator d` followed by $d$ terms of $S_j$.
+For a piece, zero terms mean $S_j=1$. The factor indices $u,v$ name
+the domain comparisons followed by earlier proved claims in proof
+order. Within a group the members appear last in group order and
+are subject to the group restrictions above. For resets the list is
+the guard followed by every pre-jump claim in index order. Factor
+index zero denotes the constant one.
+
+The generated cut for the example $y\ge0$ above gives the payload
+
+~~~text
+induction 1
+extra 6 1
+term 1 1 1 0 0
+mode 1
+flow 2 0
+sum 0 0
+flow 1 0
+sum 0 0
+~~~
+
 
 A witness starts with `trace`, contains a sequence of `jump` and `move`
 steps, and ends with `done`. A single alternative uses `jump`.
@@ -350,7 +533,7 @@ the same field or reset at each step, and an equal rational duration
 in seconds for every move. For a single field or a single reset the
 corresponding implicit certificate index is 1. Even an alternative
 execution reaching the same target fails this comparison. A `loop`
-certificate verifies universal safety independently of any route.
+or `induction` certificate verifies universal safety independently of any route.
 
 ## Limits and regression evidence
 
@@ -364,6 +547,15 @@ certificate verifies universal safety independently of any route.
   cuts and goals.
   Duplicate targets within a reset, a guard without a reset and cuts on
   a reachability query are unsupported.
+* Automatic strengthening tries up to 12 extra comparisons within the
+  shared limit of 128. It considers one sequence of failed premises,
+  with proposals of degree at most 16 and up to 40 terms. The finite
+  product search uses up to 192 columns and 96 distinct monomials.
+  The solver completes a basis for two to five nonzero generators
+  when each has up to eight terms and degree at most three. Otherwise
+  it reduces by the monic generators in order. Limits on work, memory
+  and polynomial representation can stop the attempt earlier. A
+  different supplied cut can still yield a shorter proof.
 * Automatic search tries the empty path and up to three polynomial solution
   segments of degree at most 100. Each segment may be preceded and
   followed by at most eight consecutive jumps. Breadth-first exploration
@@ -406,25 +598,30 @@ certificate verifies universal safety independently of any route.
   acceleration, finite counters, ordered integrals, repeated resets and
   quadratic crossings, finite transition graphs, overlapping guards,
   switched fields, open domains, long suggested routes, triangular
-  fields, nilpotent systems, polynomial domains and nonlinear feedback.
-  With seed 244411 all 6,000 verdicts across 24 families matched the
-  oracles. Of these, 5,155 were proved and 845 refuted. The run included
-  1,753 queries with suggested routes. The checker accepted all 6,000
-  proofs and rejected all 6,000 inverted answers and 2,023 proofs with a
-  missing or invalid mode index. Another 816 mutations selected a different
-  admissible field, reset or duration. These executions still reached
-  the target but violated the proposed route. The checker rejected all
-  816. It also rejected 814 altered curves that retained both endpoints.
-* For 6,000 additional traces with quadratic domains, generated without
-  the engine, the checker accepted 2,976 and rejected 3,024 as expected.
+  fields, nilpotent systems, polynomial domains, nonlinear feedback,
+  coupled preservation, strict guards, polynomial reset images and
+  several modes requiring different cut orders.
+  Seed 444121 gave 8,000 matching verdicts across 36 families, with
+  6,698 proofs and 1,302 refutations. Of the 8,000 queries, 1,599
+  included suggested routes. The checker accepted all 8,000 certificates.
+  The 2,080 extended induction proofs included 746 generated comparisons,
+  207 equality blocks and 378 coupled inequality blocks.
+* The checker rejected 8,000 inverted answers, 4,075 invalid or missing
+  mode indices, 714 altered routes and 650 curves changed between their
+  original endpoints. It also rejected 5,604 mutations of induction
+  proofs. Those changed initial facts or indices, dropped reset
+  obligations, duplicated rows or changed coefficients in coupled
+  identities.
+* For 8,000 additional traces with quadratic domains, generated without
+  the engine, the checker accepted 4,087 and rejected 3,913 as expected.
   An oracle evaluates a grid that includes both endpoints and every
-  quadratic extremum. For 6,000 higher-degree domains the checker
-  accepted 1,309 and rejected 4,691 as expected. The oracle constructs
+  quadratic extremum. For 8,000 higher-degree domains the checker
+  accepted 1,781 and rejected 6,219 as expected. The oracle constructs
   products of factors with known zeros in $x$ or $x^2$ for nonnegative
   $x$. It evaluates each boundary and one point between consecutive
   boundaries in that variable. This includes isolated irrational zeros
   in $x$ and avoids polynomial expansion and Sturm computations.
 
 ~~~sh
-python3 -I tools/fuzz/fuzz_physical_hybrid.py ./mathresearcher ./checker 6000 244411 "$workdir"
+python3 -I tools/fuzz/fuzz_physical_hybrid.py ./mathresearcher ./checker 8000 444121 "$workdir"
 ~~~

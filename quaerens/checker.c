@@ -252767,27 +252767,45 @@ static CkPoly ck_dl_partial(CkPoly p, int j) {
     return (CkPoly){used, t};
 }
 
+/* Polinomio del certificato. Numeri e monomi sono letti da zero,
+ * senza variabili oltre le coordinate del modello e l'orologio. */
+static int ck_dl_terms(CkPoly *p, int n, int minimum) {
+    int size;
+    if (!ck_tr_int(&size, minimum, CK_MAX_QUOTIENT) || !ck_tr_line()) return 0;
+    CkTerm *t = ck_net_array((size_t)size, sizeof *t);
+    if (!t) return 0;
+    for (int i = 0; i < size && ck_net_work(1); i++) {
+        if (!ck_word("term") || !ck_dl_number(&t[i].coef)) return 0;
+        for (int j = 0; j < n; j++) {
+            int k;
+            if (!ck_tr_int(&k, 0, CK_MAX_EXPONENT)) return 0;
+            t[i].e[j] = (signed char)k;
+        }
+        if (!ck_tr_line()) return 0;
+    }
+    if (!ck_net_fine()) return 0;
+    *p = ck_poly_build(t, size);
+    return (!size || p->count) && ck_net_fine();
+}
+
 /* dG. g dipende solo dalle coordinate originarie e dal tempo. L'ausiliaria
  * fresca y'=-g y con y(0)=1 esiste per l'intera durata di ogni segmento
  * perché g è continuo sulla traiettoria compatta. L'esponenziale
  * exp(-integrale g) è positivo. Se L(p)=p g, la regola del prodotto dà
  * (p y)'=0 e perciò p non cambia segno, anche partendo da zero. */
 static int ck_dl_ghost(CkPoly p, CkPoly lie, int n) {
-    int size;
-    if (!p.count || !ck_tr_int(&size, 1, CK_MAX_QUOTIENT) || !ck_tr_line()) return 0;
-    CkTerm *g = ck_net_array((size_t)size, sizeof *g);
-    for (int i = 0; i < size && ck_net_work(1); i++) {
-        if (!ck_word("term") || !ck_dl_number(&g[i].coef)) return 0;
-        for (int j = 0; j < n; j++) {
-            int k;
-            if (!ck_tr_int(&k, 0, CK_MAX_EXPONENT)) return 0;
-            g[i].e[j] = (signed char)k;
-        }
-        if (!ck_tr_line()) return 0;
+    CkPoly h;
+    return p.count && ck_dl_terms(&h, n, 1) && ck_poly_equal(lie, ck_net_poly_times(p, h)) && ck_net_fine();
+}
+
+/* La derivata include l'orologio, anche per i tagli sintetizzati. */
+static CkPoly ck_dl_lie(const CkDl *d, int mode, CkPoly p) {
+    CkPoly derivative = ck_poly_number(ck_num_int(0));
+    for (int j = 0; j < d->n && ck_net_fine(); j++) if (ck_poly_uses(p, j)) {
+        CkPoly part = ck_dl_partial(p, j);
+        derivative = ck_poly_add(derivative, ck_net_poly_times(part, d->rate[mode][j]), 0);
     }
-    if (!ck_net_fine()) return 0;
-    CkPoly h = ck_poly_build(g, size);
-    return h.count && ck_poly_equal(lie, ck_net_poly_times(p, h)) && ck_net_fine();
+    return derivative;
 }
 
 /* dW, dI e dG. Per l'uguaglianza e la disuguaglianza stretta di diversità
@@ -252795,11 +252813,7 @@ static int ck_dl_ghost(CkPoly p, CkPoly lie, int n) {
  * Il contesto di dI è il dominio con i soli tagli GIÀ dimostrati. */
 static int ck_dl_step(CkNet *q, const CkDl *d, int mode, CkNetFact r) {
     if (ck_word("weaken")) return ck_tr_line() && !(ck_net_sign_facts(q, r.p) & ~r.sign);
-    CkPoly derivative = ck_poly_number(ck_num_int(0));
-    for (int j = 0; j < d->n && ck_net_fine(); j++) if (ck_poly_uses(r.p, j)) {
-        CkPoly part = ck_dl_partial(r.p, j);
-        derivative = ck_poly_add(derivative, ck_net_poly_times(part, d->rate[mode][j]), 0);
-    }
+    CkPoly derivative = ck_dl_lie(d, mode, r.p);
     if (ck_word("ghost")) return ck_dl_ghost(r.p, derivative, d->n);
     if (!ck_word("induct") || !ck_tr_line()) return 0;
     int sign = ck_net_sign_facts(q, derivative);
@@ -252844,6 +252858,161 @@ static int ck_dl_induction(const CkFlow *f, const CkDl *d) {
     }
     return ck_net_fine();
 }
+
+/* 873a. Una combinazione algebrica. Si sottraggono dall'obiettivo
+ * i multipli delle uguaglianze e i prodotti c H_i H_j S^2, considerando
+ * H_0=1 e S=1 se il certificato non specifica il quadrato. I segni di
+ * H_i, H_j sono quelli del contesto di QUESTO passo. Un quadrato può
+ * annullarsi: non dà mai da solo un margine stretto. Per differenze e
+ * disuguaglianze si controlla anche il segno del resto ricostruito.
+ * In un blocco di uguaglianze si richiede invece l'identità esatta
+ * con i soli multipli, senza inferire segni dai membri del blocco. */
+static int ck_dl_sum(CkNet *q, CkPoly target, int wanted, int vector, int coupled) {
+    int m, k;
+    if (!ck_word("sum") || !ck_tr_int(&m, 0, q->facts) || !ck_tr_int(&k, 0, 192) ||
+        !ck_tr_line() || (vector && k)) return 0;
+    for (int j = 0; j < m && ck_net_work(1); j++) {
+        int i;
+        CkPoly c;
+        if (!ck_word("multiple") || !ck_tr_int(&i, 1, q->facts) ||
+            q->fact[i - 1].sign != CK_NET_ZERO || !ck_dl_terms(&c, q->letters, 1)) return 0;
+        CkPoly term = ck_net_poly_times(c, q->fact[i - 1].p);
+        target = ck_poly_add(target, term, 1);
+    }
+    if (!ck_net_fine() || vector) return ck_net_fine() && !target.count;
+    int sum = CK_NET_ZERO;
+    for (int j = 0; j < k && ck_net_work(1); j++) {
+        int a, b;
+        CkNum c;
+        CkPoly root;
+        if (!ck_word("piece") || !ck_tr_int(&a, 0, q->facts) || !ck_tr_int(&b, 0, q->facts) ||
+            !ck_dl_number(&c) || ck_num_is_zero(c) || !ck_dl_terms(&root, q->letters, 0)) return 0;
+        /* I prodotti sono lineari nelle ultime coupled componenti.
+         * I loro segni deboli servono solo a orientare i coefficienti. */
+        if (a > q->facts - coupled && b > q->facts - coupled) return 0;
+        int sa = a ? q->fact[a - 1].sign : CK_NET_POSITIVE;
+        int sb = b ? q->fact[b - 1].sign : CK_NET_POSITIVE;
+        int sign = a == b ? ck_net_sign_power(sa, 2) : ck_net_sign_times(sa, sb);
+        CkPoly term = ck_poly_number(c);
+        if (a) term = ck_net_poly_times(term, q->fact[a - 1].p);
+        if (b) term = ck_net_poly_times(term, q->fact[b - 1].p);
+        if (root.count) {
+            sign = ck_net_sign_times(sign, CK_NET_POSITIVE | CK_NET_ZERO);
+            term = ck_net_poly_times(term, ck_net_poly_times(root, root));
+        }
+        int contribution = ck_net_sign_times(ck_net_sign_of(c), sign);
+        if (coupled && (contribution & ~wanted)) return 0;
+        sum = ck_net_sign_plus(sum, contribution);
+        target = ck_poly_add(target, term, 1);
+    }
+    if (!ck_net_fine()) return 0;
+    q->facts -= coupled;
+    int rest = ck_net_sign_facts(q, target);
+    q->facts += coupled;
+    return ck_net_fine() && !(ck_net_sign_plus(sum, rest) & ~wanted);
+}
+
+/* 873b. Induzione con un ordine dei tagli certificato per ciascun modo.
+ * Il certificato propone anche eventuali confronti aggiuntivi. Tutti
+ * devono valere inizialmente ed essere preservati da ogni ramo (Platzer,
+ * lemma 7.3). L'indice di un confronto non si può usare due volte.
+ *
+ * Per flow si controlla il segno di Lp-gp. Dato z'=-gz, z(0)=1, z resta
+ * positivo su tutto il tratto e (pz)'=(Lp-gp)z. Per un ordine stretto
+ * la stretta iniziale e la monotonia debole bastano. Per una diversità
+ * si impone derivata del prodotto nulla (lemmi 11.3 e 12.2).
+ *
+ * Per block, P è il vettore delle uguaglianze dichiarate. Si controlla
+ * L(P)=A P modulo le sole uguaglianze precedenti e di dominio. Sulla
+ * soluzione data, A è una matrice continua e limitata sul tratto compatto.
+ * Quindi P'=A P è globalmente lipschitziano in P su quel tratto. L'unica
+ * soluzione con P(0)=0 è la soluzione nulla (corollario 2.1, p. 55).
+ * Per coupled si orientano tutte le componenti verso P>=0. La riga i
+ * dimostra P_i'=g_i P_i + somma_j B_ij P_j + r_i, con B_ij e r_i
+ * non negativi lungo il tratto. Ogni prodotto contiene al massimo un
+ * P_j, con coefficiente di segno verificato senza usare il blocco.
+ * Sia M maggiore di tutte le somme g_i+somma_j B_ij, limitate sul
+ * compatto. Per e>0, W_i=P_i+e exp(Mt) parte positivo. A un primo zero
+ * di una componente, tutte le W_j sono non negative e la derivata di
+ * quella componente è strettamente positiva, impossibile per un primo
+ * zero da sinistra (Platzer, lemma 10.4). Facendo tendere e a zero
+ * segue P>=0. Quindi P_i'-g_i P_i>=0 e il fantasma scalare di flow
+ * conserva anche le componenti inizialmente strette.
+ *
+ * Soltanto dopo il blocco se ne usano i membri come tagli (lemma 11.6). */
+static int ck_dl_strengthened(const CkFlow *f, const CkDl *d) {
+    int extra, base = f->cuts + f->goals;
+    if (!ck_tr_int(&extra, 0, 12) || !ck_tr_line() || base > 128 - extra) return 0;
+    int total = base + extra;
+    CkNet *q = f->q;
+    CkNetFact *claim = ck_net_array((size_t)total, sizeof *claim);
+    q->fact = ck_net_array((size_t)total + f->domains + f->guards, sizeof *q->fact);
+    if (!ck_net_fine()) return 0;
+    memcpy(claim, d->inv, (size_t)base * sizeof *claim);
+    for (int i = base; i < total; i++)
+        if (!ck_word("extra") || !ck_tr_int(&claim[i].sign, 1, CK_NET_ANY - 1) ||
+            !ck_dl_terms(&claim[i].p, d->n, 1)) return 0;
+    if (!ck_dl_test(claim, total, d->start, d->n)) return 0;
+
+    /* Ogni modo riparte dal proprio dominio. Prima del passo scalare
+     * il contesto non comprende né il confronto né la sua derivata. */
+    for (int j = 0; j < f->modes && ck_net_work(1); j++) {
+        int used[128] = {0}, id[128], got, left = total;
+        if (!ck_word("mode") || !ck_tr_int(&got, j + 1, j + 1) || !ck_tr_line()) return 0;
+        q->facts = f->mode[j].domains;
+        memcpy(q->fact, d->domain[j], (size_t)q->facts * sizeof *q->fact);
+        while (left && ck_net_work(1)) {
+            int block = ck_word("block"), coupled = !block && ck_word("coupled"), count = 1;
+            int group = block || coupled, weak = !group && ck_word("weak"), start = q->facts;
+            if (group) {
+                if (!ck_tr_int(&count, 2, left)) return 0;
+            } else if (!weak && !ck_word("flow")) return 0;
+            for (int i = 0; i < count; i++) {
+                if (!ck_tr_int(&got, 1, total) || used[got - 1]++) return 0;
+                id[i] = got - 1;
+                if (group) {
+                    int sign = claim[id[i]].sign | CK_NET_ZERO;
+                    if (block ? sign != CK_NET_ZERO : sign == CK_NET_ZERO || sign == CK_NET_ANY) return 0;
+                    q->fact[q->facts] = claim[id[i]];
+                    q->fact[q->facts++].sign = sign;
+                }
+            }
+            if ((weak || group) && !ck_tr_line()) return 0;
+            for (int i = 0; i < count; i++) {
+                CkNetFact r = claim[id[i]];
+                CkPoly p = weak ? r.p : ck_dl_lie(d, j, r.p);
+                int wanted = r.sign;
+                if (!weak && !block) {
+                    CkPoly g;
+                    if (coupled && !ck_word("row")) return 0;
+                    if (!ck_dl_terms(&g, d->n, 0)) return 0;
+                    p = ck_poly_add(p, ck_net_poly_times(r.p, g), 1);
+                    wanted = r.sign == (CK_NET_NEGATIVE | CK_NET_POSITIVE) ? CK_NET_ZERO : r.sign | CK_NET_ZERO;
+                }
+                if (!ck_dl_sum(q, p, wanted, block, coupled ? count : 0)) return 0;
+                if (!group) q->fact[q->facts++] = r;
+            }
+            if (coupled) for (int i = 0; i < count; i++) q->fact[start + i] = claim[id[i]];
+            left -= count;
+        }
+    }
+
+    /* Per i salti tutte le conclusioni sono richieste nello stato
+     * successivo. Nessuna conclusione nuova entra fra le premesse. */
+    for (int j = 0; j < f->choices && ck_net_work(1); j++) {
+        int guards = f->choice[j].guards, got;
+        if (!ck_word("reset") || !ck_tr_int(&got, j + 1, j + 1) || !ck_tr_line()) return 0;
+        q->facts = guards + total;
+        memcpy(q->fact, d->guard[j], (size_t)guards * sizeof *q->fact);
+        memcpy(q->fact + guards, claim, (size_t)total * sizeof *claim);
+        for (int i = 0; i < total && ck_net_fine(); i++) {
+            CkPoly image = ck_dl_at(claim[i].p, d->reset[j], d->n);
+            if (!ck_dl_sum(q, image, claim[i].sign, 0, 0)) return 0;
+        }
+    }
+    return ck_net_fine();
+}
+
 
 /* Decisione esatta del segno lungo una curva, cap. 12a. La sostituzione
  * ha lasciato la sola indeterminata s. Si raccoglie la potenza minima m,
@@ -253004,6 +253173,7 @@ static int ck_dl_execution(const CkFlow *f, CkDl *d) {
 static int ck_flow_dl(const CkFlow *f, const char *answer) {
     CkDl d;
     if (!ck_dl_build(f, &d)) return 0;
+    if (ck_word("induction")) return !f->reachable && !strcmp(answer, "true") && ck_dl_strengthened(f, &d);
     if (ck_word("loop")) return !f->reachable && !strcmp(answer, "true") && ck_tr_line() && ck_dl_induction(f, &d);
     return ck_word("trace") && ck_tr_line() && !strcmp(answer, f->reachable ? "true" : "false") && ck_dl_execution(f, &d);
 }

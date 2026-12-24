@@ -491703,6 +491703,465 @@ static int phy_dl_loop(const PhyFlow *f, const PhyDl *m, PhyText *s) {
     return !failure && !qp_exhausted;
 }
 
+/* P19b.1. Certificati algebrici per le premesse di induzione.
+ *
+ * In una singola premessa sia H il contesto già provato. Il certificato
+ * esprime il polinomio obiettivo come resto, multipli di uguaglianze
+ * H_i=0 e prodotti c H_i H_j S^2. Il segno di ogni prodotto segue dai
+ * due confronti e da c. L'indice 0 indica il fattore 1. S può mancare.
+ * Il controllore ricalcola il resto e il suo segno senza cercare pesi.
+ * L'uguaglianza di polinomi copre anche gli zeri dei fattori. */
+enum { PHY_DL_COLUMNS = 192, PHY_DL_ROWS = 96, PHY_DL_EXTRA = 12 };
+typedef struct {
+    QpPoly factor, square, reduced;
+    int a, b, direction;
+    PhySign signs;
+    Frac weight;
+} PhyDlColumn;
+
+/* Riferimenti alle equazioni disponibili. Il riferimento 0, se presente,
+ * riserva al polinomio in prova il SOLO ruolo di moltiplicando del
+ * cofattore in Lp=g p+r. Non aggiunge p=0 al contesto dei segni. */
+typedef struct {
+    QpBasis basis;
+    int at[PHY_CONDITIONS + 1];
+    QpPoly cofactor[PHY_CONDITIONS + 1];
+} PhyDlIdeal;
+
+/* Scrittura della rappresentazione sparsa. Tutti i coefficienti sono
+ * razionali e l'ordine delle colonne è quello della dichiarazione. */
+static void phy_dl_terms(PhyText *s, QpPoly p) {
+    phy_put(s, " %d\n", p.count);
+    for (int i = 0; i < p.count && !failure; i++) {
+        phy_put(s, "term");
+        phy_dl_fraction(s, p.t[i].c);
+        for (int j = 0; j < phy_letters; j++) phy_put(s, " %u", (unsigned)p.t[i].e[j]);
+        phy_put(s, "\n");
+    }
+}
+
+/* 91b-c. Si completa la base per i sistemi piccoli. Per sistemi più
+ * grandi basta una divisione per la lista monica, sempre con i
+ * cofattori. Una riduzione incompleta può mancare una dimostrazione. */
+static int phy_dl_ideal(PhyDlIdeal *e, QpPoly self) {
+    QpPoly h[PHY_CONDITIONS + 1];
+    int m = 0, small = 1;
+    for (int i = 0; i <= phy_conditions; i++) {
+        if (i && phy_condition[i - 1].sign != PHY_ZERO) continue;
+        QpPoly p = i ? phy_condition[i - 1].p : self;
+        if (!p.count) continue;
+        e->at[m] = i;
+        h[m++] = p;
+        if (p.count > 8 || qp_degree(p.t[0].e) > 3) small = 0;
+    }
+    QpBasis *b = &e->basis;
+    *b = (QpBasis){0};
+    if (!m) return 1;
+    if (small && m > 1 && m <= 5) return qp_groebner(h, m, 1, b);
+    b->count = b->m = m;
+    b->g = arena_alloc((size_t)m * sizeof *b->g);
+    b->cof = arena_alloc((size_t)m * (size_t)m * sizeof *b->cof);
+    if (!b->g || !b->cof) return 0;
+    for (int i = 0; i < m && !failure; i++) {
+        b->g[i] = h[i];
+        for (int j = 0; j < m; j++) b->cof[i * m + j] = qp_constant(frac_int(i == j));
+        qp_make_monic(b, i);
+    }
+    return !failure && !qp_exhausted;
+}
+
+/* Resto e cofattori dell'identità effettiva da esportare. */
+static QpPoly phy_dl_remainder(PhyDlIdeal *e, QpPoly p) {
+    if (!e->basis.count) return p;
+    for (int i = 0; i < e->basis.m; i++) e->cofactor[i] = qp_zero();
+    return qp_reduce(p, &e->basis, e->cofactor);
+}
+
+/* Una colonna orientata in modo non negativo. I fattori con segno
+ * sconosciuto si possono quadrare usando due volte lo stesso indice.
+ * Un quadrato esplicito, invece, può anche non essere tra le ipotesi. */
+static void phy_dl_column(const QpBasis *basis, PhyDlColumn *v, int *n, int a, int b, QpPoly square) {
+    if (*n >= PHY_DL_COLUMNS || failure || qp_exhausted) return;
+    PhySign left = a ? phy_condition[a - 1].sign : PHY_PLUS;
+    PhySign right = b ? phy_condition[b - 1].sign : PHY_PLUS;
+    PhySign signs = a && a == b ? PHY_PLUS | (left & PHY_ZERO) : phy_sign_mul(left, right);
+    if (signs == PHY_ZERO || ((signs & PHY_MINUS) && (signs & PHY_PLUS))) return;
+    int direction = signs & PHY_MINUS ? -1 : 1;
+    QpPoly p = a ? phy_condition[a - 1].p : qp_constant(frac_int(1));
+    if (b) p = qp_mul(p, phy_condition[b - 1].p);
+    if (square.count) {
+        p = qp_mul(p, qp_mul(square, square));
+        signs |= PHY_ZERO;
+    }
+    QpPoly reduced = basis->count ? qp_reduce(p, basis, NULL) : p;
+    if (direction < 0) reduced = qp_scale(reduced, frac_int(-1));
+    if (reduced.count || !(signs & PHY_ZERO))
+        v[(*n)++] = (PhyDlColumn){p, square, reduced, a, b, direction, signs, frac_int(0)};
+}
+
+/* Una famiglia finita di candidati. Oltre ai prodotti di due ipotesi
+ * si usano i monomi quadrati dell'obiettivo, le somme e differenze di
+ * due lettere e i prodotti delle ipotesi per quadrati di lettere. */
+static int phy_dl_columns(const QpBasis *basis, QpPoly p, PhyDlColumn *v, int coupled) {
+    int n = 0, vars[QP_VARS], used = 0;
+    phy_dl_column(basis, v, &n, 0, 0, qp_zero());
+    for (int i = 1; i <= phy_conditions; i++) phy_dl_column(basis, v, &n, i, 0, qp_zero());
+    for (int i = 0; i < p.count && n < PHY_DL_COLUMNS && !failure; i++) {
+        unsigned char root[QP_VARS];
+        int even = 1;
+        for (int j = 0; j < QP_VARS; j++) {
+            even &= !(p.t[i].e[j] % 2);
+            root[j] = p.t[i].e[j] / 2;
+        }
+        if (even && qp_degree(root))
+            phy_dl_column(basis, v, &n, 0, 0, qp_mul_term(qp_constant(frac_int(1)), frac_int(1), root));
+    }
+    for (int i = 1; i <= phy_conditions && n < PHY_DL_COLUMNS; i++)
+        for (int j = i; j <= phy_conditions && n < PHY_DL_COLUMNS; j++) {
+            /* Due componenti non ancora provate non si moltiplicano:
+             * il sistema nei loro valori deve restare lineare. */
+            if (i > phy_conditions - coupled) continue;
+            QpPoly a = phy_condition[i - 1].p, b = phy_condition[j - 1].p;
+            if ((long long)a.count * b.count <= 64 && a.count && b.count &&
+                qp_degree(a.t[0].e) + qp_degree(b.t[0].e) <= 100)
+                phy_dl_column(basis, v, &n, i, j, qp_zero());
+        }
+    for (int j = 0; j < phy_letters; j++) if (qp_uses(p, j)) vars[used++] = j;
+    for (int i = 0; i < used && n < PHY_DL_COLUMNS && !failure && !qp_exhausted; i++) {
+        QpPoly a = qp_variable(vars[i]);
+        for (int j = 0; j < i && n < PHY_DL_COLUMNS; j++) {
+            QpPoly b = qp_variable(vars[j]);
+            phy_dl_column(basis, v, &n, 0, 0, qp_sub(a, b));
+            phy_dl_column(basis, v, &n, 0, 0, qp_add(a, b));
+        }
+        for (int j = 1; j <= phy_conditions && n < PHY_DL_COLUMNS; j++) {
+            QpPoly h = phy_condition[j - 1].p;
+            if (h.count && h.count <= 16 && qp_degree(h.t[0].e) <= 98)
+                phy_dl_column(basis, v, &n, j, 0, a);
+        }
+    }
+    return n;
+}
+
+/* Cap. 651. Un'equazione per monomio, con la colonna opposta alla tesi.
+ * Per una tesi stretta si impongono anche margine e peso della tesi
+ * entrambi >=1. Gli scarti sono non negativi e l'ultima incognita è
+ * normalizzata a 1. Riscalare i pesi positivi rende equivalenti i due
+ * problemi. Il simplesso cerca soltanto: la verifica usa l'identità. */
+static int phy_dl_weights(PhyDlColumn *v, int n, QpPoly target, int strict) {
+    unsigned char keys[PHY_DL_ROWS][QP_VARS];
+    int rows = 0, width = n + (strict ? 4 : 1);
+    for (int j = 0; j <= n; j++) {
+        QpPoly p = j == n ? target : v[j].reduced;
+        for (int i = 0; i < p.count; i++) {
+            int k = 0;
+            while (k < rows && qp_mono_cmp(keys[k], p.t[i].e)) k++;
+            if (k == rows) {
+                if (rows == PHY_DL_ROWS) return 0;
+                memcpy(keys[rows++], p.t[i].e, QP_VARS);
+            }
+        }
+    }
+    unsigned char active[PHY_DL_ROWS + 3], live[PHY_DL_COLUMNS + 4];
+    int height = rows + (strict ? 3 : 1);
+    long long work = (long long)height * width;
+    A1Table t = {.a = arena_alloc((size_t)work * sizeof(Frac)), .m = height, .n = width,
+                 .row_live = active, .col_live = live};
+    if (!t.a || failure || qp_exhausted || !qa_work((unsigned long long)work)) return 0;
+    memset(active, 1, sizeof active);
+    memset(live, 1, sizeof live);
+    for (long long k = 0; k < work; k++) t.a[k] = frac_int(0);
+    Frac x[PHY_DL_COLUMNS + 4];
+    for (int j = 0; j < width; j++) x[j] = frac_int(0);
+    for (int j = 0; j <= n; j++) {
+        QpPoly p = j == n ? target : v[j].reduced;
+        for (int i = 0; i < p.count; i++) {
+            int k = 0;
+            while (k < rows && qp_mono_cmp(keys[k], p.t[i].e)) k++;
+            if (k == rows) return 0;
+            A1_A(&t, k, j) = j == n ? frac_neg(p.t[i].c) : p.t[i].c;
+        }
+        if (strict && j < n && !(v[j].signs & PHY_ZERO)) A1_A(&t, rows, j) = frac_int(1);
+    }
+    if (strict) {
+        A1_A(&t, rows, n + 1) = A1_A(&t, rows, n + 3) = frac_int(-1);
+        A1_A(&t, rows + 1, n) = frac_int(1);
+        A1_A(&t, rows + 1, n + 2) = A1_A(&t, rows + 1, n + 3) = frac_int(-1);
+    }
+    A1_A(&t, height - 1, width - 1) = frac_int(1);
+    long long previous = work;
+    int found = a1_simplex(&t, x, &work);
+    if (!qp_spend(work) || !qa_work((unsigned long long)(work - previous)) ||
+        !found || frac_sign(x[n]) <= 0) return 0;
+    for (int j = 0; j < n; j++) v[j].weight = frac_div(x[j], x[n]);
+    return !failure;
+}
+
+/* Le ultime coupled componenti sono incognite di un sistema lineare.
+ * Possono figurare soltanto in prodotti espliciti del certificato. */
+static PhySign phy_dl_prior(QpPoly p, int coupled) {
+    phy_conditions -= coupled;
+    PhySign out = phy_sign_facts(p);
+    phy_conditions += coupled;
+    return out;
+}
+
+/* Riscrive p rispetto ai prodotti selezionati e poi alle uguaglianze.
+ * Un margine stretto deve restare davvero stretto. Per p diverso da
+ * zero si può provare uno qualunque dei due segni stretti. */
+static int phy_dl_decompose(PhyDlIdeal *e, QpPoly p, PhySign wanted, int vector, int coupled,
+                            PhyDlColumn *v, int *count) {
+    *count = 0;
+    QpPoly r = phy_dl_remainder(e, p);
+    if (failure || qp_exhausted || vector) return !r.count;
+    if (!(phy_dl_prior(r, coupled) & ~wanted)) return 1;
+    if (wanted == PHY_ZERO || failure || qp_exhausted) return 0;
+    int n = phy_dl_columns(&e->basis, r, v, coupled);
+    for (int dir = 1; dir >= -1 && !failure && !qp_exhausted && !qa_stopped; dir -= 2) {
+        if (!(wanted & (dir > 0 ? PHY_PLUS : PHY_MINUS))) continue;
+        QpPoly target = dir > 0 ? r : qp_scale(r, frac_int(-1));
+        if (!phy_dl_weights(v, n, target, !(wanted & PHY_ZERO))) continue;
+        QpPoly rest = p;
+        PhySign sum = PHY_ZERO;
+        for (int j = 0; j < n && !failure; j++) if (!frac_is_zero(v[j].weight)) {
+            v[j].weight = frac_mul(v[j].weight, frac_int(dir * v[j].direction));
+            rest = qp_add_scaled(rest, v[j].factor, frac_neg(v[j].weight));
+            sum = phy_sign_add(sum, phy_sign_mul(phy_sign_frac(v[j].weight), v[j].signs));
+        }
+        rest = phy_dl_remainder(e, rest);
+        if (!rest.count && !(sum & ~wanted)) {
+            *count = n;
+            return !failure && !qp_exhausted;
+        }
+    }
+    return 0;
+}
+
+/* Emette i soli termini usati. Nel caso differenziale la prima riga
+ * contiene il cofattore, eventualmente nullo. La sua variabile ausiliaria
+ * è sempre fresca, mai un'ipotesi sui segni del polinomio in prova. */
+static int phy_dl_algebra(PhyText *s, QpPoly p, PhySign wanted, QpPoly self, int flow, int vector, int coupled) {
+    PhyDlIdeal e;
+    PhyDlColumn v[PHY_DL_COLUMNS];
+    int count, multiples = 0, parts = 0;
+    QpPoly ghost = qp_zero();
+    if (!vector && !(phy_dl_prior(p, coupled) & ~wanted)) {
+        if (flow) phy_put(s, " 0\n");
+        phy_put(s, "sum 0 0\n");
+        return !failure && !qp_exhausted;
+    }
+    if (!phy_dl_ideal(&e, self) || !phy_dl_decompose(&e, p, wanted, vector, coupled, v, &count) ||
+        failure || qp_exhausted || qa_stopped) return 0;
+    for (int i = 0; i < e.basis.m; i++) {
+        if (!e.at[i]) ghost = e.cofactor[i];
+        else if (e.cofactor[i].count) multiples++;
+    }
+    for (int j = 0; j < count; j++) if (!frac_is_zero(v[j].weight)) parts++;
+    if (flow) phy_dl_terms(s, ghost);
+    phy_put(s, "sum %d %d\n", multiples, parts);
+    for (int i = 0; i < e.basis.m; i++) if (e.at[i] && e.cofactor[i].count) {
+        phy_put(s, "multiple %d", e.at[i]);
+        phy_dl_terms(s, e.cofactor[i]);
+    }
+    for (int j = 0; j < count; j++) if (!frac_is_zero(v[j].weight)) {
+        phy_put(s, "piece %d %d", v[j].a, v[j].b);
+        phy_dl_fraction(s, v[j].weight);
+        phy_dl_terms(s, v[j].square);
+    }
+    return !failure && !qp_exhausted && !qa_stopped;
+}
+
+/* Una premessa può aver usato basi, matrici o tentativi falliti. Si
+ * conserva solo il testo conclusivo, lasciando addebitato il lavoro. */
+static int phy_dl_finish(PhyText *s, size_t mark, const PhyText *part, int ok) {
+    ok = ok && !failure && !qp_exhausted && !qa_stopped && part->used;
+    char *text = ok ? malloc(part->used + 1) : NULL;
+    if (ok && !text) fail(OUT_OF_MEMORY);
+    if (text) memcpy(text, part->text, part->used + 1);
+    arena_used = mark;
+    if (!text) return 0;
+    phy_put(s, "%s", text);
+    free(text);
+    return !failure;
+}
+
+/* Un passo continuo. Sia p il confronto. Con Lp=g p+r e z'=-g z,
+ * z(0)=1, si ha (p z)'=r z. L'esistenza e la positività di z su tutto
+ * il tratto finito conservano anche un vincolo stretto, purché valga
+ * all'inizio (Platzer, lemmi 11.3 e 12.2). Per = e != si esige r=0.
+ * Si prova anche g=0 se la riduzione per p ha tolto un termine utile. */
+static int phy_dl_scalar(const PhyDl *m, int mode, int index, PhyText *s) {
+    PhyDlRegion r = m->claim[index];
+    PhySign wanted = (r.signs & PHY_MINUS) && (r.signs & PHY_PLUS) ? PHY_ZERO : r.signs | PHY_ZERO;
+    for (int k = 0; k < 3 && !failure && !qp_exhausted && qa_work(1); k++) {
+        size_t mark = arena_used;
+        PhyText step = {0};
+        phy_put(&step, k == 0 ? "weak %d\n" : "flow %d", index + 1);
+        QpPoly p = k == 0 ? r.p : phy_dl_along(m, mode, r.p);
+        int ok = phy_dl_algebra(&step, p, k ? wanted : r.signs, k == 1 ? r.p : qp_zero(), k != 0, 0, 0);
+        if (phy_dl_finish(s, mark, &step, ok)) return 1;
+    }
+    return 0;
+}
+
+/* Uguaglianze accoppiate. Si cerca L(P)=A P modulo le sole uguaglianze
+ * già note. Sulla curva del sistema dato, P soddisfa così un sistema
+ * lineare omogeneo con coefficienti continui e P(0)=0. L'unicità
+ * (Platzer, corollario 2.1, p. 55) prova tutte le componenti insieme.
+ * Durante la verifica del blocco sono ammesse solo identità esatte:
+ * in particolare non si usa P=0 per desumere alcun segno.
+ *
+ * Per le disuguaglianze si orientano le componenti verso P>=0.
+ * Oltre alla diagonale arbitraria fornita dai cofattori, si ammettono
+ * solo coefficienti non negativi e un termine noto non negativo. I
+ * prodotti indicano precisamente le entrate della matrice. Si veda
+ * 873b per la dimostrazione di positività sulla curva. */
+static int phy_dl_block(const PhyDl *m, int mode, int total, int *done, PhyText *s, int cooperative) {
+    int used = 0, start = phy_conditions, ids[PHY_CONDITIONS];
+    for (int i = 0; i < total; i++) if (!done[i]) {
+        PhySign sign = m->claim[i].signs;
+        int order = (sign & (PHY_MINUS | PHY_PLUS)) != (PHY_MINUS | PHY_PLUS) && sign != PHY_ZERO;
+        if (cooperative ? order : sign == PHY_ZERO) ids[used++] = i;
+    }
+    if (used < 2) return 0;
+    size_t mark = arena_used;
+    PhyText block = {0};
+    phy_put(&block, cooperative ? "coupled %d" : "block %d", used);
+    for (int k = 0; k < used; k++) {
+        phy_put(&block, " %d", ids[k] + 1);
+        phy_dl_assume(m->claim + ids[k], 1);
+        phy_condition[phy_conditions - 1].sign |= PHY_ZERO;
+    }
+    phy_put(&block, "\n");
+    int ok = 1;
+    for (int k = 0; k < used && ok; k++) {
+        size_t row = arena_used;
+        PhyText text = {0};
+        PhyDlRegion r = m->claim[ids[k]];
+        QpPoly lie = phy_dl_along(m, mode, r.p);
+        if (cooperative) {
+            phy_put(&text, "row");
+            ok = phy_dl_algebra(&text, lie, r.signs | PHY_ZERO, r.p, 1, 0, used);
+        } else ok = phy_dl_algebra(&text, lie, PHY_ZERO, qp_zero(), 0, 1, 0);
+        ok = phy_dl_finish(&block, row, &text, ok);
+    }
+    if (!phy_dl_finish(s, mark, &block, ok)) { phy_conditions = start; return 0; }
+    for (int k = 0; k < used; k++) {
+        phy_condition[start + k].sign = m->claim[ids[k]].signs;
+        done[ids[k]] = 1;
+    }
+    return used;
+}
+
+/* Il prossimo taglio si sceglie fra quelli che hanno una prova col
+ * contesto attuale. La scelta si rifà in ogni campo. Dopo un salto
+ * si usano invece guardia e intero invariante nello stato precedente.
+ * In caso di insuccesso si restituisce la premessa ancora aperta. */
+typedef struct { int jump, branch, claim; } PhyDlMissing;
+static int phy_dl_induction(const PhyFlow *f, const PhyDl *m, int total, PhyText *s, PhyDlMissing *missing) {
+    int base = f->cuts + f->goals;
+    phy_put(s, "induction %d\n", total - base);
+    for (int i = base; i < total; i++) {
+        phy_put(s, "extra %d", m->claim[i].signs);
+        phy_dl_terms(s, m->claim[i].p);
+    }
+    for (int j = 0; j < f->modes && !failure && !qp_exhausted && !qa_stopped; j++) {
+        int done[PHY_CONDITIONS] = {0}, left = total;
+        phy_put(s, "mode %d\n", j + 1);
+        phy_conditions = 0;
+        phy_dl_assume(m->domain + m->offset[j], f->mode[j].domains);
+        while (left && !failure && !qp_exhausted && qa_work(1)) {
+            int before = left;
+            for (int i = 0; i < total && !failure && !qp_exhausted && !qa_stopped; i++) if (!done[i]) {
+                if (!phy_dl_scalar(m, j, i, s)) { *missing = (PhyDlMissing){0, j, i}; continue; }
+                phy_dl_assume(m->claim + i, 1);
+                done[i] = 1;
+                left--;
+            }
+            if (before == left) {
+                int count = phy_dl_block(m, j, total, done, s, 0);
+                if (!count && !failure && !qp_exhausted && !qa_stopped)
+                    count = phy_dl_block(m, j, total, done, s, 1);
+                if (!count) return 0;
+                left -= count;
+            }
+        }
+    }
+    for (int j = 0; j < f->choices && !failure && !qp_exhausted && !qa_stopped; j++) {
+        phy_put(s, "reset %d\n", j + 1);
+        phy_conditions = 0;
+        phy_dl_assume(m->guard + m->first[j], f->choice[j].guards);
+        phy_dl_assume(m->claim, total);
+        for (int i = 0; i < total; i++) {
+            size_t mark = arena_used;
+            PhyText part = {0};
+            QpPoly p = phy_dl_image(m->claim[i].p, m->jump[j], m->n);
+            int ok = phy_dl_algebra(&part, p, m->claim[i].signs, qp_zero(), 0, 0, 0);
+            if (!phy_dl_finish(s, mark, &part, ok)) { *missing = (PhyDlMissing){1, j, i}; return 0; }
+        }
+    }
+    return !failure && !qp_exhausted && !qa_stopped;
+}
+
+/* Un taglio ausiliario è solo una congettura. Per un salto si prova
+ * la preimmagine del confronto, per un campo la sua derivata o il
+ * resto dopo la divisione per p. Anche una preimmagine di una guardia
+ * abilitata soltanto a volte deve poi reggere come invariante globale.
+ * Tutti i rami ripartono dalla prima premessa per la nuova congiunzione. */
+static int phy_dl_suggest(const PhyDl *m, int total, PhyDlMissing missing, PhyDlRegion *next) {
+    PhyDlRegion r = m->claim[missing.claim];
+    int j = missing.branch;
+    QpPoly candidate = missing.jump ? phy_dl_image(r.p, m->jump[j], m->n) : phy_dl_along(m, j, r.p);
+    PhySign wanted = missing.jump ? r.signs :
+        (r.signs & PHY_MINUS) && (r.signs & PHY_PLUS) ? PHY_ZERO : r.signs | PHY_ZERO;
+    for (int use = !missing.jump; use >= 0 && !failure && !qp_exhausted; use--) {
+        QpPoly p = candidate;
+        if (use) {
+            PhyDlIdeal e;
+            if (!phy_dl_ideal(&e, r.p)) return 0;
+            p = phy_dl_remainder(&e, candidate);
+        }
+        if (!p.count || p.count > 40 || !qp_degree(p.t[0].e) || qp_degree(p.t[0].e) > 16) continue;
+        *next = (PhyDlRegion){p, wanted};
+        if (!phy_dl_holds(next, 1, m->initial)) continue;
+        int seen = 0;
+        for (int i = 0; i < total && !seen && !failure; i++) {
+            QpPoly q = m->claim[i].p;
+            if (q.count != p.count) continue;
+            Frac c = frac_div(p.t[0].c, q.t[0].c);
+            PhySign known = frac_sign(c) > 0 ? m->claim[i].signs : phy_sign_negate(m->claim[i].signs);
+            if (!(known & ~wanted) && qp_equal(p, qp_scale(q, c))) seen = 1;
+        }
+        if (!seen && !failure && !qp_exhausted) return 1;
+    }
+    return 0;
+}
+
+/* La sintesi non cambia mai il bersaglio di una smentita. Solo le voci
+ * successive all'ultima tesi sono usate per i tentativi aggiuntivi.
+ * Si conserva il bilancio globale anche scartando una prova parziale. */
+static int phy_dl_strengthen(const PhyFlow *f, PhyDl *m, PhyText *s) {
+    int base = f->cuts + f->goals, total = base;
+    if (!phy_dl_holds(m->claim, base, m->initial)) return 0;
+    while (!failure && !qp_exhausted && qa_work(1)) {
+        size_t mark = arena_used;
+        PhyDlMissing missing = {0};
+        *s = (PhyText){0};
+        if (phy_dl_induction(f, m, total, s, &missing)) return 1;
+        arena_used = mark;
+        if (failure || qp_exhausted || qa_stopped || total >= base + PHY_DL_EXTRA ||
+            total + f->domains + f->guards >= PHY_CONDITIONS) break;
+        phy_conditions = 0;
+        if (!missing.jump)
+            phy_dl_assume(m->domain + m->offset[missing.branch], f->mode[missing.branch].domains);
+        if (!phy_dl_suggest(m, total, missing, m->claim + total) ||
+            !qp_keep(mark, &m->claim[total].p, 1)) break;
+        total++;
+    }
+    return 0;
+}
+
+
 /* P19c. Coefficiente di s^k in un polinomio della sola indeterminata 0. */
 static Frac phy_dl_coef(QpPoly p, int k) {
     for (int i = 0; i < p.count; i++) if (p.t[i].e[0] == k) return p.t[i].c;
@@ -492176,6 +492635,13 @@ static Verdict phy_flow_dl(const PhyFlow *f) {
         return (Verdict){.outcome = NOT_PROVED, .reason = failure ? failure : "expected explicit polynomial dynamics, a point start and distinct targets in each reset"};
     if (!f->reachable && phy_dl_loop(f, &m, &s) && !qa_stopped)
         return phy_flow_checked(f, PROVED, "by hybrid loop induction", "true", s.text);
+    if (!f->reachable && !failure && !qp_exhausted && !qa_stopped) {
+        size_t mark = arena_used;
+        if (phy_dl_strengthen(f, &m, &s))
+            return phy_flow_checked(f, PROVED, "by hybrid induction with checked polynomial obligations", "true", s.text);
+        arena_used = mark;
+        phy_conditions = 0;
+    }
     s = (PhyText){0};
     const char *why = "no checked induction or exact hybrid witness";
     if (!failure && !qp_exhausted && !qa_stopped &&
@@ -492911,6 +493377,32 @@ static void phy_doc_comparisons(PhyText *t, const PhySolution *s, int refuted) {
     }
 }
 
+/* P19. Rende un taglio generato direttamente dai termini verificati.
+ * I coefficienti possono essere più grandi di un intero macchina. Ogni
+ * monomio ha un esponente per coordinata, poi quello del tempo. */
+static void phy_doc_extra(PhyText *t, const char *line, int terms, int sign) {
+    static const char *relation[] = {"", "<", "=", "\\le", ">", "\\ne", "\\ge"};
+    phy_put(t, "Use the following auxiliary comparison in SI coordinates.\\par\n\\noindent\\fitmath{");
+    for (int i = 0; i < terms; i++) {
+        const char *a = line + 5, *b = strchr(a, ' '), *end = strchr(b + 1, ' ');
+        if (*a == '-') { phy_put(t, "-"); a++; }
+        else if (i) phy_put(t, "+");
+        if (end - b == 2 && b[1] == '1') phy_put(t, "%.*s", (int)(b-a), a);
+        else phy_put(t, "\\frac{%.*s}{%.*s}", (int)(b-a), a, (int)(end-b-1), b + 1);
+        for (int k = 0; k <= phy.system.variables; k++) {
+            char *after;
+            long power = strtol(end, &after, 10);
+            end = after;
+            if (!power) continue;
+            const char *name = k == phy.system.variables ? "t" : phy_name_text[phy.system.variable[k].name];
+            phy_put(t, "\\,%s", name);
+            if (power > 1) phy_put(t, "^{%ld}", power);
+        }
+        line = end + 1;
+    }
+    phy_put(t, "%s 0}\\par\n", relation[sign]);
+}
+
 /* P15-P19. Rende i passi del solo certificato già accettato. I numeri
  * delle righe partono da uno e si riferiscono alle equazioni nell'ordine
  * della voce. Le durate sono razionali di lunghezza arbitraria: si copiano
@@ -493005,6 +493497,26 @@ static void phy_doc_flow(PhyText *t) {
         } else if (sscanf(line, "newton %d %d", &i, &j) == 2)
             phy_put(t, "Endpoint signs bracket a root. The derivative is %s throughout the search interval "
                        "as verified on %d subintervals. Interval Newton searches for a narrower bracket. ", i > 0 ? "positive" : "negative", j);
+        else if (sscanf(line, "induction %d", &i) == 1) {
+            phy_put(t, "Number the comparisons in order, starting with the supplied cuts and then the goals. ");
+            if (i) phy_put(t, "Append %d generated %s. ", i, i == 1 ? "comparison" : "comparisons");
+            phy_put(t, "Check all of them initially and after every transition. ");
+        } else if (sscanf(line, "extra %d %d", &i, &j) == 2)
+            phy_doc_extra(t, end + 1, j, i);
+        else if (sscanf(line, "weak %d", &i) == 1)
+            phy_put(t, "Derive comparison %d from the domain and previous cuts. ", i);
+        else if (sscanf(line, "flow %d %d", &i, &j) == 2)
+            phy_put(t, "For comparison %d check the Lie derivative%s. ", i,
+                    j ? " after multiplying by a positive differential ghost" : "");
+        else if (sscanf(line, "block %d", &i) == 1)
+            phy_put(t, "The %d equality residuals satisfy a homogeneous linear system. "
+                       "Uniqueness keeps them zero together. ", i);
+        else if (sscanf(line, "coupled %d", &i) == 1)
+            phy_put(t, "Orient %d comparisons toward positive values. Nonnegative forcing and "
+                       "off-diagonal coefficients preserve their signs together. ", i);
+        else if (sscanf(line, "sum %d %d", &i, &j) == 2 && (i || j))
+            phy_put(t, "Check the residual after subtracting %d equality %s and %d signed %s. ",
+                    i, i == 1 ? "multiple" : "multiples", j, j == 1 ? "product" : "products");
         else if (!strncmp(line, "trace\n", 6)) phy_put(t, "Start at the prescribed point. ");
         else if (sscanf(line, "mode %d", &i) == 1)
             phy_put(t, "Use the vector field and evolution domain of mode %d. ", i);

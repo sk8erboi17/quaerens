@@ -286302,12 +286302,20 @@ static int test_flow_dl(void) {
             at = v.certificate;
             ok &= ck_check_request(&at, &why, 0, &expected) == CK_REJECTED;
         }
+        if (ok && v.certificate && phy_found.proof && !strncmp(phy_found.proof, "induction ", 10)) {
+            PhyText report = {0};
+            phy_doc_flow(&report);
+            ok = report.text && strstr(report.text, "Check all of them initially") &&
+                 (!strstr(phy_found.proof, "\nextra ") || strstr(report.text, "auxiliary comparison in SI")) &&
+                 (!strstr(phy_found.proof, "\nblock ") || strstr(report.text, "homogeneous linear system")) &&
+                 (!strstr(phy_found.proof, "\ncoupled ") || strstr(report.text, "off-diagonal coefficients"));
+        }
         if (!ok) printf("  hybrid item %d expected %s, got %d: %s\n", count, wanted, v.outcome, v.reason ? v.reason : "?");
         check(ok, "the hybrid verdict and its certificate agree with the source");
         free(wanted);
     }
     free(data);
-    check(count == 124, "all hybrid items were checked");
+    check(count == 179, "all hybrid items were checked");
     return failures != before;
 }
 
@@ -303699,9 +303707,50 @@ static int test_flow_dl_certificates(void) {
         "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ x^{7}\\cdot(1-x^{32})^{2}\\ge 0;\\ \\mathbf{reachable}\\ x=2";
     const char *dense = "\\mathbf{system}\\ \\mathbf{variables}\\ x\\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
         "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ (1-x)^{25}\\cdot(1-x)^{25}\\ge 0;\\ \\mathbf{reachable}\\ x=2";
+    /* Una premessa del certificato esteso può utilizzare soltanto il
+     * contesto già dimostrato e le uguaglianze del blocco lineare. */
+    const char *auto_cut = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz},\\dot{y}=x\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0,y=0;\\ \\mathbf{invariant}\\ y\\ge 0";
+    const char *rotate = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=y\\,\\mathrm{Hz},\\dot{y}=-x\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0,y=0;\\ \\mathbf{invariant}\\ x=0";
+    const char *exchange = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=y\\,\\mathrm{Hz},\\dot{y}=x\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=1,y=1;\\ \\mathbf{invariant}\\ x>0,y>0";
+    const char *rotate_sign = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=y\\,\\mathrm{Hz},\\dot{y}=-x\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=1,y=1;\\ \\mathbf{invariant}\\ x>0,y>0";
+    const char *exchange_product = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=x y\\,\\mathrm{Hz},\\dot{y}=x\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=1,y=1;\\ \\mathbf{invariant}\\ x>0,y>0";
+    const char *strict = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y,z\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=0,\\dot{y}=0,\\dot{z}=0;\\ \\mathbf{initially}\\ x=0,y=1,z=1;"
+        "\\ \\mathbf{guard}\\ x\\ge 0,y>0;\\ \\mathbf{reset}\\ z=x y;\\ \\mathbf{invariant}\\ z>0";
+    const char *weak = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y,z\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=0,\\dot{y}=0,\\dot{z}=0;\\ \\mathbf{initially}\\ x=0,y=1,z=1;"
+        "\\ \\mathbf{guard}\\ x\\ge 0,y>0;\\ \\mathbf{reset}\\ z=x y;\\ \\mathbf{invariant}\\ z\\ge 0";
+    const char *forced = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=(y-x)\\,\\mathrm{Hz},\\dot{y}=0;\\ \\mathbf{initially}\\ x=2,y=1;"
+        "\\ \\mathbf{domain}\\ y\\ge 0;\\ \\mathbf{invariant}\\ x>0";
+    const char *bad_rhs = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=(y-x)\\,\\mathrm{Hz},\\dot{y}=0;\\ \\mathbf{initially}\\ x=2,y=-1;"
+        "\\ \\mathbf{domain}\\ y\\le 0;\\ \\mathbf{invariant}\\ x>0";
+    const char *wrong_sign = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y\\colon 1;"
+        "\\ \\mathbf{laws}\\ \\dot{x}=(y-x)\\,\\mathrm{Hz},\\dot{y}=0;\\ \\mathbf{initially}\\ x=-2,y=1;"
+        "\\ \\mathbf{domain}\\ y\\ge 0;\\ \\mathbf{invariant}\\ x\\ne 0";
+    const char *by_cut = "answer 4 74727565\ninduction 1\nextra 6 1\nterm 1 1 1 0 0\nmode 1\nflow 2 0\nsum 0 0\nflow 1 0\nsum 0 0\n";
+    const char *by_block = "answer 4 74727565\ninduction 1\nextra 2 1\nterm 1 1 0 1 0\nmode 1\nblock 2 1 2\n"
+        "sum 1 0\nmultiple 2 1\nterm 1 1 0 0 0\nsum 1 0\nmultiple 1 1\nterm -1 1 0 0 0\n";
+    const char *by_coupled = "answer 4 74727565\ninduction 0\nmode 1\ncoupled 2 1 2\nrow 0\nsum 0 1\npiece 2 0 1 1 0\n"
+        "row 0\nsum 0 1\npiece 1 0 1 1 0\n";
+    const char *by_product = "answer 4 74727565\ninduction 0\nmode 1\nflow 1 0\nsum 0 0\nreset 1\nsum 0 1\npiece 1 2 1 1 0\n";
+    const char *by_scaled = "answer 4 74727565\ninduction 0\nmode 1\nflow 1 1\nterm -1 1 0 0 0\nsum 0 0\n";
     const char *segment = "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n";
     const char *right = "answer 4 74727565\nloop\ngoal 1 ghost 1\nterm -1 1 2 0\n";
     const char *family = "physical-flow";
+    check(source_answer_fixture(family, rotate, by_block, NULL, NULL, 1) == CK_UNSUPPORTED,
+          "an exhausted check cannot establish a vector identity");
     check(source_answer_fixture(family, dense, segment, NULL, NULL, 0) == CK_UNSUPPORTED,
           "an inconclusive sign beyond the supported degree cannot yield a proof");
     CkExpected request = {ghost, "true"};
@@ -303710,6 +303759,27 @@ static int test_flow_dl_certificates(void) {
     request.source = cut;
     check(source_answer_fixture(family, ghost, right, NULL, &request, 0) == CK_REJECTED, "another source is not interchangeable");
     const struct { const char *source, *body, *name; int accepted; } cases[] = {
+        {auto_cut, by_cut, "a synthesized auxiliary must be proved first", 1},
+        {auto_cut, "answer 4 74727565\ninduction 1\nextra 6 1\nterm 1 1 1 0 0\nmode 1\nflow 1 0\nsum 0 0\nflow 2 0\nsum 0 0\n", "premature use of an auxiliary inequality", 0},
+        {auto_cut, "answer 4 74727565\ninduction 1\nextra 4 1\nterm 1 1 1 0 0\nmode 1\nflow 2 0\nsum 0 0\nflow 1 0\nsum 0 0\n", "a strict auxiliary false at the initial point", 0},
+        {auto_cut, "answer 4 74727565\ninduction 1\nextra 6 1\nterm 1 1 1 0 0\nmode 1\nflow 2 0\nsum 0 0\nflow 2 0\nsum 0 0\n", "repeated auxiliary in place of the goal", 0},
+        {auto_cut, "answer 4 74727565\ninduction 0\nmode 1\nflow 1 0\nsum 0 1\npiece 1 0 1 1 0\n", "a premise outside the current domain", 0},
+        {rotate, by_block, "linear closure of two equalities at a common zero", 1},
+        {rotate, "answer 4 74727565\ninduction 1\nextra 2 1\nterm 1 1 0 1 0\nmode 1\nblock 2 1 2\nsum 0 0\nsum 0 0\n", "sign inference within a cyclic equality proof", 0},
+        {rotate, "answer 4 74727565\ninduction 1\nextra 2 1\nterm 1 1 0 1 0\nmode 1\nblock 2 1 2\nsum 1 0\nmultiple 2 1\nterm 1 1 0 0 0\nsum 1 0\nmultiple 1 1\nterm 1 1 0 0 0\n", "wrong coefficient in a vector identity", 0},
+        {exchange, by_coupled, "mutual positivity with nonnegative off-diagonal entries", 1},
+        {exchange, "answer 4 74727565\ninduction 0\nmode 1\ncoupled 2 1 2\nrow 0\nsum 0 0\nrow 0\nsum 0 0\n", "coupled signs cannot be implicit assumptions", 0},
+        {exchange, "answer 4 74727565\ninduction 0\nmode 1\nblock 2 1 2\nsum 0 0\nsum 0 0\n", "equality closure cannot handle inequality rows", 0},
+        {rotate_sign, "answer 4 74727565\ninduction 0\nmode 1\ncoupled 2 1 2\nrow 0\nsum 0 1\npiece 2 0 1 1 0\nrow 0\nsum 0 1\npiece 1 0 -1 1 0\n", "a negative off-diagonal coefficient permits a crossing", 0},
+        {exchange_product, "answer 4 74727565\ninduction 0\nmode 1\ncoupled 2 1 2\nrow 0\nsum 0 1\npiece 1 2 1 1 0\nrow 0\nsum 0 1\npiece 1 0 1 1 0\n", "a product of two pending rows would invalidate the linear argument", 0},
+        {strict, by_product, "a weak factor prevents a strict reset conclusion", 0},
+        {weak, by_product, "a product of two guard conditions", 1},
+        {weak, "answer 4 74727565\ninduction 0\nmode 1\nflow 1 0\nsum 0 0\nreset 1\nsum 1 0\nmultiple 1 1\nterm 1 1 0 1 0 0\n", "a guard inequality cannot serve as an ideal generator", 0},
+        {forced, by_scaled, "a ghost with nonnegative remainder", 1},
+        {bad_rhs, by_scaled, "wrong sign after introducing a ghost", 0},
+        {wrong_sign, by_scaled, "a nonnegative remainder cannot preserve a disequality", 0},
+        {unsafe, "answer 4 74727565\ninduction 0\nmode 1\nweak 1\nsum 0 0\nmode 2\nweak 1\nsum 0 0\n", "an earlier evolution domain does not survive a field change", 0},
+        {leak, "answer 4 74727565\ninduction 0\nmode 1\nflow 1 0\nsum 0 0\nreset 1\nsum 0 0\nreset 2\nsum 0 0\n", "a guard of another branch cannot prove a reset obligation", 0},
         {ghost, "answer 4 74727565\nloop\ngoal 1 ghost 1\nterm 1 1 2 0\n", "a changed ghost coefficient", 0},
         {ghost, "answer 4 74727565\nloop\ngoal 1 ghost 1\nterm -1 1 0 2\n", "another ghost variable", 0},
         {ghost, "answer 4 74727565\nloop\ngoal 1 ghost 1\nterm -1 0 2 0\n", "a zero denominator", 0},

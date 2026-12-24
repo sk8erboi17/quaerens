@@ -22663,6 +22663,19 @@ the pre-jump state and leave unassigned coordinates and the clock unchanged.
 A cut on an invariant must be proved. It adds no assumption to the input.
 A failed search for a finite execution cannot establish unreachability.
 
+For safety, a proof may change the order of the cuts and goals in
+each mode. It can also propose up to 12 additional comparisons from
+Lie derivatives or reset preimages. Every such comparison must hold
+initially and survive every mode and reset. The proof document shows
+the generated comparisons in SI coordinates. They never restrict the
+executions considered for a counterexample.
+
+The checker verifies polynomial combinations of several hypotheses,
+positive differential ghosts with a signed remainder, coupled
+equalities and groups of inequalities with nonnegative off-diagonal
+coefficients. The [hybrid proof rules](docs/PHYSICS_DL.md) describe
+the exact identities, branch scope and limits of automatic search.
+
 For a witness, the engine integrates polynomial rates in dependency
 order and solves remaining coupled equations by comparing coefficients.
 A move can have degree up to 100. Intermediate substitutions must also

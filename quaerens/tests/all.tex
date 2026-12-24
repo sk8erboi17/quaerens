@@ -110718,6 +110718,9 @@ Suggested executions include long sequences, incorrect choices and malformed
 durations. Universal proofs must remain independent of the proposed route.
 The final cases cover high-degree trajectories, cyclic dependencies, zeros
 of even and odd multiplicity and narrow forbidden intervals between samples.
+Further cases require polynomial combinations of several premises, generated
+cuts, different proof orders in different modes, simultaneous equality and
+inequality proofs and validation of strict margins through guarded resets.
 The group checks the verdict and replays every certificate with the original
 source and the required answer. It prints one line, PASS or FAIL.
 
@@ -110970,6 +110973,116 @@ source and the required answer. It prints one line, PASS or FAIL.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=5x^{4}\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{domain}\ y\le 243;\ \mathbf{guard}\ y=243;\ \mathbf{reset}\ y=-1;\ \mathbf{reachable}\ y=-1$
 % EXPECT: false
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=5x^{4}\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{invariant}\ y<243$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(x)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{invariant}\ y\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=(-z+x+y)\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=2,z=4;\ \mathbf{domain}\ x\ge 0,y\ge 0;\ \mathbf{invariant}\ z>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(-x+y)\,\mathrm{Hz},\dot{y}=(-x)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{invariant}\ x=0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(y)\,\mathrm{Hz},\dot{y}=(z)\,\mathrm{Hz},\dot{z}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{invariant}\ x\ge 0,y\ge 0,z\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=((x-z)^{2})\,\mathrm{Hz},\dot{z}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=2;\ \mathbf{invariant}\ y\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=((x-1)\cdot(3-x))\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=0;\ \mathbf{domain}\ 1\le x\le 3;\ \mathbf{invariant}\ y\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=1,y=1,z=1;\ \mathbf{guard}\ x>0,y>0;\ \mathbf{reset}\ z=x y;\ \mathbf{invariant}\ z>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=1,y=1,z=1;\ \mathbf{guard}\ x\ge 1,y\ge 2;\ \mathbf{reset}\ z=(x-1)\cdot(y-2);\ \mathbf{invariant}\ z\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=1,y=1,z=1;\ \mathbf{reset}\ z=(x-y)^{2};\ \mathbf{invariant}\ z\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(y-z)\,\mathrm{Hz},\dot{y}=(z)\,\mathrm{Hz},\dot{z}=(y)\,\mathrm{Hz};\ \mathbf{initially}\ x=3,y=1,z=1;\ \mathbf{cut}\ y=z;\ \mathbf{invariant}\ x=3$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=0,y=1,z=1;\ \mathbf{guard}\ x\ge 0,y\ge 0;\ \mathbf{reset}\ z=x y;\ \mathbf{invariant}\ z>0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{invariant}\ x^{2}=0$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(-x+y)\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=-1,y=1;\ \mathbf{domain}\ y>0;\ \mathbf{invariant}\ x\ne 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(x^{2} y-z)\,\mathrm{Hz},\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=1,y=2,z=2;\ \mathbf{domain}\ z=y;\ \mathbf{invariant}\ x=1$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=3,y=4,z=0;\ \mathbf{guard}\ x^{2}+y^{2}=25,x\ge 0,y\ge 0;\ \mathbf{reset}\ z=25-(x-y)^{2};\ \mathbf{invariant}\ z\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=1,y=2,z=3;\ \mathbf{guard}\ x=y;\ \mathbf{reset}\ z=2x;\ \mathbf{invariant}\ z=x+y$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=1,y=2,z=3;\ \mathbf{guard}\ x>0,y\ge 0;\ \mathbf{reset}\ z=3x+2y;\ \mathbf{invariant}\ z>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=1,y=2,z=3;\ \mathbf{guard}\ x\ge 0,y\ge 0;\ \mathbf{reset}\ z=x+y;\ \mathbf{invariant}\ z>0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=1,y=2,z=3;\ \mathbf{guard}\ x\ge 0,y\ge 0;\ \mathbf{reset}\ z=x+y,x=0,y=0;\ \mathbf{invariant}\ z>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{reset}\ x=y,y=x;\ \mathbf{invariant}\ x=0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{reset}\ x=y,y=x+1;\ \mathbf{invariant}\ x=0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=1,y=2,z=3;\ \mathbf{guard}\ x+y\ge 2,x-y\ge 1;\ \mathbf{reset}\ z=3x+y-5;\ \mathbf{invariant}\ z\ge 0$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=1,y=2,z=3;\ \mathbf{guard}\ x+y\ge 2,x-y\ge 1;\ \mathbf{reset}\ z=3x+y-6;\ \mathbf{invariant}\ z\ge 0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=1,y=2,z=3;\ \mathbf{guard}\ x+y\ge 2,x-y\ge 1;\ \mathbf{reset}\ z=3x+y-5;\ \mathbf{guard}\ x-y\ge -1;\ \mathbf{reset}\ z=x-y;\ \mathbf{invariant}\ z\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(x)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{mode}\ \dot{x}=(y)\,\mathrm{Hz},\dot{y}=(1)\,\mathrm{Hz};\ \mathbf{invariant}\ y\ge 0,x\ge 0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(x)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{mode}\ \dot{x}=0,\dot{y}=(-1)\,\mathrm{Hz};\ \mathbf{invariant}\ y\ge 0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(x)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{reset}\ x=-1;\ \mathbf{invariant}\ y\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=(x y-z^{3})\,\mathrm{Hz};\ \mathbf{initially}\ x=2,y=2,z=4;\ \mathbf{domain}\ x\ge 0,y\ge 0;\ \mathbf{invariant}\ z>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(y-z)\,\mathrm{Hz},\dot{y}=(z)\,\mathrm{Hz},\dot{z}=(y)\,\mathrm{Hz};\ \mathbf{initially}\ x=3,y=1,z=1;\ \mathbf{invariant}\ x=3$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(y-z)\,\mathrm{Hz},\dot{y}=(z)\,\mathrm{Hz},\dot{z}=(y+1)\,\mathrm{Hz};\ \mathbf{initially}\ x=3,y=1,z=1;\ \mathbf{invariant}\ x=3$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=(x^{2} (y-1))\,\mathrm{Hz};\ \mathbf{initially}\ x=2,y=2,z=4;\ \mathbf{domain}\ y\ge 1;\ \mathbf{invariant}\ z\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=(x^{2}+y^{2}-2x y)\,\mathrm{Hz};\ \mathbf{initially}\ x=2,y=2,z=4;\ \mathbf{invariant}\ z\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(-x+y)\,\mathrm{Hz},\dot{y}=(x-y)\,\mathrm{Hz};\ \mathbf{initially}\ x=3,y=1;\ \mathbf{invariant}\ x>0,y>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(-x+y)\,\mathrm{Hz},\dot{y}=(x-y)\,\mathrm{Hz};\ \mathbf{initially}\ x=3,y=0;\ \mathbf{invariant}\ x>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(-2x+y)\,\mathrm{Hz},\dot{y}=(3x-y)\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=2;\ \mathbf{guard}\ x\ge 0,y>0;\ \mathbf{reset}\ x=y,y=x+y;\ \mathbf{invariant}\ x\ge 0,y>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(-2x-y)\,\mathrm{Hz},\dot{y}=(-3x-y)\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=-2;\ \mathbf{invariant}\ x\ge 0,y<0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(x^{2} y-z)\,\mathrm{Hz},\dot{y}=(z)\,\mathrm{Hz},\dot{z}=(x)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{invariant}\ x=0,y=0,z=0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(x^{2} y-z)\,\mathrm{Hz},\dot{y}=(z)\,\mathrm{Hz},\dot{z}=(x)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=1;\ \mathbf{invariant}\ x=0,y=0,z=0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(-x^{3}+(z-1)y)\,\mathrm{Hz},\dot{y}=(x-y^{3})\,\mathrm{Hz},\dot{z}=0;\ \mathbf{initially}\ x=1,y=1,z=2;\ \mathbf{domain}\ z\ge 1;\ \mathbf{invariant}\ x>0,y>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(-x+y)\,\mathrm{Hz},\dot{y}=(x-y)\,\mathrm{Hz};\ \mathbf{initially}\ x=3,y=1;\ \mathbf{reset}\ x=y,y=x;\ \mathbf{invariant}\ x>0,y>0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(-x+y)\,\mathrm{Hz},\dot{y}=(x-y)\,\mathrm{Hz};\ \mathbf{initially}\ x=3,y=1;\ \mathbf{reset}\ x=y,y=x;\ \mathbf{reset}\ x=0;\ \mathbf{invariant}\ x>0,y>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(-x+y)\,\mathrm{Hz},\dot{y}=(x-y)\,\mathrm{Hz};\ \mathbf{initially}\ x=3,y=1;\ \mathbf{mode}\ \dot{x}=(x^{2} y-x)\,\mathrm{Hz},\dot{y}=(x-y^{3})\,\mathrm{Hz};\ \mathbf{invariant}\ x>0,y>0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(-x+y)\,\mathrm{Hz},\dot{y}=(x-y)\,\mathrm{Hz};\ \mathbf{initially}\ x=3,y=1;\ \mathbf{mode}\ \dot{x}=(-1)\,\mathrm{Hz},\dot{y}=0;\ \mathbf{invariant}\ x>0,y>0$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(y)\,\mathrm{Hz},\dot{y}=(-x)\,\mathrm{Hz};\ \mathbf{initially}\ x=1,y=1;\ \mathbf{invariant}\ x\ge 0,y\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(-x^{3}+(z-1)y)\,\mathrm{Hz},\dot{y}=(x-y^{3})\,\mathrm{Hz},\dot{z}=0;\ \mathbf{initially}\ x=1,y=1,z=2;\ \mathbf{domain}\ z\ge 1;\ \mathbf{mode}\ \dot{x}=(-x^{3}+(z-1)y)\,\mathrm{Hz},\dot{y}=(x-y^{3})\,\mathrm{Hz},\dot{z}=0;\ \mathbf{domain}\ z\le 0;\ \mathbf{invariant}\ x>0,y>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(-x+y)\,\mathrm{Hz},\dot{y}=(x-y)\,\mathrm{Hz};\ \mathbf{initially}\ x=3,y=1;\ \mathbf{guard}\ x\ge 0,y>0;\ \mathbf{reset}\ x=x+y,y=x y;\ \mathbf{invariant}\ x>0,y>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y\colon 1;\ \mathbf{laws}\ \dot{x}=(-x+y)\,\mathrm{Hz},\dot{y}=(x-y)\,\mathrm{Hz};\ \mathbf{initially}\ x=3,y=1;\ \mathbf{guard}\ x\ge 0,y>0;\ \mathbf{reset}\ x=x+y,y=x y;\ \mathbf{guard}\ x+y\ge 0;\ \mathbf{reset}\ x=x y,y=x+y;\ \mathbf{invariant}\ x>0,y>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=1,y=2,z=1;\ \mathbf{guard}\ x=y^{2},x y=1;\ \mathbf{reset}\ z=y^{3}-1;\ \mathbf{invariant}\ z\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=1,y=2,z=1;\ \mathbf{guard}\ x+y\ge 0,x-y\ge 0;\ \mathbf{reset}\ z=x^{2}-y^{2};\ \mathbf{invariant}\ z\ge 0$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=1,y=2,z=1;\ \mathbf{guard}\ x+y\ge 0,x-y\ge 0;\ \mathbf{reset}\ z=x^{2}-y^{2},x=0,y=0;\ \mathbf{invariant}\ z>0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=2,y=1,z=1;\ \mathbf{guard}\ x+y\ge 0,x-y\ge 0;\ \mathbf{reset}\ z=x^{2}-y^{2},x=0,y=0;\ \mathbf{invariant}\ z>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=0,\dot{y}=0,\dot{z}=0;\ \mathbf{initially}\ x=2,y=1,z=1;\ \mathbf{guard}\ x+y>0,x-y>0;\ \mathbf{reset}\ z=x^{2}-y^{2},x=0,y=0;\ \mathbf{invariant}\ z>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(x)\,\mathrm{Hz},\dot{z}=(y)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{invariant}\ z\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(x)\,\mathrm{Hz},\dot{z}=(y)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{reset}\ x=0,y=0;\ \mathbf{invariant}\ z\ge 0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y,z\colon 1;\ \mathbf{laws}\ \dot{x}=(1)\,\mathrm{Hz},\dot{y}=(x)\,\mathrm{Hz},\dot{z}=(y)\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0,z=0;\ \mathbf{reset}\ x=-1,y=0;\ \mathbf{invariant}\ z\ge 0$
 \end{enumerate}
 
 % FILE: physical_system_document
