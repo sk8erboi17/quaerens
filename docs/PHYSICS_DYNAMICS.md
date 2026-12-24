@@ -53,15 +53,26 @@ Starting from $(a,b)$ at time $s$, both coordinates are divided by
 $1-kb(t^2-s^2)/2$ at time $t$. All generated intervals end before the pole.
 The oracle evaluates these expressions with exact fractions.
 
-The simulator and tangent solver see a time and state dependent linear
-combination of the two rate equations. A second system squares the second
-rate equation. Prescribing one of its regular branches should succeed, and
-changing its second initial rate by one should expose an incompatibility.
-The interval query varies the initial value of $y$ over $[b,b+1]$.
+The oracle asks eleven questions per model. The forward simulator,
+backward event search, tangent solver and one interval query see a
+time and state dependent linear combination of the two rate equations.
+With two competing events the backward search should reach the nearer
+one first. A second system squares the second rate equation. Prescribing
+one of its regular branches should succeed, and changing its second
+initial rate by one should expose an incompatibility.
+
+Two interval queries vary the initial value of $y$ over $[b,b+1]$.
 Monotonicity gives two exact endpoint tests covering the entire initial
-box. The hybrid query asks for positivity throughout all finite
-executions from the exact initial point at time zero. It has no time
-horizon. The invariant is consistent with finite escape.
+box, with both explicit laws and a variable mass matrix. A third query
+replaces the second law by $ay=bx$ and starts at a point. The same
+constraint allows `initialize` to recover $y(s)$ from $x(s)$.
+
+The final two questions ask for positivity on every finite execution,
+first for one field and then allowing arbitrary switches with its
+negative. Both start at time zero. These claims are consistent with
+finite escape. The checker replays nine certificates per model. A second
+pass replaces the source of each proof with a different question about
+the same physical variables. All such transfers must fail.
 
 ~~~sh
 python3 -I tools/fuzz/fuzz_flow_coupling.py ./mathresearcher ./checker 512 2412715 "$(mktemp -d)"
@@ -108,9 +119,9 @@ Review concentrated on the following boundaries and their callers.
 | Engine | Quaerens facilities | Independent rule | Method and source |
 | --- | --- | --- | --- |
 | P16 | Exact fractions, `wn_eliminate`, bounded expressions, Math interval arithmetic and the CS binary64 rounding routine | No simulation proof rule | [Adaptive Runge–Kutta](PHYSICS_RK.md#method-and-source) |
-| P17 | Rational expressions, canonical polynomial terms, substitution, division, differentiation, elimination | 871 reconstructs residuals, row transformations, differentiated constraints and rate minors | [DAE consistency and local branches](PHYSICS_DAE.md#source-and-adaptation) |
-| P18 | Directed dyadic intervals, jets, exact grid conversion, matrix operations | 872 recomputes full tubes, Taylor bounds, scalar brackets or a vector contraction | [Interval analysis](PHYSICS_BOX.md#method-and-source) |
-| P19 | Polynomial normal forms and rewriting, sign facts, exact substitution, compositional conditions for continuous and discrete steps | 873 replays every proof obligation or verifies a finite execution | [Differential dynamic logic](PHYSICS_DL.md#rules-and-their-source) |
+| P17 | Rational expressions, canonical polynomial terms, substitution, division, differentiation, elimination | 871 reconstructs residuals, missing states, row transformations, differentiated constraints and rate minors | [DAE consistency and local branches](PHYSICS_DAE.md#source-and-adaptation) |
+| P18 | Directed dyadic intervals, jets, exact grid conversion, matrix operations | 872 recomputes full tubes, pivot orders, Taylor bounds, scalar brackets or a vector contraction | [Interval analysis](PHYSICS_BOX.md#method-and-source) |
+| P19 | Polynomial normal forms and rewriting, sign facts, exact substitution, compositional conditions for continuous and discrete steps | 873 replays the obligations for every mode and reset or verifies a finite execution | [Differential dynamic logic](PHYSICS_DL.md#rules-and-their-source) |
 
 The hybrid formula uses real coordinates. The integer program verifier
 retains its own semantics. The engines share arithmetic and the conventions
@@ -194,16 +205,18 @@ separate replays.
   sampled stage. The interval check on stationary samples and the event probes reduce
   this risk. A tangential event or a singularity between samples can
   be missed. Its tolerance does not bound global or event-time error.
-* P17 proves local statements. It does not construct consistent data from
-  incomplete measurements or provide verified integration of a general
-  implicit DAE over a specified horizon. A regularity test can fail on a
-  consistent singular system.
+* P17 can complete missing rational initial coordinates, check local
+  rates and detect incompatibilities. Its reduction has finite work
+  limits and can leave singular systems and irrational states open.
 * P18 can lose precision from dependencies and wrapping. It handles
-  explicit evolution fields and regular equilibrium boxes. Isolation of
-  all roots of an arbitrary nonlinear system remains open.
-* P19 implements a polynomial fragment with one vector field and a finite
-  choice of guarded resets. Witness search has finite bounds. Failed search
-  is inconclusive. An invariant applies to all finite executions and does
+  explicit fields and square implicit systems with verified pivots
+  after at most one differentiation of algebraic constraints. Higher
+  index integration and isolation of all roots of an arbitrary
+  nonlinear system remain open.
+* P19 implements a polynomial fragment with up to 32 continuous modes
+  and 32 guarded resets. Witness search considers up to three
+  polynomial flow segments of degree at most four. Failed search is
+  inconclusive. An invariant applies to all finite executions and does
   not assert termination, time divergence or absence of Zeno behavior.
 * The four source notes distinguish results of the books from the proof
   languages, heuristics and engineering limits introduced here. The

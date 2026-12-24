@@ -285457,7 +285457,8 @@ static int test_flow_box(void) {
         {SOLVED, "y \\in [0.49999"}, {SOLVED, "x \\in [0,0], y \\in [0,0]"}, {NOT_PROVED, NULL},
         {SOLVED, "x_{16} \\in [1.777777777777777,1.777777777777778]"},
         {SOLVED, "x_{32} \\in [0.111111111111111,0.111111111111112]"},
-        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {UNSUPPORTED, NULL}
+        {NOT_PROVED, NULL}, {NOT_PROVED, NULL}, {UNSUPPORTED, NULL},
+        {SOLVED, "k \\in [4.20170"}, {SOLVED, "k \\in [4.20170"}
     };
     char *data = read_domain_file("flow_box");
     if (!data) return 1;
@@ -285486,6 +285487,12 @@ static int test_flow_box(void) {
             if (count == 23) ok = ok && strstr(v.certificate, "\nnewton 1 2\n");
             if (count >= 34 && count < 45) ok = ok && strstr(v.certificate, "\nkrawczyk 8\nmatrix ");
             if (count >= 45) ok = ok && strstr(v.certificate, "\nsolve ");
+            if (count == 85 || count == 86) {
+                PhyText report = {0};
+                if (phy_found.proof) phy_doc_flow(&report);
+                ok = ok && strstr(v.certificate, count == 85 ? "\nsolve 2 1\n" : "\nsolve 1 2\n") &&
+                     report.text && strstr(report.text, "rate matrix invertible");
+            }
             if (count == 33) ok = ok && strstr(v.certificate, "\ntaylor 2\n");
         } else ok = ok && !v.certificate;
         if (!ok) printf("  flow box %zu: %s\n", count+1, v.detail ? v.detail : v.reason ? v.reason : "?");

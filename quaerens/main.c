@@ -488761,14 +488761,27 @@ static int phy_box_factor(PhyBox *b, const Mb *t, const MbJet *x, int choose) {
     }
     for (int k = 0; k < n; k++) {
         if (choose) {
-            int best = -1;
+            /* Moore, Kearfott e Cloud, §§7.4 e 7.6. Scelta locale:
+             * una riga che determina il solo tasso corrente evita di
+             * introdurre nelle altre colonne i suoi intervalli dipendenti.
+             * A parità di struttura preferiamo il perno più separato da
+             * zero. La validità non dipende dall'euristica: il verificatore
+             * ricalcola ogni eliminazione nell'ordine scritto. */
+            int best = -1, isolated = 0;
             long long top = LLONG_MIN;
             for (int i = k; i < n; i++) {
                 const Mb *v = b->lu+b->row[i]*n+k;
                 int sign = mb_sign(v);
                 if (!sign) continue;
+                int single = 1;
+                for (int j = 1; j < n-k; j++)
+                    if (!mb_is_zero(v+j)) { single = 0; break; }
                 long long e = mf_top(sign > 0 ? &v->lo : &v->hi);
-                if (e > top) { top = e; best = i; }
+                if (best < 0 || single > isolated || (single == isolated && e > top)) {
+                    top = e;
+                    best = i;
+                    isolated = single;
+                }
             }
             if (best < 0) return 0;
             int swap = b->row[best]; b->row[best] = b->row[k]; b->row[k] = swap;
@@ -490439,6 +490452,10 @@ static void phy_doc_flow(PhyText *t) {
         else if (sscanf(line, "taylor %d", &i) == 1) {
             phy_put(t, "Divide the time interval into %d equal steps. On each step a strict inclusion bounds the trajectory. "
                        "The Taylor remainder on that tube bounds the error in the next box. ", i);
+            if (strstr(line, "\nsolve "))
+                phy_put(t, "The original algebraic constraints hold for all initial data. "
+                           "On each tube the verified pivots keep the rate matrix invertible. "
+                           "The differentiated constraints preserve their initial values. ");
             break;
         } else if (sscanf(line, "krawczyk %d", &i) == 1) {
             phy_put(t, "The preconditioned Jacobian bound gives a strict contraction on the search box. "

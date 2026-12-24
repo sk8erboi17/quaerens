@@ -220,8 +220,12 @@ expansion. The remainder uses a separate expansion over the full tube.
 
 For implicit laws each `tube` line is immediately followed by
 `solve p_1 ... p_n`, a permutation of the one-based input law numbers.
-The engine selects a pivot order for the tube. The checker validates
-the permutation, independently factors the interval matrix in that
+The engine selects a pivot order for the tube. Following the interval
+elimination discussion in §§7.4 and 7.6, the local search prefers a row
+that determines a single remaining rate. This avoids introducing
+unnecessary dependencies in a triangular system when coordinate order
+changes. Within either class the exponent of the distance from zero
+breaks ties. The checker validates the permutation, independently factors the interval matrix in that
 order by columns, and checks all coefficient solves on both the tube
 and the starting box. An explicit field needs no `solve` lines.
 

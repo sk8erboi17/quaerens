@@ -1,4 +1,4 @@
-r"""Controlla sei domande sulla stessa famiglia di sistemi non lineari.
+r"""Controlla undici domande sulla stessa famiglia di sistemi non lineari.
 
 Uso: python3 -I tools/fuzz/fuzz_flow_coupling.py PROGRAM CHECKER COUNT SEED FOLDER
 
@@ -41,28 +41,46 @@ def generate(rng):
     span = rf"{start}\le t\le \frac{{{1000*s+1}}}{{1000}}\,\mathrm{{s}}"
     rx, ry = k*s*a*b, k*s*b*b
     branch = rf"\mathbf{{branch}}\ t={start};\ \mathbf{{rates}}\ {dx}={rx}\,\mathrm{{{unit}/s}},{dy}="
+    # Vincolo differenziabile a y U = b x. La soluzione precedente lo
+    # rispetta esattamente quando y(s)=b. La prima riga usa ancora M.
+    constrained = rf"{mass}{dx}+{x}{dy}=({mass}+{y}){field},{a}{y}\,{xn}={b}{x}"
+    partial = rf";\ \mathbf{{initially}}\ {x}={a}\,{xn};\ "
+    backward = rf"{start}\ge t\ge \frac{{{1000*s-3}}}{{1000}}\,\mathrm{{s}}"
+    events = (rf"\mathbf{{until}}\ t=\frac{{{1000*s-2}}}{{1000}}\,\mathrm{{s}},"
+              rf"t=\frac{{{1000*s-1}}}{{1000}}\,\mathrm{{s}}")
+    second = rf"\mathbf{{mode}}\ {dy}=-{rhs},{dx}=-{field};\ "
     queries = {
         "point": mixed + init + rf"\mathbf{{simulate}}\ {span}\ \mathbf{{accuracy}}\ 10^{{-9}}",
+        "backward": mixed + init + rf"\mathbf{{simulate}}\ {backward}\ \mathbf{{accuracy}}\ 10^{{-9}}\ {events}",
+        "start": constrained + partial + rf"\mathbf{{initialize}}\ t={start}",
         "local": mixed + init + rf"\mathbf{{tangent}}\ t={start}",
         "jet": branched + init + branch + rf"{ry}\,\mathrm{{Hz}}",
         "bad": branched + init + branch + rf"{ry+1}\,\mathrm{{Hz}}",
         "interval": full + box + rf"\mathbf{{enclose}}\ {span}\ \mathbf{{steps}}\ 2",
+        "mass": mixed + box + rf"\mathbf{{enclose}}\ {span}\ \mathbf{{steps}}\ 4",
+        "constraint": constrained + init + rf"\mathbf{{enclose}}\ {span}\ \mathbf{{steps}}\ 4",
+        "switched": full + init + second + rf"\mathbf{{invariant}}\ {x}>0,{y}>0",
         "loop": full + init + rf"\mathbf{{invariant}}\ {x}>0,{y}>0"
     }
 
-    def endpoint(c):
-        """Valore alla fine del millisecondo che inizia al tempo s."""
-        f = 1 - k*c*Fraction(2000*s + 1, 2000000)
+    def endpoint(c, sign=1):
+        """Valore un millisecondo dopo o prima del tempo s."""
+        f = 1 - k*c*Fraction(2000*s*sign + 1, 2000000)
         return {x: a/f, y: c/f}
 
     lo, hi = endpoint(b), endpoint(b + 1)
     rates = (rx, ry) if not order else (ry, rx)
-    return [(left + formula, tag, lo, hi, rates) for tag, formula in queries.items()]
+    start_values = (b, a) if order else (a, b)
+    return [(left + formula, tag, endpoint(b, -1) if tag == "backward" else lo,
+             lo if tag == "constraint" else hi, start_values if tag == "start" else rates)
+            for tag, formula in queries.items()]
 
 
 def check(line, tag, lo, hi, rates):
     """Distingue una stima da un'approssimazione inclusa e da una prova."""
-    if tag == "point":
+    if tag in ("point", "backward"):
+        if tag == "backward" and "event index = 2" not in line:
+            return False, 0
         est = {z: Fraction(t) for z, t in re.findall(r", (\w) = ([-+.eE0-9]+)(?=[ ,])", line)}
         if set(est) != set(lo) or "certificate checked" in line:
             return False, 0
@@ -70,22 +88,60 @@ def check(line, tag, lo, hi, rates):
         return err < Fraction(1, 10**7) and line.startswith('NOT PROVED: uncertified'), err
     if "certificate checked" not in line:
         return False, 0
+    if tag == "start":
+        return line.startswith('SOLVED') and line.endswith("unique initial state in SI = " + str(rates)), 0
     if tag == "local":
         return line.startswith('SOLVED') and line.endswith("initial rates in SI = " + str(rates)), 0
     if tag == "jet":
         return line.startswith('SOLVED') and 'unique nearby branch' in line, 0
     if tag == "bad":
         return line.startswith('SOLVED') and line.endswith('inconsistent prescribed rates'), 0
-    if tag == "interval":
+    if tag in ("interval", "mass", "constraint"):
         bounds = re.findall(r"(\w) \\in \[([-.0-9]+),([-.0-9]+)\]", line)
         iv = {z: (Fraction(l), Fraction(h)) for z, l, h in bounds}
         ok = line.startswith('SOLVED') and set(iv) == set(lo) and len(bounds) == len(lo)
         return ok and all(iv[z][0] <= lo[z] <= hi[z] <= iv[z][1] for z in lo), 0
-    return tag == "loop" and line.startswith("PROVED"), 0
+    return tag in ("loop", "switched") and line.startswith("PROVED"), 0
+
+
+def transfer(checker, data, cert, folder):
+    """Prova a riciclare una dimostrazione per una domanda di tipo diverso.
+
+    Anche con le stesse unità e la stessa soluzione, una decisione locale
+    non giustifica l'esistenza sull'intervallo. Un'invariante per un solo
+    campo non può omettere il secondo. Le due simulazioni non hanno prova.
+    """
+    wrong = {"start": "mass", "mass": "start", "local": "constraint", "constraint": "local",
+             "jet": "point", "bad": "backward", "loop": "switched", "switched": "loop",
+             "interval": "local"}
+    blocks = re.split(r"(?=^certificate )", cert.read_text(), flags=re.M)[1:]
+    cases = []
+    step = len(wrong) + 2
+    for offset in range(0, len(data), step):
+        sources = {tag: source.encode() for source, tag, *_ in data[offset:offset+step]}
+        for tag in sources:
+            if tag not in wrong:
+                continue
+            block = blocks[len(cases)]
+            src = re.search(r"^source \d+ (.+)$", block, re.M)
+            if not src or bytes.fromhex(src[1]) != sources[tag]:
+                raise RuntimeError("Misbound original certificate")
+            new = sources[wrong[tag]]
+            row = f"source {len(new)} {new.hex()}"
+            cases.append(re.sub(r"^source .+$", row, block, flags=re.M))
+    altered = folder / "transfers.cert"
+    altered.write_text("".join(cases))
+    replay = subprocess.run([checker, altered], text=True, capture_output=True)
+    (folder/"transfers.log").write_text(replay.stdout + replay.stderr)
+    results = re.findall(r"^\s*\d+\. (ACCEPTED|REJECTED|CANNOT CHECK)", replay.stdout, re.M)
+    print(f"Changed question types {dict(Counter(results))}")
+    if "ACCEPTED" in results:
+        print("BUG accepted a transfer at", results.index("ACCEPTED")+1)
+    return replay.returncode == 1 and len(results) == len(cases) and "ACCEPTED" not in results
 
 
 def run(program, checker, count, seed, folder):
-    """Richiede cinque certificati per sistema e controlla ogni verdetto."""
+    """Richiede nove certificati per sistema e controlla ogni verdetto."""
     rng = random.Random(seed)
     data = [item for _ in range(count) for item in generate(rng)]
     folder.mkdir(parents=True, exist_ok=True)
@@ -112,7 +168,9 @@ def run(program, checker, count, seed, folder):
     (folder/'replay.log').write_text(replay.stdout + replay.stderr)
     accepted = len(re.findall(r"^\s*\d+\. ACCEPTED", replay.stdout, re.M))
     print(f"Verified {accepted} certificates.")
-    return int(bool(errors) or replay.returncode != 0 or accepted != 5*count)
+    if errors or replay.returncode != 0 or accepted != 9*count:
+        return 1
+    return int(not transfer(checker, data, cert, folder))
 
 
 if __name__ == "__main__":
