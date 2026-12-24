@@ -16167,6 +16167,7 @@ static int test_undeclared_unit(void) {
         {RELATION, NULL, "\\frac{d}{di} i^{2} = 2 i", UNSUPPORTED},
         {RELATION, NULL, "x^{2} = 4", SOLVED},
     };
+    test_bound_names_block("law_parameter_scope","JPJJJJJJJPPFJ",NULL);
     test_bound_names_block("undeclared_unit",
                            "JPFPFFNNPFNPPJJPJJNNJPJFJPJPJSJSJSJPJPJPJPJPJPJPJPJPJPJPJPJPJPJFJPJSJSJPJPJPJSJSJSJSJSJSJSJSJSJSJSJS"
                            "JSJSJPJFLLLLLLLLLLLLPPPPFPSPSPPFPPPPPPPPSSSSPPPPFSPPFSPPPPF", parts);
@@ -89632,7 +89633,9 @@ static int law_mean_check(const char *law, const char *first, const char *second
  * per la Pareto. */
 static int test_law_mean(void) {
     const char *beta2 = "(/ (* 2 (^ s 2)) (* (+ n 1) (+ n 2)))";
-    return !(law_mean_check("gamma", "n", "(/ 1 s)", "(/ (- n 1) Y)", "s", 1) &&
+    return !(law_mean_check("normal","i","1","Y","i",0) &&
+             law_mean_check("normal","0","1","(* (^ i 2) (^ Y 2))","(^ i 2)",0) &&
+             law_mean_check("gamma", "n", "(/ 1 s)", "(/ (- n 1) Y)", "s", 1) &&
              law_mean_check("gamma", "n", "(/ 1 s)", "(/ (- n 1) Y)", "(+ s 1)", 0) &&
              law_mean_check("gamma", "n", "(/ 1 s)", "(/ n Y)", "s", 0) &&
              law_mean_check("beta", "n", "1", "(^ (- (* s Y) s) 2)", beta2, 1) &&
@@ -152399,6 +152402,71 @@ static int test_distribution_certificates(void) {
  * il commento accanto.
  */
 static int test_letter_region_certificates(void) {
+    /* La dichiarazione i resta nella sorgente esterna. Il figlio usa un
+     * nome fresco: il cambio del nome nel solo risultato è un falso. */
+    static const char PARAMETER[]=
+        "version 3\n"
+        "@source \\displaystyle \\forall i \\in \\mathbb{R}\\ (\\operatorname{Mean}_{X \\sim \\operatorname{N}(i, 1)}(X) = i)\n"
+        "@answer true\n"
+        "children 1\n"
+        "@request \\operatorname{Mean}_{X \\sim \\operatorname{N}(i, 1)}(X)\n"
+        "@written i\n"
+        "<\n"
+        "certificate moment-mean\n"
+        "version 1\n"
+        "source 54 5c6f70657261746f726e616d657b4d65616e7d5f7b58205c73696d205c6f70657261746f726e616d657b4e7d28612c2031297d285829\n"
+        "answer 1 61\n"
+        "end\n"
+        ">\n"
+        "within 0\n"
+        "defined 0\n"
+        "regions 0 1\n"
+        "@request \\displaystyle \\forall i \\in \\mathbb{R}\\ (\\left(i\\right) = i)\n"
+        "@written true\n"
+        "<\n"
+        "certificate set-bridge\n"
+        "version 1\n"
+        "source 60 5c646973706c61797374796c65205c666f72616c6c2069205c696e205c6d61746862627b527d5c20285c6c65667428695c726967687429203d206929\n"
+        "method cover\n"
+        "request 57 5c7b69205c696e205c6d61746862627b527d205c6d6964205c6c656674285c6c65667428695c726967687429203d20695c7269676874295c7d\n"
+        "written 24 5c666f72616c6c2069205c696e205c6d61746862627b527d\n"
+        "child-bytes 105\n"
+        "certificate signs\n"
+        "variable i\n"
+        "domain reals\n"
+        "condition (= i i)\n"
+        "claim solve\n"
+        "solution all\n"
+        "interval 0 true\n"
+        "end\n"
+        "answer 4 74727565\n"
+        "end\n"
+        ">\n";
+    static const char IMAGINARY[]=
+        "version 1\n"
+        "@source \\displaystyle \\operatorname{Mean}_{X\\sim\\operatorname{N}(0,1)}(i^{2}X^{2})=-1\n"
+        "@answer false\n"
+        "children 1\n"
+        "@request \\operatorname{Mean}_{X\\sim\\operatorname{N}(0,1)}(i^{2}X^{2})\n"
+        "@written i^{2}\n"
+        "<\n"
+        "certificate moment-mean\n"
+        "version 1\n"
+        "source 60 5c6f70657261746f726e616d657b4d65616e7d5f7b585c73696d5c6f70657261746f726e616d657b4e7d28302c31297d28695e7b327d585e7b327d29\n"
+        "answer 5 695e7b327d\n"
+        "end\n"
+        ">\n"
+        "point 1 i (/ 2 1)\n";
+    static const MeanCase units[]={
+        {1,"a declared real parameter",PARAMETER,NULL,NULL},
+        {0,"an omitted declaration",PARAMETER,"\\forall i ","\\forall t "},
+        {0,"a different local value",PARAMETER,"answer 1 61","answer 1 62"},
+        {0,"a parameter captured by the child",PARAMETER,"@written i","@written a"},
+        {0,"a local certificate used without a renaming",PARAMETER,"version 3","version 2"},
+    };
+    static const MeanCase imaginary[]={{0,"imaginary square misread as a real square",IMAGINARY,NULL,NULL}};
+    if (mean_cases("letter-regions",units,sizeof units/sizeof *units) ||
+        mean_cases("composition",imaginary,sizeof imaginary/sizeof *imaginary)) return 1;
     /* La mediana di una legge uniforme: tre regioni. */
     static const char QUANTILE[] =
         "version 2\n@source \\displaystyle \\{m \\in \\mathbb{R} \\mid \\operatorname{Prob}_{X\\sim\\operatorname{Uniform}(0,4)}(X\\le m)=\\frac{1}{2}\\}\n@answer m = 2\nchildren 1\n"

@@ -32090,6 +32090,11 @@ static void ck_check_law_mean(void) {
     if (x->kind != CK_LETTER || ck_mentions(p, x->name) || (q && ck_mentions(q, x->name)) || ck_mentions(result, x->name)) {
         ck_reject("the law and the result cannot depend on the observation"); return;
     }
+    /* La dichiarazione dell'osservazione lega soltanto la funzione.
+     * La i libera è l'unità immaginaria, mai un parametro reale (9q). */
+    if (ck_mentions(p,'i') || ck_mentions(q,'i') || ck_mentions(result,'i') || (x->name!='i' && ck_mentions(g,'i'))) {
+        ck_unsupported("a free imaginary unit cannot be a real parameter of a law"); return;
+    }
     if (!ck_law_rational(p) || (q && !ck_law_rational(q))) { ck_unsupported("the expectation requires rational expressions"); return; }
     if (!ck_law_rational(g) || !ck_law_rational(result)) {
         /* 21n-7: con esponenziali in g o nel risultato. */
@@ -186404,7 +186409,7 @@ static int ck_moment_open(CkMoment *m, CkScReader *r) {
     *m = (CkMoment){.law = -1};
     if (!ck_la_take(s, "_") || !ck_la_take(s, "{") || !ck_lu_letter(s, &m->observed) || m->observed == 'e' ||
         !ck_la_take(s, "\\sim") || !ck_la_take(s, "\\operatorname{")) return 0;
-    for (int c = 0; c < 128; c++) if (isalpha(c) && c != 'e' && c != m->observed) m->letters[c] = ck_tp_variable(c);
+    for (int c = 0; c < 128; c++) if (isalpha(c) && c != 'e' && c != 'i' && c != m->observed) m->letters[c] = ck_tp_variable(c);
     for (int i = 0; i <= CK_LAW_BIN && m->law < 0; i++) if (ck_la_take(s, names[i])) m->law = i;
     if (m->law < 0 || !ck_la_take(s, "(") || !(m->parameter[0] = ck_sc_sum_source(r))) return 0;
     if (m->law && (!ck_la_take(s, ",") || !(m->parameter[1] = ck_sc_sum_source(r)))) return 0;
@@ -186907,7 +186912,7 @@ static int ck_comp_point(char name[CK_COMP_POINT], CkNum given[CK_COMP_POINT], i
     for (int i = 0; i < count; i++) {
         ck_skip();
         name[i] = *ck_cursor;
-        if (!isalpha((unsigned char)name[i]) || name[i] == 'e' || memchr(name, name[i], (size_t)i)) return 0;
+        if (!isalpha((unsigned char)name[i]) || name[i] == 'e' || name[i]=='i' || memchr(name, name[i], (size_t)i)) return 0;
         ck_cursor++;
         const CkNode *q = ck_read();
         if (ck_status == CK_ACCEPTED && !ck_ha_rational(q, &given[i])) ck_reject("a coordinate of the point is not a rational number");
@@ -186924,7 +186929,7 @@ static int ck_comp_density_domain(CkLaWork *work, const char *source, const char
     const CkNode *letters[256] = {0}, *with[256] = {0};
     CkScReader r = {.input = {.at = source, .work = work}, .coordinates = letters, .tuple = 1, .exponential = 1};
     int observed;
-    for (int i = 0; i < 128; i++) if (isalpha(i) && i != 'e') letters[i] = ck_tp_variable(i);
+    for (int i = 0; i < 128; i++) if (isalpha(i) && i != 'e' && i!='i') letters[i] = ck_tp_variable(i);
     for (int k = 0; k < points; k++) letters[(unsigned char)name[k]] = ck_num_tree(given[k]);
     (void)ck_la_take(&r.input, "\\displaystyle");
     if ((!ck_la_take(&r.input, "\\operatorname{Mean}") && !ck_la_take(&r.input, "\\operatorname{Prob}")) || !ck_la_take(&r.input, "_") || !ck_la_take(&r.input, "{") ||
@@ -186987,7 +186992,7 @@ static CkAnswer ck_composition(const char **text, const char **why, long long st
 
     /* La catena dei confronti, o il valore richiesto. */
     const CkNode *letters[256] = {0};
-    for (int i = 0; i < 128; i++) if (isalpha(i) && i != 'e') letters[i] = ck_tp_variable(i);
+    for (int i = 0; i < 128; i++) if (isalpha(i) && i != 'e' && i!='i') letters[i] = ck_tp_variable(i);
     for (int k = 0; k < points && !claim; k++) letters[(unsigned char)name[k]] = ck_num_tree(given[k]);
     CkScReader r = {.input = {.at = plain.text, .work = &work}, .coordinates = letters, .normal = 1, .gamma = 1, .exponential = 1, .extrema = 1};
     CkCompSide left, right;
@@ -198945,7 +198950,7 @@ static int ck_ds_read(CkDistribution *c, CkLaWork *work, const char *source, con
     (void)ck_la_take(s, "\\displaystyle");
     if (!ck_la_take(s, "\\operatorname{Prob}") || !ck_la_take(s, "_") || !ck_la_take(s, "{") || !ck_lu_letter(s, &observed) || observed == 'e' ||
         !ck_la_take(s, "\\sim") || !ck_la_take(s, "\\operatorname{")) return 0;
-    for (int i = 0; i < 256; i++) letters[i] = i < 128 && isalpha(i) && i != 'e' && i != observed ? ck_tp_variable(i) : NULL;
+    for (int i = 0; i < 256; i++) letters[i] = i < 128 && isalpha(i) && i != 'e' && i!='i' && i != observed ? ck_tp_variable(i) : NULL;
     const CkDensityLaw *found = ck_ev_law(&r, c->with);
     if (!found) return 0;
     c->law = (int)(found - ck_density_laws);
@@ -199110,7 +199115,7 @@ done:;
  * più di probabilità.
  *
  *     certificate letter-regions
- *     version 2
+ *     version 2 oppure 3
  *     source N ...             \forall ... (...) oppure \{x \in \mathbb{R} \mid ...\}
  *     answer N ...             true, false, o le soluzioni
  *     children K               le medie della sorgente, nell'ordine (419a)
@@ -199879,6 +199884,53 @@ static int ck_gq_union(CkLaWork *work, const CkEyChild *region, int count, const
     return same && ck_status == CK_ACCEPTED;
 }
 
+/* 432h. La i dichiarata come parametro reale appartiene all'enunciato,
+ * non alla media isolata. La versione 3 conserva intatte richiesta e
+ * risposta, ma nel certificato figlio sostituisce la i libera con la
+ * prima lettera disponibile. La corrispondenza è biunivoca: il nome
+ * scelto non compare né nella richiesta né nel risultato originari.
+ * La i osservata è già legata e non cambia. */
+static char *ck_gq_alias(const char *text,char alias) {
+    char *copy=malloc(strlen(text)+1);
+    if (!copy) { ck_unsupported("not enough memory for a real parameter"); return NULL; }
+    strcpy(copy,text);
+    const char *at=text;
+    while (*at) {
+        int n;
+        const char *p=ck_scope_token(&at,&n);
+        if (n==1 && *p=='i') copy[p-text]=alias;
+        if (ck_scope_is(p,n,"\\operatorname \\text \\mathrm \\mathbf \\mathbb \\mathcal")) {
+            while (isspace((unsigned char)*at)) at++;
+            if (*at=='{') at+=ck_comp_group(at,'{','}');
+        }
+    }
+    return copy;
+}
+static int ck_gq_children(const CkEyChild *child,int count,const char *after,long long steps) {
+    for (int k=0;k<count;k++) {
+        CkEyChild c=child[k];
+        CkCompTerm term;
+        size_t n=strlen(c.request);
+        if (!ck_comp_term(ck_cj_space(c.request),&term)) { ck_reject("invalid expectation request"); return 0; }
+        if (term.observed=='i' || !ck_comp_letter(c.request,n,'i')) {
+            if (!ck_ey_children_check(&c,1,after,steps)) return 0;
+            continue;
+        }
+        char a='a';
+        while (a<='z' && (a=='i' || a=='e' || ck_comp_letter(c.request,n,a))) a++;
+        if (a>'z' || ck_comp_letter(c.written,strlen(c.written),a)) {
+            ck_reject("the local name of the real parameter is not fresh"); return 0;
+        }
+        c.request=ck_gq_alias(c.request,a);
+        c.written=ck_gq_alias(c.written,a);
+        int ok=c.request && c.written && ck_ey_children_check(&c,1,after,steps);
+        free(c.request);
+        free(c.written);
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
 /* Il controllo del certificato letter-regions. */
 static CkAnswer ck_letter_regions(const char **text, const char **why, long long steps, const CkExpected *expected) {
     char *source = NULL, *answer = NULL;
@@ -199893,7 +199945,8 @@ static CkAnswer ck_letter_regions(const char **text, const char **why, long long
     ck_begin(*text, steps);
     CkLaWork work = {(unsigned long long)ck_eval_limit, CK_ARENA_BYTES};
     if (!child) { ck_unsupported("not enough memory for the regions"); goto done; }
-    if (!ck_word("certificate") || !ck_word("letter-regions") || !ck_tr_line() || !ck_word("version") || !ck_word("2") || !ck_tr_line() ||
+    int alias=0;
+    if (!ck_word("certificate") || !ck_word("letter-regions") || !ck_tr_line() || !ck_word("version") || (!ck_word("2") && !(alias=ck_word("3"))) || !ck_tr_line() ||
         !(source = ck_la_source_text(&work)) || !(answer = ck_ls_answer_text(&work, 0)) || !ck_word("children") || !ck_tr_ll(&children, 1, CK_COMP_CHILDREN) || !ck_tr_line()) {
         ck_reject("malformed certificate: the header of the regions"); goto done;
     }
@@ -199904,7 +199957,10 @@ static CkAnswer ck_letter_regions(const char **text, const char **why, long long
     if (!ck_word("regions") || !ck_tr_ll(&first, 0, CK_GQ_REGIONS - 1) || !ck_tr_ll(&regions, 1, CK_GQ_REGIONS) || !ck_tr_line()) { ck_reject("malformed list of regions"); goto done; }
     while (read < regions) if (!ck_ey_child_read(&region[read++])) { ck_reject("malformed region"); goto done; }
     if (!ck_word("end") || !ck_tr_line()) { ck_reject("the end of the regions is missing"); goto done; }
-    if (!ck_ey_children_check(child, count, ck_cursor, steps) || !ck_ey_children_check(inside, (int)within, ck_cursor, steps) ||
+    if (alias && (!ck_gq_split(source,&c) || !ck_gq_real(source,source+c.head,declared) || !declared['i'])) {
+        ck_reject("the statement does not declare a real parameter i"); goto done;
+    }
+    if (!(alias?ck_gq_children(child,count,ck_cursor,steps):ck_ey_children_check(child, count, ck_cursor, steps)) || !ck_ey_children_check(inside, (int)within, ck_cursor, steps) ||
         !ck_ey_children_check(defined, known, ck_cursor, steps) || !ck_ey_children_check(region, read, ck_cursor, steps)) goto done;
 
     /* La sorgente, e le regioni di cui si deve parlare: tutte, o una sola in cui è falsa. */

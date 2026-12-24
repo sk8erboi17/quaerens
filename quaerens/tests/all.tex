@@ -36884,6 +36884,30 @@ one of the fixed meaning, $F_{3}$ is declared as a whole, or $F$ is a sequence a
 \item $\displaystyle \Gamma(3) = 2$
 \end{enumerate}
 
+% FILE: law_parameter_scope
+\subsection{Local parameters in probability laws (13)}
+The imaginary unit cannot be a free real parameter of a real law.
+The second mean is the location parameter of its normal law.
+The last four items distinguish a declared real parameter from a local
+observation. The mean is the location, the probability below the median is
+one half, and adding one changes the mean. The observation does not bind
+an occurrence outside its expectation.
+\begin{enumerate}
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(i,1)}(X)=i$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(k,1)}(X)=k$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(i,1)}(X)$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(i,1)}(X\le i)=\frac{1}{2}$
+\item $\displaystyle \operatorname{Prob}_{X\sim\operatorname{N}(i,1)}(X\le i)$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(0,1)}(e^{iX})=e^{-\frac{1}{2}}$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(0,1)}(X+i)=i$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(0,1)}(i^{2}X^{2})=-1$
+\item $\displaystyle \operatorname{Mean}_{X\sim\operatorname{N}(0,1)}(i^{2}X^{2})=i^{2}$
+\item $\displaystyle \forall a,i\in\mathbb{R}\ (\operatorname{Mean}_{X\sim\operatorname{N}(i+a,1)}(X)=i+a)$
+\item $\displaystyle \forall i\in\mathbb{R}\ (\operatorname{Prob}_{X\sim\operatorname{N}(i,1)}(X\le i)=\frac{1}{2})$
+\item $\displaystyle \forall i\in\mathbb{R}\ (\operatorname{Mean}_{X\sim\operatorname{N}(i,1)}(X)=i+1)$
+\item $\displaystyle \operatorname{Mean}_{i\sim\operatorname{N}(0,1)}(i^2)=i$
+\end{enumerate}
+
 % FILE: undeclared_unit
 \subsection*{A letter i that nothing declares (159)}
 Where a statement does not declare it, $i$ is the imaginary unit. Many methods read their letters as real numbers: for them

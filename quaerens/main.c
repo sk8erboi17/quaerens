@@ -376775,7 +376775,7 @@ typedef struct {
  * se non è NULL, i valori sono quelli dati, nell'ordine, senza calcolare niente. */
 typedef struct {
     DtText children, shown, request[COMPOSITION_CHILDREN], written[COMPOSITION_CHILDREN];
-    int count, conditions, listed;
+    int count, conditions, listed, renamed;
     const char *const *given;
     CompositionCondition condition[COMPOSITION_CONDITIONS];
     const char *why;
@@ -376838,6 +376838,22 @@ static const char *composition_moment_certify(const char *request, const char *v
     return certificate_broken ? "the certificate of a moment is too long" : ck_check(&text, &why, checker_steps()) == CK_ACCEPTED ? NULL : why;
 }
 
+/* La lettera reale i di un quantificatore di 432, staccata dal suo
+ * quantificatore, si leggerebbe come unità immaginaria. Il figlio usa
+ * quindi un nome libero che non sta nella richiesta. I nomi letterali
+ * dei comandi non sono occorrenze della variabile (Nederpelt 1.5). */
+static void composition_rename(char *s,char from,char to) {
+    while (*s) {
+        if (*s=='\\') {
+            const char *end=after_command(s);
+            s+=(size_t)(end-s);
+        } else {
+            if (*s==from) *s=to;
+            s++;
+        }
+    }
+}
+
 /* Risolve la media request, il cui pedice è in t, e ne aggiunge le voci a *c;
  * scrive il valore in value, senza le condizioni, che vanno in c. Prima i
  * momenti, che valgono anche per leggi discrete e con parametri; poi le somme,
@@ -376846,6 +376862,18 @@ static const char *composition_moment_certify(const char *request, const char *v
 static int composition_child(Composition *c, const char *request, const CompositionTerm *t, char *value) {
     const char *why = NULL, *method = "by the moments of the law";
     if (c->given) return snprintf(value, ANSWER_BYTES, "%s", c->given[c->count++]) < ANSWER_BYTES;
+    const char *original=request;
+    char *copy=NULL, fresh=0;
+    CompositionTerm local;
+    if (c->listed && t->observed!='i' && composition_letter(request,strlen(request),'i')) {
+        for (char a='a';a<='z';a++) if (a!='e' && a!='i' && !composition_letter(request,strlen(request),a)) { fresh=a; break; }
+        if (!fresh) { c->why="no free name for a real parameter of the expectation"; return 0; }
+        copy=notation_copy(request);
+        if (!copy) { c->why=OUT_OF_MEMORY; return 0; }
+        composition_rename(copy,'i',fresh);
+        if (!composition_term(copy,&local)) { free(copy); c->why="cannot rename the real parameter of the expectation"; return 0; }
+        request=copy; t=&local; c->renamed=1;
+    }
     int binomial = strstr(request, "\\operatorname{Bin}") != NULL, done = 0;
     if (!strcmp(t->head, "\\operatorname{Prob}")) why = "a probability";
     else {
@@ -376865,6 +376893,9 @@ static int composition_child(Composition *c, const char *request, const Composit
         method = v.method;
         why = v.reason ? v.reason : "an expectation in the statement does not exist";
     }
+    if (fresh && done) composition_rename(value,fresh,'i');
+    request=original;
+    free(copy);
     if (!done) { c->why = why; return 0; }
     if (c->count++ == COMPOSITION_CHILDREN) { c->why = "too many expectations in one statement"; return 0; }
 
@@ -398474,7 +398505,7 @@ static int solve_regions(const char *formula, Verdict *verdict) {
         cert_real = 0;
         const char *at = certificate_text, *refusal = "not enough memory for the regions";
         if (!whole.broken && !inside.broken && !defined.broken && !regions.broken && !proofs.broken) {
-            cert_add("certificate letter-regions\nversion 2\n");
+            cert_add("certificate letter-regions\nversion %d\n",c.renamed?3:2);
             cert_hex_entry("source", source.text);
             cert_hex_entry("answer", whole.text);
             cert_add("children %d\n%s", c.count, c.children.text);

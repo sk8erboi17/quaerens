@@ -4714,6 +4714,10 @@ contain another one with its own observation:
 \operatorname{Var}_{X\sim\operatorname{Laplace}(m,b)}(X)                          % a request: 2b^2
 ```
 
+An observation is local to the function or event of its law. A free
+`i` denotes the imaginary unit. A real location or other real parameter
+named `i` needs an explicit declaration such as `\forall i\in\mathbb{R}`.
+
 The letters that remain are the parameters of the laws, and the statement is
 about every value allowed by the laws in it. Each expectation is computed with
 the moments (chapter 44) or with an integral (chapter 417), its value takes its
@@ -4781,7 +4785,10 @@ law:
   written in the values are admissible there. Chapter 432 of `checker.c` finds the conditions under
   which each expectation has a value, writes the statement of each region again from the source,
   and compares the union with the written solutions. Version 1, which left out the values without
-  a law, is refused.
+  a law, is refused. Version 3 keeps a quantified real `i` in the outer
+  statement and uses a fresh real letter inside each affected expectation
+  certificate. Regenerate a version 2 certificate that used this parameter
+  without a local renaming.
 - A `\forall` over several letters that fails is refuted by fixing some of them: the
   certificate `instance` holds the values, and the certificate that the statement left in the
   other letters is false.
