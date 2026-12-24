@@ -285396,7 +285396,7 @@ static int test_flow_dl(void) {
         free(wanted);
     }
     free(data);
-    check(count == 38, "all hybrid items were checked");
+    check(count == 64, "all hybrid items were checked");
     return failures != before;
 }
 
@@ -302535,6 +302535,25 @@ static int test_flow_dl_certificates(void) {
     const char *choices = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{guard}\\ x=0;\\ \\mathbf{reset}\\ x=1;\\ \\mathbf{guard}\\ x=1;\\ \\mathbf{reset}\\ x=2;\\ \\mathbf{reachable}\\ x=2";
     const char *every = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{guard}\\ x\\ge 1;\\ \\mathbf{reset}\\ x=x-1;\\ \\mathbf{reset}\\ x=1;\\ \\mathbf{invariant}\\ x\\ge 0";
     const char *leak = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{guard}\\ x\\ge 1;\\ \\mathbf{reset}\\ x=x-1;\\ \\mathbf{reset}\\ x=x-1;\\ \\mathbf{invariant}\\ x\\ge 0";
+    const char *fields = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=-x\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=1;\\ \\mathbf{mode}\\ \\dot{x}=-2x\\,\\mathrm{Hz};\\ \\mathbf{invariant}\\ x>0";
+    const char *unsafe = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ x\\ge 0;\\ \\mathbf{mode}\\ \\dot{x}=-1\\,\\mathrm{Hz};\\ \\mathbf{invariant}\\ x\\ge 0";
+    const char *cross = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ x\\le 2;\\ \\mathbf{mode}\\ \\dot{x}=3\\,\\mathrm{Hz};"
+        "\\ \\mathbf{domain}\\ x\\ge 2;\\ \\mathbf{reachable}\\ x=5";
+    const char *missing = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0,\\dot{y}=0;"
+        "\\ \\mathbf{initially}\\ x=0,y=0;\\ \\mathbf{mode}\\ \\dot{x}=0;\\ \\mathbf{reachable}\\ x=0";
+    const char *twice = "\\mathbf{system}\\ \\mathbf{variables}\\ x,y \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0,\\dot{y}=0;"
+        "\\ \\mathbf{initially}\\ x=0,y=0;\\ \\mathbf{mode}\\ \\dot{x}=0,\\dot{x}=0;\\ \\mathbf{reachable}\\ x=0";
+    const char *touch = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;"
+        "\\ \\mathbf{initially}\\ x=-1;\\ \\mathbf{mode}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{domain}\\ x^{2}\\le 1;\\ \\mathbf{reachable}\\ x=1";
+    const char *gap = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=0;"
+        "\\ \\mathbf{initially}\\ x=-1;\\ \\mathbf{mode}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{domain}\\ x^{2}>0;\\ \\mathbf{reachable}\\ x=1";
+    const char *dome = "\\mathbf{system}\\ \\mathbf{variables}\\ x \\colon 1;\\ \\mathbf{laws}\\ \\dot{x}=1\\,\\mathrm{Hz};"
+        "\\ \\mathbf{initially}\\ x=0;\\ \\mathbf{domain}\\ 5x-x^{2}<\\frac{25}{4};\\ \\mathbf{reachable}\\ x=5";
     const char *right = "answer 4 74727565\nloop\ngoal 1 ghost 1\nterm -1 1 2 0\n";
     const char *family = "physical-flow";
     CkExpected request = {ghost, "true"};
@@ -302572,6 +302591,26 @@ static int test_flow_dl_certificates(void) {
         {every, "answer 4 74727565\nloop\ngoal 1 induct\nreset 1\nreset 1\n", "a duplicated obligation", 0},
         {every, "answer 4 74727565\nloop\ngoal 1 induct\nreset\nreset\n", "indices are mandatory with multiple branches", 0},
         {leak, "answer 4 74727565\nloop\ngoal 1 induct\nreset 1\nreset 2\n", "the first guard does not constrain the second jump", 0},
+        {fields, "answer 4 74727565\nloop\nmode 1\ngoal 1 ghost 1\nterm -1 1 0 0\nmode 2\ngoal 1 ghost 1\nterm -2 1 0 0\n", "a fresh ghost for each differential equation", 1},
+        {fields, "answer 4 74727565\nloop\nmode 1\ngoal 1 ghost 1\nterm -1 1 0 0\nmode 2\ngoal 1 ghost 1\nterm -1 1 0 0\n", "the first cofactor is wrong in the second mode", 0},
+        {unsafe, "answer 4 74727565\nloop\nmode 1\ngoal 1 weaken\nmode 2\ngoal 1 weaken\n", "domain assumptions are local", 0},
+        {unsafe, "answer 4 74727565\nloop\nmode 1\ngoal 1 induct\nmode 2\ngoal 1 induct\n", "each mode needs its own Lie derivative", 0},
+        {unsafe, "answer 4 74727565\nloop\nmode 1\ngoal 1 weaken\n", "missing proof for an unsafe mode", 0},
+        {unsafe, "answer 4 74727565\nloop\nmode 1\ngoal 1 weaken\nmode 1\ngoal 1 weaken\n", "a duplicated proof cannot replace another mode", 0},
+        {unsafe, "answer 4 74727565\nloop\ngoal 1 induct\n", "a single field proof for a choice of two", 0},
+        {unsafe, "answer 5 66616c7365\ntrace\nmode 2\nmove 1 1 1\naxis -1 1\naxis 1 1\ndone\n", "a counterexample may choose the second field", 1},
+        {unsafe, "answer 5 66616c7365\ntrace\nmode 1\nmove 1 1 1\naxis -1 1\naxis 1 1\ndone\n", "a trajectory of the wrong field", 0},
+        {cross, "answer 4 74727565\ntrace\nmode 1\nmove 1 2 1\naxis 1 1\naxis 1 1\nmode 2\nmove 1 1 1\naxis 3 1\naxis 1 1\ndone\n", "a switch at the common boundary", 1},
+        {cross, "answer 4 74727565\ntrace\nmode 1\nmove 1 2 1\naxis 1 1\naxis 1 1\nmove 1 1 1\naxis 3 1\naxis 1 1\ndone\n", "a missing second mode index", 0},
+        {cross, "answer 4 74727565\ntrace\nmode 1\nmove 1 5 1\naxis 1 1\naxis 1 1\ndone\n", "leaving the first domain", 0},
+        {cross, "answer 4 74727565\ntrace\nmode 2\nmove 1 5 3\naxis 3 1\naxis 1 1\ndone\n", "entering the second domain too late", 0},
+        {cross, "answer 4 74727565\ntrace\nmode 3\nmove 1 5 3\naxis 3 1\naxis 1 1\ndone\n", "a mode outside the list", 0},
+        {cross, "answer 4 74727565\ntrace\nmode 0\nmove 1 5 3\naxis 3 1\naxis 1 1\ndone\n", "a mode below the list", 0},
+        {missing, "answer 4 74727565\ntrace\ndone\n", "a missing equation even in an unused mode", 0},
+        {twice, "answer 4 74727565\ntrace\ndone\n", "repeated coordinate in an unused field", 0},
+        {touch, "answer 4 74727565\ntrace\nmode 2\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n", "a valid segment touching the boundary at both ends", 1},
+        {gap, "answer 4 74727565\ntrace\nmode 2\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n", "an isolated excluded point inside a second domain", 0},
+        {dome, "answer 4 74727565\ntrace\nmove 1 5 1\naxis 1 1\naxis 1 1\ndone\n", "a forbidden internal maximum at a rational time", 0},
         {hole, "answer 4 74727565\ntrace\nmove 1 2 1\naxis 1 1\naxis 1 1\ndone\n", "an inadmissible intermediate point", 0},
         {hole, "answer 5 66616c7365\ntrace\ndone\n", "failure of one execution cannot refute reachability", 0}
     };

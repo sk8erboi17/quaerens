@@ -486464,7 +486464,14 @@ static int phy_is_system(const char *source) {
 /* Contratto di una domanda: determina quali sezioni sono ammesse. */
 typedef enum { PHY_SIMULATE, PHY_TANGENT, PHY_ENCLOSE, PHY_HYBRID } PhyFlowKind;
 
-enum { PHY_DL_CHOICES = 32 };
+enum { PHY_DL_CHOICES = 32, PHY_DL_MODES = 32 };
+
+/* Un campo con il suo dominio di evoluzione. Il primo riprende le leggi
+ * della dichiarazione iniziale, gli altri condividono le stesse coordinate. */
+typedef struct {
+    int laws, domains;
+    const PhyLaw *law, *domain;
+} PhyFlowMode;
 
 /* Una guardia, eventualmente vuota, appartiene a un solo aggiornamento.
  * I rami non hanno priorità, anche quando due guardie sono vere insieme. */
@@ -486489,8 +486496,9 @@ typedef struct {
     int steps, equilibrium, reachable;   /* passi richiesti (0 automatico), due varianti logiche */
     int stops;                          /* numero di uguaglianze di arresto */
     const PhyLaw *stop;                  /* alternative in ordine di lettura */
-    int domains, guards, choices, cuts, goals; /* guards somma le lunghezze di tutte le guardie */
-    const PhyLaw *domain, *cut, *goal;    /* evoluzione, annotazioni e tesi */
+    int modes, domains, guards, choices, cuts, goals; /* domains e guards sono totali */
+    const PhyLaw *cut, *goal;             /* annotazioni e tesi */
+    PhyFlowMode mode[PHY_DL_MODES];       /* campi in ordine di lettura */
     PhyFlowChoice choice[PHY_DL_CHOICES]; /* alternative discrete in ordine di lettura */
 } PhyFlow;
 
@@ -486613,17 +486621,18 @@ static int phy_flow_rates(PhyFlow *f) {
 }
 
 /* Legge una lista di confronti tra espressioni nelle coordinate e nel
- * tempo. Una lista di assegnazioni richiede il segno di uguaglianza. */
+ * tempo. Un evento o una lista di assegnazioni richiede uguaglianze
+ * (equations=1). Un altro campo (2) usa la stessa sintassi delle leggi. */
 static int phy_flow_conditions(const PhyFlow *f, const PhyLaw **list, int *count, int equations) {
     PhyLaw *laws = NULL;
     /* Una coordinata seguita da parentesi in una domanda è una
      * valutazione, mai un prodotto implicito che possa annullarsi. */
-    phy_evaluated = &phy.system;
+    phy_evaluated = equations == 2 ? NULL : &phy.system;
     int ok = phy_read_laws(&laws, count, phy_body, !equations);
     phy_evaluated = NULL;
     if (!ok) return 0;
     for (int i = 0; i < *count; i++)
-        if (!phy_flow_tree(f, laws[i].left, 0, 0) || !phy_flow_tree(f, laws[i].right, 0, 0) ||
+        if (!phy_flow_tree(f, laws[i].left, equations == 2, 0) || !phy_flow_tree(f, laws[i].right, 0, 0) ||
             !phy_homogeneous(&phy.system, &laws[i], 1)) return 0;
     *list = laws;
     return 1;
@@ -486633,8 +486642,17 @@ static int phy_flow_conditions(const PhyFlow *f, const PhyLaw **list, int *count
  * Il dominio limita soltanto l'evoluzione continua. */
 static int phy_flow_program(PhyFlow *f) {
     f->kind = PHY_HYBRID;
-    if (phy_take_word(PHY_T_KEYWORD, "domain") &&
-        (!phy_flow_conditions(f, &f->domain, &f->domains, 0) || !phy_need_char(';'))) return 0;
+    /* Il dominio che segue un campo non si estende al successivo. */
+    do {
+        if (f->modes == PHY_DL_MODES) return phy_error("too many continuous modes");
+        PhyFlowMode *b = f->mode + f->modes;
+        if (!f->modes) { b->law = f->law; b->laws = f->laws; }
+        else if (!phy_flow_conditions(f, &b->law, &b->laws, 2) || !phy_need_char(';')) return 0;
+        if (phy_take_word(PHY_T_KEYWORD, "domain") &&
+            (!phy_flow_conditions(f, &b->domain, &b->domains, 0) || !phy_need_char(';'))) return 0;
+        f->domains += b->domains;
+        f->modes++;
+    } while (phy_take_word(PHY_T_KEYWORD, "mode"));
     while (phy_is_word(PHY_T_KEYWORD, "guard") || phy_is_word(PHY_T_KEYWORD, "reset")) {
         if (f->choices == PHY_DL_CHOICES) return phy_error("too many discrete alternatives");
         PhyFlowChoice *b = f->choice + f->choices++;
@@ -488920,8 +488938,8 @@ static Verdict phy_flow_box(const PhyFlow *f) {
  * ============================================================================
  *
  * Platzer, Logical Foundations of Cyber-Physical Systems, definizioni 3.2-3.3.
- * Un passo è un tratto di soluzione nell'insieme domain oppure un salto
- * scelto fra quelli abilitati. La stella permette anche zero passi.
+ * Un passo sceglie un campo e un tratto di soluzione nel suo dominio,
+ * oppure un salto abilitato. La stella permette anche zero passi.
  * L'invariante deve reggere in tutti i rami; per raggiungere uno stato
  * basta esibire un solo cammino. Il tempo è una coordinata con derivata 1.
  *
@@ -488935,12 +488953,13 @@ static Verdict phy_flow_box(const PhyFlow *f) {
 typedef struct { QpPoly p; PhySign signs; } PhyDlRegion;
 
 /* Un programma a scelta ripetibile, in unità coerenti. n conta anche il
- * tempo nell'ultimo posto. rate dà il campo, jump l'immagine delle coordinate
+ * tempo nell'ultimo posto. rate dà i campi, jump l'immagine delle coordinate
  * dopo il passo discreto, initial il punto di partenza. I tre elenchi hanno
  * le lunghezze della voce f; claim concatena tagli e obiettivi, in ordine. */
 typedef struct {
     int n;
-    QpPoly rate[QP_VARS], jump[PHY_DL_CHOICES][QP_VARS];
+    QpPoly rate[PHY_DL_MODES][QP_VARS], jump[PHY_DL_CHOICES][QP_VARS];
+    int offset[PHY_DL_MODES];    /* indice iniziale del dominio in domain */
     int first[PHY_DL_CHOICES];   /* indice iniziale della guardia in guard */
     Frac initial[QP_VARS];
     PhyDlRegion domain[PHY_CONDITIONS], guard[PHY_CONDITIONS], claim[PHY_CONDITIONS];
@@ -488980,10 +488999,26 @@ static void phy_dl_regions(const PhyFlow *f, PhyDlRegion *to, const PhyLaw *l, i
     }
 }
 
-/* Verifica che il campo sia esplicito, con un'equazione per coordinata,
- * e che un aggiornamento non dia mai due valori alla stessa coordinata. */
+/* Una mappa esplicita, senza ripetere una coordinata. Per un campo si
+ * richiedono tutte le derivate prime e si aggiunge l'orologio. Per un salto
+ * si preservano il tempo e le coordinate non elencate. */
+static int phy_dl_map(const PhyFlow *f, QpPoly *map, const PhyLaw *a, int count, int order) {
+    int used[QP_VARS] = {0};
+    if (order) {
+        if (count != f->n) return 0;
+        map[f->n] = qp_constant(frac_int(1));
+    } else for (int i = 0; i <= f->n; i++) map[i] = qp_variable(i);
+    for (int i = 0; i < count; i++) {
+        int k = phy_flow_index(f, a[i].left);
+        if (k < 0 || a[i].relation != PHY_EQ || a[i].left->order != order || used[k]++) return 0;
+        map[k] = phy_dl_expr(f, a[i].right, 0);
+    }
+    return !failure && !qp_exhausted && !qa_stopped;
+}
+
+/* Tutti i rami vanno tradotti anche quando la traccia ne usa solo alcuni. */
 static int phy_dl_model(const PhyFlow *f, PhyDl *m) {
-    if (f->n >= 32 || f->laws != f->n || (f->reachable && f->cuts) ||
+    if (f->n >= 32 || !f->modes || (f->reachable && f->cuts) ||
         f->cuts + f->goals + f->domains + f->guards > PHY_CONDITIONS) return 0;
     m->n = f->n + 1;
     phy_letters = m->n;
@@ -488992,26 +489027,21 @@ static int phy_dl_model(const PhyFlow *f, PhyDl *m) {
         if (i < f->n && !frac_same(f->lo[i], f->hi[i])) return 0;
         m->initial[i] = i == f->n ? frac_int(0) : f->lo[i];
     }
-    m->rate[f->n] = qp_constant(frac_int(1));
-    int first = 0;
-    for (int j = -1; j < f->choices; j++) {
-        int used[QP_VARS] = {0};
-        const PhyFlowChoice *branch = j < 0 ? NULL : f->choice + j;
-        const PhyLaw *a = branch ? branch->reset : f->law;
-        QpPoly *map = branch ? m->jump[j] : m->rate;
-        if (branch) {
-            for (int i = 0; i < m->n; i++) map[i] = qp_variable(i);
-            m->first[j] = first;
-            phy_dl_regions(f, m->guard + first, branch->guard, branch->guards);
-            first += branch->guards;
-        }
-        for (int i = 0; i < (branch ? branch->resets : f->laws); i++) {
-            int k = phy_flow_index(f, a[i].left);
-            if (k < 0 || a[i].relation != PHY_EQ || a[i].left->order != (branch ? 0 : 1) || used[k]++) return 0;
-            map[k] = phy_dl_expr(f, a[i].right, 0);
-        }
+    int offset = 0, first = 0;
+    for (int j = 0; j < f->modes; j++) {
+        const PhyFlowMode *field = &f->mode[j];
+        if (!phy_dl_map(f, m->rate[j], field->law, field->laws, 1)) return 0;
+        m->offset[j] = offset;
+        phy_dl_regions(f, m->domain + offset, field->domain, field->domains);
+        offset += field->domains;
     }
-    phy_dl_regions(f, m->domain, f->domain, f->domains);
+    for (int j = 0; j < f->choices; j++) {
+        const PhyFlowChoice *branch = &f->choice[j];
+        if (!phy_dl_map(f, m->jump[j], branch->reset, branch->resets, 0)) return 0;
+        m->first[j] = first;
+        phy_dl_regions(f, m->guard + first, branch->guard, branch->guards);
+        first += branch->guards;
+    }
     phy_dl_regions(f, m->claim, f->cut, f->cuts);
     phy_dl_regions(f, m->claim + f->cuts, f->goal, f->goals);
     return !failure && !qp_exhausted && !qa_stopped;
@@ -489040,14 +489070,14 @@ static QpPoly phy_dl_image(QpPoly p, const QpPoly *map, int n) {
 /* P19b. Derivata di Lie, per Leibniz su ogni monomio (Platzer, §10.3):
  * al posto di un fattore x_j si mette la sua velocità, una volta per
  * ciascuna occorrenza. Non si divide per x_j, che potrebbe essere zero. */
-static QpPoly phy_dl_along(const PhyDl *m, QpPoly p) {
+static QpPoly phy_dl_along(const PhyDl *m, int mode, QpPoly p) {
     QpPoly out = qp_zero();
     for (int k = 0; k < p.count && !failure && !qp_exhausted; k++) {
         QpTerm u = p.t[k];
         for (int i = 0; i < m->n; i++) if (u.e[i]) {
             Frac c = frac_mul(u.c, frac_int(u.e[i]));
             u.e[i]--;
-            out = qp_add(out, qp_mul_term(m->rate[i], c, u.e));
+            out = qp_add(out, qp_mul_term(m->rate[mode][i], c, u.e));
             u.e[i]++;
         }
     }
@@ -489073,9 +489103,9 @@ static void phy_dl_fraction(PhyText *s, Frac v) {
  * l'induzione. Se L(p)=g p, la nuova coordinata y con y'=-g y, y(0)=1
  * resta positiva e rende p y costante. Il cofattore g esce nella prova
  * perché il verificatore controlli l'identità con una sola moltiplicazione. */
-static int phy_dl_continuous(const PhyDl *m, PhyDlRegion r, PhyText *s) {
+static int phy_dl_continuous(const PhyDl *m, int mode, PhyDlRegion r, PhyText *s) {
     if (!(phy_sign_facts(r.p) & ~r.signs)) { phy_put(s, "weaken\n"); return 1; }
-    QpPoly derivative = phy_dl_along(m, r.p);
+    QpPoly derivative = phy_dl_along(m, mode, r.p);
     PhySign wanted = (r.signs & PHY_MINUS) && (r.signs & PHY_PLUS) ? PHY_ZERO : r.signs | PHY_ZERO;
     if (!(phy_sign_facts(derivative) & ~wanted)) { phy_put(s, "induct\n"); return 1; }
     QpPoly g;
@@ -489098,12 +489128,17 @@ static int phy_dl_loop(const PhyFlow *f, const PhyDl *m, PhyText *s) {
     int total = f->cuts + f->goals;
     if (!phy_dl_holds(m->claim, total, m->initial)) return 0;
     phy_put(s, "loop\n");
-    phy_conditions = 0;
-    phy_dl_assume(m->domain, f->domains);
-    for (int i = 0; i < total && !failure && !qp_exhausted; i++) {
-        phy_put(s, i < f->cuts ? "cut %d " : "goal %d ", i < f->cuts ? i + 1 : i + 1 - f->cuts);
-        if (!phy_dl_continuous(m, m->claim[i], s)) return 0;
-        phy_dl_assume(m->claim + i, 1);
+    /* La scelta dei campi è universale. Un cambio di campo richiede
+     * una nuova prova, anche per tagli già dimostrati nel precedente. */
+    for (int j = 0; j < f->modes; j++) {
+        if (f->modes > 1) phy_put(s, "mode %d\n", j + 1);
+        phy_conditions = 0;
+        phy_dl_assume(m->domain + m->offset[j], f->mode[j].domains);
+        for (int i = 0; i < total && !failure && !qp_exhausted; i++) {
+            phy_put(s, i < f->cuts ? "cut %d " : "goal %d ", i < f->cuts ? i + 1 : i + 1 - f->cuts);
+            if (!phy_dl_continuous(m, j, m->claim[i], s)) return 0;
+            phy_dl_assume(m->claim + i, 1);
+        }
     }
     /* Platzer, lemma 5.1. Ripartire da zero a ogni ramo impedisce di
      * trasferire la guardia di una scelta a un'altra. */
@@ -489131,7 +489166,7 @@ static Frac phy_dl_coef(QpPoly p, int k) {
  * a destra fissa quello di s^(k+1) in x. A ogni grado si confronta
  * l'intero polinomio, senza troncamenti. Se il confronto non riesce,
  * nessun valore del tentativo entra nel cammino. */
-static int phy_dl_curve(const PhyDl *m, const Frac *point, QpPoly *curve) {
+static int phy_dl_curve(const PhyDl *m, int mode, const Frac *point, QpPoly *curve) {
     QpPoly velocity[QP_VARS], highest = qp_constant(frac_int(1));
     for (int i = 0; i < m->n; i++) {
         curve[i] = qp_constant(point[i]);
@@ -489141,7 +489176,7 @@ static int phy_dl_curve(const PhyDl *m, const Frac *point, QpPoly *curve) {
         int exact = 1;
         QpPoly next[QP_VARS], power = qp_mul(highest, qp_variable(0));
         for (int i = 0; i < m->n; i++) {
-            QpPoly r = phy_dl_image(m->rate[i], curve, m->n);
+            QpPoly r = phy_dl_image(m->rate[mode][i], curve, m->n);
             if (!qp_equal(velocity[i], r)) exact = 0;
             Frac c = phy_dl_coef(r, d);
             velocity[i] = qp_add_scaled(velocity[i], highest, c);
@@ -489154,11 +489189,25 @@ static int phy_dl_curve(const PhyDl *m, const Frac *point, QpPoly *curve) {
     return 0;
 }
 
-/* Verifica il dominio su tutto [0,h]. Ogni potenza s^j, j>0, sta fra
- * zero e h^j. Una stima inconcludente scarta il cammino. */
+/* Verifica su [0,h]. Fino al grado due la derivata cambia segno solo al
+ * vertice. Basta includere gli estremi e quel punto, se interno (Platzer,
+ * lemma 10.4). Negli altri casi si limita ogni potenza s^j tra 0 e h^j.
+ * Una stima inconcludente scarta il cammino. */
 static int phy_dl_span(PhyDlRegion r, Frac h) {
     Frac low = phy_dl_coef(r.p, 0), high = low;
-    for (int i = 0; i < r.p.count && !failure; i++) {
+    if (qp_degree_in(r.p, 0) <= 2) {
+        Frac at[QP_VARS] = {h}, a = phy_dl_coef(r.p, 2);
+        for (int i = 0; i < 2; i++) {
+            if (i) {
+                if (frac_is_zero(a)) break;
+                at[0] = frac_div(phy_dl_coef(r.p, 1), frac_mul(frac_int(-2), a));
+                if (frac_sign(at[0]) <= 0 || frac_cmp(at[0], h) >= 0) break;
+            }
+            Frac v = qp_eval(r.p, at);
+            if (frac_cmp(v, low) < 0) low = v;
+            if (frac_cmp(v, high) > 0) high = v;
+        }
+    } else for (int i = 0; i < r.p.count && !failure; i++) {
         int k = r.p.t[i].e[0];
         if (!k) continue;
         Frac v = frac_mul(r.p.t[i].c, frac_integer_power(h, frac_int(k)));
@@ -489167,15 +489216,16 @@ static int phy_dl_span(PhyDlRegion r, Frac h) {
     }
     PhySign signs = phy_sign_frac(low) | phy_sign_frac(high);
     if (frac_sign(low) < 0 && frac_sign(high) > 0) signs |= PHY_ZERO;
-    return !(signs & ~r.signs);
+    return !failure && !(signs & ~r.signs);
 }
 
 /* Ricerca per profondità crescente nel numero di tratti continui. Un
  * cammino alterna blocchi di salti e tratti di flusso. Il primo e l'ultimo
- * blocco possono essere vuoti. Due tratti adiacenti si possono fondere. */
+ * blocco possono essere vuoti. Due tratti adiacenti si possono fondere
+ * se appartengono allo stesso campo. */
 enum { PHY_DL_MOVES = 3, PHY_DL_JUMPS = 8, PHY_DL_TRIALS = 1536, PHY_DL_STATES = 128, PHY_DL_EDGES = 32768 };
 typedef struct {
-    int jumps, degree, choice[PHY_DL_JUMPS];
+    int jumps, mode, degree, choice[PHY_DL_JUMPS];
     Frac duration;
     QpPoly axis[QP_VARS];
 } PhyDlLeg;
@@ -489212,19 +489262,50 @@ static void phy_dl_successors(const PhyFlow *f, const PhyDl *m, PhyDlVisit *queu
     }
 }
 
+/* Platzer, §21.5, teorema 21.1. Un confronto stretto può valere solo
+ * fra due radici o su una coda aperta. Si ordinano gli indici delle
+ * radici positive note, senza cambiarne la priorità di visita, e si prova
+ * un punto per intervallo. Qui si usano solo estremi razionali già trovati:
+ * il fallimento di questa ricerca parziale non dimostra l'impossibilità.
+ * Occorrono al più 2n+1 posti fra radici e nuovi campioni, n <= 2 per
+ * ogni confronto, più lo spazio della griglia diadica. */
+enum { PHY_DL_TIMES = 4 * PHY_CONDITIONS + 1 + PHY_TIME_SAMPLES };
+static void phy_dl_interiors(Frac *list, int *count) {
+    int order[2 * PHY_CONDITIONS], n = *count;
+    if (!n || !qa_work((unsigned long long)n * n)) return;
+    for (int i = 0; i < n; i++) {
+        int j = i;
+        while (j > 0 && frac_cmp(list[i], list[order[j - 1]]) < 0) {
+            order[j] = order[j - 1];
+            j--;
+        }
+        order[j] = i;
+    }
+    Frac lo = frac_int(0);
+    for (int j = 0; j < n && !failure; j++) {
+        Frac hi = list[order[j]];
+        list[(*count)++] = frac_div(frac_add(lo, hi), frac_int(2));
+        lo = hi;
+    }
+    list[(*count)++] = frac_add(lo, frac_int(1));
+}
+
 /* Intersezioni affini e quadratiche di un tratto con le frontiere delle
- * guardie e degli obiettivi. Se la radice non è disponibile esattamente
- * si rinuncia a quella proposta. Restano i campioni diadici. */
+ * guardie, degli obiettivi e dei domini. Il bordo di un altro dominio
+ * può abilitare il cambio di campo senza salto. In assenza di una
+ * radice razionale restano i campioni diadici. */
 static int phy_dl_durations(const PhyFlow *f, const PhyDl *m, const QpPoly *curve, Frac *list) {
-    int count = 0;
-    for (int i = 0; i < f->guards + f->goals && !failure && !qp_exhausted; i++) {
-        QpPoly p = i < f->guards ? m->guard[i].p : m->claim[f->cuts + i - f->guards].p;
+    int count = 0, n = f->guards + f->goals;
+    for (int i = 0; i < n + f->domains && !failure && !qp_exhausted; i++) {
+        QpPoly p = i < f->guards ? m->guard[i].p :
+                   i < n ? m->claim[f->cuts + i - f->guards].p : m->domain[i - n].p;
         QpPoly z = phy_dl_image(p, curve, m->n);
         int d = qp_degree_in(z, 0);
         if (d != 1 && d != 2) continue;
         Frac c = phy_dl_coef(z, 0), b = phy_dl_coef(z, 1);
         phy_time_roots(list, &count, d == 2 ? phy_dl_coef(z, 2) : frac_int(0), b, c);
     }
+    phy_dl_interiors(list, &count);
     phy_time_grid(list, &count);
     return count;
 }
@@ -489233,7 +489314,7 @@ static int phy_dl_durations(const PhyFlow *f, const PhyDl *m, const QpPoly *curv
  * ripartono dalla fine di quello precedente, dopo i salti intermedi.
  * L'ultimo test riguarda la sola tesi, mai un taglio facoltativo. */
 static int phy_dl_path(const PhyFlow *f, const PhyDl *m, const Frac *start,
-                       PhyDlLeg *leg, int moves, int first, int *left, PhyDlVisit *queue, int room, int *edges) {
+                       PhyDlLeg *leg, int moves, int prior, int *left, PhyDlVisit *queue, int room, int *edges) {
     int states = 1;
     queue[0].jumps = 0;
     memcpy(queue[0].point, start, sizeof *start * (size_t)m->n);
@@ -489244,25 +489325,32 @@ static int phy_dl_path(const PhyFlow *f, const PhyDl *m, const Frac *start,
         memcpy(leg->choice, v->choice, (size_t)v->jumps * sizeof *leg->choice);
         if (!moves && phy_dl_holds(m->claim + f->cuts, f->goals, point) == f->reachable) return 1;
         phy_dl_successors(f, m, queue, &states, room, v, edges);
-        if (!moves || (!v->jumps && !first)) continue;
-        if (!*left) return 0;
-        leg->degree = phy_dl_curve(m, point, leg->axis);
-        if (!leg->degree || failure || qp_exhausted) continue;
-        PhyDlRegion spans[PHY_CONDITIONS];
-        for (int i = 0; i < f->domains; i++)
-            spans[i] = (PhyDlRegion){phy_dl_image(m->domain[i].p, leg->axis, m->n), m->domain[i].signs};
-        Frac duration[2 * PHY_CONDITIONS + PHY_TIME_SAMPLES];
-        int count = phy_dl_durations(f, m, leg->axis, duration);
-        for (int k = 0; k < count && *left && !failure && !qp_exhausted && qa_work(1); k++) {
-            (*left)--;
-            int inside = 1;
-            for (int i = 0; i < f->domains && inside; i++) inside = phy_dl_span(spans[i], duration[k]);
-            if (!inside) continue;
-            Frac end[QP_VARS], at[QP_VARS] = {duration[k]};
-            for (int i = 0; i < m->n; i++) end[i] = qp_eval(leg->axis[i], at);
-            if (phy_dl_path(f, m, end, leg + 1, moves - 1, 0, left, queue + room, room, edges)) {
-                leg->duration = duration[k];
-                return 1;
+        if (!moves) continue;
+        for (int mode = 0; mode < f->modes && !failure && !qp_exhausted && qa_work(1); mode++) {
+            if (mode == prior && !v->jumps) continue;
+            if (!*left) return 0;
+            int n = f->mode[mode].domains;
+            const PhyDlRegion *domain = m->domain + m->offset[mode];
+            if (!phy_dl_holds(domain, n, point)) continue;
+            leg->mode = mode;
+            leg->degree = phy_dl_curve(m, mode, point, leg->axis);
+            if (!leg->degree || failure || qp_exhausted) continue;
+            PhyDlRegion spans[PHY_CONDITIONS];
+            for (int i = 0; i < n; i++)
+                spans[i] = (PhyDlRegion){phy_dl_image(domain[i].p, leg->axis, m->n), domain[i].signs};
+            Frac duration[PHY_DL_TIMES];
+            int count = phy_dl_durations(f, m, leg->axis, duration);
+            for (int k = 0; k < count && *left && !failure && !qp_exhausted && qa_work(1); k++) {
+                (*left)--;
+                int inside = 1;
+                for (int i = 0; i < n && inside; i++) inside = phy_dl_span(spans[i], duration[k]);
+                if (!inside) continue;
+                Frac end[QP_VARS], at[QP_VARS] = {duration[k]};
+                for (int i = 0; i < m->n; i++) end[i] = qp_eval(leg->axis[i], at);
+                if (phy_dl_path(f, m, end, leg + 1, moves - 1, mode, left, queue + room, room, edges)) {
+                    leg->duration = duration[k];
+                    return 1;
+                }
             }
         }
     }
@@ -489273,13 +489361,13 @@ static int phy_dl_path(const PhyFlow *f, const PhyDl *m, const Frac *start,
  * e coefficienti: non ripete la ricerca né le sue scelte di profondità. */
 static int phy_dl_trace(const PhyFlow *f, const PhyDl *m, PhyText *s) {
     PhyDlLeg path[PHY_DL_MOVES + 1];
-    int bound = f->choices ? PHY_DL_MOVES : 1;
+    int bound = f->choices || f->modes > 1 ? PHY_DL_MOVES : 1;
     int room = !f->choices ? 1 : f->choices == 1 ? PHY_DL_JUMPS + 1 : PHY_DL_STATES;
     PhyDlVisit *queue = arena_alloc((size_t)(bound + 1) * (size_t)room * sizeof *queue);
     if (!queue) return 0;
     for (int moves = 0; moves <= bound && !failure && !qp_exhausted && !qa_stopped; moves++) {
         int left = PHY_DL_TRIALS, edges = PHY_DL_EDGES;
-        if (!phy_dl_path(f, m, m->initial, path, moves, 1, &left, queue, room, &edges)) continue;
+        if (!phy_dl_path(f, m, m->initial, path, moves, -1, &left, queue, room, &edges)) continue;
         phy_put(s, "trace\n");
         for (int k = 0; k <= moves && !failure; k++) {
             const PhyDlLeg *leg = path + k;
@@ -489288,6 +489376,7 @@ static int phy_dl_trace(const PhyFlow *f, const PhyDl *m, PhyText *s) {
                 else phy_put(s, "jump %d\n", leg->choice[i] + 1);
             }
             if (k == moves) break;
+            if (f->modes > 1) phy_put(s, "mode %d\n", leg->mode + 1);
             phy_put(s, "move %d", leg->degree);
             phy_dl_fraction(s, leg->duration);
             phy_put(s, "\n");
@@ -490095,6 +490184,8 @@ static void phy_doc_flow(PhyText *t) {
             phy_put(t, "Endpoint signs bracket a root. The derivative is %s throughout the search interval "
                        "as verified on %d subintervals. Interval Newton searches for a narrower bracket. ", i > 0 ? "positive" : "negative", j);
         else if (!strncmp(line, "trace\n", 6)) phy_put(t, "Start at the prescribed point. ");
+        else if (sscanf(line, "mode %d", &i) == 1)
+            phy_put(t, "Use the vector field and evolution domain of mode %d. ", i);
         else if (sscanf(line, "jump %d", &i) == 1)
             phy_put(t, "Check the guard of branch %d and apply its simultaneous reset. ", i);
         else if (sscanf(line, "reset %d", &i) == 1)

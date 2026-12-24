@@ -21,7 +21,7 @@ def example(rng):
     chiusa o con una piccola esecuzione esatta del solo programma discreto."""
     x, y = rng.sample("abcfghijkmnpqrsuvwxyz", 2)
     a, b, c, k = (rng.randint(1, 25) for _ in range(4))
-    family = rng.randrange(10)
+    family = rng.randrange(16)
     point = f"{x}={b}"
     names = x
     if family == 0:
@@ -109,6 +109,60 @@ def example(rng):
         query += "".join(rf"\mathbf{{guard}}\ {x}={b};\ \mathbf{{reset}}\ {x}=0,{y}={v};\ " for v in values)
         query += rf"\mathbf{{reachable}}\ {x}=0,{y}={values[-1]},t=\frac{{{b}}}{{{a}}}\,\mathrm{{s}}"
         true = True
+    elif family == 10:
+        # La seconda coordinata memorizza la modalità. Un solo salto
+        # dopo b/a secondi, poi k/c secondi col campo di segno opposto.
+        names, point = f"{x},{y}", f"{x}=0,{y}=0"
+        laws = rf"\dot{{{x}}}={a}\,\mathrm{{Hz}},\dot{{{y}}}=0"
+        query = (rf"\mathbf{{domain}}\ {y}=0,{x}\le {b};\ "
+                 rf"\mathbf{{mode}}\ \dot{{{y}}}=0,\dot{{{x}}}=-{c}\,\mathrm{{Hz}};\ "
+                 rf"\mathbf{{domain}}\ {y}=1;\ "
+                 rf"\mathbf{{guard}}\ {x}={b},{y}=0;\ \mathbf{{reset}}\ {y}=1;\ "
+                 rf"\mathbf{{reachable}}\ {x}={b-k},{y}=1,t=\frac{{{b*c+k*a}}}{{{a*c}}}\,\mathrm{{s}}")
+        true = True
+    elif family == 11:
+        # Una successione di traslazioni preserva la semiretta positiva
+        # se tutte le velocità sono positive. Basta una negativa per uscirne.
+        rates = rng.sample(range(1, 40), rng.randint(2, 9))
+        if rng.randrange(2):
+            rates[rng.randrange(len(rates))] *= -1
+        laws = rf"\dot{{{x}}}={rates[0]}\,\mathrm{{Hz}}"
+        query = "".join(rf"\mathbf{{mode}}\ \dot{{{x}}}={v}\,\mathrm{{Hz}};\ " for v in rates[1:])
+        query += rf"\mathbf{{invariant}}\ {x}>0"
+        true = min(rates) > 0
+    elif family == 12:
+        # Per una concatenazione finita di decadimenti di grado diverso
+        # il minimo di ogni tratto è il suo valore finale, positivo.
+        orders = rng.sample(range(1, 9), rng.randint(2, 5))
+        laws = rf"\dot{{{x}}}=-{a} {x}^{{{orders[0]}}}\,\mathrm{{Hz}}"
+        query = "".join(rf"\mathbf{{mode}}\ \dot{{{x}}}=-{b} {x}^{{{d}}}\,\mathrm{{Hz}};\ " for d in orders[1:])
+        query += rf"\mathbf{{invariant}}\ {x}>0"
+        true = True
+    elif family == 13:
+        # Il massimo di |x| sul segmento [-b,c] si trova a un estremo.
+        # Si attraversa lo zero in un istante interno.
+        point = f"{x}=-{b}"
+        laws = rf"\dot{{{x}}}=0"
+        query = (rf"\mathbf{{mode}}\ \dot{{{x}}}={a}\,\mathrm{{Hz}};\ "
+                 rf"\mathbf{{domain}}\ {x}^{{2}}\le {max(b,c)**2};\ "
+                 rf"\mathbf{{reachable}}\ {x}={c}")
+        true = True
+    elif family == 14:
+        # Un cambio di campo senza salto. Solo x=b permette di muovere y,
+        # dopo esattamente b/a secondi lungo la prima direzione.
+        names, point = f"{x},{y}", f"{x}=0,{y}=0"
+        laws = rf"\dot{{{x}}}={a}\,\mathrm{{Hz}},\dot{{{y}}}=0"
+        query = (rf"\mathbf{{mode}}\ \dot{{{y}}}={c}\,\mathrm{{Hz}},\dot{{{x}}}=0;\ "
+                 rf"\mathbf{{domain}}\ {x}={b};\ \mathbf{{reachable}}\ {y}={k}")
+        true = True
+    elif family == 15:
+        # Nell'intervallo aperto il primo campo si può arrestare a
+        # x=b+1/(2k), dopo (2kb+1)/(2ka) secondi. Poi y raggiunge k.
+        names, point = f"{x},{y}", f"{x}=0,{y}=0"
+        laws = rf"\dot{{{x}}}={a}\,\mathrm{{Hz}},\dot{{{y}}}=0"
+        query = (rf"\mathbf{{mode}}\ \dot{{{y}}}={c}\,\mathrm{{Hz}},\dot{{{x}}}=0;\ "
+                 rf"\mathbf{{domain}}\ {b}<{x}<\frac{{{b*k+1}}}{{{k}}};\ \mathbf{{reachable}}\ {y}={k}")
+        true = True
     else:
         # Per ogni t>=0, y=c+kb t+ka t²/2 >= c.
         names, point = f"{x},{y}", f"{y}={c},{x}={b}"
@@ -118,6 +172,27 @@ def example(rng):
     source = (rf"\mathbf{{system}}\ \mathbf{{variables}}\ {names} \colon 1;\ "
               rf"\mathbf{{laws}}\ {laws};\ \mathbf{{initially}}\ {point};\ {query}")
     return source, "PROVED" if true else "FALSE", family
+
+
+def crossing(rng):
+    """Traccia indipendente, con un vincolo quadratico da verificare su
+    un intero segmento. La griglia dei seminteri contiene sia gli estremi
+    che il centro del quadrato, se è interno. Tra punti consecutivi il
+    quadrato è monotono, perciò le quattro disuguaglianze si decidono
+    esattamente confrontando solo gli interi ottenuti sulla griglia."""
+    v, a, b = (rng.randint(1, 19) for _ in range(3))
+    u = rng.randint(-50, 50)
+    sign = rng.choice((-1, 1))
+    values = [sign*(j-u)**2 for j in range(-2*a, 2*b+1)]
+    op = rng.choice((r"\le", "<", r"\ge", ">"))
+    level = (max(values) if op in (r"\le", "<") else min(values)) + rng.randint(-1, 1)
+    valid = all({r"\le": z <= level, "<": z < level, r"\ge": z >= level, ">": z > level}[op] for z in values)
+    source = (rf"\mathbf{{system}}\ \mathbf{{variables}}\ x\colon 1;\ \mathbf{{laws}}\ \dot{{x}}=0;\ "
+              rf"\mathbf{{initially}}\ x=-{a};\ \mathbf{{mode}}\ \dot{{x}}={v}\,\mathrm{{Hz}};\ "
+              rf"\mathbf{{domain}}\ {sign}\cdot(2x{-u:+d})^{{2}}{op} {level};\ \mathbf{{reachable}}\ x={b}")
+    proof = (f"certificate physical-flow\nversion 1\nsource {len(source)} {source.encode().hex()}\n"
+             f"answer 4 74727565\ntrace\nmode 2\nmove 1 {a+b} {v}\naxis {v} 1\naxis 1 1\ndone\nend\n")
+    return proof, "ACCEPTED" if valid else "REJECTED"
 
 
 def run(program, checker, count, seed, folder):
@@ -152,6 +227,31 @@ def run(program, checker, count, seed, folder):
             if file == altered and "ACCEPTED" in checked:
                 print("BUG a flipped theorem was accepted")
             errors += 1
+    # Il campo manca o ha un indice fuori intervallo. La mutazione
+    # tocca una sola riga e lascia inalterati modello e conclusione.
+    damaged = folder / "hybrid-modes.cert"
+    proofs = re.findall(r"^certificate physical-flow\n.*?^end\n", cert.read_text(), re.M | re.S)
+    bad = [re.sub(r"^mode \d+\n", rng.choice(("", "mode 0\n", "mode 33\n")), proof, count=1, flags=re.M)
+           for proof in proofs if "\nmode " in proof]
+    damaged.write_text("".join(bad))
+    segments = folder / "hybrid-domains.cert"
+    probes = [crossing(rng) for _ in range(count)]
+    segments.write_text("".join(proof for proof, _ in probes))
+    for file, expected in [(damaged, ["REJECTED"]*len(bad)), (segments, [result for _, result in probes])]:
+        if not expected:
+            continue
+        proc = subprocess.run([checker, file], capture_output=True, text=True)
+        (folder / (file.stem + "-check.log")).write_text(proc.stdout + proc.stderr)
+        checked = re.findall(r"^\s*\d+\. (ACCEPTED|REJECTED|CANNOT CHECK)", proc.stdout, re.M)
+        print(f"{file.name} {dict(Counter(checked))}")
+        if proc.returncode != int("REJECTED" in expected) or len(checked) != len(expected):
+            print(f"Checker exit {proc.returncode}, expected {len(expected)} lines and found {len(checked)}")
+            errors += 1
+        for i, (want, got) in enumerate(zip(expected, checked), 1):
+            if want != got:
+                tag = "BUG" if got == "ACCEPTED" else "UNDECIDED"
+                print(f"{tag} {file.name} {i} expected {want} and got {got}")
+                errors += 1
     return int(errors != 0)
 
 

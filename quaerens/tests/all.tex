@@ -109853,6 +109853,8 @@ dependent equations and hidden acceleration constraints.
 Each question concerns finite executions. Safety includes the initial point.
 The cases distinguish weakening from induction, check that a cut survives
 a reset, and force a witness to respect the domain between its endpoints.
+Each continuous mode must preserve the invariant using only its own domain.
+Traces can switch fields at a shared boundary or follow a location reset.
 The group checks the verdict and replays every certificate with the original
 source and the required answer. It prints one line, PASS or FAIL.
 
@@ -109933,6 +109935,58 @@ source and the required answer. It prints one line, PASS or FAIL.
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x\le 9;\ \mathbf{guard}\ x=10;\ \mathbf{reset}\ x=-1;\ \mathbf{guard}\ x=7;\ \mathbf{reset}\ x=-2;\ \mathbf{reachable}\ x=-2$
 % EXPECT: unsupported
 \item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=0;\ \mathbf{guard}\ x=0;\ \mathbf{guard}\ x=1;\ \mathbf{reset}\ x=2;\ \mathbf{reachable}\ x=2$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{domain}\ x\le 3;\ \mathbf{mode}\ \dot{y}=1\,\mathrm{Hz},\dot{x}=0;\ \mathbf{domain}\ x\ge 3;\ \mathbf{reachable}\ x=3,y=5,t=8\,\mathrm{s}$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{mode}\ \dot{y}=1\,\mathrm{Hz},\dot{x}=0;\ \mathbf{domain}\ x=3;\ \mathbf{reachable}\ y=5$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,q \colon 1;\ \mathbf{laws}\ \dot{x}=2\,\mathrm{Hz},\dot{q}=0;\ \mathbf{initially}\ x=0,q=0;\ \mathbf{domain}\ q=0,x\le 3;\ \mathbf{mode}\ \dot{q}=0,\dot{x}=-1\,\mathrm{Hz};\ \mathbf{domain}\ q=1,x\ge 0;\ \mathbf{guard}\ q=0,x=3;\ \mathbf{reset}\ q=1;\ \mathbf{guard}\ q=1,x=0;\ \mathbf{reset}\ q=0;\ \mathbf{reachable}\ q=1,x=1,t=\frac{7}{2}\,\mathrm{s}$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,q \colon 1;\ \mathbf{laws}\ \dot{x}=2\,\mathrm{Hz},\dot{q}=0;\ \mathbf{initially}\ x=0,q=0;\ \mathbf{domain}\ q=0,x\le 3;\ \mathbf{mode}\ \dot{q}=0,\dot{x}=-1\,\mathrm{Hz};\ \mathbf{domain}\ q=1,x\ge 0;\ \mathbf{guard}\ q=0,x=3;\ \mathbf{reset}\ q=1;\ \mathbf{guard}\ q=1,x=0;\ \mathbf{reset}\ q=0;\ \mathbf{invariant}\ 0\le x\le 3,0\le q\le 1$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=-x^{3}\,\mathrm{Hz};\ \mathbf{initially}\ x=1;\ \mathbf{mode}\ \dot{x}=2x\,\mathrm{Hz};\ \mathbf{mode}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{invariant}\ x>0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=x\,\mathrm{Hz};\ \mathbf{initially}\ x=0,y=0;\ \mathbf{mode}\ \dot{y}=3x\,\mathrm{Hz},\dot{x}=2\,\mathrm{Hz};\ \mathbf{cut}\ x\ge 0;\ \mathbf{invariant}\ y\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=y\,\mathrm{Hz},\dot{y}=-x\,\mathrm{Hz};\ \mathbf{initially}\ x=3,y=4;\ \mathbf{mode}\ \dot{y}=2x\,\mathrm{Hz},\dot{x}=-2y\,\mathrm{Hz};\ \mathbf{reset}\ x=y,y=x;\ \mathbf{reset}\ x=-x;\ \mathbf{invariant}\ x^{2}+y^{2}=25$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x\ge 0;\ \mathbf{mode}\ \dot{x}=-1\,\mathrm{Hz};\ \mathbf{invariant}\ x\ge 0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{domain}\ x\le 3;\ \mathbf{mode}\ \dot{y}=-1\,\mathrm{Hz},\dot{x}=0;\ \mathbf{domain}\ x\ge 3;\ \mathbf{invariant}\ y\ge 0$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon \mathrm{m};\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x<0;\ \mathbf{mode}\ \dot{x}=150\,\mathrm{cm/s};\ \mathbf{reachable}\ x=3\,\mathrm{m},t=2\,\mathrm{s}$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ t\le 3\,\mathrm{s};\ \mathbf{mode}\ \dot{x}=\frac{2t}{1\,\mathrm{s^{2}}};\ \mathbf{domain}\ t\ge 3\,\mathrm{s};\ \mathbf{reachable}\ x=16,t=5\,\mathrm{s}$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{domain}\ x\le 3;\ \mathbf{mode}\ \dot{x}=0,\dot{y}=1\,\mathrm{Hz};\ \mathbf{domain}\ x=3,y\le 5;\ \mathbf{mode}\ \dot{x}=-1\,\mathrm{Hz},\dot{y}=0;\ \mathbf{domain}\ y=5;\ \mathbf{reachable}\ x=-2,y=5,t=13\,\mathrm{s}$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=-1;\ \mathbf{domain}\ x^{2}\le 1;\ \mathbf{reachable}\ x=1$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v \colon 1;\ \mathbf{laws}\ \dot{x}=v\,\mathrm{Hz},\dot{v}=-2\,\mathrm{Hz};\ \mathbf{initially}\ x=0,v=5;\ \mathbf{domain}\ x\ge 0;\ \mathbf{reachable}\ x=0,v=-5$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,v \colon 1;\ \mathbf{laws}\ \dot{x}=v\,\mathrm{Hz},\dot{v}=-2\,\mathrm{Hz};\ \mathbf{initially}\ x=0,v=5;\ \mathbf{domain}\ x<\frac{25}{4};\ \mathbf{reachable}\ x=0,v=-5$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{domain}\ x<3;\ \mathbf{mode}\ \dot{x}=2\,\mathrm{Hz};\ \mathbf{domain}\ x\ge 3;\ \mathbf{reachable}\ x=4$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{mode}\ \dot{x}=2\,\mathrm{Hz};\ \mathbf{reachable}\ x=0$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{mode}\ \dot{x}=2\,\mathrm{Hz},\dot{x}=0;\ \mathbf{reachable}\ x=0$
+% EXPECT: open
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=0;\ \mathbf{mode}\ \dot{x}=\frac{1\,\mathrm{Hz}}{x};\ \mathbf{reachable}\ x=0$
+% EXPECT: unsupported
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=0;\ \mathbf{mode}\ \dot{x}=1\,\mathrm{m/s};\ \mathbf{reachable}\ x=0$
+% EXPECT: unsupported
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=0;\ \mathbf{guard}\ x=0;\ \mathbf{mode}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{reset}\ x=1;\ \mathbf{reachable}\ x=1$
+% EXPECT: unsupported
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=0;\ \mathbf{initially}\ x=0;\ \mathbf{mode}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{domain}\ x(0)=0;\ \mathbf{reachable}\ x=1$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x,y \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz},\dot{y}=0;\ \mathbf{initially}\ x=0,y=0;\ \mathbf{mode}\ \dot{x}=0,\dot{y}=1\,\mathrm{Hz};\ \mathbf{domain}\ 11<x<12;\ \mathbf{reachable}\ y=7$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{guard}\ 101<x<102;\ \mathbf{reset}\ x=-1;\ \mathbf{reachable}\ x<0$
+% EXPECT: false
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{invariant}\ x\le 5000$
+% EXPECT: proved
+\item $\displaystyle \mathbf{system}\ \mathbf{variables}\ x \colon 1;\ \mathbf{laws}\ \dot{x}=1\,\mathrm{Hz};\ \mathbf{initially}\ x=0;\ \mathbf{reachable}\ 0<x<\frac{1}{1000}$
 \end{enumerate}
 
 % FILE: physical_system_document

@@ -6,24 +6,33 @@ source. A numerical trajectory supplies no premise for either proof rule.
 
 ## Programs and questions
 
-For an explicit vector field $f$ in the state $x$ and time $t$, an evolution
-domain $Q$, guards $G_i$ and simultaneous resets $R_i$, the program is
+For $r$ explicit vector fields $f_j$ in the state $x$ and time $t$,
+evolution domains $Q_j$, guards $G_i$ and simultaneous resets $R_i$,
+the program is
 
 $$
-\alpha = ((x'=f(x,t),\ t'=1\ \&\ Q)\ \cup\ \bigcup_{i=1}^{m} (?G_i\,;\, x:=R_i(x,t)))^* .
+\alpha = \left(\bigcup_{j=1}^{r}(x'=f_j(x,t),\ t'=1\ \&\ Q_j)\ \cup\ \bigcup_{i=1}^{m} (?G_i\,;\, x:=R_i(x,t))\right)^* .
 $$
+
+The `\mathbf{laws}` section supplies the first field. Write the initial
+values, an optional `\mathbf{domain}` and then a `\mathbf{mode}` section
+for each additional field, each with its own optional `\mathbf{domain}`.
+All fields share the state and clock. Each field supplies a complete
+list of rates. A continuous step can use any single field whose domain
+holds for the entire step. A subsequent step can change fields at a
+point common to both domains, without a jump or any change to the state.
 
 Write one `\mathbf{reset}` for each alternative. An optional
 `\mathbf{guard}` applies only to the reset immediately following it.
 The number $m$ can be zero. At each iteration any enabled jump or
 admissible solution segment of finite nonnegative duration may be chosen.
-Overlapping guards enable multiple choices without priority.
-The domain must hold at both endpoints and everywhere
+Overlapping guards and domains enable multiple choices without priority.
+The selected domain must hold at both endpoints and everywhere
 between them. A jump tests its guard in the old state and uses that same
 state on every right-hand side. It preserves time and every unassigned
 coordinate. Omitted domains and guards mean true. The guard never forces
 a jump. A jump need not respect the domain. The empty execution always
-exists, even when the initial point lies outside the domain.
+exists, even when the initial point lies outside every domain.
 
 The clock starts at zero. From the specified exact point the question
 `\mathbf{invariant}` asks for $[\alpha]F$ and `\mathbf{reachable}` asks for
@@ -70,6 +79,27 @@ Both guards hold initially. Choosing the second alternative violates
 the invariant. A proof that treats the first applicable guard as a
 priority rule would miss this execution.
 
+~~~tex
+\mathbf{system}\ \mathbf{variables}\ x,q \colon 1;
+\ \mathbf{laws}\ \dot{x}=2\,\mathrm{Hz},\dot{q}=0;
+\ \mathbf{initially}\ x=0,q=0;
+\ \mathbf{domain}\ q=0,x\le 3;
+\ \mathbf{mode}\ \dot{q}=0,\dot{x}=-1\,\mathrm{Hz};
+\ \mathbf{domain}\ q=1,x\ge 0;
+\ \mathbf{guard}\ q=0,x=3;\ \mathbf{reset}\ q=1;
+\ \mathbf{guard}\ q=1,x=0;\ \mathbf{reset}\ q=0;
+\ \mathbf{reachable}\ q=1,x=1,t=\frac{7}{2}\,\mathrm{s}
+~~~
+
+Here $q$ stores the location. Only a jump can change $q$, so the domains
+permit a field change only after a reset. After $3/2$ seconds the first
+jump switches the location to $1$. Two seconds under the second field
+reach $x=1$ at global time $7/2$. Replacing the query with
+`\mathbf{invariant}\ 0\le x\le 3,0\le q\le 1` gives a true safety claim.
+The upper bound on $x$ follows from the first domain and the lower bound
+from its positive rate. In the second mode the roles of the bounds reverse.
+Both jumps preserve the bounds.
+
 ## Rules and their source
 
 References use printed pages in André Platzer, *Logical Foundations of
@@ -79,12 +109,15 @@ search and certificate encodings are Quaerens adaptations.
 | Reference | Application |
 | --- | --- |
 | Definitions 3.2 and 3.3, pp. 79–80, §4.4.2, p. 112 | P19a and 873 give tests, assignments, choice, composition, repetition, flows and the two modalities the semantics above. Simultaneous assignment is equivalent to saving the old values in fresh variables before the updates. |
+| Exercise 3.18, pp. 91–92, especially parts 3–6 | The optional location encoding uses a state coordinate with zero rate and distinct rational values for locations. Guards restrict edges and resets update the location. Without a location coordinate the choices are unrestricted except for the stated guards and domains. |
 | §5.3, Lemmas 5.1, 5.2, 5.5 and 5.6, pp. 144–153 | A universal proof covers every branch. Each reset uses only its own precondition and all right-hand sides read the old state. A witness identifies one enabled branch at each step. |
 | §7.3.3, Lemma 7.3, p. 221 | P19b and `ck_dl_induction` prove the conjunction of all cuts and goals initially and preserve it across each branch. The conjunction entails the safety formula. |
 | §10.3, pp. 295–307 | For every comparison $p\bowtie0$ compute the Lie derivative $L_fp=\partial_t p+\sum_i f_i\partial_{x_i}p$. The solver differentiates monomials by the product rule. The checker constructs each partial derivative separately. |
+| §10.3, Lemma 10.4, p. 305 | On either side of a stationary point a quadratic has a derivative of fixed sign. The segment test uses the mean-value theorem to bound it by its values at the endpoints and any interior vertex. This rational procedure is a local adaptation. |
 | §11.3, p. 327, §11.4, Lemma 11.3, pp. 331–336 | Weakening proves the comparison from the evolution domain. Differential induction proves nondecrease for lower bounds, nonincrease for upper bounds, and zero derivative for equality or disequality. Strict bounds use the strict initial comparison. |
 | §11.8, Lemma 11.6, p. 349 | Differential cut adds a proved comparison to the evolution domain for later comparisons. The checker processes cuts first and goals second. It never assumes the comparison under proof for its own derivative obligation. |
 | §12.4, Lemma 12.2, p. 379 and §12.6, p. 386 | P19b finds a polynomial cofactor by exact division. Chapter 873 checks the product identity, which admits a fresh scalar linear differential ghost. |
+| §21.5, Theorem 21.1, pp. 618–621 | P19c uses the sign intervals between roots to try interior points as well as boundaries. The implementation searches using the rational roots it found. It does not implement full virtual substitution or infer impossibility from missed witnesses. |
 | Definition 3.3 and §4.4.2 | P19c proposes concrete paths. Chapter 873 checks every transition and the final point. A path proves reachability or refutes an invariant. |
 
 For the ghost rule, if $L_fp=g p$, extend each continuous segment by a fresh
@@ -94,6 +127,11 @@ positive. The product $pz$ has zero derivative, so $p$ preserves its initial
 sign, including zero. For example $x'=-x^3$ admits $p=x$ and $g=-x^2$ in
 coherent units. The checker never needs to evaluate an exponential.
 The ghost is local to this proof and cannot occur in the input model.
+
+Each mode starts a separate proof with only its own domain. A cut
+proved along one field still needs a proof along every other field.
+The cofactor of a comparison may differ between fields. The common
+invariant therefore survives any finite sequence of field changes.
 
 For jumps the sign engine sees the guard and the entire pre-jump invariant.
 It must derive every comparison after substitution of the reset. In
@@ -105,9 +143,12 @@ checker's own chapter 4 polynomials and chapter 848 sign reasoning.
 ## Certificate replay
 
 The `physical-flow` envelope binds source and answer by their exact bytes.
-An invariant proof has answer `true` and a `loop` line. There follows one
-line for each cut, then one for each goal, with indices starting at one
-in each group. Each such line names `weaken`, `induct` or `ghost`.
+An invariant proof has answer `true` and a `loop` line. For each field
+the proof gives one line for each cut, then one for each goal, with
+indices starting at one in each group. With several fields prefix
+each group of cuts and goals by `mode j` in declaration order from
+`mode 1` through `mode r`. A single field has no marker.
+Each cut and goal names `weaken`, `induct` or `ghost`.
 A ghost supplies a positive term count on the same line and that many
 `term` lines, each with a rational coefficient and one exponent per
 declared coordinate, followed by the time exponent. A rational is written
@@ -126,7 +167,9 @@ A witness starts with `trace`, contains a sequence of `jump` and `move`
 steps, and ends with `done`. A single alternative uses `jump`.
 With several alternatives each jump needs its one-based index as in
 `jump 2` for the third example. Its answer is `true` for reachability and
-`false` for a safety counterexample. A move supplies a degree and a
+`false` for a safety counterexample. With several fields each `move`
+must immediately follow a `mode j` line naming its field. A move
+supplies a degree and a
 positive rational duration $h$. Each `axis` row gives the rational
 coefficients of the elapsed-time powers $s^1,\dots,s^d$. The constant
 term comes from the current point. Rows follow declaration order and the
@@ -141,22 +184,44 @@ jump
 done
 ~~~
 
-The checker verifies $X'(s)=f(X(s),t(s))$ as a full polynomial identity
-and $t'(s)=1$. On $[0,h]$ each nonconstant term $c s^k$ lies between zero
-and $c h^k$. Summing these exact rational ranges with the constant term
-must establish every domain constraint throughout the segment. This
-sufficient check can be inconclusive. The checker substitutes $h$ to get
+For the fourth example the trace is
+
+~~~text
+trace
+mode 1
+move 1 3 2
+axis 2 1
+axis 0 1
+axis 1 1
+jump 1
+mode 2
+move 1 2 1
+axis -1 1
+axis 0 1
+axis 1 1
+done
+~~~
+
+The checker verifies $X'(s)=f_j(X(s),t(s))$ as a full polynomial identity
+and $t'(s)=1$. It substitutes the trajectory in the selected domain. On
+$[0,h]$ the range of a polynomial of degree at most two follows exactly
+from the endpoints and any interior vertex. For higher degrees each
+nonconstant term $c s^k$ lies between zero and $c h^k$. The sum of these
+rational intervals and the constant term bounds the full range. This
+higher-degree test can be inconclusive. The checker substitutes $h$ to get
 the next point. A jump reevaluates the guard and all assignments. The
 final test evaluates exactly the conjunction in the question.
 
 ## Limits and regression evidence
 
 * The model needs 1–31 real state coordinates plus the clock, one explicit
-  first-order equation and one rational initial value per coordinate.
+  first-order equation per coordinate in each field and one rational
+  initial value per coordinate.
   Expressions are polynomials with rational coefficients after conversion
   to coherent units. Every divisor must simplify to a nonzero constant.
-  The program admits up to 32 discrete alternatives. The engine accepts
-  at most 128 comparisons across domain, all guards, cuts and goals.
+  The program admits 1–32 fields and 0–32 discrete alternatives. The
+  engine accepts at most 128 comparisons across all domains, guards,
+  cuts and goals.
   Duplicate targets within a reset, a guard without a reset and cuts on
   a reachability query are unsupported.
 * The generator tries the empty path and up to three polynomial solution
@@ -167,10 +232,14 @@ final test evaluates exactly the conjunction in the question.
   trials and 32,768 discrete branch tests at each depth.
   It derives coefficients by comparing powers in the ODE and checks the
   complete identities. Candidate durations are positive rational zeros
-  of affine or quadratic target or guard expressions along the flow,
-  when the discriminant has a supported exact square root, and powers
-  of two from $2^{-8}$ to $2^8$. The checker accepts arbitrary finite
-  concatenations within its work, exponent and memory limits.
+  of affine or quadratic target, guard or domain expressions along the flow
+  when the discriminant has a supported exact square root. The search
+  tries the midpoints between consecutive known positive roots, half
+  the first root and one second beyond the last, as well as powers of
+  two from $2^{-8}$ to $2^8$. For instance, if $x'=1$ and $x(0)=0$,
+  a switch requiring $11<x<12$ can occur at $23/2$ even though neither
+  boundary permits it. The checker accepts arbitrary finite concatenations
+  within its work, exponent and memory limits.
 * Invariant proofs cover every finite execution. They imply neither
   termination nor existence for all future times. Failed induction, a
   false cut, missed witnesses and exhausted resources never imply a
@@ -178,17 +247,24 @@ final test evaluates exactly the conjunction in the question.
   procedure for hybrid programs.
 * `physics/test_flow_dl` and `checker/test_flow_dl_certificates` cover
   exact executions, polynomial conservation, ghost and cut conditions,
-  guard scope, simultaneous swaps, open questions, forged proofs and
+  mode switching with and without resets, domain and guard scope, quadratic
+  extrema, simultaneous swaps, open questions, forged proofs and
   exhausted budgets. The source group is `physical_hybrid` in
   `quaerens/tests/all.tex`.
 * The independent oracles in `tools/fuzz/fuzz_physical_hybrid.py` use
   separable flows, guarded threshold crossings, rotations, uniform
   acceleration, finite counters, ordered integrals, repeated resets and
-  quadratic crossings, finite transition graphs and overlapping guards.
-  A run with seed 190533 gave 3,210 proved and 790 false out of 4,000,
-  matching every oracle. The standalone checker accepted all 4,000
-  proofs and rejected all 4,000 inverted answers.
+  quadratic crossings, finite transition graphs, overlapping guards,
+  switched fields and open domains. With seed 220732 all 6,000
+  verdicts across 16 families matched the oracles. Of these, 5,113
+  were proved and 887 refuted. The standalone checker accepted all
+  6,000 proofs, rejected all 6,000 inverted answers and rejected 2,264
+  proofs with a missing or invalid mode index. For a separate set of
+  6,000 traces generated without the engine, it accepted 3,003 and
+  rejected 2,997 as expected. Their quadratic domain tests use squares
+  centered at half-integers. An independent oracle enumerates a grid
+  containing both endpoints and every interior extremum.
 
 ~~~sh
-python3 -I tools/fuzz/fuzz_physical_hybrid.py ./mathresearcher ./checker 4000 190533 "$workdir"
+python3 -I tools/fuzz/fuzz_physical_hybrid.py ./mathresearcher ./checker 6000 220732 "$workdir"
 ~~~

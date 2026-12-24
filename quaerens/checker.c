@@ -249587,7 +249587,13 @@ static CkAnswer ck_physical_system(const char **text, const char **why, long lon
  * implicite: il sistema indica tutte le coordinate e tutte le equazioni.
  */
 
-enum { CK_DL_CHOICES = 32 };
+enum { CK_DL_CHOICES = 32, CK_DL_MODES = 32 };
+
+/* Una delle alternative continue con il proprio vincolo di evoluzione. */
+typedef struct {
+    int laws, domains;
+    const CkNetLaw *law, *domain;
+} CkFlowMode;
 
 /* Le condizioni di un ramo sono locali al suo salto. */
 typedef struct {
@@ -249607,8 +249613,9 @@ typedef struct {
     CkNum rate[32];                      /* tassi del getto in unità coerenti */
     CkNum lo[32], hi[32], start, end;   /* estremi iniziali SI, tempi in secondi */
     int steps, equilibrium, reachable;    /* numero di passi o 0, varianti della domanda */
-    int domains, guards, choices, cuts, goals; /* guardie totali e numero dei rami */
-    const CkNetLaw *domain, *cut, *goal;
+    int modes, domains, guards, choices, cuts, goals; /* domains e guards sono totali */
+    const CkNetLaw *cut, *goal;
+    CkFlowMode mode[CK_DL_MODES];         /* il campo della dichiarazione apre la lista */
     CkFlowChoice choice[CK_DL_CHOICES];   /* ordine delle alternative nella fonte */
 } CkFlow;
 
@@ -249714,23 +249721,24 @@ static int ck_flow_rates(CkFlow *f, const CkNetScope *body) {
 }
 
 /* Un gruppo di condizioni: una catena denota la congiunzione degli
- * anelli. Le assegnazioni di un salto, invece, sono solo uguaglianze. */
-static const CkNetLaw *ck_flow_list(CkFlow *f, int *count, int reset) {
+ * anelli. Le assegnazioni (1) e le leggi (2) sono solo uguaglianze.
+ * Le leggi ammettono la derivata sul lato sinistro. */
+static const CkNetLaw *ck_flow_list(CkFlow *f, int *count, int kind) {
     CkNet *q = f->q;
     CkNetScope body = {q->system, -1, 0, 1, 1};
     CkNetLaw *list = NULL;
     do {
         CkNetNode *left = NULL;
         do {
-            CkNetLaw law = ck_net_comparison(q, reset, left);
+            CkNetLaw law = ck_net_comparison(q, kind != 0, left);
             if (!ck_net_fine()) return NULL;
             ck_net_measure_law(q, &body, &law);
-            ck_flow_names(f, law.left, 0);
+            ck_flow_names(f, law.left, kind == 2);
             ck_flow_names(f, law.right, 0);
             if (!ck_net_fine()) return NULL;
             *(CkNetLaw *)ck_net_push(&list, count, sizeof law) = law;
             left = law.right;
-        } while (!reset && ck_net_relation(q));
+        } while (!kind && ck_net_relation(q));
     } while (ck_net_take(q, ","));
     return list;
 }
@@ -249819,9 +249827,26 @@ static int ck_flow_read(CkFlow *f, const char *source) {
     } else {
         rule = 873;
         q->asking = 1;
-        if (ck_net_take(q, "\\mathbf{domain}")) {
-            f->domain = ck_flow_list(f, &f->domains, 0);
-            ck_net_expect(q, ";");
+        /* Ogni nuova lista di equazioni usa lo stesso spazio dei nomi
+         * del primo campo. Le parentesi nelle domande conservano il
+         * significato di valutazione in un istante esplicito. */
+        f->mode[0] = (CkFlowMode){.laws = f->laws, .law = f->law};
+        for (;;) {
+            CkFlowMode *b = &f->mode[f->modes++];
+            if (f->modes > 1) {
+                q->asking = 0;
+                b->law = ck_flow_list(f, &b->laws, 2);
+                q->asking = 1;
+                ck_net_expect(q, ";");
+            }
+            if (ck_net_take(q, "\\mathbf{domain}")) {
+                b->domain = ck_flow_list(f, &b->domains, 0);
+                ck_net_expect(q, ";");
+                f->domains += b->domains;
+            }
+            if (!ck_net_fine()) return 0;
+            if (!ck_net_take(q, "\\mathbf{mode}")) break;
+            if (f->modes == CK_DL_MODES) { ck_unsupported("too many continuous modes"); return 0; }
         }
         while (ck_net_fine() && (ck_net_is(q, "\\mathbf{guard}") || ck_net_is(q, "\\mathbf{reset}"))) {
             if (f->choices == CK_DL_CHOICES) { ck_unsupported("too many discrete alternatives"); return 0; }
@@ -250954,8 +250979,8 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
  * ============================================================================
  *
  * Teorema. Per il sistema di 870 si ripete un numero finito qualsiasi di
- * volte la scelta tra un tratto di soluzione nel dominio e uno dei salti
- * simultanei abilitati. Una prova loop accettata garantisce tutti gli
+ * volte la scelta fra i tratti di soluzione di ciascun campo nel proprio
+ * dominio e i salti simultanei abilitati. Una prova loop accettata garantisce tutti gli
  * obiettivi in ogni stato così raggiungibile. Una prova trace accettata
  * esibisce un'esecuzione esatta che li soddisfa tutti (reachable) oppure ne
  * viola almeno uno (invariant). Nessuna conclusione sull'esistenza globale.
@@ -250969,8 +250994,8 @@ static int ck_flow_box(const CkFlow *f, const char *answer) {
  * poi le conclusioni, sempre nell'ordine della fonte. */
 typedef struct {
     int n;
-    CkPoly rate[CK_MAX_VARS], start[CK_MAX_VARS], reset[CK_DL_CHOICES][CK_MAX_VARS];
-    CkNetFact *inv, *domain, *guard[CK_DL_CHOICES];
+    CkPoly rate[CK_DL_MODES][CK_MAX_VARS], start[CK_MAX_VARS], reset[CK_DL_CHOICES][CK_MAX_VARS];
+    CkNetFact *inv, *domain[CK_DL_MODES], *guard[CK_DL_CHOICES];
 } CkDl;
 
 /* Legge un razionale del certificato. Il denominatore è strettamente positivo. */
@@ -251031,7 +251056,7 @@ static void ck_dl_facts(const CkFlow *f, CkNetFact *dest, const CkNetLaw *law, i
  * restano ferme al salto. Le coordinate simboliche non hanno segno prefissato. */
 static int ck_dl_build(const CkFlow *f, CkDl *d) {
     int total = f->cuts + f->goals;
-    if (f->n >= CK_MAX_VARS || f->laws != f->n ||
+    if (f->n >= CK_MAX_VARS || !f->modes ||
         (f->reachable && f->cuts) || !f->goals) return 0;
     f->q->letters = d->n = f->n + 1;
     for (int i = 0; i < d->n; i++) {
@@ -251039,13 +251064,22 @@ static int ck_dl_build(const CkFlow *f, CkDl *d) {
         if (i < f->n && !ck_num_same(f->lo[i], f->hi[i])) return 0;
         d->start[i] = ck_poly_number(i < f->n ? f->lo[i] : ck_num_int(0));
     }
-    int defined[CK_MAX_VARS] = {0};
-    for (int i = 0; i < f->laws && ck_net_fine(); i++) {
-        int v = ck_dl_slot(f, f->law[i].left, 1);
-        if (v < 0 || defined[v]++ || f->law[i].relation != CK_NET_ZERO) return 0;
-        d->rate[v] = ck_dl_expression(f, f->law[i].right);
+    /* Si richiede un campo completo anche per i modi che non
+     * compariranno in una traccia. Nessuna equazione è ereditata. */
+    for (int j = 0; j < f->modes && ck_net_fine(); j++) {
+        const CkFlowMode *b = f->mode + j;
+        if (b->laws != f->n) return 0;
+        int defined[CK_MAX_VARS] = {0};
+        for (int i = 0; i < b->laws && ck_net_fine(); i++) {
+            int v = ck_dl_slot(f, b->law[i].left, 1);
+            if (v < 0 || defined[v]++ || b->law[i].relation != CK_NET_ZERO) return 0;
+            d->rate[j][v] = ck_dl_expression(f, b->law[i].right);
+        }
+        d->rate[j][f->n] = ck_poly_number(ck_num_int(1));
+        d->domain[j] = ck_net_array((size_t)b->domains, sizeof *d->domain[j]);
+        if (!d->domain[j]) return 0;
+        ck_dl_facts(f, d->domain[j], b->domain, b->domains);
     }
-    d->rate[f->n] = ck_poly_number(ck_num_int(1));
     for (int j = 0; j < f->choices && ck_net_fine(); j++) {
         const CkFlowChoice *b = f->choice + j;
         int changed[CK_MAX_VARS] = {0};
@@ -251059,10 +251093,8 @@ static int ck_dl_build(const CkFlow *f, CkDl *d) {
             d->reset[j][v] = ck_dl_expression(f, b->reset[i].right);
         }
     }
-    d->domain = ck_net_array((size_t)f->domains, sizeof *d->domain);
     d->inv = ck_net_array((size_t)total, sizeof *d->inv);
     if (!ck_net_fine()) return 0;
-    ck_dl_facts(f, d->domain, f->domain, f->domains);
     ck_dl_facts(f, d->inv, f->cut, f->cuts);
     ck_dl_facts(f, d->inv + f->cuts, f->goal, f->goals);
     return ck_net_fine();
@@ -251129,12 +251161,12 @@ static int ck_dl_ghost(CkPoly p, CkPoly lie, int n) {
 /* dW, dI e dG. Per l'uguaglianza e la disuguaglianza stretta di diversità
  * si impone derivata zero, per gli ordini basta la monotonia non stretta.
  * Il contesto di dI è il dominio con i soli tagli GIÀ dimostrati. */
-static int ck_dl_step(CkNet *q, const CkDl *d, CkNetFact r) {
+static int ck_dl_step(CkNet *q, const CkDl *d, int mode, CkNetFact r) {
     if (ck_word("weaken")) return ck_tr_line() && !(ck_net_sign_facts(q, r.p) & ~r.sign);
     CkPoly derivative = ck_poly_number(ck_num_int(0));
     for (int j = 0; j < d->n && ck_net_fine(); j++) if (ck_poly_uses(r.p, j)) {
         CkPoly part = ck_dl_partial(r.p, j);
-        derivative = ck_poly_add(derivative, ck_net_poly_times(part, d->rate[j]), 0);
+        derivative = ck_poly_add(derivative, ck_net_poly_times(part, d->rate[mode][j]), 0);
     }
     if (ck_word("ghost")) return ck_dl_ghost(r.p, derivative, d->n);
     if (!ck_word("induct") || !ck_tr_line()) return 0;
@@ -251151,12 +251183,19 @@ static int ck_dl_induction(const CkFlow *f, const CkDl *d) {
     if (!ck_dl_test(d->inv, total, d->start, d->n)) return 0;
     q->fact = ck_net_array((size_t)total + f->domains + f->guards, sizeof *q->fact);
     if (!ck_net_fine()) return 0;
-    q->facts = f->domains;
-    memcpy(q->fact, d->domain, (size_t)q->facts * sizeof *q->fact);
-    for (int i = 0; i < total && ck_net_fine(); i++) {
-        int k = i < f->cuts ? i + 1 : i + 1 - f->cuts, got;
-        if (!ck_word(i < f->cuts ? "cut" : "goal") || !ck_tr_int(&got, k, k) || !ck_dl_step(q, d, d->inv[i])) return 0;
-        q->fact[q->facts++] = d->inv[i];
+    /* Una prova per ogni campo (lemma 5.1), nell'ordine della fonte.
+     * Il dominio e i tagli acquisiti in un altro campo non sono ipotesi. */
+    for (int j = 0; j < f->modes && ck_net_fine(); j++) {
+        int got;
+        if (f->modes > 1 && (!ck_word("mode") || !ck_tr_int(&got, j + 1, j + 1) || !ck_tr_line())) return 0;
+        q->facts = f->mode[j].domains;
+        memcpy(q->fact, d->domain[j], (size_t)q->facts * sizeof *q->fact);
+        for (int i = 0; i < total && ck_net_fine(); i++) {
+            int k = i < f->cuts ? i + 1 : i + 1 - f->cuts;
+            if (!ck_word(i < f->cuts ? "cut" : "goal") || !ck_tr_int(&got, k, k) ||
+                !ck_dl_step(q, d, j, d->inv[i])) return 0;
+            q->fact[q->facts++] = d->inv[i];
+        }
     }
     /* Lemma 5.1 di Platzer. La scelta universale richiede la prova
      * per ogni alternativa e con la sola guardia di quel ramo. */
@@ -251175,10 +251214,29 @@ static int ck_dl_induction(const CkFlow *f, const CkDl *d) {
 }
 
 /* Per 0<=s<=h la quantità c s^j, j positivo, sta fra 0 e c h^j.
- * Sommando gli estremi si include tutta la curva, non solo i suoi capi. */
+ * Per una quadratica a s^2+b s+c la derivata affine ha segni opposti ai
+ * capi se e solo se c'è un estremo isolato interno, di valore c-b^2/(4a).
+ * La monotonia ai lati (Platzer, lemma 10.4) dà l'intera immagine chiusa.
+ * Il controllo include lo zero quando l'intervallo ne attraversa il segno. */
 static int ck_dl_inside(CkPoly p, CkNum h, int wanted) {
     CkNum low = ck_num_int(0), high = low;
-    for (int i = 0; i < p.count && ck_net_work(1); i++) {
+    if (p.count && p.term[p.count - 1].e[0] == 2) {
+        CkNum a = p.term[p.count - 1].coef, b = low, c = low;
+        for (int i = 0; i + 1 < p.count; i++) {
+            if (p.term[i].e[0] == 1) b = p.term[i].coef;
+            else c = p.term[i].coef;
+        }
+        CkNum ah = ck_num_mul(a, h), slope = ck_num_add(b, ck_num_add(ah, ah));
+        CkNum end = ck_num_add(c, ck_num_mul(h, ck_num_add(b, ah)));
+        low = ck_num_cmp(c, end) < 0 ? c : end;
+        high = ck_num_cmp(c, end) > 0 ? c : end;
+        if (ck_num_sign(slope) * ck_num_sign(b) < 0) {
+            CkNum scale = ck_num_inv(ck_num_mul(ck_num_int(-4), a));
+            CkNum value = ck_num_add(c, ck_num_mul(ck_num_mul(b, b), scale));
+            if (ck_num_sign(a) > 0) low = value;
+            else high = value;
+        }
+    } else for (int i = 0; i < p.count && ck_net_work(1); i++) {
         CkNum c = p.term[i].coef;
         int k = p.term[i].e[0];
         if (k) c = ck_num_mul(c, ck_num_integer_power(h, ck_num_int(k)));
@@ -251193,7 +251251,7 @@ static int ck_dl_inside(CkPoly p, CkNum h, int wanted) {
 /* Un tratto dimostra l'esistenza esibendo le coordinate come polinomi in s,
  * tempo trascorso. I termini costanti vengono dallo stato precedente. Anche
  * l'orologio deve avere derivata uno. L'identità delle derivate è completa. */
-static int ck_dl_move(const CkFlow *f, const CkDl *d, CkPoly *state) {
+static int ck_dl_move(const CkFlow *f, const CkDl *d, int mode, CkPoly *state) {
     int degree;
     CkNum h;
     if (!ck_tr_int(&degree, 1, CK_MAX_EXPONENT) || !ck_dl_number(&h) || ck_num_sign(h) <= 0 || !ck_tr_line()) return 0;
@@ -251212,10 +251270,11 @@ static int ck_dl_move(const CkFlow *f, const CkDl *d, CkPoly *state) {
     }
     for (int i = 0; i < d->n && ck_net_fine(); i++) {
         CkPoly slope = ck_dl_partial(x[i], 0);
-        if (!ck_poly_equal(slope, ck_dl_at(d->rate[i], x, d->n))) return 0;
+        if (!ck_poly_equal(slope, ck_dl_at(d->rate[mode][i], x, d->n))) return 0;
     }
-    for (int i = 0; i < f->domains && ck_net_fine(); i++)
-        if (!ck_dl_inside(ck_dl_at(d->domain[i].p, x, d->n), h, d->domain[i].sign)) return 0;
+    const CkNetFact *domain = d->domain[mode];
+    for (int i = 0; i < f->mode[mode].domains && ck_net_fine(); i++)
+        if (!ck_dl_inside(ck_dl_at(domain[i].p, x, d->n), h, domain[i].sign)) return 0;
     CkPoly end = ck_poly_number(h);
     for (int i = 0; i < d->n && ck_net_fine(); i++) state[i] = ck_dl_at(x[i], &end, 1);
     return ck_net_fine();
@@ -251235,7 +251294,11 @@ static int ck_dl_execution(const CkFlow *f, CkDl *d) {
             CkPoly next[CK_MAX_VARS];
             for (int i = 0; i < d->n; i++) next[i] = ck_dl_at(d->reset[j][i], state, d->n);
             memcpy(state, next, sizeof *next * (size_t)d->n);
-        } else if (!ck_word("move") || !ck_dl_move(f, d, state)) return 0;
+        } else {
+            int mode = 1;
+            if (f->modes > 1 && (!ck_word("mode") || !ck_tr_int(&mode, 1, f->modes) || !ck_tr_line())) return 0;
+            if (!ck_word("move") || !ck_dl_move(f, d, mode - 1, state)) return 0;
+        }
     }
     return ck_tr_line() && ck_dl_test(d->inv + f->cuts, f->goals, state, d->n) == f->reachable && ck_net_fine();
 }

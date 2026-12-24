@@ -22426,7 +22426,9 @@ flowQuestion := \mathbf{simulate}\ directedSpan \mathbf{accuracy}\ eps [\mathbf{
               | \mathbf{branch}\ t=a; \mathbf{rates}\ \dot{x}=r, ...
               | [box] \mathbf{enclose}\ span [\mathbf{steps}\ N]
               | [box] \mathbf{equilibrium}
-              | [\mathbf{domain}\ comparisons;] { [\mathbf{guard}\ comparisons;] \mathbf{reset}\ assignments; }
+              | [\mathbf{domain}\ comparisons;]
+                { \mathbf{mode}\ field; [\mathbf{domain}\ comparisons;] }
+                { [\mathbf{guard}\ comparisons;] \mathbf{reset}\ assignments; }
                 [\mathbf{cut}\ comparisons;]
                 (\mathbf{invariant}\ comparisons | \mathbf{reachable}\ comparisons)
 box          := \mathbf{box}\ x\in [l,u], ...;
@@ -22435,6 +22437,7 @@ directedSpan := span | a \ge t \ge b
 events       := L=R, ...
 comparisons  := L op R, ...
 op           := = | \ne | < | \le | > | \ge
+field        := \dot{x}=R, ...
 assignments  := x=R, ...
 ```
 
@@ -22471,9 +22474,20 @@ Changing the question changes what the result establishes.
 | [branch](docs/PHYSICS_DAE.md) | Check a rational initial rate for every coordinate, including systems nonlinear in the rates. A local branch requires a full row rank rate Jacobian after any algebraic constraints have been differentiated once. A mismatch rules out the prescribed rates. Other rates at this point may be consistent. |
 | [enclose](docs/PHYSICS_BOX.md) | Enclose all final states from the initial box by checking every time step. Square smooth systems may have a variable mass matrix and algebraic constraints. Each law must be affine in the rates. The constraints must hold throughout the initial box, and the rate matrix after one differentiation of those constraints must be provably invertible on every tube. `N` is a minimum partition count from 1 to 4096. The default is 8. The search may refine by doubling. |
 | [equilibrium](docs/PHYSICS_BOX.md) | Autonomous square systems of explicit fields or algebraic residuals. Use a scalar derivative sign and bracket, or a verified Krawczyk inclusion and contraction on a box in several dimensions. The answer encloses the unique zero in the supplied search box. |
-| [invariant and reachable](docs/PHYSICS_DL.md) | Polynomial fields on at most 31 coordinates and a clock. A program may repeatedly choose a continuous evolution inside the domain or a guarded simultaneous reset. The empty execution is included. Invariants quantify over every finite execution. Reachability needs one exact witness. |
+| [invariant and reachable](docs/PHYSICS_DL.md) | Polynomial fields on at most 31 coordinates and a clock. A program may repeatedly choose a continuous evolution in any mode within its own domain or a guarded simultaneous reset. The empty execution is included. Invariants quantify over every finite execution. Reachability needs one exact witness. |
 
-Braces in the grammar allow zero through 32 discrete alternatives.
+For a hybrid program the `\mathbf{laws}` equations give the first mode.
+Supply zero through 31 further `\mathbf{mode}` sections. Each mode gives
+one explicit polynomial rate per coordinate, in any order. The clock
+always has unit rate. The first optional domain belongs to the first
+mode. Each further domain applies only to the mode just given. An
+omitted domain allows every state. A continuous step stays within its
+domain from start to finish, including intermediate states. A switch
+between modes is allowed at any common point. To restrict switches to
+specific resets, use a coordinate with zero rate in every mode. Test it
+in each domain and guard and update it in each relevant reset.
+
+Up to 32 discrete alternatives may follow the modes.
 Each reset may omit its guard. Each guard needs its own reset. The
 program can choose any enabled branch without priority. All assignments read
 the pre-jump state and leave unassigned coordinates and the clock unchanged.
